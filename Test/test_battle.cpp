@@ -27,9 +27,9 @@ protected:
     void initializeGame(size_t num_players) {
 
 
-        // Ensure the number of players is between 2 and 6
+        // Ensure the number of players is between 2 and 8
         ASSERT_GE(num_players, 2) << "Minimum number of players is 3.";
-        ASSERT_LE(num_players, 6) << "Maximum number of players is 6.";
+        ASSERT_LE(num_players, 8) << "Maximum number of players is 8.";
 
         // Create player IDs and roles based on the number of players
         clients.clear();
@@ -55,6 +55,14 @@ protected:
 
         if (num_players > 5) {
             players_bs[6] = IDLE;
+        }
+
+        if (num_players > 6) {
+            players_bs[7] = IDLE;
+        }
+
+        if (num_players > 7) {
+            players_bs[8] = IDLE;
         }
 
         // Initialize CardManager and Battle
@@ -376,6 +384,16 @@ TEST_F(DurakBattleTest, TestMovePlayerRolesMultipleConfigurations) {
                 {{1, IDLE}, {2, IDLE}, {3, ATTACKER}, {4, DEFENDER}, {5, CO_ATTACKER}, {6, IDLE}},
                 {{1, IDLE}, {2, IDLE}, {3, IDLE}, {4, ATTACKER}, {5, DEFENDER}, {6, CO_ATTACKER}},
                 {{1, CO_ATTACKER}, {2, IDLE}, {3, IDLE}, {4, IDLE}, {5, ATTACKER}, {6, DEFENDER}}
+            }
+        },
+        // Test case 6: 8 players, the roles wrap around from the last player to the first
+        {
+            8,
+            {{1, IDLE}, {2, IDLE}, {3, IDLE}, {4, IDLE}, {5, IDLE}, {6, ATTACKER}, {7, DEFENDER}, {8, CO_ATTACKER}},
+            {
+                {{1, CO_ATTACKER}, {2, IDLE}, {3, IDLE}, {4, IDLE}, {5, IDLE}, {6, IDLE}, {7, ATTACKER}, {8, DEFENDER}},
+                {{1, DEFENDER}, {2, CO_ATTACKER}, {3, IDLE}, {4, IDLE}, {5, IDLE}, {6, IDLE}, {7, IDLE}, {8, ATTACKER}},
+                {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}, {4, IDLE}, {5, IDLE}, {6, IDLE}, {7, IDLE}, {8, IDLE}}
             }
         }
     };

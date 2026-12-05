@@ -903,16 +903,37 @@ function myStatusText() {
 const ROLE_ICON = { attack: 'attack.png', defend: 'defend.png', watch: 'watch.png' };
 const ROLE_TEXT = { attack: 'attacking', defend: 'defending', watch: 'watching', none: 'out' };
 
-function seat(id, name) {
+// the server sends the main attacker first, then the co-attacker who may throw in
+function roleText(id) {
+  const role = roleOf(id);
+  if (role === 'attack' && state.attackers[0] !== id) return 'throws in';
+  return ROLE_TEXT[role];
+}
+
+// a player with no cards left once the draw pile is empty is out of the game
+const isOut = (id) => state.drawPile === 0 && (state.cardCounts.get(id) ?? 0) === 0;
+
+// who attacks next round: the defender if they beat everything, the player after them if they pick up
+function nextRoundText(ids) {
+  const active = ids.filter((id) => id === state.defender || !isOut(id));
+  const at = active.indexOf(state.defender);
+  if (at < 0 || active.length < 2) return null;
+  const after = active[(at + 1) % active.length];
+  const name = (id) => (id === state.myId ? 'you' : nameOf(id));
+  return `Next round: ${name(state.defender)} attack${state.defender === state.myId ? '' : 's'} if the defence holds, `
+    + `${name(after)} if ${name(state.defender)} pick${state.defender === state.myId ? '' : 's'} up.`;
+}
+
+function seat(id, name, isMe = false) {
   const role = roleOf(id);
   const cards = state.cardCounts.get(id) ?? 0;
-  return h('div', { class: `seat seat-${role}${state.offline.has(id) ? ' seat-offline' : ''}` },
+  return h('div', { class: `seat seat-${role}${isMe ? ' seat-me' : ''}${state.offline.has(id) ? ' seat-offline' : ''}` },
     h('div', { class: 'seat-avatar' },
       avatar(name),
       ROLE_ICON[role] ? h('img', { class: 'role-icon', src: `/assets/icons/${ROLE_ICON[role]}`, alt: '' }) : null),
     h('div', { class: 'seat-name' }, name),
     h('div', { class: 'seat-info muted small' },
-      `${cards} card${cards === 1 ? '' : 's'} · ${ROLE_TEXT[role]}`),
+      `${cards} card${cards === 1 ? '' : 's'} · ${roleText(id)}`),
     state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null);
 }
 
@@ -940,7 +961,7 @@ function playSelected(slot) {
 function buildGame() {
   const me = state.myId;
 
-  // other players, starting with the one after me (seating order is by id)
+  // other players, starting with the one after me (turn order is by id)
   const ids = [...state.players.keys()].sort((a, b) => a - b);
   const myIndex = ids.indexOf(me);
   const others = myIndex < 0 ? ids : [...ids.slice(myIndex + 1), ...ids.slice(0, myIndex)];
@@ -1001,13 +1022,21 @@ function buildGame() {
       h('span', { class: 'muted small' }, `Room ${state.room}`),
       h('span', { class: 'status-text' }, myStatusText()),
       leaveButton()),
-    h('section', { class: 'opponents', 'aria-label': 'Players' }, others.map((id) => seat(id, nameOf(id)))),
+    // the whole table in turn order. We play counter-clockwise: the player after me sits to my right,
+    // so I am on the far right and play goes right to left, then wraps around to me
+    h('section', { class: 'opponents', 'aria-label': 'Players in turn order, counter-clockwise' },
+      h('span', { class: 'turn-arrow turn-wrap', title: 'then back to you', 'aria-hidden': 'true' }, '↻'),
+      [me, ...others].filter((id) => state.players.has(id)).reverse().flatMap((id, i) => [
+        i > 0 ? h('span', { class: 'turn-arrow', 'aria-hidden': 'true' }, '‹') : null,
+        seat(id, id === me ? 'You' : nameOf(id), id === me),
+      ])),
+    nextRoundText(ids) ? h('p', { class: 'turn-hint muted small' }, nextRoundText(ids)) : null,
     h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
     h('section', { class: 'me' },
       h('div', { class: 'me-info' },
         avatar(myName, 'avatar-small'),
         h('span', {}, myName),
-        h('span', { class: `tag tag-role-${roleOf(me)}` }, ROLE_TEXT[roleOf(me)]),
+        h('span', { class: `tag tag-role-${roleOf(me)}` }, roleText(me)),
         h('button', {
           type: 'button',
           class: 'btn btn-ghost btn-small',

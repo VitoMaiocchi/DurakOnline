@@ -22,7 +22,7 @@ namespace DurakServer{
     // Minimum number of players required to start a game
     constexpr size_t MIN_PLAYERS = 3;
     //maximum number of players that can play the game
-    constexpr size_t MAX_PLAYERS = 6;
+    constexpr size_t MAX_PLAYERS = 8;
     // maximum number of rooms that can exist at the same time
     constexpr size_t MAX_ROOMS = 200;
     // failed join attempts (wrong code, bad name...) before the session is closed

@@ -142,6 +142,17 @@ namespace {
         return sanitiseText(input, name, DurakServer::MAX_NAME_CHARS);
     }
 
+    // drops everything the handler keeps about a session (not its room)
+    void forgetClient(ClientID client) {
+        failed_joins.erase(client);
+        accounts.erase(client);
+        auth_pending.erase(client);
+        auth_attempts.erase(client);
+        invite_attempts.erase(client);
+        room_list_attempts.erase(client);
+        chat_attempts.erase(client);
+    }
+
     void handleConnect(ClientID client, const ClientConnectEvent& event) {
         if(client_room.count(client)) {
             popup(client, "You are already in a room.");
@@ -196,8 +207,19 @@ namespace {
                 return;
             }
             if(signed_in && room->hasAccount(user_id)) {
-                popup(client, "Your account is already in this room (another tab or device).");
-                return;
+                const ClientID old = room->clientOfAccount(user_id);
+                if(!room->isOffline(old)) {
+                    popup(client, "Your account is already in this room (another tab or device).");
+                    return;
+                }
+                // the old session lost its connection (closed tab, phone asleep, Leave while offline):
+                // it would block the seat for the whole reconnect grace period, so this session takes over.
+                // Only in the lobby: a running game was refused above.
+                std::cout << "room " << code << ": client " << client << " replaces offline client " << old << std::endl;
+                client_room.erase(old);
+                room->leave(old);
+                forgetClient(old);
+                Network::closeClient(old); // no RemoteDisconnectEvent follows, everything is cleaned up here
             }
         }
 
@@ -288,7 +310,8 @@ namespace {
         update.max_players = DurakServer::MAX_PLAYERS;
         for(const auto& [code, room] : rooms) {
             if(update.rooms.size() >= MAX_LISTED_ROOMS) break;
-            if(!room->open() || room->gameRunning() || room->isFull() || room->isEmpty()) continue;
+            // a room whose players all lost the connection is not worth joining (they may never come back)
+            if(!room->open() || room->gameRunning() || room->isFull() || room->isEmpty() || room->everyoneOffline()) continue;
             RoomListUpdate::Entry entry;
             entry.code = code;
             entry.ranked = room->ranked();
@@ -379,13 +402,7 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             break;
 
         case MESSAGETYPE_REMOTE_DISCONNECT_EVENT:
-            failed_joins.erase(client);
-            accounts.erase(client);
-            auth_pending.erase(client);
-            auth_attempts.erase(client);
-            invite_attempts.erase(client);
-            room_list_attempts.erase(client);
-            chat_attempts.erase(client);
+            forgetClient(client);
             if(!room) break;
             client_room.erase(client);
             room->leave(client);

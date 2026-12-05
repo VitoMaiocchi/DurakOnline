@@ -25,6 +25,14 @@ namespace {
 
 Room::Room(std::string code, bool ranked, bool open) : code_(std::move(code)), ranked_(ranked), open_(open) {}
 
+ClientID Room::clientOfAccount(const std::string& user_id) const {
+    if(user_id.empty()) return 0;
+    for(const auto& [id, player] : players_) {
+        if(player.user_id == user_id) return id;
+    }
+    return 0;
+}
+
 std::vector<std::string> Room::playerNames() const {
     std::vector<std::string> names;
     for(const auto& entry : players_) names.push_back(entry.second.name);

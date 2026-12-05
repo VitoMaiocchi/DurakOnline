@@ -34,6 +34,8 @@ const state = {
   maxPlayers: 8,
   // chat: the last message of every player, shown as a speech bubble: id -> { text, at, until }
   bubbles: new Map(),
+  // "X pressed done": shown as a short mark on the player's seat instead of a notice: id -> time
+  doneMarks: new Map(),
   players: new Map(),        // id -> name
   accounts: new Set(),       // ids of players signed in with a Durak Ranked account
   ready: new Set(),
@@ -131,7 +133,10 @@ function resetToLogin() {
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(),
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
+    doneMarks: new Map(),
+    gameEnding: null,
   });
+  clearTimeout(gameEndTimer);
   resetGame();
   setRoomInUrl('');
   requestRoomList();
@@ -139,6 +144,10 @@ function resetToLogin() {
 
 // the Play tab shows the open rooms: ask the server for them now and then while it is visible
 const ROOM_LIST_INTERVAL_MS = 4000;
+
+// how long the table stays visible after the last move, before the game over screen
+const GAME_END_PAUSE_MS = 4000;
+let gameEndTimer = null;
 function requestRoomList() {
   if (state.screen !== 'login' || state.tab !== 'play' || state.status !== 'online') return;
   if (document.visibilityState !== 'visible') return;
@@ -245,10 +254,20 @@ function autoSignIn() {
 
 function handleMessage({ message_type: type, content: c }) {
   switch (type) {
-    case MessageType.SEND_POPUP:
-      if (typeof c.error === 'string') toast(c.error);
+    case MessageType.SEND_POPUP: {
+      if (typeof c.error !== 'string') break;
       state.joining = false;
+      // "X pressed done." would cover the cards on a phone: mark the seat instead
+      const done = state.screen === 'game' && /^(.+) pressed done\.$/.exec(c.error);
+      const doneId = done && [...state.players].find(([, name]) => name === done[1])?.[0];
+      if (doneId) {
+        state.doneMarks.set(doneId, Date.now());
+        setTimeout(render, DONE_MARK_MS + 50);
+        break;
+      }
+      toast(c.error);
       break;
+    }
 
     case MessageType.ROOM_UPDATE:
       if (typeof c.code === 'string') {
@@ -295,6 +314,20 @@ function handleMessage({ message_type: type, content: c }) {
       };
       const next = screens[c.state];
       if (!next) break;
+      clearTimeout(gameEndTimer);
+      state.gameEnding = null;
+      // the game just ended: leave the last cards on the table for a moment before the end screen
+      if (state.screen === 'game' && (next === 'gameover' || next === 'durak')) {
+        state.gameEnding = next;
+        state.actions = { ok: false, pick_up: false, pass_on: false }; // nothing to do any more
+        gameEndTimer = setTimeout(() => {
+          if (!state.gameEnding) return;
+          state.screen = state.gameEnding;
+          state.gameEnding = null;
+          render();
+        }, GAME_END_PAUSE_MS);
+        break;
+      }
       if (next === 'game' && state.screen !== 'game') resetGame();
       state.screen = next;
       state.joining = false;
@@ -464,7 +497,7 @@ function toast(text) {
   const box = document.getElementById('toasts');
   const item = h('div', { class: 'toast' }, text);
   box.append(item);
-  while (box.children.length > 4) box.firstChild.remove();
+  while (box.children.length > (PHONE.matches ? 2 : 4)) box.firstChild.remove();
   setTimeout(() => item.classList.add('toast-out'), 3200);
   setTimeout(() => item.remove(), 3600);
 }
@@ -550,9 +583,10 @@ function render() {
 
 // ---- chat: type a message, it appears as a speech bubble over your head ----
 const CHAT_MAX_CHARS = 120;
-const BUBBLE_MIN_MS = 4000;
-const BUBBLE_MS_PER_CHAR = 60;
-const BUBBLE_MAX_MS = 10000;
+const PHONE = window.matchMedia('(max-width: 720px)');
+const BUBBLE_MIN_MS = 5000;
+const BUBBLE_MS_PER_CHAR = 70;
+const BUBBLE_MAX_MS = 12000;
 
 const chatInput = h('input', {
   class: 'chat-input', maxlength: CHAT_MAX_CHARS, placeholder: 'Say something…',
@@ -609,17 +643,20 @@ function placeBubbles() {
   const overlap = (a, b) => a.left < b.right + 4 && b.left < a.right + 4 && a.top < b.bottom + 4 && b.top < a.bottom + 4;
   for (const { id, bubble, x, head, card } of items) {
     const el = h('div', { class: `bubble${now - bubble.at < 400 ? ' bubble-new' : ''}` },
-      h('span', { class: 'sr-only' }, `${nameOf(id)} says: `), bubble.text);
+      h('span', { class: 'sr-only' }, `${nameOf(id)} says: `),
+      // on phones the bubbles stack under the seats, so they carry the name of the speaker
+      h('span', { class: 'bubble-name', 'aria-hidden': 'true' }, id === state.myId ? 'You' : nameOf(id)),
+      bubble.text);
     layer.append(el);
     const w = el.offsetWidth;
     const height = el.offsetHeight;
     const left = Math.min(Math.max(x - base.left - w / 2, 4), base.width - w - 4);
     const rect = (top) => ({ left, right: left + w, top, bottom: top + height });
 
-    // above the head, as long as it stays on the page
+    // above the head, as long as it stays on the page; on phones always below (the status line is above)
     let top = head.top - base.top - height - 12;
     for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.top - height - 6;
-    let below = base.top + top < 4;
+    let below = base.top + top < 4 || PHONE.matches;
     if (below) { // no room above (top of the page): under the whole seat, so the name stays readable
       top = card.bottom - base.top + 12;
       for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.bottom + 6;
@@ -1000,7 +1037,7 @@ function leaveButton(label = 'Leave') {
     type: 'button',
     class: 'btn btn-ghost',
     onclick: () => {
-      if (state.screen === 'game') {
+      if (state.screen === 'game' && !state.gameEnding) {
         const question = state.rankedRoom
           ? 'Leave this ranked game? It counts as a loss: you become the Durak.\n'
             + 'Players who keep leaving ranked games can be banned.'
@@ -1084,6 +1121,10 @@ function roleOf(id) {
 
 function myStatusText() {
   const me = state.myId;
+  if (state.gameEnding) {
+    if (state.gameEnding === 'durak') return 'Game over: you are the Durak!';
+    return state.durakName ? `Game over: ${state.durakName} is the Durak!` : 'Game over: nobody is the Durak!';
+  }
   if (state.hand.length === 0 && state.drawPile === 0) return 'You are out of cards. You are safe!';
   const role = roleOf(me);
   if (role === 'defend') {
@@ -1123,16 +1164,24 @@ function nextRoundText(ids) {
     + `${name(after)} if ${name(state.defender)} pick${state.defender === state.myId ? '' : 's'} up.`;
 }
 
+const DONE_MARK_MS = 3000;
+
 function seat(id, name, isMe = false) {
   const role = roleOf(id);
   const cards = state.cardCounts.get(id) ?? 0;
+  const doneAt = state.doneMarks.get(id);
+  const showDone = doneAt !== undefined && Date.now() - doneAt < DONE_MARK_MS;
   return h('div', { class: `seat seat-${role}${isMe ? ' seat-me' : ''}${state.offline.has(id) ? ' seat-offline' : ''}`, 'data-player': id },
     h('div', { class: 'seat-avatar' },
       avatar(name),
       ROLE_ICON[role] ? h('img', { class: 'role-icon', src: `/assets/icons/${ROLE_ICON[role]}`, alt: '' }) : null),
     h('div', { class: 'seat-name' }, name),
+    // on phones only the number is shown (with a small card icon), the role is shown by the border and icon
     h('div', { class: 'seat-info muted small' },
-      `${cards} card${cards === 1 ? '' : 's'} · ${roleText(id)}`),
+      h('span', { class: 'seat-cards', title: `${cards} card${cards === 1 ? '' : 's'}` },
+        String(cards), h('span', { class: 'seat-cards-word' }, cards === 1 ? ' card' : ' cards')),
+      h('span', { class: 'seat-role' }, ` · ${roleText(id)}`)),
+    showDone ? h('span', { class: 'seat-done', title: 'pressed done' }, '✓', h('span', { class: 'seat-done-word' }, ' done')) : null,
     state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null);
 }
 

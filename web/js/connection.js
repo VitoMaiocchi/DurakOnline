@@ -91,11 +91,32 @@ export class Connection {
 
   // leave the room on purpose: the server frees the seat immediately, then we start a fresh session
   leave() {
+    const token = loadToken();
     storeToken('');
     const old = this.socket;
     this.socket = null;
-    if (old) old.close(CLOSE_LEAVE, 'leave');
+    clearTimeout(this.retryTimer);
+    if (old && old.readyState === WebSocket.OPEN && this.helloReceived) {
+      old.close(CLOSE_LEAVE, 'leave');
+    } else {
+      // no working connection right now (phone was asleep, network gone): the server would keep the
+      // seat for the whole reconnect grace period. Resume the old session just to say goodbye.
+      if (old) old.close();
+      if (token) this.sayGoodbye(token);
+    }
     this.retryDelay = 500;
     this.connect();
+  }
+
+  sayGoodbye(token) {
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(`${protocol}//${location.host}/ws`);
+    const giveUp = setTimeout(() => socket.close(), 5000);
+    socket.addEventListener('open', () => socket.send(JSON.stringify({ session: token })));
+    socket.addEventListener('message', () => { // the first frame is the session hello: we are that session again
+      clearTimeout(giveUp);
+      socket.close(CLOSE_LEAVE, 'leave');
+    }, { once: true });
+    socket.addEventListener('error', () => clearTimeout(giveUp));
   }
 }

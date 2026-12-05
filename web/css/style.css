@@ -556,6 +556,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .game {
   display: grid;
   grid-template-rows: auto auto auto 1fr auto auto auto; /* topbar, seats, next round hint, table, me, hint, hand */
+  grid-template-columns: minmax(0, 1fr); /* never wider than the screen, whatever the hand or the seats need */
   gap: 10px;
   max-width: 1100px;
   margin: 0 auto;
@@ -670,7 +671,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   justify-content: center;
   padding: 18px 8px 4px;
   min-height: calc(var(--card-w) * 1.45 + 30px);
-  --overlap: clamp(0px, calc((var(--count) * var(--card-w) - 92vw) / var(--count)), calc(var(--card-w) * 0.7));
+  /* cards overlap just enough to fit: n cards with n-1 overlaps in 90% of the screen width */
+  --overlap: clamp(0px, calc((var(--count) * var(--card-w) - 90vw) / max(var(--count) - 1, 1)), calc(var(--card-w) * 0.78));
 }
 .hand-card {
   border: none;
@@ -853,18 +855,95 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .lobby .chat { max-width: none; margin: 4px 0; }
 .bubble-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
 .bubble {
-  position: absolute; max-width: 220px; padding: 7px 11px;
-  background: #fff; color: #111; border-radius: 14px;
-  font-size: 0.92rem; line-height: 1.3; overflow-wrap: anywhere;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  /* white with a dark outline: stands out on every design, also the light ones */
+  position: absolute; max-width: 240px; padding: 7px 12px;
+  background: #fff; color: #111; border: 2.5px solid #16202a; border-radius: 16px;
+  font-size: 1rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
-/* the tail points at the speaker's head */
-.bubble::after {
-  content: ''; position: absolute; left: var(--tail-x, 50%); bottom: -7px; transform: translateX(-50%);
-  border: 8px solid transparent; border-bottom: 0; border-top-color: #fff;
+/* the tail points at the speaker's head: a dark triangle with a white one inside */
+.bubble::before, .bubble::after {
+  content: ''; position: absolute; left: var(--tail-x, 50%); transform: translateX(-50%);
+  border: solid transparent; border-bottom: 0;
 }
-.bubble-below::after { bottom: auto; top: -7px; border: 8px solid transparent; border-top: 0; border-bottom-color: #fff; }
+.bubble::before { bottom: -12px; border-width: 11px; border-top-color: #16202a; }
+.bubble::after { bottom: -7px; border-width: 8px; border-top-color: #fff; }
+.bubble-below::before, .bubble-below::after { border-top: 0; border-bottom-style: solid; border-top-color: transparent; }
+.bubble-below::before { bottom: auto; top: -12px; border-width: 0 11px 11px; border-bottom-color: #16202a; }
+.bubble-below::after { bottom: auto; top: -7px; border-width: 0 8px 8px; border-bottom-color: #fff; }
+.bubble-name { display: none; }
 .bubble-new { animation: bubble-pop 0.18s ease-out; }
 @keyframes bubble-pop { from { opacity: 0; transform: translateY(6px) scale(0.9); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bubble-new { animation: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* "X pressed done" mark on the seat (instead of a notice over the cards) */
+.seat { position: relative; }
+.seat-done {
+  position: absolute; top: -8px; right: -6px; padding: 1px 6px; border-radius: 999px; white-space: nowrap; line-height: 1.3;
+  color: var(--text, inherit);
+  background: var(--surface); border: 1.5px solid var(--line-strong); font-size: 0.72rem; font-weight: 700;
+  box-shadow: var(--shadow);
+}
+
+/* ---------- phone: the whole game on one screen, nothing scrolls ---------- */
+@media (max-width: 720px) {
+  body[data-screen='game'] { overflow: hidden; }
+  .screen.game {
+    /* card size from the screen height: table (deck + 2 rows of slots) and hand are ~5.9 cards high,
+       everything else together ~400px */
+    --card-w: clamp(32px, min(17vw, calc((100dvh - 400px) / 5.9)), 72px);
+    height: 100dvh; min-height: 0; overflow: hidden;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    gap: 6px;
+    padding: max(6px, env(safe-area-inset-top)) 8px max(6px, env(safe-area-inset-bottom));
+  }
+  .game .topbar { flex-wrap: nowrap; gap: 8px; }
+  .game .topbar > .muted { display: none; } /* the room code, it is in the lobby */
+  .game .status-text { order: 0; flex: 1 1 auto; font-size: 0.9rem; line-height: 1.2; text-align: left; }
+  .game .topbar .btn { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; }
+
+  /* all seats in one line without scrolling: small avatars, the card count, the role by border and icon */
+  .game .opponents { overflow: visible; gap: 1px; padding: 8px 0 0; }
+  .game .opponents > :first-child, .game .opponents > :last-child { margin: 0; }
+  .game .opponents .seat { flex: 1 1 0; min-width: 0; max-width: 88px; padding: 3px 1px; gap: 0; border-width: 1.5px; }
+  .game .seat-avatar .avatar { width: 26px; height: 26px; }
+  .game .role-icon { width: 15px; height: 15px; right: -6px; bottom: -4px; padding: 2px; }
+  .game .seat-name { font-size: 0.72rem; line-height: 1.2; }
+  .game .seat-info { font-size: 0.72rem; line-height: 1.1; }
+  .game .seat-role, .game .seat-cards-word { display: none; }
+  .game .seat-cards::before {
+    content: ''; display: inline-block; width: 7px; height: 10px; margin-right: 3px; vertical-align: -1px;
+    border: 1.5px solid currentColor; border-radius: 2px;
+  }
+  .game .seat .tag { font-size: 0.6rem; padding: 0 4px; }
+  .game .seat-done { top: -8px; right: -4px; width: 17px; height: 17px; padding: 0; display: grid; place-items: center; font-size: 0.65rem; }
+  .game .seat-done-word { display: none; }
+  .game .turn-arrow { font-size: 0.75rem; flex: none; width: 6px; text-align: center; }
+  .game .turn-wrap { font-size: 0.7rem; width: 9px; }
+  .game .turn-hint { font-size: 0.72rem; line-height: 1.25; margin: 0; }
+
+  /* table: deck next to the pile text in one line, then the 6 spots in 3 x 2 */
+  .game .table { padding: 8px; gap: 6px; min-height: 0; justify-content: center; }
+  .game .deck p { font-size: 0.75rem; }
+  .game .card-back { font-size: 0.95rem; border-width: 2px; }
+  .game .slots { gap: 4px 6px; flex: none; align-content: center; }
+  .game .slot { width: calc(var(--card-w) + 12px); height: calc(var(--card-w) * 1.45 + 14px); }
+  .game .slot .card-top { left: 10px; top: 12px; }
+
+  /* my row: role, sort and the action buttons in one line, the chat below; my name is in the seat row */
+  .game .me { gap: 6px; }
+  .game .me-info > .avatar, .game .me-info > span:not(.tag) { display: none; }
+  .game .me .btn { min-height: 34px; padding: 4px 12px; }
+  .game .chat { flex: 1 1 100%; max-width: none; order: 3; }
+  .game .chat-input { padding: 5px 8px; }
+  .game .hint { display: none; }
+  .game .hand { padding: 14px 4px 0; min-height: calc(var(--card-w) * 1.45 + 14px); }
+  .game .hand-card.selected { transform: translateY(-12px); }
+
+  /* notices at the top, small, so they never cover the cards */
+  .toasts { top: max(8px, env(safe-area-inset-top)); bottom: auto; gap: 4px; }
+  .toast { padding: 6px 12px; font-size: 0.85rem; }
+  .bubble { max-width: 66vw; font-size: 0.92rem; padding: 4px 10px 5px; border-width: 2px; }
+  .bubble-name { display: block; font-size: 0.68rem; font-weight: 700; color: #5a6875; line-height: 1.2; }
+}

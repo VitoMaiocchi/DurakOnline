@@ -42,9 +42,12 @@ public:
     bool open() const { return open_; } // listed on everybody's home screen, anyone can join
     std::vector<std::string> playerNames() const; // in seating order
     bool hasAccount(const std::string& user_id) const;
+    ClientID clientOfAccount(const std::string& user_id) const; // 0 if the account is not in the room
+    bool isOffline(ClientID client) const { return offline_.count(client) > 0; }
     bool isEmpty() const { return players_.empty(); }
     bool isFull() const { return players_.size() >= DurakServer::MAX_PLAYERS; }
     bool gameRunning() const { return game_ != nullptr; }
+    bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size(); }
 
     /**
      * @brief Text of the warning for players who left a ranked game (it counted as a loss).

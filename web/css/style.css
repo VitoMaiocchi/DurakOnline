@@ -444,11 +444,72 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .rating-card { display: grid; gap: 2px; }
 .rating-card strong { font-family: var(--font-mono); font-size: 1.4rem; }
 
-.chart { margin: 0; }
-.chart svg { width: 100%; height: 140px; display: block; border-radius: var(--radius-sm); background: var(--sunk); }
-.chart-line { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.chart-base { stroke: var(--line); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
-.chart figcaption { margin-top: 4px; }
+/* rating over time (web/js/chart.js, like the chart on Durak Ranked) */
+.rating-chart { display: grid; gap: 6px; color: var(--accent); }
+.chart-peak-line { display: flex; align-items: center; gap: 8px; margin: 0; }
+.chart-peak-line b { color: var(--text); font-variant-numeric: tabular-nums; }
+.peak-key {
+  flex: none; width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid var(--peak); background: var(--chart-bg);
+  box-shadow: inset 0 0 0 2px var(--chart-bg), inset 0 0 0 6px var(--peak);
+}
+.chart-readout {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  min-height: 2.4em; padding: 6px 10px; border-radius: var(--radius-sm);
+  background: var(--sunk); color: var(--muted); font-size: 0.875rem;
+}
+.readout-value { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.readout-value b { font-size: 1.0625rem; color: var(--text); }
+.rating-chart > .muted { margin: 0; }
+.chart-plot {
+  width: 100%; border-radius: var(--radius-sm); background: var(--chart-bg);
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.chart-plot:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.chart-plot svg { display: block; overflow: visible; cursor: crosshair; }
+.chart-grid line { stroke: var(--line); stroke-width: 1; opacity: 0.6; shape-rendering: crispEdges; }
+.chart-axis { stroke: var(--line-strong); stroke-width: 1; shape-rendering: crispEdges; }
+.chart-labels text { fill: var(--muted); font-size: 12px; font-family: var(--font); font-variant-numeric: tabular-nums; }
+.chart-area { fill: currentColor; opacity: 0.1; stroke: none; }
+.chart-line { fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.chart-dots circle { fill: currentColor; }
+.chart-dots circle.start { fill: var(--chart-bg); stroke: currentColor; stroke-width: 1.5; }
+.chart-peak circle { fill: var(--chart-bg); stroke: var(--peak); stroke-width: 2.5; }
+.chart-peak circle.core { fill: var(--peak); stroke: none; }
+.chart-guide { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-selected { fill: currentColor; stroke: var(--chart-bg); stroke-width: 2; }
+:root { --chart-bg: #fff; --peak: #b8862b; }
+
+/* player names that open the player sheet */
+.name-link {
+  border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: 700;
+  cursor: pointer; text-decoration: underline; text-decoration-color: var(--line);
+  text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+.name-link:hover { text-decoration-color: currentColor; }
+
+/* player sheet (a modal dialog) */
+.sheet {
+  width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
+  padding: 18px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--sheet-bg); color: var(--text); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.3);
+}
+.sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sheet-head h2 { margin: 0; font-size: 1.4rem; overflow: hidden; text-overflow: ellipsis; }
+.sheet-body { display: grid; gap: 12px; }
+.sheet-body > p { margin: 0; }
+:root { --sheet-bg: #fff; }
+
+/* invites from friends (home) and inviting friends (lobby) */
+.invites { display: grid; gap: 8px; margin-top: 16px; }
+.invite-card {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; border: 2px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-tint);
+}
+.invite-text { flex: 1 1 200px; }
+.lobby-friends { margin: 8px 0 4px; }
+.lobby-friends .player-list { margin: 8px 0 0; }
 
 .friend-add { display: grid; gap: 6px; }
 .friend-add label { font-weight: 700; font-size: 0.95rem; }
@@ -693,7 +754,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 [data-theme='classic'] .chip { border-color: #000; }
 [data-theme='classic'] .delta-up,
 [data-theme='classic'] .delta-down { color: #000; }   /* the + / − sign carries it; green on red is hard to read */
-[data-theme='classic'] .chart svg { background: rgba(0, 0, 0, 0.08); }
+[data-theme='classic'] { --chart-bg: rgba(0, 0, 0, 0.08); --peak: #fff; --sheet-bg: #de5d5d; }
+[data-theme='classic'] .rating-chart { color: #000; }
+[data-theme='classic'] .chart-grid line { stroke: rgba(0, 0, 0, 0.25); }
+[data-theme='classic'] .chart-labels text { fill: #311414; }
+[data-theme='classic'] .chart-dots circle.start,
+[data-theme='classic'] .chart-peak circle,
+[data-theme='classic'] .chart-selected { fill: #de5d5d; }
+[data-theme='classic'] .chart-peak circle.core { fill: #fff; }
+[data-theme='classic'] .sheet { border: 0; }
+[data-theme='classic'] .invite-card { border-color: #000; background: rgba(0, 0, 0, 0.1); }
 [data-theme='classic'] .signin-form a { color: #000; }
 [data-theme='classic'] .tag-account { background: #000; color: #fff; }
 [data-theme='classic'] .tag-ranked { background: #000; color: #fff; }
@@ -744,3 +814,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 [data-theme='classic'] .ranked-choice .muted { text-transform: none; letter-spacing: 0; }
 .from-ranked { margin: 0 0 10px; font-weight: 700; }
+[data-theme='cards'] { --chart-bg: #fffdf7; --sheet-bg: #fffdf7; }
+
+/* "Sign in with Durak Ranked" next to "Use password" */
+.account-buttons { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }

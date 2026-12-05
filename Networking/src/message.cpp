@@ -11,6 +11,7 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_ACTION_EVENT:
         case MESSAGETYPE_CLIENT_CONNECT_EVENT:
         case MESSAGETYPE_CLIENT_AUTH_EVENT:
+        case MESSAGETYPE_CLIENT_INVITE_EVENT:
             return true;
         default:
             return false;
@@ -103,6 +104,12 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_TIMER_EVENT:
             message = std::make_unique<TimerEvent>();
+        break;
+        case MESSAGETYPE_CLIENT_INVITE_EVENT:
+            message = std::make_unique<ClientInviteEvent>();
+        break;
+        case MESSAGETYPE_INVITE_NOTIFY:
+            message = std::make_unique<InviteNotify>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -522,4 +529,41 @@ TimerEvent::TimerEvent() {messageType = MESSAGETYPE_TIMER_EVENT;}
 void TimerEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {}
 void TimerEvent::fromJson(const rapidjson::Value& obj) {
     throw std::runtime_error("internal message"); // never parsed from the network
+}
+
+ClientInviteEvent::ClientInviteEvent() {messageType = MESSAGETYPE_CLIENT_INVITE_EVENT;}
+void ClientInviteEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("user_id", rapidjson::Value(user_id.c_str(), allocator), allocator);
+}
+void ClientInviteEvent::fromJson(const rapidjson::Value& obj) {
+    if(!obj.HasMember("user_id") || !obj["user_id"].IsString()) {
+        throw std::runtime_error("'user_id' missing or not a string");
+    }
+    user_id.assign(obj["user_id"].GetString(), obj["user_id"].GetStringLength());
+    // a UUID: 8-4-4-4-12 hex digits, nothing else
+    if(user_id.size() != 36) {
+        throw std::runtime_error("invalid user id");
+    }
+    for(std::size_t i = 0; i < user_id.size(); ++i) {
+        const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+        const unsigned char c = user_id[i];
+        if(dash ? c != '-' : !std::isxdigit(c)) {
+            throw std::runtime_error("invalid user id");
+        }
+        user_id[i] = static_cast<char>(std::tolower(c)); // Supabase writes user ids in lowercase
+    }
+}
+
+InviteNotify::InviteNotify() {messageType = MESSAGETYPE_INVITE_NOTIFY;}
+void InviteNotify::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("room", rapidjson::Value(room.c_str(), allocator), allocator);
+    content.AddMember("ranked", ranked, allocator);
+    content.AddMember("from_name", rapidjson::Value(from_name.c_str(), allocator), allocator);
+    content.AddMember("from_user_id", rapidjson::Value(from_user_id.c_str(), allocator), allocator);
+}
+void InviteNotify::fromJson(const rapidjson::Value& obj) {
+    room = obj["room"].GetString();
+    ranked = obj["ranked"].GetBool();
+    from_name = obj["from_name"].GetString();
+    from_user_id = obj["from_user_id"].GetString();
 }

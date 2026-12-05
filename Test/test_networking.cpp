@@ -141,6 +141,29 @@ TEST(Accounts, ClientsCannotForgeAuthResults) {
     EXPECT_EQ(deserialiseMessage(R"({"message_type":18,"content":{"ok":true,"user_id":"x","username":"Vito"}})"), nullptr);
 }
 
+TEST(Messages, InviteNeedsAValidUserId) {
+    auto ok = deserialiseMessage(R"({"message_type":20,"content":{"user_id":"1A2B3C4D-0000-4000-8000-00000000ABCD"}})");
+    ASSERT_NE(ok, nullptr);
+    auto* invite = dynamic_cast<ClientInviteEvent*>(ok.get());
+    ASSERT_NE(invite, nullptr);
+    EXPECT_EQ(invite->user_id, "1a2b3c4d-0000-4000-8000-00000000abcd"); // lowercase, like Supabase
+    const char* bad[] = {
+        R"({"message_type":20,"content":{}})",
+        R"({"message_type":20,"content":{"user_id":42}})",
+        R"({"message_type":20,"content":{"user_id":"not-a-uuid"}})",
+        R"({"message_type":20,"content":{"user_id":"1a2b3c4d-0000-4000-8000-00000000abcg"}})",
+        R"({"message_type":20,"content":{"user_id":"1a2b3c4d00000-4000-8000-00000000abcd"}})",
+        R"({"message_type":20,"content":{"user_id":"1a2b3c4d-0000-4000-8000-00000000abcd\""}})",
+    };
+    for(const char* text : bad) EXPECT_EQ(deserialiseMessage(text), nullptr) << text;
+}
+
+TEST(Messages, ClientsCannotSendInvitesToOthers) {
+    // only the server sends invites to players; a client can only ask the server to invite someone
+    EXPECT_TRUE(isClientToServerMessage(MESSAGETYPE_CLIENT_INVITE_EVENT));
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_INVITE_NOTIFY));
+}
+
 TEST(Messages, ClientsCannotSendTimerEvents) {
     // a forged timer event could end other players' ranked games early
     EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_TIMER_EVENT));

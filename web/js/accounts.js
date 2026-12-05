@@ -97,6 +97,90 @@ export async function signIn(username, password) {
   return session;
 }
 
+/////////////////////////
+// "Sign in with Durak Ranked": no password if you are signed in on the Durak Ranked website
+/////////////////////////
+//
+// 1. We send the player to Durak Ranked with ?online_signin=<state>, a random value kept in this
+//    tab's sessionStorage (together with our own ?room=… etc. to come back to).
+// 2. Durak Ranked (signed in, or after signing in there) gets a one-time sign-in code from its
+//    online-signin Edge Function and sends the player back to us: /#ranked_signin=<code>&state=<state>
+// 3. We accept the code only if the state is ours (so nobody can sign us in to their account with
+//    a link), exchange it at Durak Ranked for our own session, and remove it from the address.
+
+const SIGNIN_KEY = 'durak.rankedSignIn';
+const SIGNIN_STATE = /^[A-Za-z0-9_-]{22,64}$/;
+const SIGNIN_CODE = /^[A-Za-z0-9_-]{20,200}$/;
+
+/** The Durak Ranked website (from the sign-up link), or '' if there is none. */
+export function rankedSite() {
+  try {
+    const site = new URL(config?.signup ?? '');
+    return site.protocol === 'https:' || site.hostname === 'localhost' ? site.origin : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Goes to Durak Ranked to sign in there (or straight back, if already signed in there). */
+export function startRankedSignIn() {
+  const site = rankedSite();
+  if (!site) throw new Error('Durak Ranked is not available on this server.');
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const signInState = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  try {
+    sessionStorage.setItem(SIGNIN_KEY, JSON.stringify({ state: signInState, search: location.search }));
+  } catch {
+    throw new Error('Your browser blocks storage for this site, so this sign-in can not work. Use your password.');
+  }
+  location.assign(`${site}/?online_signin=${signInState}`);
+}
+
+/**
+ * Takes a sign-in code that Durak Ranked sent back (and removes it from the address).
+ * Returns null if there is none, { code } or { error }.
+ */
+export function takeRankedSignInCode() {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  if (!fragment.has('ranked_signin')) return null;
+  let started = null;
+  try {
+    started = JSON.parse(sessionStorage.getItem(SIGNIN_KEY) ?? 'null');
+    sessionStorage.removeItem(SIGNIN_KEY);
+  } catch { /* ignore */ }
+  // back to the address we left from (e.g. ?room=…), without the code
+  const search = typeof started?.search === 'string' && started.search.length < 200 ? started.search : '';
+  history.replaceState(history.state, '', `${location.pathname}${search}`);
+
+  const code = fragment.get('ranked_signin') ?? '';
+  const state = fragment.get('state') ?? '';
+  if (!started || !SIGNIN_STATE.test(state) || state !== started.state) {
+    return { error: 'That sign-in was not started here. Please sign in again.' };
+  }
+  if (!SIGNIN_CODE.test(code)) return { error: 'Durak Ranked sent an invalid sign-in. Please try again.' };
+  return { code };
+}
+
+/** Exchanges the one-time code from Durak Ranked for our own session. */
+export async function signInWithCode(code) {
+  if (!config) throw new Error('Accounts are not available on this server.');
+  let response;
+  try {
+    response = await fetch(`${config.url}/auth/v1/verify`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ type: 'magiclink', token_hash: code }),
+    });
+  } catch {
+    throw new Error('Could not reach Durak Ranked. Check your connection.');
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error('That sign-in has expired or was already used. Please sign in again.');
+  const session = sessionFrom(body);
+  store(session);
+  return session;
+}
+
 async function refresh(session) {
   const response = await fetch(`${config.url}/auth/v1/token?grant_type=refresh_token`, {
     method: 'POST',

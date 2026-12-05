@@ -18,6 +18,26 @@ Durak Online server ── GET /auth/v1/user, GET /rest/v1/profiles ──▶ Su
 
 - **The password only goes to Durak Ranked.** The game server only gets the access token. It checks the token with Supabase in a background thread, never stores or logs it, and remembers "this session = this account" until the session ends.
 - **Signing in or out is only possible outside a room,** so a player's identity can't change mid-game.
+
+### Sign in with Durak Ranked (no password)
+
+Players who are already signed in on the Durak Ranked website don't type their password again:
+
+```
+Durak Online ── /?online_signin=<random state> ──▶ Durak Ranked website (signs in there if needed)
+Durak Ranked website ── its own session ──▶ "online-signin" Edge Function ──▶ one-time sign-in code
+Durak Ranked website ── https://durakonline.ch/#ranked_signin=<code>&state=<state> ──▶ Durak Online
+Durak Online ── POST /auth/v1/verify (the code) ──▶ Supabase ──▶ its own access + refresh token
+```
+
+- **The code is the token hash of a Supabase magic link.** No email is sent. It works once and expires.
+- **It only goes to Durak Online.** The address is fixed in the Durak Ranked website (`VITE_DURAK_ONLINE_URL`), and the code travels in the URL fragment, which is never sent to a server. Durak Online removes it from the address straight away.
+- **Durak Online only accepts a code it asked for.** The random state is kept in that browser tab, so nobody can sign someone in to *their* account with a link.
+- **Each site keeps its own sign-in,** so signing out on one doesn't sign out the other.
+- Durak Ranked's **Online** button (`/?ranked=1`) uses it automatically, once per tab.
+- The function is rate-limited to 20 sign-ins per player per 10 minutes. It must be deployed with `--no-verify-jwt` because the browser's CORS check sends no token, and it checks the session itself:
+  `supabase functions deploy online-signin --no-verify-jwt` (in the Durak Ranked project folder). It uses the same `DURAK_ALLOWED_ORIGINS` secret as `username-signin`.
+- The password sign-in stays available under **Use password**.
 - **The server only needs Durak Ranked's public key,** the same one Durak Ranked's website ships to every browser. Never configure the **service role key** on the Durak Online server.
 
 ## Setup

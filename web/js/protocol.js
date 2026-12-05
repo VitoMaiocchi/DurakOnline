@@ -19,6 +19,9 @@ export const MessageType = Object.freeze({
   // 14, 15: server internal
   CLIENT_AUTH_EVENT: 16,
   AUTH_UPDATE: 17,
+  // 18, 19: server internal
+  CLIENT_INVITE_EVENT: 20,
+  INVITE_NOTIFY: 21,
 });
 
 export const GameState = Object.freeze({
@@ -73,6 +76,7 @@ function encode(type, content) {
 export const outgoing = {
   connect: (username, room, ranked = false) => encode(MessageType.CLIENT_CONNECT_EVENT, { username, room, ranked }),
   auth: (accessToken) => encode(MessageType.CLIENT_AUTH_EVENT, { access_token: accessToken }),
+  invite: (userId) => encode(MessageType.CLIENT_INVITE_EVENT, { user_id: userId }),
   action: (action) => encode(MessageType.CLIENT_ACTION_EVENT, { action }),
   playCards: (cards, slot) => encode(MessageType.PLAYCARD_EVENT, { cards, slot }),
 };

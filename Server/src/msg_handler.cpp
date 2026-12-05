@@ -12,6 +12,13 @@ Message handler: routes every incoming message to the room of the client.
 Joining (creating) rooms and validating names happens here, everything else
 is handled by the Room (room.cpp).
 
+Invites: a signed-in player in a room can invite a Durak Ranked friend (ClientInviteEvent). The
+server sends the invite to every session of that account that is signed in and not in a room.
+The server does not know who is friends with whom; the invited player's web client checks the
+friendship with its own Durak Ranked sign-in and ignores invites from anyone else. The answer to
+the sender is the same whether the friend is online or not, so invites can not be used to find
+out who is online.
+
 Accounts: a session can sign in with a Durak Ranked account (ClientAuthEvent). The token
 is checked in the background (accounts.cpp); once the AuthResultEvent comes back the
 session plays under its Durak Ranked username. Guests can play casual rooms only.
@@ -39,6 +46,11 @@ namespace {
     constexpr int AUTH_ATTEMPTS = 5;
     constexpr std::chrono::seconds AUTH_WINDOW{60};
     std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> auth_attempts;
+
+    // room invites per session: at most INVITES per INVITE_WINDOW
+    constexpr int INVITES = 10;
+    constexpr std::chrono::seconds INVITE_WINDOW{60};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> invite_attempts;
 
     void popup(ClientID client, const std::string& text) {
         PopupNotify message;
@@ -176,14 +188,52 @@ namespace {
         Network::sendMessage(std::make_unique<AuthUpdate>(update), client);
     }
 
-    bool allowAuthAttempt(ClientID client) {
+    // at most `limit` attempts per `window` for one session
+    bool allowAttempt(std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>>& attempts,
+                      ClientID client, int limit, std::chrono::seconds window) {
         const auto now = std::chrono::steady_clock::now();
-        auto& [count, since] = auth_attempts[client];
-        if(count == 0 || now - since > AUTH_WINDOW) {
+        auto& [count, since] = attempts[client];
+        if(count == 0 || now - since > window) {
             count = 0;
             since = now;
         }
-        return ++count <= AUTH_ATTEMPTS;
+        return ++count <= limit;
+    }
+
+    bool allowAuthAttempt(ClientID client) {
+        return allowAttempt(auth_attempts, client, AUTH_ATTEMPTS, AUTH_WINDOW);
+    }
+
+    void handleInvite(ClientID client, const ClientInviteEvent& event) {
+        Room* room = roomOf(client);
+        const auto sender = accounts.find(client);
+        if(!room || sender == accounts.end()) {
+            return; // only signed-in players in a room can invite
+        }
+        if(!allowAttempt(invite_attempts, client, INVITES, INVITE_WINDOW)) {
+            popup(client, "Too many invites. Wait a minute.");
+            return;
+        }
+        if(event.user_id == sender->second.user_id) {
+            return;
+        }
+        if(room->hasAccount(event.user_id)) {
+            popup(client, "Your friend is already in this room.");
+            return;
+        }
+
+        InviteNotify invite;
+        invite.room = room->code();
+        invite.ranked = room->ranked();
+        invite.from_name = sender->second.username;
+        invite.from_user_id = sender->second.user_id;
+        for(const auto& [other, account] : accounts) {
+            if(other != client && account.user_id == event.user_id && !roomOf(other)) {
+                Network::sendMessage(std::make_unique<InviteNotify>(invite), other);
+            }
+        }
+        // the same answer whether the friend is online or not (see the comment at the top)
+        popup(client, "Invite sent. Your friend sees it if Durak Online is open; otherwise send them the invite link.");
     }
 
     void handleAuth(ClientID client, const ClientAuthEvent& event) {
@@ -250,6 +300,10 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             handleAuth(client, *dynamic_cast<ClientAuthEvent*>(msg_r.get()));
             break;
 
+        case MESSAGETYPE_CLIENT_INVITE_EVENT:
+            handleInvite(client, *dynamic_cast<ClientInviteEvent*>(msg_r.get()));
+            break;
+
         case MESSAGETYPE_AUTH_RESULT_EVENT:
             handleAuthResult(client, *dynamic_cast<AuthResultEvent*>(msg_r.get()));
             break;
@@ -259,6 +313,7 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             accounts.erase(client);
             auth_pending.erase(client);
             auth_attempts.erase(client);
+            invite_attempts.erase(client);
             if(!room) break;
             client_room.erase(client);
             room->leave(client);

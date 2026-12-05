@@ -6,10 +6,11 @@ import {
 } from './protocol.js';
 import { THEMES, readTheme, applyTheme, saveTheme } from './theme.js';
 import { h } from './dom.js';
-import { rankingsTab, profileTab, friendsTab, historyTab } from './tabs.js';
+import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
 import {
   loadAccountConfig, accountsAvailable, signupUrl, hasStoredSession,
   signIn, signOut, freshAccessToken, forgetSession,
+  rankedSite, startRankedSignIn, takeRankedSignInCode, signInWithCode,
 } from './accounts.js';
 
 // Security note: everything that comes from other players (names) is inserted with
@@ -23,7 +24,7 @@ const state = {
   status: 'connecting',      // connection status
   myId: 0,
   screen: 'login',           // login | lobby | game | gameover | durak
-  tab: 'play',               // on the login screen: play | rankings | profile | friends | history
+  tab: 'play',               // on the login screen: play | history | rankings | friends | profile
   joining: false,            // waiting for the server to accept create/join
   room: '',
   rankedRoom: false,         // ranked rooms: Durak Ranked accounts only
@@ -46,6 +47,10 @@ const state = {
   actions: { ok: false, pick_up: false, pass_on: false },
   selected: new Set(),
   sortByRank: false,
+  // invites from friends into their rooms: [{ room, ranked, fromName, at }] (shown on the home screen)
+  invites: [],
+  // your Durak Ranked friends, for inviting them in the lobby (loaded once per room)
+  friends: { list: null, loading: false, error: '', invited: new Map() },
   // Durak Ranked account of this session (as confirmed by the game server)
   account: { available: false, signedIn: false, username: '', busy: false, autoTriedFor: 0 },
 };
@@ -116,6 +121,7 @@ function resetToLogin() {
   Object.assign(state, {
     screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, players: new Map(), ready: new Set(),
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(),
+    friends: { list: null, loading: false, error: '', invited: new Map() },
   });
   resetGame();
   setRoomInUrl('');
@@ -159,6 +165,49 @@ async function authenticate() {
     state.account.busy = false; // not connected: autoSignIn runs again on the next session
     render();
   }
+}
+
+// "Sign in with Durak Ranked" (see accounts.js): off to the Durak Ranked website and back
+function goSignInAtRanked() {
+  try {
+    startRankedSignIn();
+  } catch (error) {
+    toast(error instanceof Error ? error.message : 'Sign-in failed.');
+    loginView?.openSignIn();
+  }
+}
+
+// back from Durak Ranked with a one-time sign-in code: exchange it for our own sign-in
+async function finishRankedSignIn(returned) {
+  if (returned.error) {
+    toast(returned.error);
+    return;
+  }
+  state.account.busy = true;
+  render();
+  try {
+    await signInWithCode(returned.code);
+    state.account.busy = false;
+    autoSignIn(); // continues as with a saved sign-in (now, or once connected)
+  } catch (error) {
+    state.account.busy = false;
+    toast(error instanceof Error ? error.message : 'Sign-in failed.');
+  }
+  render();
+}
+
+// Coming from Durak Ranked's "Online" button (?ranked=1) and not signed in here: sign in there
+// automatically (Durak Ranked sends the player straight back). Once per tab, so it never loops.
+const AUTO_RANKED_KEY = 'durak.rankedAutoSignIn';
+function autoSignInFromRanked() {
+  if (new URLSearchParams(location.search).get('ranked') !== '1' || hasStoredSession() || !rankedSite()) return;
+  try {
+    if (sessionStorage.getItem(AUTO_RANKED_KEY)) return;
+    sessionStorage.setItem(AUTO_RANKED_KEY, '1');
+  } catch {
+    return;
+  }
+  goSignInAtRanked();
 }
 
 // a saved sign-in is reused automatically, once per server session
@@ -247,6 +296,10 @@ function handleMessage({ message_type: type, content: c }) {
       state.idle = c.idle ?? [];
       break;
 
+    case MessageType.INVITE_NOTIFY:
+      receiveInvite(c);
+      return; // renders itself once the friendship is checked
+
     case MessageType.AVAILABLE_ACTION_UPDATE:
       state.actions = { ok: !!c.ok, pick_up: !!c.pick_up, pass_on: !!c.pass_on };
       break;
@@ -255,6 +308,115 @@ function handleMessage({ message_type: type, content: c }) {
       return; // unknown message: ignore
   }
   render();
+}
+
+/////////////////////////
+// invites from friends
+/////////////////////////
+
+const INVITE_MAX_AGE_MS = 10 * 60 * 1000;
+const ROOM_CODE = /^[A-Z2-9]{6}$/;
+
+// The server sends invites from any signed-in player; we only show those from real friends,
+// checked with our own Durak Ranked sign-in.
+async function receiveInvite(c) {
+  if (state.screen !== 'login' || !state.account.signedIn) return;
+  if (typeof c.room !== 'string' || !ROOM_CODE.test(c.room) || typeof c.from_name !== 'string') return;
+  try {
+    if (!(await isFriend(String(c.from_user_id)))) return;
+  } catch {
+    return; // could not check: better no invite than one from a stranger
+  }
+  const now = Date.now();
+  state.invites = state.invites.filter((i) => i.room !== c.room && now - i.at < INVITE_MAX_AGE_MS);
+  state.invites.unshift({ room: c.room, ranked: c.ranked === true, fromName: c.from_name.slice(0, 22), at: now });
+  state.invites.length = Math.min(state.invites.length, 3);
+  toast(`${c.from_name} invites you to their room.`);
+  render();
+}
+
+function joinInvite(invite) {
+  state.invites = state.invites.filter((i) => i !== invite);
+  state.joining = true;
+  send(outgoing.connect(state.account.username, invite.room, false));
+  render();
+}
+
+function inviteCards() {
+  const now = Date.now();
+  state.invites = state.invites.filter((i) => now - i.at < INVITE_MAX_AGE_MS);
+  if (!state.invites.length || !state.account.signedIn) return null;
+  return h('section', { class: 'invites', 'aria-label': 'Invites' }, state.invites.map((invite) =>
+    h('div', { class: 'invite-card' },
+      h('span', { class: 'invite-text' },
+        h('strong', {}, invite.fromName),
+        ` invites you to a ${invite.ranked ? 'ranked' : 'casual'} room`),
+      h('button', {
+        type: 'button', class: 'btn btn-primary btn-small', disabled: state.joining || state.status !== 'online',
+        onclick: () => joinInvite(invite),
+      }, 'Join'),
+      h('button', {
+        type: 'button', class: 'btn btn-ghost btn-small',
+        onclick: () => { state.invites = state.invites.filter((i) => i !== invite); render(); },
+      }, 'Not now'))));
+}
+
+// lobby: your friends with an Invite button
+const INVITE_AGAIN_MS = 30 * 1000;
+
+async function loadLobbyFriends() {
+  const friends = state.friends;
+  friends.loading = true;
+  friends.error = '';
+  try {
+    friends.list = await loadFriends();
+  } catch (error) {
+    friends.error = error instanceof Error ? error.message : 'Could not load your friends.';
+  }
+  friends.loading = false;
+  render();
+}
+
+function lobbyFriends() {
+  if (!state.account.available || !state.account.signedIn) return null;
+  const friends = state.friends;
+  if (!friends.list && !friends.loading && !friends.error) loadLobbyFriends();
+
+  let content;
+  if (friends.error) content = h('p', { class: 'muted small' }, friends.error);
+  else if (!friends.list) content = h('p', { class: 'muted small' }, 'Loading your friends…');
+  else if (!friends.list.length) {
+    content = h('p', { class: 'muted small' }, 'No Durak Ranked friends yet. Add them in the Friends tab, or send the invite link.');
+  } else {
+    const inRoom = new Set(state.players.values());
+    const now = Date.now();
+    content = h('ul', { class: 'player-list friend-invites' }, friends.list.map((friend) => {
+      const here = inRoom.has(friend.name); // signed-in players play under their Durak Ranked username
+      const invitedAt = friends.invited.get(friend.id) ?? 0;
+      const justInvited = now - invitedAt < INVITE_AGAIN_MS;
+      return h('li', { class: 'player-row' },
+        avatar(friend.name, 'avatar-small'),
+        h('span', { class: 'player-name' },
+          h('button', { type: 'button', class: 'name-link', onclick: () => openPlayerSheet(friend.id, friend.name, { toast }) },
+            friend.name)),
+        here
+          ? h('span', { class: 'tag tag-ok' }, 'in the room')
+          : h('button', {
+            type: 'button',
+            class: 'btn btn-secondary btn-small',
+            disabled: justInvited || state.status !== 'online',
+            onclick: () => {
+              friends.invited.set(friend.id, Date.now());
+              send(outgoing.invite(friend.id));
+              setTimeout(render, INVITE_AGAIN_MS + 50);
+              render();
+            },
+          }, justInvited ? 'Invited ✓' : 'Invite'));
+    }));
+  }
+  return h('section', { class: 'lobby-friends', 'aria-labelledby': 'lobby-friends-title' },
+    h('h2', { id: 'lobby-friends-title', class: 'tab-subtitle' }, 'Invite your friends'),
+    content);
 }
 
 /////////////////////////
@@ -465,24 +627,29 @@ function buildLogin() {
       h('a', { href: signup, target: '_blank', rel: 'noopener noreferrer' }, 'Create one at Durak Ranked'), '.')
     : null);
 
+  const rankedSignInButton = h('button', {
+    type: 'button',
+    class: 'btn btn-primary btn-small',
+    onclick: () => goSignInAtRanked(),
+  }, 'Sign in with Durak Ranked');
   const showSignInButton = h('button', {
     type: 'button',
-    class: 'btn btn-secondary btn-small',
+    class: 'btn btn-ghost btn-small',
     onclick: () => {
       signInForm.hidden = !signInForm.hidden;
       if (!signInForm.hidden) userInput.focus();
       loginView?.update();
     },
-  }, 'Sign in');
+  }, 'Use password');
   const guestRow = h('div', { class: 'account-row' },
     h('span', { class: 'account-text' }, 'Playing as a guest. Have a Durak Ranked account?'),
-    showSignInButton);
+    h('span', { class: 'account-buttons' }, rankedSignInButton, showSignInButton));
   const accountBusy = h('p', { class: 'muted small', 'aria-live': 'polite' });
   // coming from Durak Ranked ("Create table" in Online mode): help the player into a ranked room
   const fromRanked = params.get('ranked') === '1';
   const fromRankedNote = h('p', { class: 'from-ranked' },
     'Welcome from Durak Ranked! Sign in with the same account, then create your ranked room.');
-  if (fromRanked) signInForm.hidden = false;
+  if (fromRanked && !rankedSite()) signInForm.hidden = false; // no Durak Ranked website to sign in at
   const accountSection = h('section', { class: 'account', 'aria-label': 'Durak Ranked account', hidden: true },
     fromRankedNote, signedInRow, guestRow, signInForm, accountBusy);
 
@@ -519,6 +686,8 @@ function buildLogin() {
       fromRankedNote.hidden = !fromRanked || signedIn;
       signedInRow.hidden = !signedIn;
       guestRow.hidden = signedIn || !signInForm.hidden;
+      rankedSignInButton.hidden = !rankedSite();
+      rankedSignInButton.disabled = busy;
       if (signedIn) signInForm.hidden = true;
       accountName.textContent = username;
       signInButton.disabled = busy || offline;
@@ -536,12 +705,12 @@ function buildLogin() {
 
 // Home screen: Play (create / join a room) and the Durak Ranked tabs. The tabs are only shown when
 // this server has Durak Ranked accounts switched on; their pages need a signed-in player.
-const TABS = [
+const TABS = [ // the order of Durak Ranked: Home, History, Rankings, Friends, Profile
   { id: 'play', label: 'Play' },
-  { id: 'rankings', label: 'Rankings', build: rankingsTab, signedOut: 'the rankings' },
-  { id: 'profile', label: 'Profile', build: profileTab, signedOut: 'your ratings and rating chart' },
-  { id: 'friends', label: 'Friends', build: friendsTab, signedOut: 'your friends' },
   { id: 'history', label: 'History', build: historyTab, signedOut: 'your game history' },
+  { id: 'rankings', label: 'Rankings', build: rankingsTab, signedOut: 'the rankings' },
+  { id: 'friends', label: 'Friends', build: friendsTab, signedOut: 'your friends' },
+  { id: 'profile', label: 'Profile', build: profileTab, signedOut: 'your ratings and rating chart' },
 ];
 
 function buildHome() {
@@ -580,18 +749,24 @@ function buildHome() {
   function signedOutPage(tab) {
     return h('section', { class: 'tab-page' },
       h('p', { class: 'empty-note' }, `Sign in with your Durak Ranked account to see ${tab.signedOut}.`),
-      h('button', {
+      h('div', { class: 'login-buttons' }, h('button', {
         type: 'button',
         class: 'btn btn-primary',
+        onclick: () => goSignInAtRanked(),
+      }, 'Sign in with Durak Ranked'),
+      h('button', {
+        type: 'button',
+        class: 'btn btn-ghost',
         onclick: () => {
           selectTab('play');
           loginView?.openSignIn();
         },
-      }, 'Sign in'));
+      }, 'Use password')));
   }
 
+  const invitesBox = h('div', {});
   const root = h('main', { class: 'screen login' },
-    h('div', { class: 'panel login-panel' }, logo(), tabBar, content));
+    h('div', { class: 'panel login-panel' }, logo(), invitesBox, tabBar, content));
 
   return {
     root,
@@ -606,6 +781,8 @@ function buildHome() {
         button.tabIndex = selected ? 0 : -1;
       });
       content.setAttribute('aria-labelledby', `tab-${state.tab}`);
+      const cards = inviteCards();
+      invitesBox.replaceChildren(...(cards ? [cards] : []));
 
       // a tab page is built (and its data loaded) when it is opened, or when the player signs in or out
       const signedIn = state.account.signedIn;
@@ -688,6 +865,7 @@ function buildLobby() {
           leaveButton())),
       list,
       h('p', { class: 'muted' }, hint),
+      lobbyFriends(),
       state.rankedRoom ? h('p', { class: 'muted small' }, 'Ranked room: only players signed in with Durak Ranked can join.') : null,
       h('button', {
         type: 'button',
@@ -872,10 +1050,13 @@ function buildGameOver() {
 /////////////////////////
 
 applyTheme(readTheme());
+const rankedSignInReturn = takeRankedSignInCode(); // before the first render: it restores ?room=…
 render();
 connection.connect();
 loadAccountConfig().then(() => {
   state.account.available = accountsAvailable();
+  if (rankedSignInReturn) finishRankedSignIn(rankedSignInReturn);
+  else autoSignInFromRanked();
   if (homeView) { // the sign-in form needs the sign-up link from the config
     loginView = null;
     homeView = null;

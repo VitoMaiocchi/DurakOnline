@@ -37,6 +37,9 @@ enum MessageType {
     MESSAGETYPE_AUTH_UPDATE, // Server to Client: whether the session is signed in, and as whom
     MESSAGETYPE_AUTH_RESULT_EVENT, // Server internal only: result of the background token check
     MESSAGETYPE_TIMER_EVENT, // Server internal only: once per second, for timeouts in the rooms
+    // inviting Durak Ranked friends into a room
+    MESSAGETYPE_CLIENT_INVITE_EVENT, // Client to Server: invite a friend (their Durak Ranked user id) into my room
+    MESSAGETYPE_INVITE_NOTIFY, // Server to Client: a friend invites you into their room
     MESSAGETYPE_count // keep last
 };
 
@@ -255,6 +258,28 @@ struct AuthResultEvent : public Message {
     bool token_rejected = false; // the token itself was invalid/expired (as opposed to Supabase being unreachable)
     std::string user_id;
     std::string username;
+};
+
+// client -> server: invite a Durak Ranked friend into the room I am in
+struct ClientInviteEvent : public Message {
+    ClientInviteEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string user_id; // Durak Ranked user id (a UUID, validated in fromJson)
+};
+
+// server -> client: a signed-in player invites you into their room. The web client only shows it
+// if the sender is really your friend (it checks that with your own Durak Ranked sign-in).
+struct InviteNotify : public Message {
+    InviteNotify();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string room;         // invite code
+    bool ranked = false;
+    std::string from_name;    // Durak Ranked username of the sender
+    std::string from_user_id; // Durak Ranked user id of the sender
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

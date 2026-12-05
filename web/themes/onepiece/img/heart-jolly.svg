@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- placeholder: Heart Pirates style flag, a grinning smiley over crossed bones (original drawing for Durak Online) -->
+  <g fill="#f5c400" stroke="#111" stroke-width="5" stroke-linejoin="round">
+    <g transform="rotate(40 100 100)">
+      <rect x="14" y="92" width="172" height="16" rx="8"/>
+      <circle cx="14" cy="92" r="10"/><circle cx="14" cy="108" r="10"/>
+      <circle cx="186" cy="92" r="10"/><circle cx="186" cy="108" r="10"/>
+    </g>
+    <g transform="rotate(-40 100 100)">
+      <rect x="14" y="92" width="172" height="16" rx="8"/>
+      <circle cx="14" cy="92" r="10"/><circle cx="14" cy="108" r="10"/>
+      <circle cx="186" cy="92" r="10"/><circle cx="186" cy="108" r="10"/>
+    </g>
+    <circle cx="100" cy="100" r="58"/>
+  </g>
+  <circle cx="100" cy="100" r="48" fill="none" stroke="#111" stroke-width="4"/>
+  <g fill="#111">
+    <ellipse cx="80" cy="86" rx="9" ry="13"/>
+    <ellipse cx="120" cy="86" rx="9" ry="13"/>
+    <path d="M66 108 q34 34 68 0 q-34 14 -68 0 z"/>
+  </g>
+  <path d="M66 108 q34 34 68 0" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round"/>
+</svg>

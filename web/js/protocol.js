@@ -1,6 +1,8 @@
 // Mirrors Networking/include/Networking/message.hpp and util.hpp.
 // The numeric values are the wire protocol: keep them in sync with the C++ enums.
 
+import { themeAsset } from './theme.js';
+
 export const MessageType = Object.freeze({
   TEST: 0,
   SEND_POPUP: 1,
@@ -54,12 +56,14 @@ const SUIT_SYMBOL = { clubs: '♣', spades: '♠', diamonds: '♦', hearts: '♥
 export function cardSuit(card) { return Math.floor(card / RANKS.length); }
 export function cardRank(card) { return card % RANKS.length; }
 
+// card pictures: the current design's (web/js/theme.js), or the default ones
 export function cardImage(card) {
-  return `/assets/cards/${RANKS[cardRank(card)]}_of_${SUITS[cardSuit(card)]}.png`;
+  const key = `${RANKS[cardRank(card)]}_of_${SUITS[cardSuit(card)]}`;
+  return themeAsset('cards', key, `/assets/cards/${key}.png`);
 }
 
 export function trumpImage(suit) {
-  return `/assets/cards/trump_of_${SUITS[suit]}.png`;
+  return themeAsset('trump', SUITS[suit], `/assets/cards/trump_of_${SUITS[suit]}.png`);
 }
 
 export function cardLabel(card) {

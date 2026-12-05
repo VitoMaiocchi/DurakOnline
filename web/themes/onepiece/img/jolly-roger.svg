@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- placeholder: skull with a straw hat over crossed bones (original drawing for Durak Online) -->
+  <g fill="#f8f1e0" stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round">
+    <g transform="rotate(35 100 120)">
+      <rect x="22" y="112" width="156" height="16" rx="8"/>
+      <circle cx="22" cy="112" r="11"/><circle cx="22" cy="128" r="11"/>
+      <circle cx="178" cy="112" r="11"/><circle cx="178" cy="128" r="11"/>
+    </g>
+    <g transform="rotate(-35 100 120)">
+      <rect x="22" y="112" width="156" height="16" rx="8"/>
+      <circle cx="22" cy="112" r="11"/><circle cx="22" cy="128" r="11"/>
+      <circle cx="178" cy="112" r="11"/><circle cx="178" cy="128" r="11"/>
+    </g>
+    <path d="M58 92 a42 42 0 0 1 84 0 v18 q0 14 -14 16 v14 h-56 v-14 q-14 -2 -14 -16 z"/>
+  </g>
+  <g fill="#1b1b1b">
+    <ellipse cx="84" cy="100" rx="11" ry="12"/>
+    <ellipse cx="116" cy="100" rx="11" ry="12"/>
+    <path d="M100 110 l-7 12 h14 z"/>
+    <rect x="84" y="128" width="4" height="12"/><rect x="98" y="128" width="4" height="12"/><rect x="112" y="128" width="4" height="12"/>
+  </g>
+  <!-- straw hat -->
+  <ellipse cx="100" cy="66" rx="72" ry="13" fill="#e9c46a" stroke="#1b1b1b" stroke-width="5"/>
+  <path d="M64 64 q0 -40 36 -40 q36 0 36 40 z" fill="#e9c46a" stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M66 52 q34 8 68 0 l2 12 q-36 6 -72 0 z" fill="#c8102e" stroke="#1b1b1b" stroke-width="4" stroke-linejoin="round"/>
+</svg>

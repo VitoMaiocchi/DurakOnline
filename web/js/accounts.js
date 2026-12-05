@@ -135,3 +135,44 @@ export async function signOut() {
 }
 
 export function forgetSession() { store(null); }
+
+// The Durak Ranked user id of the stored session (the "sub" of the access token). Only used to
+// mark "you" in lists; what the player may read is decided by the database, not by this value.
+export function currentUserId() {
+  const session = load();
+  if (!session) return '';
+  try {
+    const payload = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const sub = JSON.parse(atob(payload)).sub;
+    return typeof sub === 'string' ? sub : '';
+  } catch {
+    return '';
+  }
+}
+
+// Reads or changes Durak Ranked data as the signed-in player, through the same REST API the Durak
+// Ranked website uses. The database's row level security decides what the player may see and do.
+// path is relative to /rest/v1/ (e.g. "ratings?select=…" or "rpc/my_game_history").
+// With a body the request is a POST (used for the RPC functions).
+export async function rankedRequest(path, body) {
+  if (!config) throw new Error('Accounts are not available on this server.');
+  const token = await freshAccessToken();
+  if (!token) throw new Error('Please sign in again.');
+  let response;
+  try {
+    response = await fetch(`${config.url}/rest/v1/${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: headers(token),
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Could not reach Durak Ranked. Check your connection.');
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    // database errors are written for players (e.g. "No player with that username")
+    const message = data && typeof data.message === 'string' ? data.message : '';
+    throw new Error(message || 'Durak Ranked could not answer. Please try again.');
+  }
+  return data;
+}

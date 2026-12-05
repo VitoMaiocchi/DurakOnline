@@ -360,6 +360,102 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .tag-ranked { background: var(--accent); color: var(--on-accent); }
 .rules summary { cursor: pointer; font-weight: 700; }
 
+/* ---------- home tabs (Play + the Durak Ranked pages, web/js/tabs.js) ---------- */
+
+.panel-wide { max-width: 640px; }
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 18px 0 4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--sunk);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+.tab:hover { color: var(--text); }
+.tab[aria-selected='true'] { background: var(--accent); color: var(--on-accent); }
+.tab-content { margin-top: 12px; }
+.tab-page { display: grid; gap: 12px; }
+.tab-head h2 { margin: 0; font-size: 1.4rem; }
+.tab-head p { margin: 4px 0 0; }
+.tab-subtitle { margin: 10px 0 0; font-size: 1.05rem; }
+.empty-note { margin: 4px 0; }
+
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  min-height: 34px;
+  padding: 4px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+.rank-list, .history-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.rank-row, .history-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--sunk);
+}
+.rank-row.mine { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.rank-position { width: 2ch; text-align: right; font-weight: 700; color: var(--muted); flex: none; }
+.rank-name, .history-main, .friend-text { flex: 1; min-width: 0; display: grid; }
+.rank-name strong, .history-main strong, .friend-text strong {
+  display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rank-rating { font-family: var(--font-mono); font-weight: 700; font-size: 1.1rem; }
+.history-elo { display: grid; justify-items: end; font-family: var(--font-mono); flex: none; }
+.delta-up { color: #1d7a3f; }
+.delta-down { color: #b3261e; }
+
+.profile-summary { display: grid; gap: 12px; }
+.profile-head { display: grid; gap: 2px; }
+.profile-name { font-size: 1.3rem; font-family: var(--font-display); }
+.stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.stat-grid div, .rating-card {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--sunk);
+}
+.stat-grid dt { font-size: 0.85rem; color: var(--muted); }
+.stat-grid dd { margin: 0; font-size: 1.3rem; font-weight: 700; }
+.rating-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rating-card { display: grid; gap: 2px; }
+.rating-card strong { font-family: var(--font-mono); font-size: 1.4rem; }
+
+.chart { margin: 0; }
+.chart svg { width: 100%; height: 140px; display: block; border-radius: var(--radius-sm); background: var(--sunk); }
+.chart-line { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.chart-base { stroke: var(--line); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.chart figcaption { margin-top: 4px; }
+
+.friend-add { display: grid; gap: 6px; }
+.friend-add label { font-weight: 700; font-size: 0.95rem; }
+.friend-add-row { display: flex; gap: 8px; }
+.friend-add-row input { flex: 1; min-width: 0; }
+.tab-page .player-list { margin: 0; }
+
 /* ---------- lobby ---------- */
 
 .lobby-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
@@ -586,6 +682,18 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 [data-theme='classic'] .theme-option[aria-checked='true'] { background: rgba(0, 0, 0, 0.18); border-color: #000; }
 [data-theme='classic'] .theme-picker legend { color: var(--text); }
 [data-theme='classic'] .account { border: 0; background: rgba(0, 0, 0, 0.08); }
+[data-theme='classic'] .tabs { background: rgba(0, 0, 0, 0.08); }
+[data-theme='classic'] .tab { text-transform: uppercase; letter-spacing: 0.04em; color: #000; }
+[data-theme='classic'] .tab[aria-selected='true'] { background: #000; color: #fff; }
+[data-theme='classic'] .rank-row,
+[data-theme='classic'] .history-row,
+[data-theme='classic'] .stat-grid div,
+[data-theme='classic'] .rating-card { border: 0; background: rgba(0, 0, 0, 0.08); }
+[data-theme='classic'] .rank-row.mine { box-shadow: inset 0 0 0 2px #000; }
+[data-theme='classic'] .chip { border-color: #000; }
+[data-theme='classic'] .delta-up,
+[data-theme='classic'] .delta-down { color: #000; }   /* the + / − sign carries it; green on red is hard to read */
+[data-theme='classic'] .chart svg { background: rgba(0, 0, 0, 0.08); }
 [data-theme='classic'] .signin-form a { color: #000; }
 [data-theme='classic'] .tag-account { background: #000; color: #fff; }
 [data-theme='classic'] .tag-ranked { background: #000; color: #fff; }
@@ -624,6 +732,11 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .seat { min-width: 76px; padding: 6px 8px; }
   .seat-avatar .avatar { width: 42px; height: 42px; }
   .theme-options { grid-template-columns: 1fr; }
+  .rating-card strong { font-size: 1.15rem; }
+  .stat-grid dd { font-size: 1.1rem; }
+  .tabs { gap: 2px; padding: 3px; }
+  .tab { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: 0.82rem; }
+  [data-theme='classic'] .tab { letter-spacing: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

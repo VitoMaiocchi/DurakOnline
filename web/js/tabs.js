@@ -1,0 +1,390 @@
+// The Durak Ranked tabs of Durak Online: Rankings, Profile, Friends and History.
+//
+// The data comes straight from Durak Ranked, read with the player's own sign-in (rankedRequest in
+// accounts.js), like on the Durak Ranked website: the database decides what a player may see and do.
+// The game server is not involved. Only signed-in players see these pages; the database does not
+// let guests read ratings or profiles.
+//
+// Every text from Durak Ranked (usernames, error messages) is inserted as text nodes only (h()).
+
+import { h, svg } from './dom.js';
+import { rankedRequest, currentUserId } from './accounts.js';
+
+// the same rules as on Durak Ranked (src/ui.tsx)
+const MIN_RANKED_GAMES = 5;  // games in a mode before a player shows up in the rankings
+const MIN_FRIEND_GAMES = 2;  // the friends standings also show players still short of the minimum
+const HISTORY_PAGE = 20;
+
+// Total first: one rating over Physical and Online games together
+const RATING_MODES = [
+  { id: 'total', name: 'Total' },
+  { id: 'natural', name: 'Physical' },
+  { id: 'online', name: 'Online' },
+];
+// old modes still appear in the history of older games
+const OLD_MODE_NAMES = { double_single: 'Double Single', single_double: 'Single Double', double_double: 'Double Double' };
+const modeName = (id) => RATING_MODES.find((m) => m.id === id)?.name ?? OLD_MODE_NAMES[id] ?? 'Durak';
+
+// ids from Durak Ranked are UUIDs; anything else is never put into a request
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const idList = (ids) => [...new Set(ids)].filter((id) => UUID.test(id)).join(',');
+
+const select = (table, query) => rankedRequest(`${table}?${query}`);
+const rpc = (name, args) => rankedRequest(`rpc/${name}`, args);
+
+const formatRating = (rating) => Math.round(Number(rating)).toLocaleString();
+const signed = (delta) => {
+  const d = Number(delta);
+  return `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(2)}`;
+};
+const deltaClass = (delta) => (Number(delta) > 0 ? 'delta-up' : Number(delta) < 0 ? 'delta-down' : '');
+const winRate = (games, losses) => `${Math.round((100 * Math.max(0, games - losses)) / games)}%`;
+const formatDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const formatDateTime = (iso) => new Date(iso).toLocaleString(undefined, {
+  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+});
+const errorText = (error) => (error instanceof Error ? error.message : 'Something went wrong.');
+
+const note = (text, role) => h('p', { class: 'empty-note muted', role }, text);
+const loadingNote = () => note('Loading…');
+const errorNote = (error) => note(errorText(error), 'alert');
+
+function pageHead(title, text) {
+  return h('header', { class: 'tab-head' }, h('h2', {}, title), text ? h('p', { class: 'muted small' }, text) : null);
+}
+
+// id -> username for a list of user ids
+async function usernames(ids) {
+  const list = idList(ids);
+  if (!list) return new Map();
+  const rows = await select('profiles', `select=id,username&id=in.(${list})`);
+  return new Map((rows ?? []).map((p) => [p.id, p.username]));
+}
+
+// Total / Physical / Online switch
+function modeChips(current, onPick) {
+  const buttons = RATING_MODES.map((mode) => h('button', {
+    type: 'button',
+    class: 'chip',
+    'aria-pressed': mode.id === current ? 'true' : 'false',
+    onclick: () => {
+      for (const b of buttons) b.setAttribute('aria-pressed', b === buttons[RATING_MODES.indexOf(mode)] ? 'true' : 'false');
+      onPick(mode.id);
+    },
+  }, mode.name));
+  return h('div', { class: 'chips', role: 'group', 'aria-label': 'Rating' }, buttons);
+}
+
+// Runs async loads one after another for one element: only the newest result is shown, so
+// switching modes quickly can not show the standings of an older click.
+function latestOnly() {
+  let counter = 0;
+  return async (target, load) => {
+    const mine = ++counter;
+    target.replaceChildren(loadingNote());
+    try {
+      const content = await load();
+      if (mine === counter) target.replaceChildren(content);
+    } catch (error) {
+      if (mine === counter) target.replaceChildren(errorNote(error));
+    }
+  };
+}
+
+function standings(rows, names, me, minimumGames) {
+  return h('ol', { class: 'rank-list' }, rows.map((r, i) => {
+    const mine = r.user_id === me;
+    return h('li', { class: `rank-row${mine ? ' mine' : ''}` },
+      h('span', { class: 'rank-position', 'aria-hidden': 'true' }, String(i + 1)),
+      h('span', { class: 'rank-name' },
+        h('strong', {}, names.get(r.user_id) ?? 'Player', mine ? h('span', { class: 'tag tag-ok' }, 'you') : null),
+        h('small', { class: 'muted' },
+          `${r.games} ${r.games === 1 ? 'game' : 'games'} · ${r.losses} ${r.losses === 1 ? 'loss' : 'losses'}`,
+          r.games < minimumGames ? ' · provisional' : '')),
+      h('span', { class: 'rank-rating' }, formatRating(r.rating)));
+  }));
+}
+
+/////////////////////////
+// Rankings
+/////////////////////////
+
+export function rankingsTab() {
+  const me = currentUserId();
+  const list = h('div', {});
+  const show = latestOnly();
+  let mode = 'total';
+
+  const load = () => show(list, async () => {
+    const rows = await select('ratings',
+      `select=user_id,rating,games,losses&mode=eq.${mode}&games=gte.${MIN_RANKED_GAMES}&order=rating.desc&limit=100`) ?? [];
+    if (!rows.length) {
+      return note(`Nobody has played ${MIN_RANKED_GAMES} ${modeName(mode)} games yet.`);
+    }
+    return standings(rows, await usernames(rows.map((r) => r.user_id)), me, MIN_RANKED_GAMES);
+  });
+
+  load();
+  return h('section', { class: 'tab-page' },
+    pageHead('Rankings', `Everyone starts at 1,200. You appear after ${MIN_RANKED_GAMES} games. `
+      + 'Total counts Physical and Online games together.'),
+    modeChips(mode, (picked) => { mode = picked; load(); }),
+    list);
+}
+
+/////////////////////////
+// Profile
+/////////////////////////
+
+// Elo over time, from my_rating_history (oldest game first)
+function ratingChart(games, name) {
+  if (!games.length) return note(`No rated ${name} games yet.`);
+  const values = [Number(games[0].rating_before), ...games.map((g) => Number(g.rating_after))];
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = Math.max(high - low, 1);
+  const width = 300;
+  const height = 100;
+  const x = (i) => (values.length === 1 ? width / 2 : (i / (values.length - 1)) * width);
+  const y = (v) => height - 6 - ((v - low) / span) * (height - 12);
+  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const start = values[0];
+  const end = values[values.length - 1];
+  return h('figure', { class: 'chart' },
+    svg('svg', {
+      viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', role: 'img',
+      'aria-label': `${name} rating from ${formatRating(start)} to ${formatRating(end)} over ${games.length} games`,
+    },
+    svg('line', { x1: 0, x2: width, y1: y(1200), y2: y(1200), class: 'chart-base' }),
+    svg('polyline', { points, class: 'chart-line' })),
+    h('figcaption', { class: 'muted small' },
+      `${games.length} ${games.length === 1 ? 'game' : 'games'} · lowest ${formatRating(low)} · highest ${formatRating(high)}`));
+}
+
+export function profileTab() {
+  const me = currentUserId();
+  const summary = h('div', { class: 'profile-summary' }, loadingNote());
+  const chartBox = h('div', {});
+  const showChart = latestOnly();
+  let mode = 'total';
+
+  const loadChart = () => showChart(chartBox, async () =>
+    ratingChart(await rpc('my_rating_history', { p_mode: mode }) ?? [], modeName(mode)));
+
+  (async () => {
+    try {
+      const [profiles, ratings] = await Promise.all([
+        select('profiles', `select=username,created_at&id=eq.${me}`),
+        select('ratings', `select=mode,rating,games,losses&user_id=eq.${me}`),
+      ]);
+      const profile = profiles?.[0];
+      const byMode = new Map((ratings ?? []).map((r) => [r.mode, r]));
+      // Total counts the same games again, so the overall numbers come from Physical + Online
+      const played = ['natural', 'online'].map((m) => byMode.get(m)).filter(Boolean);
+      const games = played.reduce((sum, r) => sum + r.games, 0);
+      const losses = played.reduce((sum, r) => sum + r.losses, 0);
+      summary.replaceChildren(
+        h('div', { class: 'profile-head' },
+          h('strong', { class: 'profile-name' }, profile?.username ?? 'You'),
+          profile ? h('span', { class: 'muted small' }, `Playing since ${formatDate(profile.created_at)}`) : null),
+        h('dl', { class: 'stat-grid' },
+          h('div', {}, h('dt', {}, 'Games'), h('dd', {}, games.toLocaleString())),
+          h('div', {}, h('dt', {}, 'Losses'), h('dd', {}, losses.toLocaleString())),
+          h('div', {}, h('dt', {}, 'Win rate'), h('dd', {}, games ? winRate(games, losses) : '–'))),
+        h('ul', { class: 'rating-cards' }, RATING_MODES.map((m) => {
+          const r = byMode.get(m.id);
+          return h('li', { class: 'rating-card' },
+            h('span', { class: 'muted small' }, m.name),
+            h('strong', {}, r ? formatRating(r.rating) : '1,200'),
+            h('small', { class: 'muted' }, r && r.games ? `${r.games} games · ${winRate(r.games, r.losses)} won` : 'no games yet'));
+        })));
+    } catch (error) {
+      summary.replaceChildren(errorNote(error));
+    }
+  })();
+  loadChart();
+
+  return h('section', { class: 'tab-page' },
+    pageHead('Profile', 'Your Durak Ranked ratings. Ranked rooms here count for Online and Total.'),
+    summary,
+    h('h3', { class: 'tab-subtitle' }, 'Rating over time'),
+    modeChips(mode, (picked) => { mode = picked; loadChart(); }),
+    chartBox);
+}
+
+/////////////////////////
+// History
+/////////////////////////
+
+function resultText(game, me) {
+  const losers = game.loser_ids.map((id, i) => (id === me ? 'you' : game.loser_names?.[i] ?? 'someone'));
+  switch (game.state) {
+    case 'confirmed': {
+      const loser = losers[0] ?? 'someone';
+      return `${loser.charAt(0).toUpperCase()}${loser.slice(1)} lost`;
+    }
+    case 'tied': return `Shared loss: ${losers.join(', ')}`;
+    case 'void': return 'Reversed after a correction vote';
+    case 'unresolved': return 'No result';
+    default: return 'Waiting for a result';
+  }
+}
+
+function historyItem(game, me) {
+  const counted = game.state === 'confirmed' || game.state === 'tied';
+  return h('li', { class: 'history-row' },
+    h('span', { class: 'history-main' },
+      h('strong', {}, resultText(game, me)),
+      h('small', { class: 'muted' },
+        `${modeName(game.mode)} · ${game.player_count} players · ${formatDateTime(game.played_at)}`)),
+    counted
+      ? h('span', { class: 'history-elo' },
+        h('strong', { class: deltaClass(game.delta) }, signed(game.delta)),
+        h('small', { class: 'muted' }, formatRating(game.rating_after)))
+      : h('span', { class: 'history-elo muted small' }, 'not rated'));
+}
+
+export function historyTab() {
+  const me = currentUserId();
+  const list = h('ol', { class: 'history-list' });
+  const status = h('div', {}, loadingNote());
+  const moreButton = h('button', { type: 'button', class: 'btn btn-secondary', hidden: true }, 'Show older games');
+  let lastId = null;
+
+  async function loadPage() {
+    moreButton.disabled = true;
+    try {
+      const rows = await rpc('my_game_history', { p_before: lastId, p_limit: HISTORY_PAGE }) ?? [];
+      list.append(...rows.map((g) => historyItem(g, me)));
+      if (rows.length) lastId = rows[rows.length - 1].game_id;
+      moreButton.hidden = rows.length < HISTORY_PAGE;
+      status.replaceChildren(list.children.length ? '' : note('No games yet. Play a ranked room to get your first one.'));
+    } catch (error) {
+      status.replaceChildren(errorNote(error));
+    } finally {
+      moreButton.disabled = false;
+    }
+  }
+  moreButton.addEventListener('click', loadPage);
+
+  loadPage();
+  return h('section', { class: 'tab-page' },
+    pageHead('History', 'Your games in every mode, newest first, with your rating change.'),
+    list, status, moreButton);
+}
+
+/////////////////////////
+// Friends
+/////////////////////////
+
+// toast: shows a short message (from app.js)
+export function friendsTab({ toast }) {
+  const me = currentUserId();
+  const page = h('section', { class: 'tab-page' });
+  const lists = h('div', {}, loadingNote());
+  const standingsBox = h('div', {});
+  const showStandings = latestOnly();
+  let mode = 'total';
+  let friendIds = [];
+  let busy = false;
+
+  // a change (request, accept, remove), then everything is loaded again
+  async function act(change, done) {
+    if (busy) return;
+    busy = true;
+    for (const b of page.querySelectorAll('button')) b.disabled = true;
+    try {
+      await change();
+      if (done) toast(done);
+    } catch (error) {
+      toast(errorText(error));
+    } finally {
+      busy = false;
+      await load();
+    }
+  }
+
+  const nameInput = h('input', {
+    id: 'friend-name', maxlength: 22, placeholder: 'username', autocomplete: 'off',
+    autocapitalize: 'none', spellcheck: 'false',
+  });
+  const addForm = h('form', {
+    class: 'friend-add',
+    onsubmit: (event) => {
+      event.preventDefault();
+      const username = nameInput.value.trim();
+      if (!/^[A-Za-z0-9_]{3,22}$/.test(username)) {
+        toast('Enter their Durak Ranked username.');
+        return;
+      }
+      act(() => rpc('send_friend_request', { p_username: username }), `Friend request sent to ${username}.`)
+        .then(() => { nameInput.value = ''; });
+    },
+  },
+  h('label', { for: 'friend-name' }, 'Add a friend by username'),
+  h('div', { class: 'friend-add-row' }, nameInput, h('button', { type: 'submit', class: 'btn btn-primary' }, 'Send request')));
+
+  const loadStandings = () => showStandings(standingsBox, async () => {
+    const rows = await select('ratings',
+      `select=user_id,rating,games,losses&user_id=in.(${idList([me, ...friendIds])})&mode=eq.${mode}`
+      + `&games=gte.${MIN_FRIEND_GAMES}&order=rating.desc`) ?? [];
+    if (!rows.length) return note(`Nobody here has played ${MIN_FRIEND_GAMES} ${modeName(mode)} games yet.`);
+    return standings(rows, await usernames(rows.map((r) => r.user_id)), me, MIN_RANKED_GAMES);
+  });
+
+  function personRow(name, detail, ...buttons) {
+    return h('li', { class: 'player-row' },
+      h('span', { class: 'friend-text' }, h('strong', {}, name), h('small', { class: 'muted' }, detail)),
+      buttons);
+  }
+
+  async function load() {
+    try {
+      const rows = (await select('friendships', 'select=user_a,user_b,status,requested_by')) ?? [];
+      const people = rows.map((f) => ({
+        id: f.user_a === me ? f.user_b : f.user_a,
+        status: f.status,
+        mine: f.requested_by === me,
+      }));
+      const names = await usernames(people.map((p) => p.id));
+      const name = (id) => names.get(id) ?? 'Player';
+      const incoming = people.filter((p) => p.status === 'pending' && !p.mine);
+      const sent = people.filter((p) => p.status === 'pending' && p.mine);
+      const friends = people.filter((p) => p.status === 'accepted')
+        .sort((a, b) => name(a.id).localeCompare(name(b.id)));
+      friendIds = friends.map((p) => p.id);
+
+      const button = (label, cls, onclick) => h('button', { type: 'button', class: `btn btn-small ${cls}`, onclick }, label);
+      lists.replaceChildren(
+        incoming.length ? h('h3', { class: 'tab-subtitle' }, 'Requests') : null,
+        incoming.length ? h('ul', { class: 'player-list' }, incoming.map((p) => personRow(name(p.id), 'wants to be friends',
+          button('Accept', 'btn-primary', () => act(() => rpc('respond_friend_request', { p_user: p.id, p_accept: true }),
+            `You and ${name(p.id)} are friends now.`)),
+          button('Decline', 'btn-ghost', () => act(() => rpc('respond_friend_request', { p_user: p.id, p_accept: false })))))) : null,
+        h('h3', { class: 'tab-subtitle' }, 'Your friends'),
+        friends.length
+          ? h('ul', { class: 'player-list' }, friends.map((p) => personRow(name(p.id), 'friend',
+            button('Remove', 'btn-ghost', () => {
+              if (confirm(`Remove ${name(p.id)} from your friends?`)) act(() => rpc('remove_friend', { p_user: p.id }));
+            }))))
+          : note('No friends yet. Send a request by username.'),
+        sent.length ? h('h3', { class: 'tab-subtitle' }, 'Waiting for them') : null,
+        sent.length ? h('ul', { class: 'player-list' }, sent.map((p) => personRow(name(p.id), 'request sent',
+          button('Cancel', 'btn-ghost', () => act(() => rpc('remove_friend', { p_user: p.id })))))) : null);
+    } catch (error) {
+      lists.replaceChildren(errorNote(error));
+    }
+    for (const b of page.querySelectorAll('button')) b.disabled = false;
+    loadStandings();
+  }
+
+  load();
+  page.append(
+    pageHead('Friends', 'The same friends as on Durak Ranked.'),
+    addForm,
+    lists,
+    h('h3', { class: 'tab-subtitle' }, 'You and your friends'),
+    modeChips(mode, (picked) => { mode = picked; loadStandings(); }),
+    standingsBox);
+  return page;
+}

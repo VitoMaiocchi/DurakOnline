@@ -67,6 +67,10 @@ Without a domain (quick test only, unencrypted): `docker build -t durak-online .
 - **Reconnecting**: each tab gets a secret session token. If the connection drops (or the page is reloaded),
   the player gets their seat back within 90 seconds (`DURAK_RECONNECT_GRACE`). In a ranked game they have only
   15 seconds, after that they lose the game (see `deploy/ACCOUNTS.md`).
+- **Durak Ranked tabs**: Rankings, Profile, Friends and History next to Play (`web/js/tabs.js`). The browser reads them
+  straight from Durak Ranked with the player's own sign-in, so the database's access rules apply; the game server is not involved.
+- **App icon**: the jester of the desktop client on the table red (`web/icons/`, `web/manifest.webmanifest`), so the
+  site can be added to a phone's home screen like an app.
 - **Designs**: three themes, chosen per device: Classic (the red look of the original desktop client) and the
   two Durak Ranked themes, Cards and Light blue (`web/js/theme.js`, `web/css/style.css`).
 - **Accounts**: players can sign in with their Durak Ranked account. Guests play casual rooms; ranked rooms are

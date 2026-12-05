@@ -5,13 +5,15 @@ import {
   outgoing, numberKeyedMap,
 } from './protocol.js';
 import { THEMES, readTheme, applyTheme, saveTheme } from './theme.js';
+import { h } from './dom.js';
+import { rankingsTab, profileTab, friendsTab, historyTab } from './tabs.js';
 import {
   loadAccountConfig, accountsAvailable, signupUrl, hasStoredSession,
   signIn, signOut, freshAccessToken, forgetSession,
 } from './accounts.js';
 
 // Security note: everything that comes from other players (names) is inserted with
-// text nodes only (see h()). Never use innerHTML in this file.
+// text nodes only (see h() in dom.js). Never use innerHTML in this file.
 
 /////////////////////////
 // state
@@ -21,6 +23,7 @@ const state = {
   status: 'connecting',      // connection status
   myId: 0,
   screen: 'login',           // login | lobby | game | gameover | durak
+  tab: 'play',               // on the login screen: play | rankings | profile | friends | history
   joining: false,            // waiting for the server to accept create/join
   room: '',
   rankedRoom: false,         // ranked rooms: Durak Ranked accounts only
@@ -111,7 +114,7 @@ function send(text) {
 
 function resetToLogin() {
   Object.assign(state, {
-    screen: 'login', joining: false, room: '', rankedRoom: false, players: new Map(), ready: new Set(),
+    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, players: new Map(), ready: new Set(),
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(),
   });
   resetGame();
@@ -258,22 +261,6 @@ function handleMessage({ message_type: type, content: c }) {
 // dom helpers
 /////////////////////////
 
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || value === null || value === false) continue;
-    if (key === 'class') el.className = value;
-    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
-    else if (value === true) el.setAttribute(key, '');
-    else el.setAttribute(key, String(value));
-  }
-  for (const child of children.flat()) {
-    if (child === null || child === undefined || child === false) continue;
-    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
-  return el;
-}
-
 function toast(text) {
   const box = document.getElementById('toasts');
   const item = h('div', { class: 'toast' }, text);
@@ -321,7 +308,8 @@ function avatar(name, extraClass = '') {
 // screens
 /////////////////////////
 
-let loginView = null;
+let loginView = null; // the Play tab (kept while the home screen is shown, so typed text stays)
+let homeView = null;  // the home screen: logo, tabs and the current tab
 
 function render() {
   const app = document.getElementById('app');
@@ -329,14 +317,16 @@ function render() {
   renderBanner();
 
   if (state.screen === 'login') {
-    if (!loginView) {
+    if (!homeView) {
       loginView = buildLogin();
-      app.replaceChildren(loginView.root);
+      homeView = buildHome();
+      app.replaceChildren(homeView.root);
     }
-    loginView.update();
+    homeView.update();
     return;
   }
   loginView = null;
+  homeView = null;
   const builders = { lobby: buildLobby, game: buildGame, gameover: buildGameOver, durak: buildGameOver };
   app.replaceChildren(builders[state.screen]());
 }
@@ -496,9 +486,7 @@ function buildLogin() {
   const accountSection = h('section', { class: 'account', 'aria-label': 'Durak Ranked account', hidden: true },
     fromRankedNote, signedInRow, guestRow, signInForm, accountBusy);
 
-  const root = h('main', { class: 'screen login' },
-    h('div', { class: 'panel login-panel' },
-      logo(),
+  const root = h('div', { class: 'tab-play' },
       h('p', { class: 'tagline' }, 'Play Durak with your friends, wherever they are.'),
       accountSection,
       form,
@@ -510,10 +498,16 @@ function buildLogin() {
           h('li', {}, 'Defend by clicking the attacking card you want to beat.'),
           h('li', {}, 'There is no winner, only one loser: the Durak.'),
           h('li', {}, 'Ranked rooms are for Durak Ranked accounts. Guests can always play casual rooms.'))),
-      themePicker()));
+      themePicker());
 
   return {
     root,
+    openSignIn() {
+      if (state.account.signedIn) return;
+      signInForm.hidden = false;
+      loginView?.update();
+      userInput.focus();
+    },
     update() {
       const { available, signedIn, username, busy } = state.account;
       const offline = state.status !== 'online';
@@ -536,6 +530,93 @@ function buildLogin() {
       guestNote.hidden = !available || signedIn;
       createButton.textContent = !signedIn ? 'Create new room'
         : (rankedCheckbox.checked ? 'Create ranked room' : 'Create casual room');
+    },
+  };
+}
+
+// Home screen: Play (create / join a room) and the Durak Ranked tabs. The tabs are only shown when
+// this server has Durak Ranked accounts switched on; their pages need a signed-in player.
+const TABS = [
+  { id: 'play', label: 'Play' },
+  { id: 'rankings', label: 'Rankings', build: rankingsTab, signedOut: 'the rankings' },
+  { id: 'profile', label: 'Profile', build: profileTab, signedOut: 'your ratings and rating chart' },
+  { id: 'friends', label: 'Friends', build: friendsTab, signedOut: 'your friends' },
+  { id: 'history', label: 'History', build: historyTab, signedOut: 'your game history' },
+];
+
+function buildHome() {
+  const content = h('div', { class: 'tab-content', role: 'tabpanel', id: 'tab-content' });
+  let shownTab = null;
+  let shownSignedIn = null;
+
+  const buttons = TABS.map((tab) => h('button', {
+    type: 'button',
+    role: 'tab',
+    class: 'tab',
+    id: `tab-${tab.id}`,
+    'aria-controls': 'tab-content',
+    onclick: () => selectTab(tab.id),
+  }, tab.label));
+  // arrow keys move between the tabs, like in any tab bar
+  const tabBar = h('nav', {
+    class: 'tabs',
+    role: 'tablist',
+    'aria-label': 'Durak Online',
+    onkeydown: (event) => {
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      const index = TABS.findIndex((t) => t.id === state.tab);
+      const next = TABS[(index + step + TABS.length) % TABS.length];
+      selectTab(next.id);
+      document.getElementById(`tab-${next.id}`)?.focus();
+    },
+  }, buttons);
+
+  function selectTab(id) {
+    state.tab = id;
+    homeView?.update();
+  }
+
+  function signedOutPage(tab) {
+    return h('section', { class: 'tab-page' },
+      h('p', { class: 'empty-note' }, `Sign in with your Durak Ranked account to see ${tab.signedOut}.`),
+      h('button', {
+        type: 'button',
+        class: 'btn btn-primary',
+        onclick: () => {
+          selectTab('play');
+          loginView?.openSignIn();
+        },
+      }, 'Sign in'));
+  }
+
+  const root = h('main', { class: 'screen login' },
+    h('div', { class: 'panel login-panel' }, logo(), tabBar, content));
+
+  return {
+    root,
+    update() {
+      const tabsShown = state.account.available;
+      if (!tabsShown) state.tab = 'play';
+      tabBar.hidden = !tabsShown;
+      root.firstChild.classList.toggle('panel-wide', state.tab !== 'play');
+      buttons.forEach((button, i) => {
+        const selected = TABS[i].id === state.tab;
+        button.setAttribute('aria-selected', selected ? 'true' : 'false');
+        button.tabIndex = selected ? 0 : -1;
+      });
+      content.setAttribute('aria-labelledby', `tab-${state.tab}`);
+
+      // a tab page is built (and its data loaded) when it is opened, or when the player signs in or out
+      const signedIn = state.account.signedIn;
+      if (state.tab !== shownTab || (state.tab !== 'play' && signedIn !== shownSignedIn)) {
+        const tab = TABS.find((t) => t.id === state.tab);
+        if (tab.id === 'play') content.replaceChildren(loginView.root);
+        else content.replaceChildren(signedIn ? tab.build({ toast }) : signedOutPage(tab));
+        shownTab = state.tab;
+        shownSignedIn = signedIn;
+      }
+      if (state.tab === 'play') loginView.update();
     },
   };
 }
@@ -795,8 +876,9 @@ render();
 connection.connect();
 loadAccountConfig().then(() => {
   state.account.available = accountsAvailable();
-  if (loginView) { // the sign-in form needs the sign-up link from the config
+  if (homeView) { // the sign-in form needs the sign-up link from the config
     loginView = null;
+    homeView = null;
     render();
   }
   autoSignIn();

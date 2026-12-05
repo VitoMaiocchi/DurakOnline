@@ -213,8 +213,9 @@ export async function signOut() {
   store(null);
   if (!config || !session) return;
   try {
-    // revokes the refresh token at Durak Ranked; best effort, we are signed out locally anyway
-    await fetch(`${config.url}/auth/v1/logout`, { method: 'POST', headers: headers(session.access_token) });
+    // ends only this sign-in at Durak Ranked (scope=local; the default would also sign the player out
+    // of the Durak Ranked website). Best effort, we are signed out locally anyway.
+    await fetch(`${config.url}/auth/v1/logout?scope=local`, { method: 'POST', headers: headers(session.access_token) });
   } catch { /* ignore */ }
 }
 

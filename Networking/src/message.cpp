@@ -12,6 +12,7 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_CONNECT_EVENT:
         case MESSAGETYPE_CLIENT_AUTH_EVENT:
         case MESSAGETYPE_CLIENT_INVITE_EVENT:
+        case MESSAGETYPE_CLIENT_ROOM_LIST_REQUEST:
             return true;
         default:
             return false;
@@ -110,6 +111,12 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_INVITE_NOTIFY:
             message = std::make_unique<InviteNotify>();
+        break;
+        case MESSAGETYPE_CLIENT_ROOM_LIST_REQUEST:
+            message = std::make_unique<ClientRoomListRequest>();
+        break;
+        case MESSAGETYPE_ROOM_LIST_UPDATE:
+            message = std::make_unique<RoomListUpdate>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -443,6 +450,7 @@ void ClientConnectEvent::getContent(rapidjson::Value &content, Allocator &alloca
     content.AddMember("username", rapidjson::Value(username.c_str(), allocator), allocator);
     content.AddMember("room", rapidjson::Value(room.c_str(), allocator), allocator);
     content.AddMember("ranked", ranked, allocator);
+    content.AddMember("open", open, allocator);
 }
 void ClientConnectEvent::fromJson(const rapidjson::Value& obj) {
     if(!obj.HasMember("username") || !obj["username"].IsString()) throw std::runtime_error("'username' missing or not a string");
@@ -458,16 +466,23 @@ void ClientConnectEvent::fromJson(const rapidjson::Value& obj) {
         if(!obj["ranked"].IsBool()) throw std::runtime_error("invalid ranked flag");
         ranked = obj["ranked"].GetBool();
     }
+    open = false;
+    if(obj.HasMember("open")) { // optional
+        if(!obj["open"].IsBool()) throw std::runtime_error("invalid open flag");
+        open = obj["open"].GetBool();
+    }
 }
 
 RoomUpdate::RoomUpdate() {messageType = MESSAGETYPE_ROOM_UPDATE;}
 void RoomUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
     content.AddMember("code", rapidjson::Value(code.c_str(), allocator), allocator);
     content.AddMember("ranked", ranked, allocator);
+    content.AddMember("open", open, allocator);
 }
 void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     code = obj["code"].GetString();
     ranked = obj.HasMember("ranked") && obj["ranked"].GetBool();
+    open = obj.HasMember("open") && obj["open"].GetBool();
 }
 
 ConnectionUpdate::ConnectionUpdate() {messageType = MESSAGETYPE_CONNECTION_UPDATE;}
@@ -566,4 +581,37 @@ void InviteNotify::fromJson(const rapidjson::Value& obj) {
     ranked = obj["ranked"].GetBool();
     from_name = obj["from_name"].GetString();
     from_user_id = obj["from_user_id"].GetString();
+}
+
+ClientRoomListRequest::ClientRoomListRequest() {messageType = MESSAGETYPE_CLIENT_ROOM_LIST_REQUEST;}
+void ClientRoomListRequest::getContent(rapidjson::Value &content, Allocator &allocator) const {}
+void ClientRoomListRequest::fromJson(const rapidjson::Value& obj) {}
+
+RoomListUpdate::RoomListUpdate() {messageType = MESSAGETYPE_ROOM_LIST_UPDATE;}
+void RoomListUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    rapidjson::Value list(rapidjson::kArrayType);
+    for(const Entry& entry : rooms) {
+        rapidjson::Value room(rapidjson::kObjectType);
+        room.AddMember("code", rapidjson::Value(entry.code.c_str(), allocator), allocator);
+        room.AddMember("ranked", entry.ranked, allocator);
+        rapidjson::Value players(rapidjson::kArrayType);
+        for(const std::string& name : entry.players) players.PushBack(rapidjson::Value(name.c_str(), allocator), allocator);
+        room.AddMember("players", players, allocator);
+        list.PushBack(room, allocator);
+    }
+    content.AddMember("rooms", list, allocator);
+    content.AddMember("max_players", max_players, allocator);
+}
+void RoomListUpdate::fromJson(const rapidjson::Value& obj) {
+    rooms.clear();
+    const rapidjson::Value& list = obj["rooms"];
+    for(rapidjson::SizeType i = 0; i < list.Size(); ++i) {
+        Entry entry;
+        entry.code = list[i]["code"].GetString();
+        entry.ranked = list[i]["ranked"].GetBool();
+        const rapidjson::Value& players = list[i]["players"];
+        for(rapidjson::SizeType k = 0; k < players.Size(); ++k) entry.players.push_back(players[k].GetString());
+        rooms.push_back(entry);
+    }
+    max_players = obj["max_players"].GetUint();
 }

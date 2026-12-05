@@ -257,6 +257,14 @@ class Battle {
         void tryPickUp();
 
         /**
+         * @brief Presses "Done" for every attacker who has no cards left.
+         *
+         * An attacker without cards can not throw in anything, so the battle should not wait for them
+         * after a pick up or a successful defense.
+         */
+        void autoDoneForEmptyHands();
+
+        /**
          * @brief everyone who receives updates about this game (all players of the game, including finished ones)
          */
         const std::set<ClientID>& audience() const;

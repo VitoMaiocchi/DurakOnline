@@ -28,6 +28,10 @@ const state = {
   joining: false,            // waiting for the server to accept create/join
   room: '',
   rankedRoom: false,         // ranked rooms: Durak Ranked accounts only
+  openRoom: false,           // open rooms are listed on everybody's home screen
+  // open rooms anyone can join, shown on the Play tab: [{ code, ranked, players: [names] }] (null = not loaded)
+  openRooms: null,
+  maxPlayers: 8,
   players: new Map(),        // id -> name
   accounts: new Set(),       // ids of players signed in with a Durak Ranked account
   ready: new Set(),
@@ -56,6 +60,7 @@ const state = {
 };
 
 const NAME_KEY = 'durak.name';
+const OPEN_ROOM_KEY = 'durak.openRoom';
 const SORT_KEY = 'durak.sortByRank';
 const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -109,6 +114,7 @@ const connection = new Connection({
     }
     // resumed sessions get an AUTH_UPDATE from the server
     render();
+    requestRoomList();
   },
   onMessage: handleMessage,
 });
@@ -119,13 +125,24 @@ function send(text) {
 
 function resetToLogin() {
   Object.assign(state, {
-    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, players: new Map(), ready: new Set(),
+    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, openRoom: false, players: new Map(), ready: new Set(),
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(),
     friends: { list: null, loading: false, error: '', invited: new Map() },
   });
   resetGame();
   setRoomInUrl('');
+  requestRoomList();
 }
+
+// the Play tab shows the open rooms: ask the server for them now and then while it is visible
+const ROOM_LIST_INTERVAL_MS = 4000;
+function requestRoomList() {
+  if (state.screen !== 'login' || state.tab !== 'play' || state.status !== 'online') return;
+  if (document.visibilityState !== 'visible') return;
+  connection.send(outgoing.roomList());
+}
+setInterval(requestRoomList, ROOM_LIST_INTERVAL_MS);
+document.addEventListener('visibilitychange', requestRoomList);
 
 function resetGame() {
   Object.assign(state, {
@@ -236,6 +253,13 @@ function handleMessage({ message_type: type, content: c }) {
         setRoomInUrl(c.code);
       }
       state.rankedRoom = c.ranked === true;
+      state.openRoom = c.open === true;
+      break;
+
+    case MessageType.ROOM_LIST_UPDATE:
+      if (!Array.isArray(c.rooms)) break;
+      state.openRooms = c.rooms.filter((r) => r && typeof r.code === 'string' && ROOM_CODE.test(r.code) && Array.isArray(r.players));
+      if (typeof c.max_players === 'number') state.maxPlayers = c.max_players;
       break;
 
     case MessageType.AUTH_UPDATE:
@@ -491,7 +515,18 @@ function render() {
   homeView = null;
   const builders = { lobby: buildLobby, game: buildGame, gameover: buildGameOver, durak: buildGameOver };
   app.replaceChildren(builders[state.screen]());
+  // on small screens the row of seats scrolls sideways: it starts at the right end, where the player's
+  // own seat is, and keeps the place the player scrolled to (counted from the right end)
+  const row = app.querySelector('.opponents');
+  if (row) {
+    row.scrollLeft = row.scrollWidth - row.clientWidth - seatScrollFromEnd;
+    row.addEventListener('scroll', () => {
+      seatScrollFromEnd = Math.max(0, row.scrollWidth - row.clientWidth - row.scrollLeft);
+    }, { passive: true });
+  }
 }
+
+let seatScrollFromEnd = 0;
 
 function renderBanner() {
   const banner = document.getElementById('banner');
@@ -526,6 +561,56 @@ function buildLogin() {
   rankedCheckbox.addEventListener('change', () => loginView?.update());
   const guestNote = h('p', { class: 'muted small guest-note' }, 'Guests play casual rooms. Sign in to play ranked.');
 
+  // open rooms: listed for everybody on the Play tab (the choice is remembered on this device)
+  const openCheckbox = h('input', { type: 'checkbox', id: 'open-room', checked: storage.get(OPEN_ROOM_KEY) === '1' });
+  openCheckbox.addEventListener('change', () => storage.set(OPEN_ROOM_KEY, openCheckbox.checked ? '1' : '0'));
+  const openChoice = h('label', { class: 'ranked-choice', for: 'open-room' },
+    openCheckbox,
+    h('span', {}, h('strong', {}, 'Open room'), h('span', { class: 'muted small' }, ' anyone can find it below and join')));
+
+  const openRoomsList = h('div', { class: 'open-rooms-list' });
+  const openRoomsSection = h('section', { class: 'open-rooms', 'aria-label': 'Open rooms' },
+    h('h2', { class: 'open-rooms-title' }, 'Open rooms'),
+    openRoomsList);
+  let shownRoomsKey = '';
+
+  function updateOpenRooms() {
+    const rooms = state.openRooms;
+    const signedIn = state.account.signedIn;
+    const disabled = state.status !== 'online' || state.joining || state.account.busy;
+    // rebuild only when something changed, so the buttons do not flicker every few seconds
+    const key = JSON.stringify([rooms, signedIn, disabled, state.maxPlayers]);
+    if (key === shownRoomsKey) return;
+    shownRoomsKey = key;
+    if (rooms === null) {
+      openRoomsList.replaceChildren(h('p', { class: 'muted small' }, 'Looking for open rooms…'));
+      return;
+    }
+    if (rooms.length === 0) {
+      openRoomsList.replaceChildren(h('p', { class: 'muted small' },
+        'No open rooms right now. Create one with "Open room" ticked, and others can join you.'));
+      return;
+    }
+    openRoomsList.replaceChildren(...rooms.map((room) => {
+      const host = room.players[0] ?? '';
+      const guestBlocked = room.ranked && !signedIn;
+      return h('div', { class: 'open-room' },
+        avatar(host, 'avatar-small'),
+        h('div', { class: 'open-room-text' },
+          h('div', { class: 'open-room-name' }, `${host}'s room `,
+            h('span', { class: room.ranked ? 'tag tag-ranked' : 'tag' }, room.ranked ? 'Ranked' : 'Casual')),
+          h('div', { class: 'muted small open-room-players' },
+            `${room.players.length}/${state.maxPlayers} players · ${room.players.join(', ')}`)),
+        h('button', {
+          type: 'button',
+          class: 'btn btn-secondary btn-small',
+          disabled: disabled || guestBlocked,
+          title: guestBlocked ? 'Ranked room: sign in with Durak Ranked to join' : null,
+          onclick: () => submit(room.code),
+        }, guestBlocked ? 'Sign in' : 'Join'));
+    }));
+  }
+
   function submit(room) {
     let name = state.account.username;
     if (!state.account.signedIn) {
@@ -538,8 +623,9 @@ function buildLogin() {
       storage.set(NAME_KEY, name);
     }
     const ranked = room === '' && state.account.signedIn && rankedCheckbox.checked;
+    const open = room === '' && openCheckbox.checked;
     state.joining = true;
-    send(outgoing.connect(name, room, ranked));
+    send(outgoing.connect(name, room, ranked, open));
     render();
   }
 
@@ -560,6 +646,7 @@ function buildLogin() {
   h('div', { class: 'field' }, h('label', { for: 'room' }, 'Invite code'), roomInput),
   h('div', { class: 'login-buttons' }, joinButton, createButton),
   rankedChoice,
+  openChoice,
   guestNote,
   status);
 
@@ -657,10 +744,11 @@ function buildLogin() {
       h('p', { class: 'tagline' }, 'Play Durak with your friends, wherever they are.'),
       accountSection,
       form,
+      openRoomsSection,
       h('details', { class: 'rules' },
         h('summary', {}, 'How to play'),
         h('ul', {},
-          h('li', {}, 'Create a room and send the invite link to 2 to 5 friends.'),
+          h('li', {}, 'Create a room and send the invite link to 2 to 7 friends, or join an open room.'),
           h('li', {}, 'Select cards in your hand, then click a spot on the table to play them.'),
           h('li', {}, 'Defend by clicking the attacking card you want to beat.'),
           h('li', {}, 'There is no winner, only one loser: the Durak.'),
@@ -699,6 +787,7 @@ function buildLogin() {
       guestNote.hidden = !available || signedIn;
       createButton.textContent = !signedIn ? 'Create new room'
         : (rankedCheckbox.checked ? 'Create ranked room' : 'Create casual room');
+      updateOpenRooms();
     },
   };
 }
@@ -744,6 +833,7 @@ function buildHome() {
   function selectTab(id) {
     state.tab = id;
     homeView?.update();
+    requestRoomList();
   }
 
   function signedOutPage(tab) {
@@ -858,7 +948,8 @@ function buildLobby() {
       h('div', { class: 'lobby-head' },
         h('div', {},
           h('p', { class: 'muted small' }, 'Invite code ',
-            h('span', { class: state.rankedRoom ? 'tag tag-ranked' : 'tag' }, state.rankedRoom ? 'Ranked' : 'Casual')),
+            h('span', { class: state.rankedRoom ? 'tag tag-ranked' : 'tag' }, state.rankedRoom ? 'Ranked' : 'Casual'),
+            state.openRoom ? h('span', { class: 'tag tag-ok', title: 'Listed under Open rooms: anyone can join' }, 'Open') : null),
           h('p', { class: 'room-code' }, state.room)),
         h('div', { class: 'lobby-head-buttons' },
           h('button', { type: 'button', class: 'btn btn-secondary', onclick: copyInvite }, 'Copy invite link'),

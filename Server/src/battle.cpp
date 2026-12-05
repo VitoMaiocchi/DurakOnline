@@ -545,6 +545,7 @@ bool Battle::handleCardEvent(std::vector<Card> &cards, ClientID player_id, CardS
             sendPopup("You are finished and can not place cards", player_id);
             break;
     }
+    autoDoneForEmptyHands();
     sendBattleStateUpdate();
     updateAvailableAction();
     card_manager_ptr_->cardUpdate();
@@ -598,6 +599,22 @@ void sendReadyUpdate(ClientID client){
     ReadyUpdate rupdate;
     rupdate.players.insert(client);
     Network::sendMessage(std::make_unique<ReadyUpdate>(rupdate), client);
+}
+
+void Battle::autoDoneForEmptyHands() {
+    if(phase_ != BATTLEPHASE_POST_PICKUP && phase_ != BATTLEPHASE_DEFENDED) return;
+
+    // doneEvent can end the battle and move the roles, so collect the players first
+    std::vector<ClientID> empty_handed;
+    for(const auto& [id, role] : players_bs_) {
+        if(role != ATTACKER && role != CO_ATTACKER) continue;
+        if(ok_msg_[role]) continue;
+        if(card_manager_ptr_->getPlayerHand(id).empty()) empty_handed.push_back(id);
+    }
+    for(ClientID id : empty_handed) {
+        if(battle_done_) return;
+        doneEvent(id);
+    }
 }
 
 void Battle::doneEvent(ClientID clientID) {
@@ -699,11 +716,17 @@ void Battle::handleActionEvent(ClientID player_id, ClientAction action){
         case CLIENTACTION_PASS_ON:
             reflectEvent(player_id);
             break;
-        case CLIENTACTION_OK:
+        case CLIENTACTION_OK: {
+            // only an attacker's Done counts; announce nothing for a stale or foreign Done
+            const auto role_it = players_bs_.find(player_id);
+            const bool attacker = role_it != players_bs_.end() && (role_it->second == ATTACKER || role_it->second == CO_ATTACKER);
             doneEvent(player_id);
-            message = getClientName(player_id) + " pressed done.";
-            broadcastPopup(message);
+            if(attacker) {
+                message = getClientName(player_id) + " pressed done.";
+                broadcastPopup(message);
+            }
             break;
+        }
         case CLIENTACTION_PICK_UP:
             // if the max amount of attacks are reached (i.e. no more cards can be thrown in)
             // it should not wait for attacker and co-attacker pressing done
@@ -732,6 +755,7 @@ void Battle::handleActionEvent(ClientID player_id, ClientAction action){
             std::cerr << "unknown action" << std::endl;
             break;
     }
+    autoDoneForEmptyHands();
     sendBattleStateUpdate();
     updateAvailableAction();
     card_manager_ptr_->cardUpdate();

@@ -8,12 +8,15 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 /*
 A Room is one table: a lobby with up to MAX_PLAYERS players that can play one
 game at a time. It owns everything that used to be global in the server
 (clients, ready clients, names, the current game), so many groups can play on
 the same server at once. Rooms are identified by a random invite code.
+An open room is also listed on the home screen of every player who is not in a room, so
+strangers can join it; other rooms can only be joined with the invite code.
 
 A room is either casual (guests welcome) or ranked: only players signed in with a
 Durak Ranked account can join a ranked room (checked in msg_handler.cpp). A finished
@@ -32,10 +35,12 @@ without this gate a single crafted message could crash the whole server.
 */
 class Room {
 public:
-    Room(std::string code, bool ranked);
+    Room(std::string code, bool ranked, bool open = false);
 
     const std::string& code() const { return code_; }
     bool ranked() const { return ranked_; }
+    bool open() const { return open_; } // listed on everybody's home screen, anyone can join
+    std::vector<std::string> playerNames() const; // in seating order
     bool hasAccount(const std::string& user_id) const;
     bool isEmpty() const { return players_.empty(); }
     bool isFull() const { return players_.size() >= DurakServer::MAX_PLAYERS; }
@@ -70,6 +75,7 @@ public:
 private:
     std::string code_;
     bool ranked_;
+    bool open_;
     std::map<ClientID, Player> players_;
     std::set<ClientID> ready_;
     std::set<ClientID> offline_;

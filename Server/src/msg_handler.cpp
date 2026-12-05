@@ -19,6 +19,11 @@ friendship with its own Durak Ranked sign-in and ignores invites from anyone els
 the sender is the same whether the friend is online or not, so invites can not be used to find
 out who is online.
 
+Open rooms: whoever creates a room can make it open (ClientConnectEvent.open). Players who are not
+in a room can ask for the list of open rooms (ClientRoomListRequest); it only contains open rooms
+that are waiting in the lobby and have a free seat, and it is limited per session like the invites.
+All other rooms stay unlisted: only the invite code gets you in.
+
 Accounts: a session can sign in with a Durak Ranked account (ClientAuthEvent). The token
 is checked in the background (accounts.cpp); once the AuthResultEvent comes back the
 session plays under its Durak Ranked username. Guests can play casual rooms only.
@@ -51,6 +56,12 @@ namespace {
     constexpr int INVITES = 10;
     constexpr std::chrono::seconds INVITE_WINDOW{60};
     std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> invite_attempts;
+
+    // open room lists per session: the home screen asks every few seconds, this leaves room for that
+    constexpr int ROOM_LISTS = 30;
+    constexpr std::chrono::seconds ROOM_LIST_WINDOW{60};
+    constexpr size_t MAX_LISTED_ROOMS = 50;
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> room_list_attempts;
 
     void popup(ClientID client, const std::string& text) {
         PopupNotify message;
@@ -150,15 +161,23 @@ namespace {
             do {
                 code = SecureRandom::fromAlphabet(ROOM_CODE_LENGTH, ROOM_CODE_ALPHABET);
             } while(rooms.count(code));
-            room = (rooms[code] = std::make_unique<Room>(code, event.ranked)).get();
-            std::cout << "room " << code << " created (" << (event.ranked ? "ranked" : "casual") << ")" << std::endl;
+            room = (rooms[code] = std::make_unique<Room>(code, event.ranked, event.open)).get();
+            std::cout << "room " << code << " created (" << (event.ranked ? "ranked" : "casual")
+                      << (event.open ? ", open" : "") << ")" << std::endl;
         } else {
             auto it = rooms.find(code);
             if(it == rooms.end()) return rejectJoin(client, "Room not found. Check the invite code.");
             room = it->second.get();
-            if(room->gameRunning()) return rejectJoin(client, "This room is in the middle of a game. Try again when it is over.");
-            if(room->isFull()) return rejectJoin(client, "This room is full.");
-            // not counted as a failed join: the code was right
+            // not counted as failed joins: the code was right (and from the open room list a room
+            // can easily fill up or start between seeing it and clicking it)
+            if(room->gameRunning()) {
+                popup(client, "This room is in the middle of a game. Try again when it is over.");
+                return;
+            }
+            if(room->isFull()) {
+                popup(client, "This room is full.");
+                return;
+            }
             if(room->ranked() && !signed_in) {
                 popup(client, "This is a ranked room: sign in with your Durak Ranked account to join. Guests can play casual rooms.");
                 return;
@@ -236,6 +255,24 @@ namespace {
         popup(client, "Invite sent. Your friend sees it if Durak Online is open; otherwise send them the invite link.");
     }
 
+    void handleRoomListRequest(ClientID client) {
+        if(roomOf(client)) return; // the list is for the home screen only
+        if(!allowAttempt(room_list_attempts, client, ROOM_LISTS, ROOM_LIST_WINDOW)) return;
+
+        RoomListUpdate update;
+        update.max_players = DurakServer::MAX_PLAYERS;
+        for(const auto& [code, room] : rooms) {
+            if(update.rooms.size() >= MAX_LISTED_ROOMS) break;
+            if(!room->open() || room->gameRunning() || room->isFull() || room->isEmpty()) continue;
+            RoomListUpdate::Entry entry;
+            entry.code = code;
+            entry.ranked = room->ranked();
+            entry.players = room->playerNames();
+            update.rooms.push_back(entry);
+        }
+        Network::sendMessage(std::make_unique<RoomListUpdate>(update), client);
+    }
+
     void handleAuth(ClientID client, const ClientAuthEvent& event) {
         if(!Accounts::enabled()) return sendAuthUpdate(client, "Accounts are not available on this server.");
         if(roomOf(client)) return sendAuthUpdate(client, "Leave the room to sign in or out.");
@@ -304,6 +341,10 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             handleInvite(client, *dynamic_cast<ClientInviteEvent*>(msg_r.get()));
             break;
 
+        case MESSAGETYPE_CLIENT_ROOM_LIST_REQUEST:
+            handleRoomListRequest(client);
+            break;
+
         case MESSAGETYPE_AUTH_RESULT_EVENT:
             handleAuthResult(client, *dynamic_cast<AuthResultEvent*>(msg_r.get()));
             break;
@@ -314,6 +355,7 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             auth_pending.erase(client);
             auth_attempts.erase(client);
             invite_attempts.erase(client);
+            room_list_attempts.erase(client);
             if(!room) break;
             client_room.erase(client);
             room->leave(client);

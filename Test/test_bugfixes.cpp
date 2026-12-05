@@ -216,3 +216,42 @@ TEST(BugFixes, DefenderLeavesDuringTheBattle) {
     EXPECT_EQ(countRole(roles, ATTACKER), 1u);
     EXPECT_EQ(countRole(roles, DEFENDER), 1u);
 }
+
+// an attacker who played their last card had to press "Done" although they could not throw in anything
+TEST(BugFixes, AttackerWithoutCardsDoesNotHaveToPressDoneAfterPickUp) {
+    CardManager cm({1, 2, 3, 4});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS)}},
+                  {2, {Card(RANK_FIVE, SUIT_DIAMONDS), Card(RANK_SIX, SUIT_DIAMONDS)}}, // more than one card, the table is not full
+                  {3, {Card(RANK_EIGHT, SUIT_SPADES)}},
+                  {4, {Card(RANK_NINE, SUIT_SPADES)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}, {4, IDLE}}, cm, {});
+
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1); // player 1 has no cards left now
+    battle.handleActionEvent(2, CLIENTACTION_PICK_UP);
+    EXPECT_FALSE(battle.battleIsDone()); // the co-attacker can still throw in
+
+    battle.handleActionEvent(3, CLIENTACTION_OK); // only the co-attacker presses Done
+    EXPECT_TRUE(battle.battleIsDone());
+    EXPECT_EQ(cm.getNumberOfCardsInHand(2), 3u);
+    EXPECT_FALSE(cm.getMiddleSlot(0).has_value());
+}
+
+TEST(BugFixes, AttackerWithoutCardsDoesNotHaveToPressDoneAfterDefense) {
+    CardManager cm({1, 2, 3, 4});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS)}},
+                  {2, {Card(RANK_NINE, SUIT_CLUBS), Card(RANK_FIVE, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_EIGHT, SUIT_SPADES)}},
+                  {4, {Card(RANK_NINE, SUIT_SPADES)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}, {4, IDLE}}, cm, {});
+
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    auto beat = one(RANK_NINE, SUIT_CLUBS);
+    battle.handleCardEvent(beat, 2, CARDSLOT_1);
+    EXPECT_FALSE(battle.battleIsDone());
+
+    battle.handleActionEvent(3, CLIENTACTION_OK);
+    EXPECT_TRUE(battle.battleIsDone());
+    EXPECT_EQ(cm.getNumberOfCardsInHand(2), 1u);
+}

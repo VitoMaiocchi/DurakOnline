@@ -6,6 +6,7 @@
 #include <unordered_set>
 #include <set>
 #include <list>
+#include <vector>
 #include <Networking/rapidjson_config.hpp> // must come before any rapidjson header
 #include <rapidjson/document.h>
 #include <rapidjson/writer.h>
@@ -40,6 +41,9 @@ enum MessageType {
     // inviting Durak Ranked friends into a room
     MESSAGETYPE_CLIENT_INVITE_EVENT, // Client to Server: invite a friend (their Durak Ranked user id) into my room
     MESSAGETYPE_INVITE_NOTIFY, // Server to Client: a friend invites you into their room
+    // open rooms: rooms anyone can find and join from the home screen
+    MESSAGETYPE_CLIENT_ROOM_LIST_REQUEST, // Client to Server: send me the list of open rooms
+    MESSAGETYPE_ROOM_LIST_UPDATE, // Server to Client: the open rooms that can be joined right now
     MESSAGETYPE_count // keep last
 };
 
@@ -190,6 +194,7 @@ struct ClientConnectEvent : public Message {
     std::string username;
     std::string room; // invite code of the room to join, empty = create a new room
     bool ranked = false; // only when creating a room: ranked rooms are for signed-in Durak Ranked accounts only
+    bool open = false;   // only when creating a room: open rooms are listed on everybody's home screen
 };
 
 // tells the client which room it is in (the invite code)
@@ -200,6 +205,7 @@ struct RoomUpdate : public Message {
 
     std::string code;
     bool ranked = false;
+    bool open = false;
 };
 
 // tells the clients which players currently have no connection (they may come back)
@@ -280,6 +286,28 @@ struct InviteNotify : public Message {
     bool ranked = false;
     std::string from_name;    // Durak Ranked username of the sender
     std::string from_user_id; // Durak Ranked user id of the sender
+};
+
+// client -> server: asks for the open rooms (no content)
+struct ClientRoomListRequest : public Message {
+    ClientRoomListRequest();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+};
+
+// server -> client: the open rooms that are waiting for players (in the lobby and not full)
+struct RoomListUpdate : public Message {
+    RoomListUpdate();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    struct Entry {
+        std::string code;
+        bool ranked = false;
+        std::vector<std::string> players; // names, in seating order
+    };
+    std::vector<Entry> rooms;
+    unsigned int max_players = 0;
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

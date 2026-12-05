@@ -23,7 +23,13 @@ namespace {
     }
 }
 
-Room::Room(std::string code, bool ranked) : code_(std::move(code)), ranked_(ranked) {}
+Room::Room(std::string code, bool ranked, bool open) : code_(std::move(code)), ranked_(ranked), open_(open) {}
+
+std::vector<std::string> Room::playerNames() const {
+    std::vector<std::string> names;
+    for(const auto& entry : players_) names.push_back(entry.second.name);
+    return names;
+}
 
 bool Room::takeLeaveWarning(const std::string& user_id) {
     return !user_id.empty() && leave_warnings.erase(user_id) > 0;
@@ -59,6 +65,7 @@ void Room::sendRoomUpdate(ClientID client) {
     RoomUpdate update;
     update.code = code_;
     update.ranked = ranked_;
+    update.open = open_;
     sendTo(client, update);
 }
 

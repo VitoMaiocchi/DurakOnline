@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include <memory>
 #include <Networking/message.hpp>
 
@@ -10,33 +11,70 @@ typedef uint ClientID;
 /*
 HIGH LEVEL OVERVIEW OF NETWORKING:
 
-(network_client.cpp, network_server.cpp)
-the networking cpps are responsible for proving all network interactions
-each client opens 2 connections. For receving and sending. 
-The messages are recived on separate threads. Each recive thread adds 
-any messages to a massge queue. The newest message in the message queue
-can be fetched by calling recive message.
-The server version of recive Message blocks until a new message arrives.
-The client version returns null if nothing is recived to not block
-rendering frames wich happens on the same thread.
+SERVER (network_server.cpp)
+The server speaks WebSocket (RFC 6455) so browsers can connect directly.
+The same port also serves the static files of the web client (web/ folder),
+so for local development one process is enough. In production a reverse
+proxy (Caddy, see deploy/) terminates TLS in front of it (https / wss).
 
-(message.cpp)
-All message that are sent are of the abstact class Message
-The message class is responsible for serializing and deserializing any messages
-The different Message types are derived from Message and have to implment
-a to and from json function
-more detail about the message types in message.hpp, message.cpp
+Every browser tab holds ONE WebSocket. The first frame on a new socket is a
+small session handshake:
+    client -> server   {"session": "<token from earlier or empty>"}
+    server -> client   {"session": "<token>", "client_id": N, "resumed": true|false}
+The token is 256 bits from the OS CSPRNG and is the only proof of identity.
+A ClientID therefore identifies a *session*, not a socket: if a player's
+connection drops and they come back with their token within the grace period,
+they keep their ClientID and the game logic never notices a new socket.
+
+Events the networking layer injects into the message queue for the server:
+    ClientConnectionLostEvent   socket dropped, session kept alive (grace period running)
+    ClientReconnectEvent        session resumed on a new socket -> resend state
+    RemoteDisconnectEvent       session is gone for good (grace expired or player left)
+Clients are never allowed to send these (or any other server-only) message types.
+
+All game messages are JSON as defined in message.hpp; WebSocket framing
+guarantees that one frame == one message.
+
+Hardening: request / frame size limits, per-connection message rate limit,
+per-ip connection limits, Origin check, handshake timeouts, keepalive pings,
+static files are served from an in-memory whitelist (no path traversal).
+
+CLIENT (network_client.cpp)
+The old desktop client used raw TCP and is not compatible with the WebSocket
+server anymore. It is kept for reference and only built with
+-DDURAK_BUILD_DESKTOP_CLIENT=ON.
 */
 
 namespace Network {
     //SERVER USE
     #ifdef NETWORKTYPE_SERVER
-    void openSocket(uint port);
+    struct ServerConfig {
+        uint port = 42069;
+        std::string bind_address = "0.0.0.0";
+        std::string web_root;                       // folder with the web client, empty = no static files
+        std::string asset_root;                     // folder served under /assets/ (card images etc.), empty = none
+        std::vector<std::string> allowed_origins;   // empty = same-origin only (Origin host must equal Host header)
+        bool trust_proxy = false;                   // use X-Forwarded-For for the client ip (only behind your own proxy!)
+        uint reconnect_grace_seconds = 90;          // how long a dropped session can be resumed
+        uint max_connections = 512;                 // total simultaneous sockets
+        uint max_connections_per_ip = 32;           // simultaneous sockets per ip
+        size_t max_message_bytes = 16 * 1024;       // largest accepted websocket message
+        double messages_per_second = 15;            // sustained message rate per socket
+        double message_burst = 40;                  // burst size of the rate limiter
+        bool debug_log = false;                     // log every message (never enable in production)
+        std::vector<std::string> extra_connect_src; // origins the web client may fetch from (CSP connect-src)
+        std::string client_config_json;             // served as /config.json (public settings for the web client)
+    };
+
+    void openSocket(const ServerConfig& config);
+    void openSocket(uint port); // default config on the given port
     bool sendMessage(std::unique_ptr<Message> message, ClientID id); //returns false if client id not valid or disconnected
-    std::unique_ptr<Message> reciveMessage(ClientID &id);
+    std::unique_ptr<Message> reciveMessage(ClientID &id); // blocks until a message arrives
+    void injectMessage(ClientID id, std::unique_ptr<Message> message); // queue a server internal event (thread safe)
+    void closeClient(ClientID id); // ends the session immediately (no RemoteDisconnectEvent is generated)
     #endif
 
-    //CLIENT USE
+    //CLIENT USE (legacy desktop client)
     #ifdef NETWORKTYPE_CLIENT
     ClientID openConnection(std::string ip, uint port);
     void closeConnection();

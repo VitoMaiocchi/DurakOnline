@@ -2,22 +2,38 @@
 #include <Networking/util.hpp>
 
 #include <algorithm> // for std::all_of for debugging purposes
+#include <stdexcept>
+#include <cctype>
+
+bool isClientToServerMessage(MessageType type) {
+    switch(type) {
+        case MESSAGETYPE_PLAYCARD_EVENT:
+        case MESSAGETYPE_CLIENT_ACTION_EVENT:
+        case MESSAGETYPE_CLIENT_CONNECT_EVENT:
+        case MESSAGETYPE_CLIENT_AUTH_EVENT:
+            return true;
+        default:
+            return false;
+    }
+}
 
 std::unique_ptr<Message> deserialiseMessage(std::string string) {
-    //std::cout << "Trying to deserialise Message: \n" << string << std::endl;
-    
     rapidjson::Document document;
-    // assert(!document.Parse(string.c_str()).HasParseError());
-    if(document.Parse(string.c_str()).HasParseError()){
+    if(document.Parse(string.c_str(), string.size()).HasParseError()){
         std::cerr << "Error: JSON parsing failed." << std::endl;
         return nullptr;
     }
 
-    if (!document.HasMember("message_type") || !document["message_type"].IsInt()) {
+    if (!document.IsObject() || !document.HasMember("message_type") || !document["message_type"].IsInt()) {
         std::cerr << "Error: 'message_type' is missing or not an integer." << std::endl;
         return nullptr;
     }
-    MessageType type = static_cast<MessageType>(document["message_type"].GetInt());
+    const int type_int = document["message_type"].GetInt();
+    if(type_int < 0 || type_int >= MESSAGETYPE_count) {
+        std::cerr << "Error: unknown message type " << type_int << std::endl;
+        return nullptr;
+    }
+    MessageType type = static_cast<MessageType>(type_int);
 
     if (!document.HasMember("content") || !document["content"].IsObject()) {
         std::cerr << "Error: 'content' is missing or not an object." << std::endl;
@@ -63,23 +79,53 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_READY_UPDATE:
             message = std::make_unique<ReadyUpdate>();
-        default:
-            std::cout << "ahhh irgend en messagetype fehlt no in message.cpp" << std::endl;
+        break;
+        case MESSAGETYPE_ROOM_UPDATE:
+            message = std::make_unique<RoomUpdate>();
+        break;
+        case MESSAGETYPE_CONNECTION_UPDATE:
+            message = std::make_unique<ConnectionUpdate>();
+        break;
+        case MESSAGETYPE_CLIENT_CONNECTION_LOST_EVENT:
+            message = std::make_unique<ClientConnectionLostEvent>();
+        break;
+        case MESSAGETYPE_CLIENT_RECONNECT_EVENT:
+            message = std::make_unique<ClientReconnectEvent>();
+        break;
+        case MESSAGETYPE_CLIENT_AUTH_EVENT:
+            message = std::make_unique<ClientAuthEvent>();
+        break;
+        case MESSAGETYPE_AUTH_UPDATE:
+            message = std::make_unique<AuthUpdate>();
+        break;
+        case MESSAGETYPE_AUTH_RESULT_EVENT:
+            message = std::make_unique<AuthResultEvent>();
+        break;
+        case MESSAGETYPE_TIMER_EVENT:
+            message = std::make_unique<TimerEvent>();
+        break;
+        case MESSAGETYPE_count:
         break;
     }
-    if(message){
-        message->fromJson(content);
-    } else{
+    if(!message) {
         std::cerr << "Error: message creation failed" << std::endl;
+        return nullptr;
     }
 
+    // fromJson throws on any structural problem (see rapidjson_config.hpp) or invalid value
+    try {
+        message->fromJson(content);
+    } catch(const std::exception& e) {
+        std::cerr << "Error: rejected malformed message: " << e.what() << std::endl;
+        return nullptr;
+    }
     return message;
 }
 
 std::string Message::toJson() const {
     rapidjson::Document document;
     document.SetObject();
-    auto allocator = document.GetAllocator();
+    auto& allocator = document.GetAllocator();
 
     rapidjson::Value content(rapidjson::kObjectType);
     getContent(content, allocator);
@@ -226,7 +272,11 @@ void PlayerUpdate::getContent(rapidjson::Value &content, Allocator &allocator) c
 
     content.AddMember("player_count", player_count, allocator);
     content.AddMember("durak", durak, allocator);
+    content.AddMember("durak_name", rapidjson::Value(durak_name.c_str(), allocator), allocator);
 
+    rapidjson::Value accountsJson(rapidjson::kArrayType);
+    for(const auto id : accounts) accountsJson.PushBack(id, allocator);
+    content.AddMember("accounts", accountsJson, allocator);
 };
 
 void PlayerUpdate::fromJson(const rapidjson::Value& obj) {
@@ -254,6 +304,11 @@ void PlayerUpdate::fromJson(const rapidjson::Value& obj) {
         durak = obj["durak"].GetUint();   
     } else {
         std::cerr << "Error: 'durak' is missing or not unsigned int" <<std::endl;
+    }
+
+    // optional: older servers do not send it
+    if(obj.HasMember("durak_name") && obj["durak_name"].IsString()) {
+        durak_name = obj["durak_name"].GetString();
     }
 
 };
@@ -349,29 +404,18 @@ void PlayCardEvent::getContent(rapidjson::Value &content, Allocator &allocator) 
     content.AddMember("slot", ToInt(slot), allocator);
 }
 void PlayCardEvent::fromJson(const rapidjson::Value& obj) {
+    if(!obj.HasMember("cards") || !obj["cards"].IsArray()) throw std::runtime_error("'cards' missing or not an array");
     const rapidjson::Value& cardsJson = obj["cards"];
+    if(cardsJson.Size() == 0 || cardsJson.Size() > MAX_CARDS_PER_PLAY) throw std::runtime_error("invalid number of cards");
     cards.clear();
     for(rapidjson::SizeType i = 0; i < cardsJson.Size(); ++i){
-        cards.insert(cardsJson[i].GetUint());
+        if(!cardsJson[i].IsUint() || cardsJson[i].GetUint() >= SUIT_count * RANK_count) throw std::runtime_error("invalid card");
+        cards.insert(Card(cardsJson[i].GetUint()));
     }
-    if(obj.HasMember("cards") && obj["cards"].IsArray()){
-        const rapidjson::Value& cardsJson = obj["cards"];
-        cards.clear();
-        for(rapidjson::SizeType i = 0; i < cardsJson.Size(); ++i){
-            uint cardInt = cardsJson[i].GetUint();
-            cards.insert(cardInt);
-        }
-    }
-    else{
-        std::cerr << "Error: 'cards' are missing in play card event or not an array" << std::endl;
-    }
-    if(obj.HasMember("slot") && obj["slot"].IsInt()){
-        slot = FromInt<CardSlot>(obj["slot"].GetInt());
-
-    } else{
-        std::cerr << "Error: 'slot' is missing or not in the string." << std::endl;
-        slot = CARDSLOT_1; //default card slot
-    }
+    if(!obj.HasMember("slot") || !obj["slot"].IsInt()) throw std::runtime_error("'slot' missing or not an int");
+    const int slot_int = obj["slot"].GetInt();
+    if(slot_int < CARDSLOT_1 || slot_int >= CARDSLOT_NONE) throw std::runtime_error("invalid slot");
+    slot = FromInt<CardSlot>(slot_int);
 }
 
 
@@ -381,21 +425,101 @@ void ClientActionEvent::getContent(rapidjson::Value &content, Allocator &allocat
 }
 
 void ClientActionEvent::fromJson(const rapidjson::Value& obj) {
-    if(obj.HasMember("action") && obj["action"].IsInt()){
-        action = FromInt<ClientAction>(obj["action"].GetInt());
-    }
-    else{
-        std::cerr << "Error: 'action' is missing or not in the string." << std::endl;
-        action = CLIENTACTION_OK; //default action
-    }
+    if(!obj.HasMember("action") || !obj["action"].IsInt()) throw std::runtime_error("'action' missing or not an int");
+    const int action_int = obj["action"].GetInt();
+    if(action_int < CLIENTACTION_OK || action_int > CLIENTACTION_LOBBY) throw std::runtime_error("invalid action");
+    action = FromInt<ClientAction>(action_int);
 }
 
 ClientConnectEvent::ClientConnectEvent() {messageType = MESSAGETYPE_CLIENT_CONNECT_EVENT;}
 void ClientConnectEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
     content.AddMember("username", rapidjson::Value(username.c_str(), allocator), allocator);
+    content.AddMember("room", rapidjson::Value(room.c_str(), allocator), allocator);
+    content.AddMember("ranked", ranked, allocator);
 }
 void ClientConnectEvent::fromJson(const rapidjson::Value& obj) {
-    username = obj["username"].GetString();
+    if(!obj.HasMember("username") || !obj["username"].IsString()) throw std::runtime_error("'username' missing or not a string");
+    if(obj["username"].GetStringLength() > MAX_USERNAME_BYTES) throw std::runtime_error("username too long");
+    username.assign(obj["username"].GetString(), obj["username"].GetStringLength());
+    room.clear();
+    if(obj.HasMember("room")) { // optional for backwards compatibility
+        if(!obj["room"].IsString() || obj["room"].GetStringLength() > MAX_ROOM_CODE_BYTES) throw std::runtime_error("invalid room");
+        room.assign(obj["room"].GetString(), obj["room"].GetStringLength());
+    }
+    ranked = false;
+    if(obj.HasMember("ranked")) { // optional
+        if(!obj["ranked"].IsBool()) throw std::runtime_error("invalid ranked flag");
+        ranked = obj["ranked"].GetBool();
+    }
 }
 
+RoomUpdate::RoomUpdate() {messageType = MESSAGETYPE_ROOM_UPDATE;}
+void RoomUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("code", rapidjson::Value(code.c_str(), allocator), allocator);
+    content.AddMember("ranked", ranked, allocator);
+}
+void RoomUpdate::fromJson(const rapidjson::Value& obj) {
+    code = obj["code"].GetString();
+    ranked = obj.HasMember("ranked") && obj["ranked"].GetBool();
+}
 
+ConnectionUpdate::ConnectionUpdate() {messageType = MESSAGETYPE_CONNECTION_UPDATE;}
+void ConnectionUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    rapidjson::Value offlineJson(rapidjson::kArrayType);
+    for(const auto p : offline) offlineJson.PushBack(p, allocator);
+    content.AddMember("offline", offlineJson, allocator);
+}
+void ConnectionUpdate::fromJson(const rapidjson::Value& obj) {
+    offline.clear();
+    const rapidjson::Value& offlineJson = obj["offline"];
+    for(rapidjson::SizeType i = 0; i < offlineJson.Size(); ++i) offline.insert(offlineJson[i].GetUint());
+}
+
+ClientConnectionLostEvent::ClientConnectionLostEvent() {messageType = MESSAGETYPE_CLIENT_CONNECTION_LOST_EVENT;}
+void ClientConnectionLostEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {}
+void ClientConnectionLostEvent::fromJson(const rapidjson::Value& obj) {}
+
+ClientReconnectEvent::ClientReconnectEvent() {messageType = MESSAGETYPE_CLIENT_RECONNECT_EVENT;}
+void ClientReconnectEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {}
+void ClientReconnectEvent::fromJson(const rapidjson::Value& obj) {}
+
+ClientAuthEvent::ClientAuthEvent() {messageType = MESSAGETYPE_CLIENT_AUTH_EVENT;}
+void ClientAuthEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("access_token", rapidjson::Value(access_token.c_str(), allocator), allocator);
+}
+void ClientAuthEvent::fromJson(const rapidjson::Value& obj) {
+    if(!obj.HasMember("access_token") || !obj["access_token"].IsString()) throw std::runtime_error("'access_token' missing or not a string");
+    if(obj["access_token"].GetStringLength() > MAX_ACCESS_TOKEN_BYTES) throw std::runtime_error("access token too long");
+    access_token.assign(obj["access_token"].GetString(), obj["access_token"].GetStringLength());
+    // a JWT is three base64url parts: only these characters may ever reach an HTTP header
+    for(const unsigned char c : access_token) {
+        if(!(std::isalnum(c) || c == '-' || c == '_' || c == '.')) throw std::runtime_error("invalid access token");
+    }
+}
+
+AuthUpdate::AuthUpdate() {messageType = MESSAGETYPE_AUTH_UPDATE;}
+void AuthUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("signed_in", signed_in, allocator);
+    content.AddMember("username", rapidjson::Value(username.c_str(), allocator), allocator);
+    content.AddMember("error", rapidjson::Value(error.c_str(), allocator), allocator);
+}
+void AuthUpdate::fromJson(const rapidjson::Value& obj) {
+    signed_in = obj["signed_in"].GetBool();
+    username = obj["username"].GetString();
+    error = obj["error"].GetString();
+}
+
+AuthResultEvent::AuthResultEvent() {messageType = MESSAGETYPE_AUTH_RESULT_EVENT;}
+void AuthResultEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("ok", ok, allocator);
+    content.AddMember("username", rapidjson::Value(username.c_str(), allocator), allocator);
+}
+void AuthResultEvent::fromJson(const rapidjson::Value& obj) {
+    throw std::runtime_error("internal message"); // never parsed from the network
+}
+
+TimerEvent::TimerEvent() {messageType = MESSAGETYPE_TIMER_EVENT;}
+void TimerEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {}
+void TimerEvent::fromJson(const rapidjson::Value& obj) {
+    throw std::runtime_error("internal message"); // never parsed from the network
+}

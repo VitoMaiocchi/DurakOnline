@@ -1,0 +1,158 @@
+#include <gtest/gtest.h>
+#include <Networking/message.hpp>
+#include <Networking/secure_random.hpp>
+#include "ws_util.hpp"
+
+#include <set>
+
+// RFC 6455 section 1.3 example
+TEST(WebSocketHandshake, AcceptKeyMatchesRfcExample) {
+    EXPECT_EQ(WsUtil::acceptKey("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+}
+
+TEST(WebSocketHandshake, Base64Padding) {
+    auto enc = [](const std::string& s) { return WsUtil::base64Encode(reinterpret_cast<const uint8_t*>(s.data()), s.size()); };
+    EXPECT_EQ(enc(""), "");
+    EXPECT_EQ(enc("f"), "Zg==");
+    EXPECT_EQ(enc("fo"), "Zm8=");
+    EXPECT_EQ(enc("foo"), "Zm9v");
+    EXPECT_EQ(enc("foobar"), "Zm9vYmFy");
+}
+
+TEST(StaticFiles, PercentDecode) {
+    std::string out;
+    EXPECT_TRUE(WsUtil::percentDecode("/assets/skins/k%C3%B6nigthomas.jpg", out));
+    EXPECT_EQ(out, "/assets/skins/k\xC3\xB6nigthomas.jpg");
+    EXPECT_FALSE(WsUtil::percentDecode("/bad%zz", out));
+    EXPECT_FALSE(WsUtil::percentDecode("/truncated%4", out));
+    EXPECT_FALSE(WsUtil::percentDecode("/nul%00byte", out));
+}
+
+TEST(MessageValidation, ValidPlayCardIsAccepted) {
+    auto m = deserialiseMessage(R"({"message_type":8,"content":{"cards":[0,13],"slot":3}})");
+    ASSERT_NE(m, nullptr);
+    auto* play = dynamic_cast<PlayCardEvent*>(m.get());
+    ASSERT_NE(play, nullptr);
+    EXPECT_EQ(play->cards.size(), 2u);
+    EXPECT_EQ(play->slot, CARDSLOT_4);
+}
+
+TEST(MessageValidation, MalformedClientMessagesAreRejected) {
+    const char* bad[] = {
+        "not json",
+        "[1,2,3]",
+        R"({"message_type":8})",
+        R"({"message_type":8,"content":{}})",
+        R"({"message_type":8,"content":{"cards":"x","slot":0}})",
+        R"({"message_type":8,"content":{"cards":[52],"slot":0}})",
+        R"({"message_type":8,"content":{"cards":[-1],"slot":0}})",
+        R"({"message_type":8,"content":{"cards":[],"slot":0}})",
+        R"({"message_type":8,"content":{"cards":[1,2,3,4,5,6,7],"slot":0}})",
+        R"({"message_type":8,"content":{"cards":[1],"slot":12}})",
+        R"({"message_type":8,"content":{"cards":[1],"slot":-1}})",
+        R"({"message_type":9,"content":{"action":5}})",
+        R"({"message_type":9,"content":{"action":"ok"}})",
+        R"({"message_type":10,"content":{"username":3}})",
+        R"({"message_type":10,"content":{"username":"a","room":5}})",
+        R"({"message_type":12345,"content":{}})",
+        R"({"message_type":-1,"content":{}})",
+    };
+    for(const char* text : bad) EXPECT_EQ(deserialiseMessage(text), nullptr) << text;
+}
+
+TEST(MessageValidation, OverlongUsernameRejected) {
+    const std::string name(MAX_USERNAME_BYTES + 1, 'a');
+    EXPECT_EQ(deserialiseMessage(R"({"message_type":10,"content":{"username":")" + name + "\"}}"), nullptr);
+}
+
+TEST(MessageValidation, OnlyGameInputMayComeFromClients) {
+    EXPECT_TRUE(isClientToServerMessage(MESSAGETYPE_PLAYCARD_EVENT));
+    EXPECT_TRUE(isClientToServerMessage(MESSAGETYPE_CLIENT_ACTION_EVENT));
+    EXPECT_TRUE(isClientToServerMessage(MESSAGETYPE_CLIENT_CONNECT_EVENT));
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_REMOTE_DISCONNECT_EVENT));
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_CLIENT_CONNECTION_LOST_EVENT));
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_CLIENT_RECONNECT_EVENT));
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_CARD_UPDATE));
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_TEST));
+}
+
+TEST(MessageValidation, RoundTripConnectEvent) {
+    ClientConnectEvent event;
+    event.username = "Vito";
+    event.room = "ABC234";
+    auto m = deserialiseMessage(event.toJson());
+    ASSERT_NE(m, nullptr);
+    auto* parsed = dynamic_cast<ClientConnectEvent*>(m.get());
+    ASSERT_NE(parsed, nullptr);
+    EXPECT_EQ(parsed->username, "Vito");
+    EXPECT_EQ(parsed->room, "ABC234");
+}
+
+TEST(SecureRandom, TokensAreUniqueAndWellFormed) {
+    std::set<std::string> seen;
+    for(int i = 0; i < 1000; ++i) {
+        const std::string token = SecureRandom::hex(32);
+        ASSERT_EQ(token.size(), 64u);
+        ASSERT_EQ(token.find_first_not_of("0123456789abcdef"), std::string::npos);
+        seen.insert(token);
+    }
+    EXPECT_EQ(seen.size(), 1000u);
+}
+
+TEST(SecureRandom, AlphabetIsRespected) {
+    const std::string alphabet = "ABC23";
+    for(int i = 0; i < 100; ++i) {
+        const std::string code = SecureRandom::fromAlphabet(6, alphabet);
+        ASSERT_EQ(code.size(), 6u);
+        ASSERT_EQ(code.find_first_not_of(alphabet), std::string::npos);
+    }
+}
+
+TEST(Accounts, AuthMessageAcceptsJwtShapedTokens) {
+    auto m = deserialiseMessage(R"({"message_type":16,"content":{"access_token":"eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln-_"}})");
+    ASSERT_NE(m, nullptr);
+    auto* auth = dynamic_cast<ClientAuthEvent*>(m.get());
+    ASSERT_NE(auth, nullptr);
+    EXPECT_EQ(auth->access_token, "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln-_");
+    EXPECT_TRUE(isClientToServerMessage(MESSAGETYPE_CLIENT_AUTH_EVENT));
+
+    // empty token = sign out
+    auto signOut = deserialiseMessage(R"({"message_type":16,"content":{"access_token":""}})");
+    ASSERT_NE(signOut, nullptr);
+}
+
+TEST(Accounts, AuthMessageRejectsHeaderInjectionAndJunk) {
+    const char* bad[] = {
+        R"({"message_type":16,"content":{}})",
+        R"({"message_type":16,"content":{"access_token":5}})",
+        R"({"message_type":16,"content":{"access_token":"abc\r\nX-Evil: 1"}})",
+        R"({"message_type":16,"content":{"access_token":"abc def"}})",
+        R"({"message_type":16,"content":{"access_token":"abc/def"}})",
+    };
+    for(const char* text : bad) EXPECT_EQ(deserialiseMessage(text), nullptr) << text;
+    const std::string huge(MAX_ACCESS_TOKEN_BYTES + 1, 'a');
+    EXPECT_EQ(deserialiseMessage(R"({"message_type":16,"content":{"access_token":")" + huge + "\"}}"), nullptr);
+}
+
+TEST(Accounts, ClientsCannotForgeAuthResults) {
+    // the server-internal result of the token check must never be accepted from the network
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_AUTH_RESULT_EVENT));
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_AUTH_UPDATE));
+    EXPECT_EQ(deserialiseMessage(R"({"message_type":18,"content":{"ok":true,"user_id":"x","username":"Vito"}})"), nullptr);
+}
+
+TEST(Messages, ClientsCannotSendTimerEvents) {
+    // a forged timer event could end other players' ranked games early
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_TIMER_EVENT));
+    EXPECT_EQ(deserialiseMessage(R"({"message_type":19,"content":{}})"), nullptr);
+}
+
+TEST(Accounts, RankedFlagIsOptionalAndStrict) {
+    auto casual = deserialiseMessage(R"({"message_type":10,"content":{"username":"Vito","room":""}})");
+    ASSERT_NE(casual, nullptr);
+    EXPECT_FALSE(dynamic_cast<ClientConnectEvent*>(casual.get())->ranked);
+    auto ranked = deserialiseMessage(R"({"message_type":10,"content":{"username":"Vito","room":"","ranked":true}})");
+    ASSERT_NE(ranked, nullptr);
+    EXPECT_TRUE(dynamic_cast<ClientConnectEvent*>(ranked.get())->ranked);
+    EXPECT_EQ(deserialiseMessage(R"({"message_type":10,"content":{"username":"Vito","ranked":"yes"}})"), nullptr);
+}

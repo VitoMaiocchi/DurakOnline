@@ -1,0 +1,85 @@
+// Mirrors Networking/include/Networking/message.hpp and util.hpp.
+// The numeric values are the wire protocol: keep them in sync with the C++ enums.
+
+export const MessageType = Object.freeze({
+  TEST: 0,
+  SEND_POPUP: 1,
+  CARD_UPDATE: 2,
+  PLAYER_UPDATE: 3,
+  BATTLE_STATE_UPDATE: 4,
+  AVAILABLE_ACTION_UPDATE: 5,
+  GAME_STATE_UPDATE: 6,
+  READY_UPDATE: 7,
+  PLAYCARD_EVENT: 8,
+  CLIENT_ACTION_EVENT: 9,
+  CLIENT_CONNECT_EVENT: 10,
+  REMOTE_DISCONNECT_EVENT: 11,
+  ROOM_UPDATE: 12,
+  CONNECTION_UPDATE: 13,
+  // 14, 15: server internal
+  CLIENT_AUTH_EVENT: 16,
+  AUTH_UPDATE: 17,
+});
+
+export const GameState = Object.freeze({
+  LOBBY: 0,
+  GAME: 1,
+  SPECTATOR: 2,
+  GAME_OVER: 3,
+  DURAK_SCREEN: 4,
+});
+
+export const ClientAction = Object.freeze({
+  OK: 0,
+  PASS_ON: 1,
+  PICK_UP: 2,
+  READY: 3,
+  LOBBY: 4,
+});
+
+export const SUITS = ['clubs', 'spades', 'diamonds', 'hearts']; // enum Suit order
+export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'jack', 'queen', 'king', 'ace']; // enum Rank order
+export const SLOT_COUNT = 6; // CARDSLOT_1..6 are attacks, +6 is the defending card on top
+
+const SUIT_SYMBOL = { clubs: '♣', spades: '♠', diamonds: '♦', hearts: '♥' };
+
+// Card::toInt() == suit * 13 + rank
+export function cardSuit(card) { return Math.floor(card / RANKS.length); }
+export function cardRank(card) { return card % RANKS.length; }
+
+export function cardImage(card) {
+  return `/assets/cards/${RANKS[cardRank(card)]}_of_${SUITS[cardSuit(card)]}.png`;
+}
+
+export function trumpImage(suit) {
+  return `/assets/cards/trump_of_${SUITS[suit]}.png`;
+}
+
+export function cardLabel(card) {
+  const rank = RANKS[cardRank(card)];
+  const suit = SUITS[cardSuit(card)];
+  return `${rank[0].toUpperCase()}${rank.slice(1)} of ${suit} ${SUIT_SYMBOL[suit]}`;
+}
+
+export function suitLabel(suit) {
+  const name = SUITS[suit];
+  return `${name[0].toUpperCase()}${name.slice(1)} ${SUIT_SYMBOL[name]}`;
+}
+
+function encode(type, content) {
+  return JSON.stringify({ message_type: type, content });
+}
+
+export const outgoing = {
+  connect: (username, room, ranked = false) => encode(MessageType.CLIENT_CONNECT_EVENT, { username, room, ranked }),
+  auth: (accessToken) => encode(MessageType.CLIENT_AUTH_EVENT, { access_token: accessToken }),
+  action: (action) => encode(MessageType.CLIENT_ACTION_EVENT, { action }),
+  playCards: (cards, slot) => encode(MessageType.PLAYCARD_EVENT, { cards, slot }),
+};
+
+// JSON objects use string keys for ClientIDs / slots, convert them back to numbers
+export function numberKeyedMap(obj) {
+  const map = new Map();
+  for (const [key, value] of Object.entries(obj ?? {})) map.set(Number(key), value);
+  return map;
+}

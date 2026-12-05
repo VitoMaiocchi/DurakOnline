@@ -6,6 +6,8 @@
 #include <memory>
 #include <algorithm>
 #include <optional>
+#include <set>
+#include <unordered_set>
 
 #include "../../Networking/include/Networking/util.hpp"
 #include <Networking/message.hpp>
@@ -58,7 +60,17 @@ public:
      * @brief broadcasts the card update to all players
      * 
      */
-    void cardUpdate();    
+    void cardUpdate();
+
+    /**
+     * @brief all players of this game (fixed when the game starts, includes finished players)
+     */
+    const std::set<ClientID>& getPlayers() const { return players; }
+
+    /**
+     * @brief true if every card is currently in the hand of the player
+     */
+    bool hasCardsInHand(ClientID playerID, const std::unordered_set<Card>& cards);
 
     /**
      * @brief shuffles the deck at the beginning of the game

@@ -1,0 +1,137 @@
+// Durak Ranked accounts in the browser.
+//
+// Sign-in goes straight to Durak Ranked (its "username-signin" Edge Function, which
+// checks the password with Supabase Auth). Our game server never sees the password.
+// We keep the Supabase session (access + refresh token) in localStorage, like the Durak
+// Ranked website does, and give the game server only the short-lived access token.
+//
+// Settings come from /config.json (served by the game server, public values only):
+//   { "accounts": { "url": "https://xyz.supabase.co", "key": "<publishable key>", "signup": "https://…" } }
+// or { "accounts": null } when accounts are switched off on this server.
+
+const STORE_KEY = 'durak.account';
+const REFRESH_MARGIN_S = 120; // refresh the access token when it expires within 2 minutes
+
+let config = null;
+
+export async function loadAccountConfig() {
+  try {
+    const response = await fetch('/config.json', { cache: 'no-store' });
+    const data = await response.json();
+    const accounts = data && data.accounts;
+    if (accounts && typeof accounts.url === 'string' && typeof accounts.key === 'string') {
+      config = { url: accounts.url, key: accounts.key, signup: typeof accounts.signup === 'string' ? accounts.signup : '' };
+    }
+  } catch {
+    config = null;
+  }
+  return config;
+}
+
+export function accountsAvailable() { return config !== null; }
+export function signupUrl() { return config?.signup || ''; }
+
+function load() {
+  try {
+    const session = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null');
+    if (session && typeof session.access_token === 'string' && typeof session.refresh_token === 'string') return session;
+  } catch { /* ignore */ }
+  return null;
+}
+
+function store(session) {
+  try {
+    if (session) localStorage.setItem(STORE_KEY, JSON.stringify(session));
+    else localStorage.removeItem(STORE_KEY);
+  } catch { /* storage blocked: the sign-in only lasts for this page */ }
+}
+
+export function hasStoredSession() { return load() !== null; }
+
+// "exp" from the JWT payload (seconds). We only read it to know when to refresh;
+// the game server verifies the token properly with Supabase.
+function expiresAt(accessToken) {
+  try {
+    const payload = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const exp = JSON.parse(atob(payload)).exp;
+    return typeof exp === 'number' ? exp : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function sessionFrom(body) {
+  if (!body || typeof body.access_token !== 'string' || typeof body.refresh_token !== 'string') {
+    throw new Error('Unexpected answer from Durak Ranked.');
+  }
+  return { access_token: body.access_token, refresh_token: body.refresh_token, expires_at: expiresAt(body.access_token) };
+}
+
+function headers(bearer) {
+  return {
+    'Content-Type': 'application/json',
+    apikey: config.key,
+    Authorization: `Bearer ${bearer ?? config.key}`,
+  };
+}
+
+export async function signIn(username, password) {
+  if (!config) throw new Error('Accounts are not available on this server.');
+  let response;
+  try {
+    response = await fetch(`${config.url}/functions/v1/username-signin`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ username, password }),
+    });
+  } catch {
+    throw new Error('Could not reach Durak Ranked. Check your connection.');
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 429) throw new Error('Too many sign-in attempts. Try again later.');
+    throw new Error('Wrong username or password.');
+  }
+  const session = sessionFrom(body);
+  store(session);
+  return session;
+}
+
+async function refresh(session) {
+  const response = await fetch(`${config.url}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({ refresh_token: session.refresh_token }),
+  });
+  if (response.status === 400 || response.status === 401) {
+    store(null); // the refresh token was revoked or used up: sign in again
+    return null;
+  }
+  if (!response.ok) throw new Error('Could not reach Durak Ranked.');
+  const fresh = sessionFrom(await response.json());
+  store(fresh);
+  return fresh;
+}
+
+// a valid access token, refreshed if needed; null = not signed in (anymore)
+export async function freshAccessToken() {
+  if (!config) return null;
+  let session = load();
+  if (!session) return null;
+  if (!session.expires_at || session.expires_at - Date.now() / 1000 < REFRESH_MARGIN_S) {
+    session = await refresh(session);
+  }
+  return session ? session.access_token : null;
+}
+
+export async function signOut() {
+  const session = load();
+  store(null);
+  if (!config || !session) return;
+  try {
+    // revokes the refresh token at Durak Ranked; best effort, we are signed out locally anyway
+    await fetch(`${config.url}/auth/v1/logout`, { method: 'POST', headers: headers(session.access_token) });
+  } catch { /* ignore */ }
+}
+
+export function forgetSession() { store(null); }

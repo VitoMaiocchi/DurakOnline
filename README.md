@@ -1,5 +1,8 @@
 ## Table of Contents
 1. [HOW TO USE](#how-to-use)
+   - Play locally / Play over the internet
+   - How the online version works
+   - Security
 
 2. [High Level Overview of the Code](#high-level-overview-of-the-code)
    - Client
@@ -24,19 +27,65 @@
 
 ---
 # HOW TO USE
-- clone repo: `git clone https://gitlab.ethz.ch/durak/durak.git` 
 
-- run: 
-`source setup.sh` 
-- in the build directory run: \
- `./Server/DurakServer` \
- to start the server 
-- open a different terminal and navigate to the same _build_ directory `durak/build`
-- run: `./Client/DurakClient` \
-to start the client
-- repeat the previous steps until you have at least 3 clients or at most 6 clients.
-- enter your information & press "CONNECT"
-- press "READY" in the lobby to signal your readiness, once all clients in the lobby pressed ready the game will begin.
+Durak is a web app now: the C++ server also serves the browser client, players only need a link.
+
+## Play locally (development)
+```bash
+git clone https://github.com/Tencent/rapidjson Networking/rapidjson   # once (or run setup.sh)
+cmake -S . -B build -DDURAK_BUILD_TESTS=OFF
+cmake --build build -j
+cd build && ./Server/DurakServer
+```
+Open http://localhost:42069, enter a name and press **Create new room**.
+Every browser tab is its own player, so you can test with 3 tabs. Friends on the
+same network can use `http://<your-ip>:42069`.
+
+Run the tests with `cmake -S . -B build && cmake --build build -j && (cd build && ctest)`.
+
+## Play over the internet (deployment)
+**Home server / no open ports (recommended):** Docker + a Cloudflare Tunnel, see [`deploy/TUNNEL.md`](deploy/TUNNEL.md).
+
+**VPS with a public IP:** Docker + Caddy, with a domain name pointing at the server.
+```bash
+cd deploy
+cp .env.example .env        # set DURAK_DOMAIN=durak.your-domain.com
+docker compose up -d --build
+```
+Caddy gets a free HTTPS certificate automatically. Then open `https://durak.your-domain.com`,
+create a room and send the invite link to your friends.
+
+Without a domain (quick test only, unencrypted): `docker build -t durak-online . && docker run -p 42069:42069 durak-online`.
+
+## How the online version works
+- **Browser client** (`web/`): plain HTML/CSS/JavaScript, no build step. Talks JSON over one WebSocket (`/ws`).
+  The message format is exactly the one from `Networking/include/Networking/message.hpp`.
+- **Networking** (`Networking/src/network_server.cpp`): WebSocket + static file server on plain POSIX sockets
+  (no extra dependencies). See the overview at the top of `network.hpp`.
+- **Rooms** (`Server/src/room.cpp`, `msg_handler.cpp`): every room has an invite code and its own lobby and game,
+  so several groups can play at the same time. The game logic (Game/Battle/CardManager) is unchanged.
+- **Reconnecting**: each tab gets a secret session token. If the connection drops (or the page is reloaded),
+  the player gets their seat back within 90 seconds (`DURAK_RECONNECT_GRACE`). In a ranked game they have only
+  15 seconds, after that they lose the game (see `deploy/ACCOUNTS.md`).
+- **Designs**: three themes, chosen per device: Classic (the red look of the original desktop client) and the
+  two Durak Ranked themes, Cards and Light blue (`web/js/theme.js`, `web/css/style.css`).
+- **Accounts**: players can sign in with their Durak Ranked account. Guests play casual rooms; ranked rooms are
+  for signed-in accounts only. Setup: [`deploy/ACCOUNTS.md`](deploy/ACCOUNTS.md).
+- The old OpenGL desktop client (`Client/`) used raw TCP and cannot talk to the new server.
+  It is still in the repo and builds with `-DDURAK_BUILD_DESKTOP_CLIENT=ON`.
+
+## Security
+- HTTPS/WSS via Cloudflare Tunnel or Caddy in production, HSTS, strict Content-Security-Policy and other security headers.
+- The server never trusts the client: every message is validated (types, ranges, sizes) and only game input
+  is accepted from clients. Moves are checked against the player's real hand before the game logic sees them.
+- Session tokens and room codes come from the OS cryptographic RNG; failed room joins are limited per session.
+- Limits on message size and rate, connections per IP, new sessions per IP, handshake timeouts, idle timeouts.
+- Origin check on the WebSocket (prevents other websites from connecting with your browser).
+- Static files are served from an in-memory whitelist (no path traversal); names are shown as plain text (no XSS).
+- In Docker the server runs as an unprivileged user with a read-only filesystem and no capabilities.
+- Accounts: passwords only go to Durak Ranked; the game server checks access tokens with Supabase, never stores
+  or logs them, and only uses the public key. Clients cannot forge sign-in results or the ranked flag.
+- Never set `DURAK_DEBUG=1` in production (it logs every message including players' hands).
 
 # High level Overview of the Code
 <details> <summary>Click to expand Code section</summary>

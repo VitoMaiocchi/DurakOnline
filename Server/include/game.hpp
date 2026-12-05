@@ -10,6 +10,7 @@
 #include <map>
 #include <set>
 #include <optional>
+#include <string>
 
 using player_id = unsigned int;
 
@@ -44,6 +45,11 @@ class Game{
         
         bool isgameover_ = false;
 
+        /**
+         * @brief display names of the players (used for popups)
+         */
+        std::map<ClientID, std::string> player_names_;
+
     public:
 
         /**
@@ -51,7 +57,7 @@ class Game{
          * 
          * @param players set of player ids that are in the game
          */
-        Game(std::set<ClientID> &players);
+        Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &player_names = {});
 
         friend class DurakGameTest;
 
@@ -104,11 +110,28 @@ class Game{
         bool isgameOver();
 
         /**
+         * @brief The result once the game is over: the deck is empty and at most one player still holds cards.
+         * @return std::nullopt while the game goes on, otherwise the durak (the last player with cards),
+         *         or 0 if the last players ran out of cards at the same time (a draw).
+         */
+        std::optional<ClientID> result();
+
+        /**
          * @brief getter function for the current battle
          * 
          * @return Battle* pointer to the current battle
          */
-        Battle* getCurrentBattle(){ return &current_battle_.value();}
+        Battle* getCurrentBattle(){ return current_battle_.has_value() ? &current_battle_.value() : nullptr;}
+
+        /**
+         * @brief resends the complete game state (cards, roles, available actions), used when a player reconnects
+         */
+        void resync();
+
+        /**
+         * @brief removes a player that left for good: their hand is cleared and the roles are moved on
+         */
+        void removePlayer(ClientID client);
 
         /**
          * @brief getter function for the card manager

@@ -6,5 +6,9 @@ Client/build/
 Server/build/
 docs/
 build/
+build_test/
 .cache
 doxygen_warnings.log
+
+# deployment secrets / local settings
+deploy/.env

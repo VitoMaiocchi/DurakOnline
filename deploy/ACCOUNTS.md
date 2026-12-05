@@ -1,0 +1,90 @@
+# Durak Ranked accounts in Durak Online
+
+Players can sign in to Durak Online with their **Durak Ranked** username and password.
+There is only one account system, Durak Ranked's Supabase project, so an account works in both apps.
+Durak Online stores no users or passwords.
+
+- **Guests** (not signed in) pick any name and can create and join **casual** rooms.
+- **Signed-in players** always play under their Durak Ranked username. They can create **ranked** rooms, which only signed-in players can join, or casual rooms.
+- The lobby marks every player as `✓ account` or `guest`, so nobody can pretend to be someone else's account.
+
+## How it works
+
+```
+browser ── username + password ──▶ Durak Ranked "username-signin" Edge Function ──▶ access token (1 h) + refresh token
+browser ── access token (WebSocket, once per session) ──▶ Durak Online server
+Durak Online server ── GET /auth/v1/user, GET /rest/v1/profiles ──▶ Supabase   (is the token valid? which username?)
+```
+
+- **The password only goes to Durak Ranked.** The game server only gets the access token. It checks the token with Supabase in a background thread, never stores or logs it, and remembers "this session = this account" until the session ends.
+- **Signing in or out is only possible outside a room,** so a player's identity can't change mid-game.
+- **The server only needs Durak Ranked's public key,** the same one Durak Ranked's website ships to every browser. Never configure the **service role key** on the Durak Online server.
+
+## Setup
+
+### 1. Find the two public values of the Durak Ranked project
+In the Supabase dashboard of Durak Ranked, open **Project Settings → API** (or **API Keys**):
+- **Project URL**, e.g. `https://abcd1234.supabase.co`
+- **Publishable key** (`sb_publishable_…`), or the legacy **anon** key
+
+These are the same values as `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` / `VITE_SUPABASE_ANON_KEY` of the Durak Ranked website.
+
+### 2. Put them into `deploy/.env` on the server
+```
+DURAK_SUPABASE_URL=https://abcd1234.supabase.co
+DURAK_SUPABASE_KEY=sb_publishable_...
+```
+Restart with `docker compose -f docker-compose.tunnel.yml up -d`. The log should show `Durak Ranked accounts: on (...)`.
+
+### 3. Allow durakonline.ch to use Durak Ranked's username sign-in
+The `username-signin` Edge Function only answers websites listed in its `DURAK_ALLOWED_ORIGINS` secret.
+
+**Keep the existing entries** (at least the Durak Ranked website) and add Durak Online:
+```bash
+# in the Durak Ranked project folder
+supabase secrets set DURAK_ALLOWED_ORIGINS="https://durak-ranked.pages.dev,https://durakonline.ch"
+```
+You can check the current value in the Supabase dashboard under **Edge Functions → Secrets**. For local testing, also add `http://localhost:42069`.
+
+No database change is needed for signing in.
+
+### 4. Test
+1. Open https://durakonline.ch. The login screen should show "Playing as a guest. Have a Durak Ranked account?"
+2. Sign in, then click **Create ranked room**. Players are tagged `✓ account`.
+3. Open the invite link in a private window without signing in. Joining is refused with a message.
+
+## Ranked results count for the Online rating
+
+After every ranked game the server books the result into Durak Ranked's **Online** rating.
+It shows up there like a table game: in the history, the rating chart and on the Online leaderboard.
+
+```
+Durak Online server ── POST /rest/v1/rpc/record_online_game ──▶ Durak Ranked
+   { secret, game reference, players' account ids, durak, start time }
+```
+
+- **Only the game server can book games.** The call carries a shared secret. Durak Ranked only stores its SHA-256 hash, and the public key alone can't book anything.
+- **The server is the referee.** Online games aren't voted on, and they can't be reversed with a correction vote.
+- **Retries:** if Durak Ranked can't be reached, the server tries again after 5 s, 30 s, 2 min and 10 min. Every game has a reference, so it's never booked twice.
+- **Leaving a ranked game counts as a loss** (otherwise a player about to lose could just close the tab). Pressing Leave asks first, then ends the game right away with the leaver as the Durak. A player who only *lost the connection* (closed tab, network gone) has 15 seconds to come back, like on chess sites (`RANKED_RECONNECT_SECONDS` in `Server/include/server.hpp`); everyone sees a message, and after 15 s the same rule applies. Players who already got rid of all their cards are safe and can leave without losing.
+- **Leavers get a warning** the next time they come back or sign in: "Players who keep leaving ranked games can be banned." There is no ban system yet; the server only remembers who to warn until it restarts.
+- **A draw isn't booked:** that's when the last players run out of cards at the same moment.
+- The log only shows the game reference, never names or account ids.
+
+### Setup
+
+1. **Durak Ranked:** apply migration `202612050001_online_results.sql` (`supabase db push`).
+2. **Create the secret** on your own computer:
+   ```bash
+   SECRET=$(openssl rand -hex 32); echo "secret: $SECRET"
+   printf %s "$SECRET" | sha256sum      # the hash for step 3
+   ```
+3. **Store the hash in Durak Ranked.** In the Supabase dashboard, open **SQL Editor** and run this (with the hash from step 2, not the secret):
+   ```sql
+   insert into private.online_config (secret_sha256) values ('<the 64 character hash>')
+   on conflict (id) do update set secret_sha256 = excluded.secret_sha256, updated_at = now();
+   ```
+4. **Give the secret to the game server:** add `DURAK_RANKED_RESULT_SECRET=<the secret>` to `deploy/.env` and restart.
+   The log should show `Durak Ranked results: on`. After a ranked game it shows `ranked game …: booked into the Online rating`.
+
+To change the secret, repeat steps 2–4. To stop booking, empty `DURAK_RANKED_RESULT_SECRET` and restart.

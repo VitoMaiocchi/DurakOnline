@@ -3,48 +3,132 @@
 #include <Networking/message.hpp>
 
 #include "../include/server.hpp"
-#include "../include/game.hpp"
-#include <unordered_set>
+#include "../include/accounts.hpp"
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
 #include <iostream>
-#include <unistd.h>
-#include <set>
+#include <sstream>
+#include <thread>
 
+/*
+DurakServer entry point. Configuration comes from environment variables so the
+same binary works locally and in the Docker deployment:
 
-namespace DurakServer{
-    std::set<ClientID> clients;
-    std::set<ClientID> ready_clients;
-    std::unique_ptr<Game> current_game = nullptr;
-    std::map<ClientID, Player> players_map;
+  DURAK_PORT                 port to listen on (default 42069)
+  DURAK_BIND                 address to bind (default 0.0.0.0)
+  DURAK_WEB_ROOT             folder with the web client (default: ./web, ../web or ../../web)
+  DURAK_ASSET_ROOT           folder served under /assets/ (default: Client/resources next to the web root)
+  DURAK_ALLOWED_ORIGINS      comma separated list, e.g. https://durak.example.com
+                             (default: only same origin as the Host header)
+  DURAK_TRUST_PROXY          1 = take the client ip from X-Forwarded-For (only behind your own proxy)
+  DURAK_RECONNECT_GRACE      seconds a disconnected player keeps their seat (default 90)
+  DURAK_DEBUG                1 = log every message (never in production, it logs players' hands)
 
+Durak Ranked accounts (optional; without them everybody plays as a guest):
+  DURAK_SUPABASE_URL         the Durak Ranked Supabase project, e.g. https://abcd.supabase.co
+  DURAK_SUPABASE_KEY         its PUBLIC publishable/anon key (the one the Durak Ranked website uses).
+                             Never put the service role key here.
+  DURAK_RANKED_SIGNUP_URL    where guests can create an account (default https://durak-ranked.pages.dev)
+  DURAK_RANKED_RESULT_SECRET shared secret for booking ranked games into the Online rating
+                             (see deploy/ACCOUNTS.md); empty = ranked results are not booked
+*/
 
-}
+namespace {
+    std::string env(const char* name, const std::string& fallback = "") {
+        const char* value = std::getenv(name);
+        return value ? std::string(value) : fallback;
+    }
 
+    uint envUint(const char* name, uint fallback) {
+        const std::string value = env(name);
+        if(value.empty()) return fallback;
+        try {
+            return static_cast<uint>(std::stoul(value));
+        } catch(...) {
+            std::cerr << "invalid value for " << name << ", using " << fallback << std::endl;
+            return fallback;
+        }
+    }
 
-void broadcastMessage(std::unique_ptr<Message> message) {
-    //for all in map
-    //send Network::message
+    std::string findWebRoot() {
+        const std::string configured = env("DURAK_WEB_ROOT");
+        if(!configured.empty()) return configured;
+        for(const char* candidate : {"web", "../web", "../../web"}) {
+            std::error_code ec;
+            if(std::filesystem::exists(std::string(candidate) + "/index.html", ec)) return candidate;
+        }
+        return "";
+    }
+
+    std::string findAssetRoot(const std::string& web_root) {
+        const std::string configured = env("DURAK_ASSET_ROOT");
+        if(!configured.empty()) return configured;
+        if(web_root.empty()) return "";
+        const std::string candidate = web_root + "/../Client/resources";
+        std::error_code ec;
+        return std::filesystem::is_directory(candidate, ec) ? candidate : "";
+    }
+
+    Network::ServerConfig loadConfig() {
+        Network::ServerConfig config;
+        config.port = envUint("DURAK_PORT", 42069);
+        config.bind_address = env("DURAK_BIND", "0.0.0.0");
+        config.web_root = findWebRoot();
+        config.asset_root = findAssetRoot(config.web_root);
+        config.trust_proxy = env("DURAK_TRUST_PROXY") == "1";
+        config.reconnect_grace_seconds = envUint("DURAK_RECONNECT_GRACE", 90);
+        config.debug_log = env("DURAK_DEBUG") == "1";
+
+        std::stringstream origins(env("DURAK_ALLOWED_ORIGINS"));
+        std::string origin;
+        while(std::getline(origins, origin, ',')) {
+            if(!origin.empty()) config.allowed_origins.push_back(origin);
+        }
+        return config;
+    }
 }
 
 int main() {
-    
-    //start networking
-    Network::openSocket(42069);
-    //set up irgend welches züg etc
+    Network::ServerConfig config = loadConfig();
+
+    Accounts::Config accounts;
+    accounts.supabase_url = env("DURAK_SUPABASE_URL");
+    while(!accounts.supabase_url.empty() && accounts.supabase_url.back() == '/') accounts.supabase_url.pop_back();
+    accounts.api_key = env("DURAK_SUPABASE_KEY");
+    accounts.signup_url = env("DURAK_RANKED_SIGNUP_URL", "https://durak-ranked.pages.dev");
+    accounts.result_secret = env("DURAK_RANKED_RESULT_SECRET");
+    if(Accounts::start(accounts)) config.extra_connect_src.push_back(Accounts::apiOrigin());
+    config.client_config_json = Accounts::clientConfigJson();
+
+    try {
+        Network::openSocket(config);
+    } catch(const std::exception& e) {
+        std::cerr << "could not start the server: " << e.what() << std::endl;
+        return 1;
+    }
+    if(!config.web_root.empty()) std::cout << "open http://localhost:" << config.port << " in your browser" << std::endl;
+
+    // timeouts in the rooms (e.g. the time to come back to a ranked game) are checked on the game thread
+    std::thread([] {
+        while(true) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            Network::injectMessage(0, std::make_unique<TimerEvent>());
+        }
+    }).detach();
 
     while(true) {
-        //listen for messages
         ClientID client;
-        std::unique_ptr msg_r = Network::reciveMessage(client); //receiving message
-        if(msg_r == nullptr){
-            std::cerr << "null ptr received" <<std::endl;
-            return -1;
+        std::unique_ptr<Message> msg_r = Network::reciveMessage(client);
+        if(msg_r == nullptr) continue;
+
+        // a bug in the game logic for one room must not take down every other room
+        try {
+            handleMessage(std::move(msg_r), client);
+        } catch(const std::exception& e) {
+            std::cerr << "ERROR while handling a message from client " << client << ": " << e.what() << std::endl;
         }
-
-        std::cout << "Message received from client: " << client << std::endl;
-
-        handleMessage(std::move(msg_r), client);
-
     }
     return 0;
-
 }

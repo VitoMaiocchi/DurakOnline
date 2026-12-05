@@ -1,0 +1,56 @@
+# Production setup: Caddy (HTTPS, automatic Let's Encrypt certificates) in front of the game server.
+#
+#   1. point a domain (A/AAAA record) at your server
+#   2. cp .env.example .env   and set DURAK_DOMAIN
+#   3. docker compose up -d --build
+#
+# Only Caddy is reachable from the internet (ports 80/443). The game server is
+# only reachable inside the compose network.
+
+# log files are capped (3 x 10 MB per container), otherwise they grow until the disk is full
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  durak:
+    build:
+      context: ..
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DURAK_TRUST_PROXY: "1"                                  # client ip comes from Caddy's X-Forwarded-For
+      DURAK_ALLOWED_ORIGINS: "https://${DURAK_DOMAIN:?set DURAK_DOMAIN in deploy/.env}"
+      # Durak Ranked accounts (optional, see deploy/ACCOUNTS.md). Empty = everybody plays as a guest.
+      DURAK_SUPABASE_URL: ${DURAK_SUPABASE_URL:-}
+      DURAK_SUPABASE_KEY: ${DURAK_SUPABASE_KEY:-}
+      DURAK_RANKED_RESULT_SECRET: ${DURAK_RANKED_RESULT_SECRET:-}   # books ranked games into the Online rating
+    expose:
+      - "42069"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 1024
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    logging: *logging
+    depends_on: [durak]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DURAK_DOMAIN: ${DURAK_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -4,9 +4,6 @@
 #include <Networking/util.hpp>
 #include "../include/server.hpp"
 
-// Define static members
-std::set<unsigned int> DurakServer::clients;
-std::map<unsigned int, Player> DurakServer::players_map;
 
 
 class DurakRoleTest : public ::testing::Test {
@@ -18,10 +15,6 @@ protected:
     std::set<ClientID> finished;
 
     void SetUp() override {
-        DurakServer::clients = {1, 2, 3, 4, 5, 6};
-        for(unsigned int i = 1; i <= 6; ++i){
-            DurakServer::players_map[i] = Player{"PlayerName", i, false};
-        }
         initializeGame(6); // Default initialization with 6 players
     }
 

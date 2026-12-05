@@ -5,9 +5,6 @@
 #include <Networking/util.hpp>
 #include "../include/server.hpp"
 
-// Define static members
-std::set<unsigned int> DurakServer::clients;
-std::map<unsigned int, Player> DurakServer::players_map;
 
 
 // Test fixture for the Game class

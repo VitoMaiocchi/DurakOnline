@@ -1,0 +1,12 @@
+# Caddy gets and renews the TLS certificate for the domain automatically.
+# WebSockets (/ws) are proxied transparently.
+{$DURAK_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	reverse_proxy durak:42069
+}

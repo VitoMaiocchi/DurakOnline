@@ -2,24 +2,22 @@
 #include "Networking/util.hpp"
 #include "../include/server.hpp"
 
+const std::set<ClientID>& Battle::audience() const {
+    return card_manager_ptr_->getPlayers();
+}
+
 Battle::Battle(BattleType btype, std::map<ClientID, PlayerRole> players, CardManager &card_manager, std::set<ClientID> finished_players) : 
                                     btype_(btype), players_bs_(players), card_manager_ptr_(&card_manager),
                                     finished_players_(finished_players), curr_attacks_(0){
     
-    // DEBUG
-    std::cout <<"\n Number of players in player_bs at start of battle = " << players_bs_.size() << "\n" << std::endl; 
-    std::string s = "";
     switch(btype_) {
         case BATTLETYPE_FIRST:
-            s = "FIRST BATTLE";
             first_battle_ = true;
             break;
         case BATTLETYPE_NORMAL:
-            s = "NORMAL BATTLE";
             first_battle_ = false;
             break;
         case BATTLETYPE_ENDGAME:
-            s = "ENDGAME BATTLE";
             first_battle_ = false;
             // here it should set a flag so that if the second to last player plays his last card/s
             // then the battle and game should end
@@ -30,10 +28,6 @@ Battle::Battle(BattleType btype, std::map<ClientID, PlayerRole> players, CardMan
             break;
     }
 
-    std::cout << "\n BTYPE: " << s << "\n\n" << std::endl;
-    // END DEBUG
-    
-    std::cout << "CREATE NEW BATTLE" << std::endl;
     phase_ = BATTLEPHASE_FIRST_ATTACK;
 
     // max_attacks_ = first battle ? 5 : 6;
@@ -52,11 +46,12 @@ Battle::Battle(BattleType btype, std::map<ClientID, PlayerRole> players, CardMan
     // set the first attacker pointer to the one that attacks first
     // while iterating prepare the message BattleStateUpdate to send to the client
     // we first iterate through to set the first attacker
-    for(ClientID c : DurakServer::clients){
+    for(ClientID c : audience()){
         if(players_bs_.find(c) != players_bs_.end()){
             if(players_bs_[c] == ATTACKER){
-                std::pair<const ClientID, PlayerRole> attacker(c, players_bs_[c]);
-                first_attacker_ = &attacker;
+                // was a pointer to a local variable (dangling); now owned by the battle
+                first_attacker_storage_ = std::make_shared<std::pair<const ClientID, PlayerRole>>(c, players_bs_[c]);
+                first_attacker_ = first_attacker_storage_.get();
                 bsu_msg.attackers.push_front(c);
                 attack_order_.push_front(c);
             } else if(players_bs_[c] == DEFENDER){
@@ -72,11 +67,8 @@ Battle::Battle(BattleType btype, std::map<ClientID, PlayerRole> players, CardMan
         }
     }
     // then we iterate through another time to ensure the co attacker is appended to the list and does not come in front of the attacker
-    for(auto& pl : players_bs_){
-        std::cout << "Debugging purposes: id: " << pl.first << ": role" << pl.second << std::endl;
-    }
 
-    for(ClientID c : DurakServer::clients){
+    for(ClientID c : audience()){
         Network::sendMessage(std::make_unique<BattleStateUpdate>(bsu_msg), c); //maybe make function to broadcast to all
     }
 
@@ -100,7 +92,7 @@ void Battle::sendBattleStateUpdate(){
     // set the first attacker pointer to the one that attacks first
     // while iterating prepare the message BattleStateUpdate to send to the client
     // we first iterate through to set the first attacker
-    for(ClientID c : DurakServer::clients){
+    for(ClientID c : audience()){
         if(players_bs_.find(c) != players_bs_.end()){
             if(players_bs_[c] == ATTACKER){
                 bsu_msg.attackers.push_front(c);
@@ -119,21 +111,27 @@ void Battle::sendBattleStateUpdate(){
     // dont send if there is no defender left (this is the case at the end of the game)
     if(bsu_msg.defender == 0) return; 
 
-    for(ClientID c : DurakServer::clients){
+    for(ClientID c : audience()){
         Network::sendMessage(std::make_unique<BattleStateUpdate>(bsu_msg), c); // maybe make function to broadcast to all
     }
 }
 
-void broadcastPopup(std::string message) {
+void Battle::broadcastPopup(const std::string& message) {
     PopupNotify popup;
     popup.message = message;
-    for(ClientID client : DurakServer::clients) {
+    for(ClientID client : audience()) {
         Network::sendMessage(std::make_unique<PopupNotify>(popup), client);
     }
 }
 
-std::string getClientName(ClientID clientID){
-    return DurakServer::players_map[clientID].name;
+std::string Battle::getClientName(ClientID clientID) const {
+    auto it = player_names_.find(clientID);
+    return it == player_names_.end() ? "A player" : it->second;
+}
+
+void Battle::resendState() {
+    sendBattleStateUpdate();
+    updateAvailableAction();
 }
 
 bool Battle::attackedWithMaxCards(){
@@ -147,12 +145,60 @@ bool Battle::attackedWithMaxCards(){
     if(curr_attacks_ == max_attacks_){
         return_b = true;
     } else return_b = false;
-    std::cout << "attackedwith max cards is: " << return_b << " but the cards in middle are: " << curr_attacks_ << " and cards in hand are: " << number_cardsinhand << " and max_attacks_ are: " << max_attacks_ <<std::endl;
 
     return return_b;
 }
 
+// The defender can not be given more cards than they can beat (max_attacks_). Without this check
+// a too large attack was silently ignored.
+bool Battle::fitsMaxAttacks(std::size_t cards, ClientID player_id) {
+    if(curr_attacks_ + static_cast<int>(cards) <= max_attacks_) {
+        return true;
+    }
+
+    const int left = std::max(0, max_attacks_ - curr_attacks_);
+    std::string message;
+    if(left == 0) {
+        message = "The defender can not take any more cards.";
+    } else if(left == 1) {
+        message = "The defender can only take 1 more card.";
+    } else {
+        message = "The defender can only take " + std::to_string(left) + " more cards.";
+    }
+    sendPopup(message, player_id);
+    return false;
+}
+
+// After the defender picked up, attackers may still throw in cards of a rank that is on the table.
+// The battle stays in POST_PICKUP: the defender does not have to press "Pick up" again, the attackers
+// press Done (or the table becomes full) and then the defender takes everything.
+void Battle::throwInAfterPickUp(std::vector<Card> &cards, ClientID player_id, CardSlot slot) {
+    if(!fitsMaxAttacks(cards.size(), player_id)) {
+        return;
+    }
+    // isValidMove sends a popup that explains why a card can not be thrown in
+    for(const Card& card : cards) {
+        if(!isValidMove(card, player_id, slot)) {
+            return;
+        }
+    }
+    for(const Card& card : cards) {
+        attack(player_id, card);
+    }
+    phase_ = BATTLEPHASE_POST_PICKUP;
+    if(attackedWithMaxCards()) {
+        tryPickUp();
+    }
+}
+
 void Battle::attackerCardEvent(std::vector<Card> &cards, ClientID player_id, CardSlot slot) {
+    if(phase_ == BATTLEPHASE_POST_PICKUP) {
+        throwInAfterPickUp(cards, player_id, slot);
+        return;
+    }
+    if(!fitsMaxAttacks(cards.size(), player_id)) {
+        return;
+    }
     // if only 1 card with which is being attacked, check if valid move
     if(cards.size() == 1 && isValidMove(cards.at(0), player_id, slot) && !pickUp_){
         // if valid move then attack with this card
@@ -247,12 +293,19 @@ void Battle::attackerCardEvent(std::vector<Card> &cards, ClientID player_id, Car
 }
 
 void Battle::coAttackerCardEvent(std::vector<Card> &cards, ClientID player_id, CardSlot slot) {
+    if(phase_ == BATTLEPHASE_POST_PICKUP) {
+        throwInAfterPickUp(cards, player_id, slot);
+        return;
+    }
     // coattacker can only start attacking once the attacker placed at least one card
     // we just check the amount of current attacks 
     if(curr_attacks_ == 0) {
         PopupNotify err_msg;
         err_msg.message = "Illegal Move: 'You are only co-attacker and you cannot start the attack'";
         Network::sendMessage(std::make_unique<PopupNotify>(err_msg), player_id);
+        return;
+    }
+    if(!fitsMaxAttacks(cards.size(), player_id)) {
         return;
     }
 
@@ -322,7 +375,6 @@ void Battle::coAttackerCardEvent(std::vector<Card> &cards, ClientID player_id, C
                     });
                 if(it == picked_up_cards_.end()){
                     // send illegal move msg
-                    std::cerr << "not correct" <<std::endl;
                     return;
                 }
             }
@@ -357,6 +409,15 @@ bool checkIdenticalRank(std::unordered_set<Card> &cards, ClientID clientID){
         return true;
     }
     return false;
+}
+
+// the player after the defender becomes the defender when the attack is passed on
+bool Battle::nextDefenderCanTake(std::size_t attacks, ClientID defender) {
+    const ClientID next_defender = nextInOrder(defender);
+    if(next_defender == defender) {
+        return false;
+    }
+    return card_manager_ptr_->getNumberOfCardsInHand(next_defender) >= attacks;
 }
 
 bool Battle::topSlotsClear() {
@@ -426,14 +487,20 @@ void Battle::defenderCardEvent(std::unordered_set<Card> &cards, ClientID clientI
         sendPopup("Can not pass on: First battle", clientID);
         return;
     }
+
+    if(!nextDefenderCanTake(static_cast<std::size_t>(curr_attacks_) + cards.size(), clientID)) {
+        sendPopup("Can not pass on: " + getClientName(nextInOrder(clientID)) + " does not have enough cards", clientID);
+        return;
+    }
     
     passOn(cards, clientID, slot);
     // inform all clients except the one passing on, that said player has done so
-    for(ClientID c : DurakServer::clients) {
+    for(ClientID c : audience()) {
         if(c == clientID){
             sendPopup("You passed on.", c);
+        } else {
+            sendPopup(getClientName(clientID) + " passed on.", c);
         }
-        sendPopup(getClientName(clientID) + " passed on.", c);
     }
     phase_ = BATTLEPHASE_OPEN;
 }
@@ -441,7 +508,6 @@ void Battle::defenderCardEvent(std::unordered_set<Card> &cards, ClientID clientI
 bool Battle::handleCardEvent(std::vector<Card> &cards, ClientID player_id, CardSlot slot){
     if(cards.size() == 0) return false;
 
-    std::cout << "handleCardEvent was called" << std::endl;
 
     
     // calls isvalidmove and gives the message parameters with the function,
@@ -454,7 +520,6 @@ bool Battle::handleCardEvent(std::vector<Card> &cards, ClientID player_id, CardS
 
     // check if the key exists in the map
     if (players_bs_.find(player_id) == players_bs_.end()) {
-        std::cerr << "player id not found in the role vector" << std::endl;
         return false; // or handle error
     }
     // access the role with the key player_id
@@ -487,7 +552,6 @@ bool Battle::handleCardEvent(std::vector<Card> &cards, ClientID player_id, CardS
 }
 
 void Battle::tryPickUp() {
-    std::cout << "tryPickUp was called"<< std::endl;
     switch(btype_){
         case BATTLETYPE_FIRST:
         case BATTLETYPE_NORMAL:
@@ -495,8 +559,7 @@ void Battle::tryPickUp() {
             if( (ok_msg_[ATTACKER] && ok_msg_[CO_ATTACKER]) || attackedWithMaxCards()){
                 card_manager_ptr_->pickUp(getCurrentDefender());
                 card_manager_ptr_->clearMiddle();
-                card_manager_ptr_->distributeNewCards(first_attacker_->first, players_bs_);
-                std::cout << "moving roles after the cards were distributed"<<std::endl;
+                card_manager_ptr_->distributeNewCards(firstAttacker(), players_bs_);
                 movePlayerRoles();
                 movePlayerRoles(); // loses right to attack when picking up
 
@@ -514,9 +577,9 @@ void Battle::tryPickUp() {
             if(ok_msg_[ATTACKER] || attackedWithMaxCards()){
                 card_manager_ptr_->pickUp(getCurrentDefender());
                 card_manager_ptr_->clearMiddle();
-                card_manager_ptr_->distributeNewCards(first_attacker_->first, players_bs_);
-                std::cout << "move player roles in endgame in trypickup()"<<std::endl;
-                movePlayerRoles(); // loses right to attack when picking up
+                card_manager_ptr_->distributeNewCards(firstAttacker(), players_bs_);
+                movePlayerRoles();
+                movePlayerRoles(); // loses right to attack when picking up (1v1: same attacker again)
                 // why only called once?
                 // das isch alles chli goofy
                 curr_attacks_ = 0;
@@ -527,7 +590,6 @@ void Battle::tryPickUp() {
             }
             return;
         default:
-            std::cout << "tryPickUp called in wrong phase" << std::endl;
             return;
     }
 }
@@ -539,21 +601,17 @@ void sendReadyUpdate(ClientID client){
 }
 
 void Battle::doneEvent(ClientID clientID) {
+    // only the attackers have a Done button; anything else (e.g. a modified client) is ignored
+    auto role_it = players_bs_.find(clientID);
+    if(role_it == players_bs_.end() || (role_it->second != ATTACKER && role_it->second != CO_ATTACKER)) return;
 
     if(players_bs_[clientID] == ATTACKER)    {ok_msg_[ATTACKER] = true; sendReadyUpdate(clientID);}
     if(players_bs_[clientID] == CO_ATTACKER) {ok_msg_[CO_ATTACKER] = true; sendReadyUpdate(clientID);}
     if(btype_ == BATTLETYPE_NORMAL || btype_ == BATTLETYPE_FIRST) {
-    std::cout << "doneEvent in Normal battle or first battle" << std::endl;
-    std::cout << "ok msg attacker: " << ok_msg_[ATTACKER] << "ok msg coattacker: " << ok_msg_[CO_ATTACKER] << std::endl;
         if(phase_ == BATTLEPHASE_DEFENDED) {
             if(ok_msg_[ATTACKER] && ok_msg_[CO_ATTACKER]){
                 card_manager_ptr_->clearMiddle();
-                std::cout << "distribute new roles will cause seg fault"<<std::endl;
-                if(first_attacker_ == nullptr){
-                    std::cerr << "first attacker is a nullptr"<<std::endl;
-                }
-                card_manager_ptr_->distributeNewCards(first_attacker_->first, players_bs_);
-                std::cout << "move player roles in doneEvent() in defended"<< std::endl;
+                card_manager_ptr_->distributeNewCards(firstAttacker(), players_bs_);
                 movePlayerRoles(); 
                 sendBattleStateUpdate(); // inform all clients of their new roles
                 
@@ -571,13 +629,11 @@ void Battle::doneEvent(ClientID clientID) {
         }
         if(phase_ == BATTLEPHASE_POST_PICKUP) tryPickUp();
     } else if(btype_ == BATTLETYPE_ENDGAME){
-        std::cout << "doneEvent of endgame" << std::endl;
         switch(phase_){
             case BATTLEPHASE_DEFENDED:
                 if(ok_msg_[ATTACKER]){
                     card_manager_ptr_->clearMiddle();
-                    card_manager_ptr_->distributeNewCards(first_attacker_->first, players_bs_);
-                    std::cout << "movePLayerRoles in endgame in doneEvent() in defended phase"<<std::endl;
+                    card_manager_ptr_->distributeNewCards(firstAttacker(), players_bs_);
                     movePlayerRoles();
                     sendBattleStateUpdate(); // inform all clients of their new roles
 
@@ -586,23 +642,12 @@ void Battle::doneEvent(ClientID clientID) {
                     phase_ = BATTLEPHASE_FIRST_ATTACK;
                     first_battle_ = false;
                     battle_done_ = true;
-                    return;
-                } else {
-                    sendPopup("Co-Attacker cannot press Done in 1v1", clientID);
                 }
+                return; // a missing break used to fall through into the pick up case
             case BATTLEPHASE_POST_PICKUP:
+                // was: tryPickUp() followed by a second clear/distribute/rotate, which also let a defender
+                // who sent "Done" throw away the cards they had to pick up
                 tryPickUp();
-                card_manager_ptr_->clearMiddle();
-                card_manager_ptr_->distributeNewCards(first_attacker_->first, players_bs_);
-                std::cout << "move player roles in post pick up in doneEvent() in endgame"<<std::endl;
-                movePlayerRoles();
-                sendBattleStateUpdate(); // inform all clients of their new roles
-
-                curr_attacks_ = 0;
-                ok_msg_[ATTACKER] = false;
-                phase_ = BATTLEPHASE_FIRST_ATTACK;
-                first_battle_ = false;
-                battle_done_ = true;
                 return;
             default:
                 sendPopup("some done event functionality missing", clientID);
@@ -615,6 +660,7 @@ std::optional<Card> Battle::getReflectCard(ClientID clientID) {
     if(players_bs_[clientID] != DEFENDER) return std::nullopt;
     if(first_battle_) return std::nullopt;
     if(!topSlotsClear()) return std::nullopt;
+    if(!nextDefenderCanTake(static_cast<std::size_t>(curr_attacks_), clientID)) return std::nullopt;
     
     std::vector<Card> hand = card_manager_ptr_->getPlayerHand(clientID); 
     Suit trump = card_manager_ptr_->getTrump();
@@ -628,25 +674,21 @@ std::optional<Card> Battle::getReflectCard(ClientID clientID) {
 
 void Battle::reflectEvent(ClientID clientID) {
     auto card = getReflectCard(clientID);
-    std::cout << "reflect event" << std::endl;
     if(!card.has_value()) return;
-    std::cout << "reflect event succesfull" << std::endl;
     // send popup to all clients except the one reflecting, that he has done so
-    for(ClientID c : DurakServer::clients) {
+    for(ClientID c : audience()) {
         if(c == clientID){
             sendPopup("You reflected.", c);
+        } else {
+            sendPopup(getClientName(clientID) + " reflected.", c);
         }
-        sendPopup(getClientName(clientID) + " reflected.", c);
     }
-    std::cout << "moving player roles in refelctEvent()" << std::endl;
-    movePlayerRoles();
-    UpdatePickUpOrder();
+    movePlayerRoles(); // (UpdatePickUpOrder was called here: its result is unused and it could throw)
 }
 
 void Battle::pickupEvent(ClientID clientID) {
     if(players_bs_[clientID] != DEFENDER || phase_ != BATTLEPHASE_OPEN) return;
     phase_ = BATTLEPHASE_POST_PICKUP;
-    std::cout << "pickupEvent()"<<std::endl;
     previous_phase_ = BATTLEPHASE_POST_PICKUP; // this is set to check against in the next battlephase
     tryPickUp();
 }
@@ -658,17 +700,14 @@ void Battle::handleActionEvent(ClientID player_id, ClientAction action){
             reflectEvent(player_id);
             break;
         case CLIENTACTION_OK:
-            std::cout << "clientaction ok in handleactionevent" << std::endl;
             doneEvent(player_id);
             message = getClientName(player_id) + " pressed done.";
             broadcastPopup(message);
             break;
         case CLIENTACTION_PICK_UP:
-            std::cout << "clientaction pick up in handleactionevent"<<std::endl;
             // if the max amount of attacks are reached (i.e. no more cards can be thrown in)
             // it should not wait for attacker and co-attacker pressing done
             if(attackedWithMaxCards()) {
-                std::cout << "into the if statement of clientactionpickup"<<std::endl;
                 pickupEvent(player_id);
                 message = getClientName(player_id) + " picked up all cards.";
                 for(auto it : players_bs_) {
@@ -700,27 +739,6 @@ void Battle::handleActionEvent(ClientID player_id, ClientAction action){
 }
 
 void Battle::updateAvailableAction() {
-    // DEBUG, print battlephase
-    std::string s = "";
-    switch(phase_) {
-        case BATTLEPHASE_FIRST_ATTACK:
-            s = "FIRST ATTACK";
-        break;
-        case BATTLEPHASE_POST_PICKUP:
-            s = "POST PICKUP";
-        break;
-        case BATTLEPHASE_OPEN:
-            s = "OPEN";
-        break;
-        case BATTLEPHASE_DEFENDED:
-            s = "DEFENDED";
-        break;
-        case BATTLEPHASE_DONE:
-            s = "DONE";
-    }
-
-    std::cout << "\n\nPHASE: " << s << "\n\n" << std::endl;
-    // END DEBUG
 
     for(auto bs : players_bs_) {
         const ClientID id = bs.first;
@@ -780,7 +798,6 @@ bool Battle::passOn(std::unordered_set<Card>& cards, ClientID player_id, CardSlo
 
 
         // moves player roles one up/next
-        std::cout << "moving player roles in passOn"<<std::endl;
         // if(findRole(ATTACKER));
         movePlayerRoles();
         // This function should only be calles when there are 3 or more active players
@@ -804,7 +821,6 @@ bool Battle::passOn(std::unordered_set<Card>& cards, ClientID player_id, CardSlo
 }
 
 bool Battle::isValidMove( const Card &card, ClientID player_id, CardSlot slot){
-    std::cout << "isValidMove() was called" << std::endl;
     // initialize the error message which will be sent if an invalid move is found
     PopupNotify err_message;
 
@@ -822,15 +838,6 @@ bool Battle::isValidMove( const Card &card, ClientID player_id, CardSlot slot){
     if(std::find(player_hand.begin(), player_hand.end(), card) == player_hand.end()){
         err_message.message = "Illegal move: 'card was not found in your hand'";
         Network::sendMessage(std::make_unique<PopupNotify>(err_message), player_id);
-        std::cout << "the card was not found in the players hand" << std::endl;
-
-        // for debugging purposes we will print the player hand and the card we try to access
-        std::cout << "the card we try to play: " << card.rank << "-" << card.suit << std::endl;
-        std::cout << "player hand:  ";
-        for(Card c : player_hand){
-            std::cout << c.rank << "-" << c.suit << "  ";
-        }
-        std::cout << std::endl;
         return false; // card not found in the hand
     }
 
@@ -844,7 +851,6 @@ bool Battle::isValidMove( const Card &card, ClientID player_id, CardSlot slot){
     if(role == DEFENDER){
         // fetch middle from cardmanager 
         std::vector<std::pair<std::optional<Card>, std::optional<Card>>> middle = card_manager_ptr_->getMiddle();
-        std::cout << "slot: " << slot << std::endl;
         std::optional<Card> first = middle[slot % 6].first;
         
         // check the slot, if its empty and the defense was already started return false
@@ -852,18 +858,15 @@ bool Battle::isValidMove( const Card &card, ClientID player_id, CardSlot slot){
 
             // the card was played on a slot that is empty
             if(defense_started_){
-                std::cout << "ERROR MESSAGE: Illegal move: empty slot" <<std::endl;
                 // notify the illegal move
                 err_message.message = "Illegal move: 'Cannot place a card on an empty slot when defending'";
                 Network::sendMessage(std::make_unique<PopupNotify>(err_message), player_id);
                 return false;
             }
             else{
-                std::cout << "TRYING TO PASS THE ATTACK ON" << std::endl;
                 // need checks here
                 for(const auto s : middle){
-                    if(s.first->rank == card.rank){
-                        std::cout << "passing on is valid" << std::endl;
+                    if(s.first.has_value() && s.first->rank == card.rank){ // empty slots were dereferenced before (UB)
                         return true;
                     }
                 }
@@ -879,7 +882,6 @@ bool Battle::isValidMove( const Card &card, ClientID player_id, CardSlot slot){
         }
 
         else {
-            std::cout << "ERROR MESSAGE: Illegal move: compare cards is not correct" <<std::endl;
             // notify the illegal move
             err_message.message = "Illegal move";
             Network::sendMessage(std::make_unique<PopupNotify>(err_message), player_id);
@@ -900,7 +902,8 @@ bool Battle::isValidMove( const Card &card, ClientID player_id, CardSlot slot){
             // fetch middle if the card is in play
             std::vector<std::pair<std::optional<Card>, std::optional<Card>>> middle = card_manager_ptr_->getMiddle();
             for(auto card_in_middle : middle){
-                if(card_in_middle.first->rank == card.rank || card_in_middle.second->rank == card.rank){
+                if((card_in_middle.first.has_value() && card_in_middle.first->rank == card.rank) ||
+                   (card_in_middle.second.has_value() && card_in_middle.second->rank == card.rank)){
                     return true;
                 }
             } 
@@ -923,7 +926,8 @@ bool Battle::isValidMove( const Card &card, ClientID player_id, CardSlot slot){
             // fetch middle if the card is in play
             std::vector<std::pair<std::optional<Card>, std::optional<Card>>> middle = card_manager_ptr_->getMiddle();
             for(auto card_in_middle : middle){
-                if(card_in_middle.first->rank == card.rank || card_in_middle.second->rank == card.rank){
+                if((card_in_middle.first.has_value() && card_in_middle.first->rank == card.rank) ||
+                   (card_in_middle.second.has_value() && card_in_middle.second->rank == card.rank)){
                     return true;
                 }
             } 
@@ -933,24 +937,20 @@ bool Battle::isValidMove( const Card &card, ClientID player_id, CardSlot slot){
     if(role == IDLE){
         return false;
     }
-    std::cerr << "no case found that is legal" << std::endl;
     return false;
 }
 
 void Battle::attack(ClientID client, Card card){
-    std::cout << "attack() was called"<<std::endl;
     // calls attack
     card_manager_ptr_->attackCard(card, client);
     // if there are only two players left (and thus a move could end the game) and the attacker has no cards left, the game should end
     if( (card_manager_ptr_->getPlayerHand(client).size() == 0) && move_could_end_game_){
-        std::cout << "game should end by attacking" << std::endl;
         players_bs_[client] = FINISHED;
         gameover_ = true;
     }
 
     attacks_to_defend_++;
     curr_attacks_++;
-    std::cout << "attacks to defend: " << attacks_to_defend_ <<std::endl;
     if(ok_msg_[ATTACKER]) ok_msg_[ATTACKER] = false;
     if(ok_msg_[CO_ATTACKER]) ok_msg_[CO_ATTACKER] = false;
     
@@ -966,19 +966,22 @@ void Battle::attack(ClientID client, Card card){
 }
 
 void Battle::defend(ClientID client, Card card, CardSlot slot){ 
-    std::cout << "defend was called" <<std::endl;
     // calls defendCard
     card_manager_ptr_->defendCard(card, client, slot);
     // if there are only two players left (and thus a move could end the game) and the attacker has no cards left, the game should end
     if( (card_manager_ptr_->getPlayerHand(client).size() == 0) && move_could_end_game_){
         // the game should end
-        std::cout << "game should end by defending" << std::endl;
         players_bs_[client] = FINISHED;
         gameover_ = true;
     }
     attacks_to_defend_--;
     defense_started_ = true;
-    std::cout << "attacks to defend: " << attacks_to_defend_ <<std::endl;
+}
+
+// who draws first after the battle; falls back to the current attacker if the first one is unknown
+ClientID Battle::firstAttacker() {
+    if(first_attacker_ != nullptr && players_bs_.count(first_attacker_->first)) return first_attacker_->first;
+    return getCurrentAttacker();
 }
 
 const std::pair<const ClientID, PlayerRole>* Battle::getFirstAttackerPtr(){
@@ -1001,7 +1004,6 @@ std::map<ClientID, PlayerRole>::iterator previous(std::map<ClientID, PlayerRole>
 }
 
 void Battle::removeFinishedPlayers(){
-    std::cout << "removeFinishedPlayers()"<<std::endl;
     // Find the player to be removed, return if all players still have cards
     auto no_cards = [this](const auto& pair) {
             return card_manager_ptr_->getPlayerHand(pair.first).empty();};
@@ -1017,37 +1019,21 @@ void Battle::removeFinishedPlayers(){
         // }
         // Special handling for exactly 3 players
         if (players_bs_.size() == 3) {
-            std::cout << "handling 3 players case in removeFinishedPLayers"<<std::endl;
             auto it = std::find_if(players_bs_.begin(), players_bs_.end(), [](const std::pair<ClientID, PlayerRole>& pair){return pair.second == ATTACKER;});
-            if(it == players_bs_.end()){
-                std::cout << "Error, missing attacker role for 3 player case" << std::endl;
-            }
+            if(it == players_bs_.end()) return; // nobody is attacker: dereferencing end() was undefined
             it->second = ATTACKER;
             it = nextInOrderIt(it);
             it->second = DEFENDER;
             it = nextInOrderIt(it);
             it->second = CO_ATTACKER; // Third player becomes CO-ATTACKER
 
-            std::cout << "\nthe 3 players when in removeFinishedPLayers roles: \n";
-            for(auto c : players_bs_){
-                std::cout << "id: " << c.first << " role: " << c.second << "\n";
-            }
-            std::cout << std::endl;
         }
         if(players_bs_.size() == 2){
-            std::cout << "handling 2 players case in removeFinishedPLayers"<<std::endl;
             auto it = std::find_if(players_bs_.begin(), players_bs_.end(), [](const std::pair<ClientID, PlayerRole>& pair){return pair.second == ATTACKER;});
-            if(it == players_bs_.end()){
-                std::cout << "error attacker not ffound in two player case"<<std::endl;
-            }
+            if(it == players_bs_.end()) return; // nobody is attacker: dereferencing end() was undefined
             it->second = ATTACKER;
             nextInOrderIt(it)->second = DEFENDER;
 
-            std::cout << "\nthe 2 players when in removeFinishedPLayers roles: \n";
-            for(auto c : players_bs_){
-                std::cout << "id: " << c.first << " role: " << c.second << "\n";
-            }
-            std::cout << std::endl;
         }
         return;
     }
@@ -1055,14 +1041,8 @@ void Battle::removeFinishedPlayers(){
     else if(finished->second == ATTACKER) {
         auto prev = previous(players_bs_, finished);
         prev->second = ATTACKER;
-        std::cout << "id: " << prev->first << " was made attacker"<<std::endl;
         auto current = next(players_bs_, finished); // should point to the defender
         players_bs_.erase(finished); 
-        std::cout << "id: " << current->first << "has role: " << current->second <<std::endl;
-        std::cout << "made attacker to finshed and removed from players_bs\nnew playerbs roles:" << std::endl;
-        for(auto player : players_bs_){
-            std::cout << "id: " << player.first << " role: "<<player.second<<std::endl;
-        }
         // removeFinishedPlayers();
         // auto current = finished;
         // PlayerRole next_role = next(players_bs_, current)->second; //coattacker
@@ -1087,12 +1067,6 @@ void Battle::removeFinishedPlayers(){
 
         prev_it->second = finished->second; // attacker is now defender
         players_bs_.erase(finished);
-        std::cout << "id: " << prev_it->first << "has role: " << prev_it->second << "should be "<<std::endl;
-        std::cout << "made defender to finshed and removed from players_bs\nnew playerbs roles:" << std::endl;
-        for(auto player : players_bs_){
-            std::cout << "id: " << player.first << " role: "<<player.second<<std::endl;
-        }
-        std::cout << "moving the player roles once more because the attacker is not moved" << std::endl;
         movePlayerRoles(); // this will just move the roles because the finished player was already removed
     }
     else if(finished->second == CO_ATTACKER){ //coattacker
@@ -1102,20 +1076,12 @@ void Battle::removeFinishedPlayers(){
         // attacker defender coattacker idle 
         if(next_it->second == ATTACKER){
             players_bs_.erase(finished);
-            std::cout << "erased coattacker"<<std::endl;
-            for(auto player : players_bs_){
-                std::cout << "id: " << player.first << " role: "<<player.second<<std::endl;
-            }
             removeFinishedPlayers(); //now theres only two people in the game
+            return; // finished was erased above: using it again was a use after free (server crash)
         }
         next_it->second = finished->second;
         players_bs_.erase(finished);
 
-        std::cout << "id: " << next_it->first << "has role: " << next_it->second << "should be "<<std::endl;
-        std::cout << "made coattacker to finshed and removed from players_bs\nnew playerbs roles:" << std::endl;
-        for(auto player : players_bs_){
-            std::cout << "id: " << player.first << " role: "<<player.second<<std::endl;
-        }
         // auto current = finished;
         // PlayerRole next_role = next(players_bs_, current)->second;
 
@@ -1134,49 +1100,51 @@ void Battle::removeFinishedPlayers(){
         // }
     }
     else{
-        std::cout << "Idle case to handle passing on well and for client disconnect"<<std::endl;
         players_bs_.erase(finished);
-        std::cout << "new roles: "<<std::endl;
-        for(auto player : players_bs_){
-            std::cout << "id: " << player.first << " role: "<<player.second<<std::endl;
-        }
     }
     removeFinishedPlayers();
 }
 
-void Battle::movePlayerRoles(){
-     std::cout << "Moving player roles" << std::endl;
-    // DEBUG, print battlephase
-    std::string s = "";
-    switch(phase_) {
-        case BATTLEPHASE_FIRST_ATTACK:
-            s = "FIRST ATTACK";
-        break;
-        case BATTLEPHASE_POST_PICKUP:
-            s = "POST PICKUP";
-        break;
-        case BATTLEPHASE_OPEN:
-            s = "OPEN";
-        break;
-        case BATTLEPHASE_DEFENDED:
-            s = "DEFENDED";
-        break;
-        case BATTLEPHASE_DONE:
-            s = "DONE";
+void Battle::handlePlayerLeft(ClientID client) {
+    const auto role_it = players_bs_.find(client);
+    const bool was_defender = role_it != players_bs_.end() && role_it->second == DEFENDER;
+
+    removeFinishedPlayers();
+
+    // with two players left there is no co-attacker anymore: only the attacker has to press done
+    if(players_bs_.size() == 2 && btype_ != BATTLETYPE_ENDGAME) {
+        btype_ = BATTLETYPE_ENDGAME;
+        first_battle_ = false;
+        move_could_end_game_ = true;
     }
 
-    std::cout << "\n\nPHASE when in movePlayerRoles: " << s << "\n\n" << std::endl;
-    // END DEBUG
+    // the roles might have moved: a "Done" pressed before does not count anymore.
+    // Before, the battle could wait forever for the "Done" of a player that had left.
+    ok_msg_[ATTACKER] = false;
+    ok_msg_[CO_ATTACKER] = false;
+
+    // without the defender the cards on the table are discarded and the next battle starts
+    if(was_defender && curr_attacks_ > 0) {
+        card_manager_ptr_->clearMiddle();
+        card_manager_ptr_->distributeNewCards(firstAttacker(), players_bs_);
+        curr_attacks_ = 0;
+        attacks_to_defend_ = 0;
+        defense_started_ = false;
+        phase_ = BATTLEPHASE_FIRST_ATTACK;
+        battle_done_ = true;
+    }
+
+    sendBattleStateUpdate();
+    updateAvailableAction();
+}
+
+void Battle::movePlayerRoles(){
 
     //not call when passing on so the rotation works out good
     if(phase_ != BATTLEPHASE_OPEN){
         removeFinishedPlayers();
     }
 
-    std::cout << "player roles before roatiation"<<std::endl;
-    for(auto player : players_bs_){
-        std::cout << "id: " << player.first << " role: "<<player.second<<std::endl;
-    }
         // Handle role rotation for exactly 3 players
     if (players_bs_.size() == 3) {
         auto attacker_it = std::find_if(players_bs_.begin(), players_bs_.end(),
@@ -1211,7 +1179,6 @@ void Battle::movePlayerRoles(){
         it->second = std::next(it)->second;        
     }
     players_bs_.begin()->second = end_role;
-    std::cout << "\nRoles updated\n"<<std::endl;
     
     sendBattleStateUpdate();
 
@@ -1224,12 +1191,8 @@ void Battle::movePlayerRoles(){
     }
     updateAvailableAction();
 
-    std::cout << "\nplayer roles AFTER roatiation"<<std::endl;
-    for(auto player : players_bs_){
-        std::cout << "id: " << player.first << " role: "<<player.second<<std::endl;
-    }
 
-    if(phase_ = BATTLEPHASE_OPEN) removeFinishedPlayers(); //call after rotation happend to pass ojn
+    if(phase_ == BATTLEPHASE_OPEN) removeFinishedPlayers(); //call after rotation happend to pass ojn
 }
 
 bool Battle::battleIsDone(){

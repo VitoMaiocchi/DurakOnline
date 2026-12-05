@@ -1,0 +1,804 @@
+import { Connection } from './connection.js';
+import {
+  MessageType, GameState, ClientAction, SLOT_COUNT,
+  cardImage, trumpImage, cardLabel, suitLabel, cardSuit, cardRank,
+  outgoing, numberKeyedMap,
+} from './protocol.js';
+import { THEMES, readTheme, applyTheme, saveTheme } from './theme.js';
+import {
+  loadAccountConfig, accountsAvailable, signupUrl, hasStoredSession,
+  signIn, signOut, freshAccessToken, forgetSession,
+} from './accounts.js';
+
+// Security note: everything that comes from other players (names) is inserted with
+// text nodes only (see h()). Never use innerHTML in this file.
+
+/////////////////////////
+// state
+/////////////////////////
+
+const state = {
+  status: 'connecting',      // connection status
+  myId: 0,
+  screen: 'login',           // login | lobby | game | gameover | durak
+  joining: false,            // waiting for the server to accept create/join
+  room: '',
+  rankedRoom: false,         // ranked rooms: Durak Ranked accounts only
+  players: new Map(),        // id -> name
+  accounts: new Set(),       // ids of players signed in with a Durak Ranked account
+  ready: new Set(),
+  offline: new Set(),
+  durak: 0,
+  durakName: '',
+  // game
+  hand: [],
+  middle: new Map(),         // slot (0..11) -> card
+  drawPile: 0,
+  trumpCard: 0,
+  trumpSuit: 0,
+  cardCounts: new Map(),     // id -> cards in hand
+  defender: 0,
+  attackers: [],
+  idle: [],
+  actions: { ok: false, pick_up: false, pass_on: false },
+  selected: new Set(),
+  sortByRank: false,
+  // Durak Ranked account of this session (as confirmed by the game server)
+  account: { available: false, signedIn: false, username: '', busy: false, autoTriedFor: 0 },
+};
+
+const NAME_KEY = 'durak.name';
+const SORT_KEY = 'durak.sortByRank';
+const storage = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* ignore */ } },
+};
+state.sortByRank = storage.get(SORT_KEY) === '1';
+
+// the skins of the original desktop client
+const AVATARS = {
+  danil: 'player.png',
+  thomas: 'clown.png',
+  vito: 'chad.jpg',
+  eric: 'zauberlehrling.png',
+  kingthomas: 'königthomas.jpg',
+  noah: 'hund.png',
+  lennard: 'lennardjones.jpeg',
+  clemens: 'clemo.jpeg',
+};
+
+function avatarFor(name) {
+  const file = AVATARS[(name ?? '').toLowerCase()] ?? 'durak.png';
+  return `/assets/skins/${encodeURIComponent(file)}`;
+}
+
+function nameOf(id) {
+  return state.players.get(id) ?? 'Someone';
+}
+
+/////////////////////////
+// connection
+/////////////////////////
+
+const connection = new Connection({
+  onStatus(status) {
+    state.status = status;
+    if (status !== 'online') state.joining = false;
+    render();
+  },
+  onSession({ clientId, resumed }) {
+    state.myId = clientId;
+    if (!resumed) {
+      // a new session on the server: it does not know our account (yet)
+      state.account.signedIn = false;
+      state.account.busy = false;
+      if (state.screen !== 'login') {
+        // the server forgot us (restart or we were away longer than the grace period)
+        resetToLogin();
+        toast('Your connection was lost for too long. Please join again.');
+      }
+      autoSignIn();
+    }
+    // resumed sessions get an AUTH_UPDATE from the server
+    render();
+  },
+  onMessage: handleMessage,
+});
+
+function send(text) {
+  if (!connection.send(text)) toast('Not connected right now, please wait a moment.');
+}
+
+function resetToLogin() {
+  Object.assign(state, {
+    screen: 'login', joining: false, room: '', rankedRoom: false, players: new Map(), ready: new Set(),
+    offline: new Set(), durak: 0, durakName: '', accounts: new Set(),
+  });
+  resetGame();
+  setRoomInUrl('');
+}
+
+function resetGame() {
+  Object.assign(state, {
+    hand: [], middle: new Map(), drawPile: 0, cardCounts: new Map(), defender: 0,
+    attackers: [], idle: [], actions: { ok: false, pick_up: false, pass_on: false },
+    selected: new Set(),
+  });
+}
+
+function setRoomInUrl(code) {
+  const url = new URL(location.href);
+  if (code) url.searchParams.set('room', code);
+  else url.searchParams.delete('room');
+  history.replaceState(null, '', url);
+}
+
+/////////////////////////
+// Durak Ranked accounts
+/////////////////////////
+
+// sends our access token to the game server, which checks it with Durak Ranked
+async function authenticate() {
+  state.account.busy = true;
+  render();
+  let token = null;
+  try {
+    token = await freshAccessToken();
+  } catch {
+    toast('Could not reach Durak Ranked. You can still play as a guest.');
+  }
+  if (!token) {
+    state.account.busy = false;
+    render();
+    return;
+  }
+  if (!connection.send(outgoing.auth(token))) {
+    state.account.busy = false; // not connected: autoSignIn runs again on the next session
+    render();
+  }
+}
+
+// a saved sign-in is reused automatically, once per server session
+function autoSignIn() {
+  const account = state.account;
+  if (!account.available || account.signedIn || account.busy || state.status !== 'online') return;
+  if (state.screen !== 'login' || !hasStoredSession() || account.autoTriedFor === state.myId) return;
+  account.autoTriedFor = state.myId;
+  authenticate();
+}
+
+/////////////////////////
+// incoming messages
+/////////////////////////
+
+function handleMessage({ message_type: type, content: c }) {
+  switch (type) {
+    case MessageType.SEND_POPUP:
+      if (typeof c.error === 'string') toast(c.error);
+      state.joining = false;
+      break;
+
+    case MessageType.ROOM_UPDATE:
+      if (typeof c.code === 'string') {
+        state.room = c.code;
+        setRoomInUrl(c.code);
+      }
+      state.rankedRoom = c.ranked === true;
+      break;
+
+    case MessageType.AUTH_UPDATE:
+      state.account.busy = false;
+      state.account.signedIn = c.signed_in === true;
+      state.account.username = typeof c.username === 'string' ? c.username : '';
+      if (typeof c.error === 'string' && c.error) {
+        toast(c.error);
+        if (c.error.includes('no longer valid')) forgetSession();
+      }
+      if (!state.account.signedIn) autoSignIn();
+      break;
+
+    case MessageType.GAME_STATE_UPDATE: {
+      const screens = {
+        [GameState.LOBBY]: 'lobby',
+        [GameState.GAME]: 'game',
+        [GameState.GAME_OVER]: 'gameover',
+        [GameState.DURAK_SCREEN]: 'durak',
+      };
+      const next = screens[c.state];
+      if (!next) break;
+      if (next === 'game' && state.screen !== 'game') resetGame();
+      state.screen = next;
+      state.joining = false;
+      break;
+    }
+
+    case MessageType.PLAYER_UPDATE:
+      state.players = numberKeyedMap(c.player_names);
+      state.durak = c.durak ?? 0;
+      state.durakName = typeof c.durak_name === 'string' ? c.durak_name : '';
+      state.accounts = new Set(Array.isArray(c.accounts) ? c.accounts : []);
+      break;
+
+    case MessageType.READY_UPDATE:
+      state.ready = new Set(c.players ?? []);
+      break;
+
+    case MessageType.CONNECTION_UPDATE:
+      state.offline = new Set(c.offline ?? []);
+      break;
+
+    case MessageType.CARD_UPDATE:
+      state.hand = Array.isArray(c.hand) ? c.hand : [];
+      state.middle = numberKeyedMap(c.middle_cards);
+      state.drawPile = c.draw_pile_cards ?? 0;
+      state.trumpCard = c.trump_card ?? 0;
+      state.trumpSuit = c.trump_suit ?? 0;
+      state.cardCounts = numberKeyedMap(c.opponent_cards);
+      // drop selected cards that are no longer in the hand
+      state.selected = new Set([...state.selected].filter((card) => state.hand.includes(card)));
+      break;
+
+    case MessageType.BATTLE_STATE_UPDATE:
+      state.defender = c.defender ?? 0;
+      state.attackers = c.attackers ?? [];
+      state.idle = c.idle ?? [];
+      break;
+
+    case MessageType.AVAILABLE_ACTION_UPDATE:
+      state.actions = { ok: !!c.ok, pick_up: !!c.pick_up, pass_on: !!c.pass_on };
+      break;
+
+    default:
+      return; // unknown message: ignore
+  }
+  render();
+}
+
+/////////////////////////
+// dom helpers
+/////////////////////////
+
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else if (value === true) el.setAttribute(key, '');
+    else el.setAttribute(key, String(value));
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return el;
+}
+
+function toast(text) {
+  const box = document.getElementById('toasts');
+  const item = h('div', { class: 'toast' }, text);
+  box.append(item);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => item.classList.add('toast-out'), 3200);
+  setTimeout(() => item.remove(), 3600);
+}
+
+// theme picker (per device). Buttons with role=radio, so it works with the keyboard and screen readers.
+function themePicker() {
+  const current = readTheme();
+  const options = THEMES.map((theme) => h('button', {
+    type: 'button',
+    role: 'radio',
+    class: 'theme-option',
+    'aria-checked': theme.id === current ? 'true' : 'false',
+    title: theme.description,
+    'data-theme-id': theme.id,
+    onclick: () => {
+      saveTheme(theme.id);
+      for (const option of options) {
+        option.setAttribute('aria-checked', option.dataset.themeId === theme.id ? 'true' : 'false');
+      }
+    },
+  }, h('span', { class: `swatch swatch-${theme.id}`, 'aria-hidden': 'true' }), theme.name));
+  return h('fieldset', { class: 'theme-picker' },
+    h('legend', {}, 'Design'),
+    h('div', { class: 'theme-options', role: 'radiogroup', 'aria-label': 'Design' }, options));
+}
+
+function logo() {
+  // classic shows the big ДУРАК of the desktop client, the Durak Ranked themes their card mark
+  return h('h1', { class: 'logo' },
+    h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, '♠'),
+    h('span', { class: 'logo-classic' }, 'ДУРАК'),
+    h('span', { class: 'logo-ranked' }, 'Durak Online'));
+}
+
+function avatar(name, extraClass = '') {
+  return h('img', { class: `avatar ${extraClass}`, src: avatarFor(name), alt: '', draggable: 'false' });
+}
+
+/////////////////////////
+// screens
+/////////////////////////
+
+let loginView = null;
+
+function render() {
+  const app = document.getElementById('app');
+  document.body.dataset.screen = state.screen;
+  renderBanner();
+
+  if (state.screen === 'login') {
+    if (!loginView) {
+      loginView = buildLogin();
+      app.replaceChildren(loginView.root);
+    }
+    loginView.update();
+    return;
+  }
+  loginView = null;
+  const builders = { lobby: buildLobby, game: buildGame, gameover: buildGameOver, durak: buildGameOver };
+  app.replaceChildren(builders[state.screen]());
+}
+
+function renderBanner() {
+  const banner = document.getElementById('banner');
+  const show = state.status !== 'online' && state.screen !== 'login';
+  banner.hidden = !show;
+  banner.textContent = show ? 'Connection lost. Reconnecting… your seat is kept for a bit.' : '';
+}
+
+function buildLogin() {
+  const params = new URLSearchParams(location.search);
+  const nameInput = h('input', {
+    id: 'name', name: 'name', maxlength: 20, autocomplete: 'nickname',
+    placeholder: 'Your name', spellcheck: 'false',
+  });
+  nameInput.value = storage.get(NAME_KEY) ?? '';
+  const nameField = h('div', { class: 'field' }, h('label', { for: 'name' }, 'Name'), nameInput);
+  const roomInput = h('input', {
+    id: 'room', name: 'room', maxlength: 9, autocomplete: 'off', placeholder: 'e.g. K7QF3M',
+    spellcheck: 'false', autocapitalize: 'characters', class: 'code-input',
+  });
+  roomInput.value = (params.get('room') ?? '').slice(0, 9);
+
+  const createButton = h('button', { type: 'button', class: 'btn btn-secondary' }, 'Create new room');
+  const joinButton = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Join room');
+  const status = h('p', { class: 'muted small', 'aria-live': 'polite' });
+
+  // ranked / casual choice for new rooms (signed in only)
+  const rankedCheckbox = h('input', { type: 'checkbox', id: 'ranked', checked: true });
+  const rankedChoice = h('label', { class: 'ranked-choice', for: 'ranked' },
+    rankedCheckbox,
+    h('span', {}, h('strong', {}, 'Ranked room'), h('span', { class: 'muted small' }, ' only Durak Ranked accounts can join')));
+  rankedCheckbox.addEventListener('change', () => loginView?.update());
+  const guestNote = h('p', { class: 'muted small guest-note' }, 'Guests play casual rooms. Sign in to play ranked.');
+
+  function submit(room) {
+    let name = state.account.username;
+    if (!state.account.signedIn) {
+      name = nameInput.value.trim();
+      if (!name) {
+        toast('Please enter your name.');
+        nameInput.focus();
+        return;
+      }
+      storage.set(NAME_KEY, name);
+    }
+    const ranked = room === '' && state.account.signedIn && rankedCheckbox.checked;
+    state.joining = true;
+    send(outgoing.connect(name, room, ranked));
+    render();
+  }
+
+  const form = h('form', {
+    class: 'login-form',
+    onsubmit: (event) => {
+      event.preventDefault();
+      const room = roomInput.value.trim();
+      if (!room) {
+        toast('Enter an invite code, or create a new room.');
+        roomInput.focus();
+        return;
+      }
+      submit(room);
+    },
+  },
+  nameField,
+  h('div', { class: 'field' }, h('label', { for: 'room' }, 'Invite code'), roomInput),
+  h('div', { class: 'login-buttons' }, joinButton, createButton),
+  rankedChoice,
+  guestNote,
+  status);
+
+  createButton.addEventListener('click', () => submit(''));
+
+  // ---- Durak Ranked account ----
+  const accountName = h('strong', {});
+  const signOutButton = h('button', {
+    type: 'button',
+    class: 'btn btn-ghost btn-small',
+    onclick: async () => {
+      state.account.busy = true;
+      loginView?.update();
+      await signOut();
+      if (!connection.send(outgoing.auth(''))) state.account.busy = false;
+      state.account.signedIn = false;
+      render();
+    },
+  }, 'Sign out');
+  const signedInRow = h('div', { class: 'account-row' },
+    h('span', { class: 'account-badge', 'aria-hidden': 'true' }, '✓'),
+    h('span', { class: 'account-text' }, 'Signed in as ', accountName),
+    signOutButton);
+
+  const userInput = h('input', {
+    id: 'ranked-user', name: 'username', autocomplete: 'username', maxlength: 22,
+    placeholder: 'Durak Ranked username', spellcheck: 'false', autocapitalize: 'none',
+  });
+  const passwordInput = h('input', {
+    id: 'ranked-password', name: 'password', type: 'password', autocomplete: 'current-password',
+    maxlength: 128, placeholder: 'Password',
+  });
+  const signInButton = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Sign in');
+  const signup = signupUrl();
+  const signInForm = h('form', {
+    class: 'signin-form',
+    hidden: true,
+    onsubmit: async (event) => {
+      event.preventDefault();
+      const username = userInput.value.trim();
+      const password = passwordInput.value;
+      if (!/^[A-Za-z0-9_]{3,22}$/.test(username) || !password) {
+        toast('Enter your Durak Ranked username and password.');
+        return;
+      }
+      state.account.busy = true;
+      loginView?.update();
+      try {
+        await signIn(username, password);
+        passwordInput.value = '';
+        signInForm.hidden = true;
+        await authenticate();
+      } catch (error) {
+        state.account.busy = false;
+        toast(error instanceof Error ? error.message : 'Sign-in failed.');
+        render();
+      }
+    },
+  },
+  h('label', { for: 'ranked-user' }, 'Username'), userInput,
+  h('label', { for: 'ranked-password' }, 'Password'), passwordInput,
+  h('div', { class: 'login-buttons' }, signInButton),
+  signup
+    ? h('p', { class: 'muted small' }, 'No account yet? ',
+      h('a', { href: signup, target: '_blank', rel: 'noopener noreferrer' }, 'Create one at Durak Ranked'), '.')
+    : null);
+
+  const showSignInButton = h('button', {
+    type: 'button',
+    class: 'btn btn-secondary btn-small',
+    onclick: () => {
+      signInForm.hidden = !signInForm.hidden;
+      if (!signInForm.hidden) userInput.focus();
+      loginView?.update();
+    },
+  }, 'Sign in');
+  const guestRow = h('div', { class: 'account-row' },
+    h('span', { class: 'account-text' }, 'Playing as a guest. Have a Durak Ranked account?'),
+    showSignInButton);
+  const accountBusy = h('p', { class: 'muted small', 'aria-live': 'polite' });
+  // coming from Durak Ranked ("Create table" in Online mode): help the player into a ranked room
+  const fromRanked = params.get('ranked') === '1';
+  const fromRankedNote = h('p', { class: 'from-ranked' },
+    'Welcome from Durak Ranked! Sign in with the same account, then create your ranked room.');
+  if (fromRanked) signInForm.hidden = false;
+  const accountSection = h('section', { class: 'account', 'aria-label': 'Durak Ranked account', hidden: true },
+    fromRankedNote, signedInRow, guestRow, signInForm, accountBusy);
+
+  const root = h('main', { class: 'screen login' },
+    h('div', { class: 'panel login-panel' },
+      logo(),
+      h('p', { class: 'tagline' }, 'Play Durak with your friends, wherever they are.'),
+      accountSection,
+      form,
+      h('details', { class: 'rules' },
+        h('summary', {}, 'How to play'),
+        h('ul', {},
+          h('li', {}, 'Create a room and send the invite link to 2 to 5 friends.'),
+          h('li', {}, 'Select cards in your hand, then click a spot on the table to play them.'),
+          h('li', {}, 'Defend by clicking the attacking card you want to beat.'),
+          h('li', {}, 'There is no winner, only one loser: the Durak.'),
+          h('li', {}, 'Ranked rooms are for Durak Ranked accounts. Guests can always play casual rooms.'))),
+      themePicker()));
+
+  return {
+    root,
+    update() {
+      const { available, signedIn, username, busy } = state.account;
+      const offline = state.status !== 'online';
+      createButton.disabled = offline || state.joining || busy;
+      joinButton.disabled = offline || state.joining || busy;
+      status.textContent = offline ? 'Connecting to the server…' : (state.joining ? 'Joining…' : '');
+
+      accountSection.hidden = !available;
+      fromRankedNote.hidden = !fromRanked || signedIn;
+      signedInRow.hidden = !signedIn;
+      guestRow.hidden = signedIn || !signInForm.hidden;
+      if (signedIn) signInForm.hidden = true;
+      accountName.textContent = username;
+      signInButton.disabled = busy || offline;
+      signOutButton.disabled = busy || offline;
+      accountBusy.textContent = busy ? 'Checking your account…' : '';
+
+      nameField.hidden = signedIn; // signed-in players play under their Durak Ranked username
+      rankedChoice.hidden = !signedIn;
+      guestNote.hidden = !available || signedIn;
+      createButton.textContent = !signedIn ? 'Create new room'
+        : (rankedCheckbox.checked ? 'Create ranked room' : 'Create casual room');
+    },
+  };
+}
+
+function leaveButton(label = 'Leave') {
+  return h('button', {
+    type: 'button',
+    class: 'btn btn-ghost',
+    onclick: () => {
+      if (state.screen === 'game') {
+        const question = state.rankedRoom
+          ? 'Leave this ranked game? It counts as a loss: you become the Durak.\n'
+            + 'Players who keep leaving ranked games can be banned.'
+          : 'Leave the game? You will lose your seat.';
+        if (!confirm(question)) return;
+      }
+      connection.leave();
+      resetToLogin();
+      render();
+    },
+  }, label);
+}
+
+function inviteLink() {
+  return `${location.origin}${location.pathname}?room=${encodeURIComponent(state.room)}`;
+}
+
+async function copyInvite() {
+  try {
+    await navigator.clipboard.writeText(inviteLink());
+    toast('Invite link copied. Send it to your friends!');
+  } catch {
+    prompt('Copy this invite link:', inviteLink());
+  }
+}
+
+function buildLobby() {
+  const me = state.myId;
+  const iAmReady = state.ready.has(me);
+  const count = state.players.size;
+  const everyoneReady = count > 0 && [...state.players.keys()].every((id) => state.ready.has(id));
+
+  const list = h('ul', { class: 'player-list' },
+    [...state.players].map(([id, name]) => h('li', { class: 'player-row' },
+      avatar(name),
+      h('span', { class: 'player-name' }, name, id === me ? h('span', { class: 'muted' }, ' (you)') : null),
+      state.account.available
+        ? (state.accounts.has(id)
+          ? h('span', { class: 'tag tag-account', title: 'Signed in with a Durak Ranked account' }, '✓ account')
+          : h('span', { class: 'tag', title: 'Not signed in' }, 'guest'))
+        : null,
+      state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null,
+      h('span', { class: state.ready.has(id) ? 'tag tag-ok' : 'tag' }, state.ready.has(id) ? 'ready' : 'not ready'))));
+
+  let hint;
+  if (count < 3) hint = `Waiting for players: ${count} of at least 3.`;
+  else if (!everyoneReady) hint = 'The game starts as soon as everyone is ready.';
+  else hint = 'Starting…';
+
+  return h('main', { class: 'screen lobby' },
+    h('div', { class: 'panel lobby-panel' },
+      h('div', { class: 'lobby-head' },
+        h('div', {},
+          h('p', { class: 'muted small' }, 'Invite code ',
+            h('span', { class: state.rankedRoom ? 'tag tag-ranked' : 'tag' }, state.rankedRoom ? 'Ranked' : 'Casual')),
+          h('p', { class: 'room-code' }, state.room)),
+        h('div', { class: 'lobby-head-buttons' },
+          h('button', { type: 'button', class: 'btn btn-secondary', onclick: copyInvite }, 'Copy invite link'),
+          leaveButton())),
+      list,
+      h('p', { class: 'muted' }, hint),
+      state.rankedRoom ? h('p', { class: 'muted small' }, 'Ranked room: only players signed in with Durak Ranked can join.') : null,
+      h('button', {
+        type: 'button',
+        class: 'btn btn-primary btn-large',
+        disabled: iAmReady,
+        onclick: () => send(outgoing.action(ClientAction.READY)),
+      }, iAmReady ? 'Ready ✓' : "I'm ready"),
+      themePicker()));
+}
+
+function roleOf(id) {
+  if (state.defender === id) return 'defend';
+  if (state.attackers.includes(id)) return 'attack';
+  if (state.idle.includes(id)) return 'watch';
+  return 'none';
+}
+
+function myStatusText() {
+  const me = state.myId;
+  if (state.hand.length === 0 && state.drawPile === 0) return 'You are out of cards. You are safe!';
+  const role = roleOf(me);
+  if (role === 'defend') {
+    const attackers = state.attackers.map(nameOf).join(' & ');
+    return attackers ? `Defend against ${attackers}` : 'You are defending';
+  }
+  if (role === 'attack') {
+    const first = state.attackers[0] === me;
+    const hasAttack = [...state.middle.keys()].some((slot) => slot < SLOT_COUNT);
+    if (first && !hasAttack) return `Your turn: attack ${nameOf(state.defender)}`;
+    return `You can throw in cards against ${nameOf(state.defender)}`;
+  }
+  return `Watching: ${state.attackers.map(nameOf).join(' & ') || '…'} vs ${nameOf(state.defender)}`;
+}
+
+const ROLE_ICON = { attack: 'attack.png', defend: 'defend.png', watch: 'watch.png' };
+const ROLE_TEXT = { attack: 'attacking', defend: 'defending', watch: 'watching', none: 'out' };
+
+function seat(id, name) {
+  const role = roleOf(id);
+  const cards = state.cardCounts.get(id) ?? 0;
+  return h('div', { class: `seat seat-${role}${state.offline.has(id) ? ' seat-offline' : ''}` },
+    h('div', { class: 'seat-avatar' },
+      avatar(name),
+      ROLE_ICON[role] ? h('img', { class: 'role-icon', src: `/assets/icons/${ROLE_ICON[role]}`, alt: '' }) : null),
+    h('div', { class: 'seat-name' }, name),
+    h('div', { class: 'seat-info muted small' },
+      `${cards} card${cards === 1 ? '' : 's'} · ${ROLE_TEXT[role]}`),
+    state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null);
+}
+
+function sortedHand() {
+  const trump = state.trumpSuit;
+  const isTrump = (card) => (cardSuit(card) === trump ? 1 : 0);
+  return [...state.hand].sort((a, b) => {
+    if (state.sortByRank) {
+      return isTrump(a) - isTrump(b) || cardRank(a) - cardRank(b) || cardSuit(a) - cardSuit(b);
+    }
+    return isTrump(a) - isTrump(b) || cardSuit(a) - cardSuit(b) || cardRank(a) - cardRank(b);
+  });
+}
+
+function playSelected(slot) {
+  if (state.selected.size === 0) {
+    toast('Select cards in your hand first.');
+    return;
+  }
+  send(outgoing.playCards([...state.selected], slot));
+  state.selected = new Set();
+  render();
+}
+
+function buildGame() {
+  const me = state.myId;
+
+  // other players, starting with the one after me (seating order is by id)
+  const ids = [...state.players.keys()].sort((a, b) => a - b);
+  const myIndex = ids.indexOf(me);
+  const others = myIndex < 0 ? ids : [...ids.slice(myIndex + 1), ...ids.slice(0, myIndex)];
+
+  const deck = h('div', { class: 'deck' },
+    state.drawPile > 0
+      ? h('div', { class: 'deck-stack' },
+        h('img', { class: 'card-img trump-card', src: cardImage(state.trumpCard), alt: `Trump card: ${cardLabel(state.trumpCard)}` }),
+        h('div', { class: 'card-back' }, String(state.drawPile)))
+      : h('img', { class: 'card-img', src: trumpImage(state.trumpSuit), alt: `Trump: ${suitLabel(state.trumpSuit)}` }),
+    h('p', { class: 'small' }, `Trump: ${suitLabel(state.trumpSuit)}`),
+    h('p', { class: 'muted small' }, `${state.drawPile} card${state.drawPile === 1 ? '' : 's'} left`));
+
+  const hasSelection = state.selected.size > 0;
+  const slots = h('div', { class: `slots${hasSelection ? ' slots-active' : ''}` },
+    Array.from({ length: SLOT_COUNT }, (_, slot) => {
+      const bottom = state.middle.get(slot);
+      const top = state.middle.get(slot + SLOT_COUNT);
+      const label = bottom === undefined
+        ? `Empty spot ${slot + 1}`
+        : `${cardLabel(bottom)}${top === undefined ? ', not beaten yet' : `, beaten by ${cardLabel(top)}`}`;
+      return h('button', {
+        type: 'button',
+        class: `slot${bottom === undefined ? ' slot-empty' : ''}`,
+        'aria-label': label,
+        onclick: () => playSelected(slot),
+      },
+      bottom !== undefined ? h('img', { class: 'card-img', src: cardImage(bottom), alt: '' }) : null,
+      top !== undefined ? h('img', { class: 'card-img card-top', src: cardImage(top), alt: '' }) : null);
+    }));
+
+  const actions = h('div', { class: 'actions' },
+    state.actions.ok ? h('button', { type: 'button', class: 'btn btn-primary', onclick: () => send(outgoing.action(ClientAction.OK)) }, 'Done') : null,
+    state.actions.pick_up ? h('button', { type: 'button', class: 'btn btn-danger', onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, 'Pick up') : null,
+    state.actions.pass_on ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, 'Reflect') : null);
+
+  const handCards = sortedHand();
+  const hand = h('div', { class: 'hand', role: 'group', 'aria-label': 'Your hand' },
+    handCards.map((card) => {
+      const selected = state.selected.has(card);
+      return h('button', {
+        type: 'button',
+        class: `hand-card${selected ? ' selected' : ''}${cardSuit(card) === state.trumpSuit ? ' is-trump' : ''}`,
+        'aria-pressed': selected ? 'true' : 'false',
+        'aria-label': cardLabel(card),
+        onclick: () => {
+          if (state.selected.has(card)) state.selected.delete(card);
+          else state.selected.add(card);
+          render();
+        },
+      }, h('img', { class: 'card-img', src: cardImage(card), alt: '', draggable: 'false' }));
+    }));
+  hand.style.setProperty('--count', String(Math.max(handCards.length, 1)));
+
+  const myName = state.players.get(me) ?? 'You';
+  return h('main', { class: 'screen game' },
+    h('header', { class: 'topbar' },
+      h('span', { class: 'muted small' }, `Room ${state.room}`),
+      h('span', { class: 'status-text' }, myStatusText()),
+      leaveButton()),
+    h('section', { class: 'opponents', 'aria-label': 'Players' }, others.map((id) => seat(id, nameOf(id)))),
+    h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
+    h('section', { class: 'me' },
+      h('div', { class: 'me-info' },
+        avatar(myName, 'avatar-small'),
+        h('span', {}, myName),
+        h('span', { class: `tag tag-role-${roleOf(me)}` }, ROLE_TEXT[roleOf(me)]),
+        h('button', {
+          type: 'button',
+          class: 'btn btn-ghost btn-small',
+          onclick: () => {
+            state.sortByRank = !state.sortByRank;
+            storage.set(SORT_KEY, state.sortByRank ? '1' : '0');
+            render();
+          },
+        }, state.sortByRank ? 'Sort: rank' : 'Sort: suit')),
+      actions),
+    h('p', { class: 'hint muted small' },
+      hasSelection
+        ? `${state.selected.size} selected: click a spot on the table to play`
+        : 'Select cards, then click a spot on the table'),
+    hand);
+}
+
+function buildGameOver() {
+  const iAmDurak = state.screen === 'durak';
+  // the durak may already have left the room (leaving a ranked game counts as a loss)
+  const durakName = state.durakName || nameOf(state.durak);
+  return h('main', { class: 'screen gameover' },
+    h('div', { class: 'panel gameover-panel' },
+      h('img', { class: 'gameover-img', src: `/assets/icons/${iAmDurak ? 'durak_end.png' : 'king_end.png'}`, alt: '' }),
+      // durak 0: the last players ran out of cards at the same time
+      h('h1', {}, iAmDurak ? 'You are the Durak!' : state.durak ? `${durakName} is the Durak!` : 'Draw! Nobody is the Durak.'),
+      h('p', { class: 'muted' }, iAmDurak ? 'Better luck next time.' : 'Well played, you made it out.'),
+      h('div', { class: 'login-buttons' },
+        h('button', {
+          type: 'button',
+          class: 'btn btn-primary btn-large',
+          onclick: () => send(outgoing.action(ClientAction.LOBBY)),
+        }, 'Back to the lobby'),
+        leaveButton()),
+      themePicker()));
+}
+
+/////////////////////////
+// start
+/////////////////////////
+
+applyTheme(readTheme());
+render();
+connection.connect();
+loadAccountConfig().then(() => {
+  state.account.available = accountsAvailable();
+  if (loginView) { // the sign-in form needs the sign-up link from the config
+    loginView = null;
+    render();
+  }
+  autoSignIn();
+  render();
+});

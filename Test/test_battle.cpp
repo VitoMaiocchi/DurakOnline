@@ -11,8 +11,6 @@ int main(int argc, char **argv) {
     return RUN_ALL_TESTS();
 }
 
-std::set<unsigned int> DurakServer::clients;
-std::map<unsigned int, Player> DurakServer::players_map;
 
 
 // Test fixture for the Battle class, used for testing functions from battle and cardmanager
@@ -76,27 +74,6 @@ protected:
     }
 };
 
-// Test case: DurakServer static member initialization
-TEST(DurakServerTest, StaticMembersInitialization) {
-    EXPECT_TRUE(DurakServer::clients.empty());
-    EXPECT_TRUE(DurakServer::players_map.empty());
-}
-
-// Test case: Adding a client to DurakServer
-TEST(DurakServerTest, AddClient) {
-    unsigned int client_id1 = 1;
-    unsigned int client_id2 = 2;
-    unsigned int client_id3 = 3;
-    DurakServer::clients.insert(client_id1);
-    DurakServer::clients.insert(client_id2);
-    DurakServer::clients.insert(client_id3);
-
-    EXPECT_EQ(DurakServer::clients.size(), 3);
-    EXPECT_NE(DurakServer::clients.find(client_id1), DurakServer::clients.end());
-    EXPECT_NE(DurakServer::clients.find(client_id2), DurakServer::clients.end());
-    EXPECT_NE(DurakServer::clients.find(client_id3), DurakServer::clients.end());
-}
-
 // Test case: Initialize player roles in Battle
 TEST(BattleTest, InitializePlayerRoles) {
     std::map<unsigned int, PlayerRole> players = {
@@ -125,9 +102,6 @@ TEST(BattleTest, SendBattleStateUpdate) {
     CardManager card_manager(clients);
 
     Battle battle(BattleType::BATTLETYPE_NORMAL, players, card_manager, clients);
-    DurakServer::clients.insert(1);
-    DurakServer::clients.insert(2);
-    DurakServer::clients.insert(3);
 
     EXPECT_NO_THROW(battle.sendBattleStateUpdate());
 }

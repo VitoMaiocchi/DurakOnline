@@ -1,246 +1,283 @@
 #include "../include/server.hpp"
+#include "../include/room.hpp"
+#include "../include/accounts.hpp"
 
+#include <Networking/secure_random.hpp>
 
+#include <cctype>
+#include <chrono>
+
+/*
+Message handler: routes every incoming message to the room of the client.
+Joining (creating) rooms and validating names happens here, everything else
+is handled by the Room (room.cpp).
+
+Accounts: a session can sign in with a Durak Ranked account (ClientAuthEvent). The token
+is checked in the background (accounts.cpp); once the AuthResultEvent comes back the
+session plays under its Durak Ranked username. Guests can play casual rooms only.
+Signing in or out is only possible outside of a room, so a player's identity never
+changes in the middle of a game.
+*/
+
+namespace {
+    // no 0/O and 1/I/L so codes can be read out loud and typed without mistakes
+    const std::string ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    constexpr size_t ROOM_CODE_LENGTH = 6;
+
+    std::map<std::string, std::unique_ptr<Room>> rooms;
+    std::map<ClientID, Room*> client_room;
+    std::map<ClientID, int> failed_joins;
+
+    struct Account {
+        std::string user_id;
+        std::string username;
+    };
+    std::map<ClientID, Account> accounts;   // signed-in sessions
+    std::set<ClientID> auth_pending;        // a token check is running for these sessions
+
+    // sign-in attempts per session: at most AUTH_ATTEMPTS per AUTH_WINDOW
+    constexpr int AUTH_ATTEMPTS = 5;
+    constexpr std::chrono::seconds AUTH_WINDOW{60};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> auth_attempts;
+
+    void popup(ClientID client, const std::string& text) {
+        PopupNotify message;
+        message.message = text;
+        Network::sendMessage(std::make_unique<PopupNotify>(message), client);
+    }
+
+    // limits how often a session can guess room codes
+    void rejectJoin(ClientID client, const std::string& reason) {
+        popup(client, reason);
+        if(++failed_joins[client] >= DurakServer::MAX_FAILED_JOINS) {
+            std::cerr << "client " << client << " closed after too many failed joins" << std::endl;
+            failed_joins.erase(client);
+            Network::closeClient(client);
+        }
+    }
+
+    std::string normaliseRoomCode(const std::string& input) {
+        std::string code;
+        for(unsigned char c : input) {
+            if(c == ' ' || c == '-') continue;
+            code.push_back(static_cast<char>(std::toupper(c)));
+        }
+        return code;
+    }
+
+    // decodes one UTF-8 code point, returns false on invalid / overlong encodings
+    bool nextCodePoint(const std::string& s, size_t& i, uint32_t& cp) {
+        const unsigned char c = s[i];
+        size_t len;
+        if(c < 0x80) { cp = c; len = 1; }
+        else if((c & 0xE0) == 0xC0) { cp = c & 0x1F; len = 2; }
+        else if((c & 0xF0) == 0xE0) { cp = c & 0x0F; len = 3; }
+        else if((c & 0xF8) == 0xF0) { cp = c & 0x07; len = 4; }
+        else return false;
+        if(i + len > s.size()) return false;
+        for(size_t k = 1; k < len; ++k) {
+            const unsigned char cc = s[i + k];
+            if((cc & 0xC0) != 0x80) return false;
+            cp = (cp << 6) | (cc & 0x3F);
+        }
+        static const uint32_t min_value[] = {0, 0, 0x80, 0x800, 0x10000};
+        if(cp < min_value[len] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return false;
+        i += len;
+        return true;
+    }
+
+    // names are shown to other players: valid UTF-8, 1..20 characters, no control or
+    // text direction characters (those can be used to fake other players' names)
+    bool sanitiseName(const std::string& input, std::string& name) {
+        const size_t begin = input.find_first_not_of(" \t");
+        if(begin == std::string::npos) return false;
+        const size_t end = input.find_last_not_of(" \t");
+        name = input.substr(begin, end - begin + 1);
+
+        size_t chars = 0;
+        for(size_t i = 0; i < name.size();) {
+            uint32_t cp;
+            if(!nextCodePoint(name, i, cp)) return false;
+            if(cp < 0x20 || (cp >= 0x7F && cp <= 0x9F)) return false;               // control characters
+            if((cp >= 0x200B && cp <= 0x200F) || (cp >= 0x202A && cp <= 0x202E) ||
+               (cp >= 0x2066 && cp <= 0x2069) || cp == 0xFEFF) return false;         // zero width / bidi overrides
+            ++chars;
+        }
+        return chars >= 1 && chars <= DurakServer::MAX_NAME_CHARS;
+    }
+
+    void handleConnect(ClientID client, const ClientConnectEvent& event) {
+        if(client_room.count(client)) {
+            popup(client, "You are already in a room.");
+            return;
+        }
+
+        if(auth_pending.count(client)) {
+            popup(client, "Still checking your account, one moment please.");
+            return;
+        }
+
+        // signed-in players always play under their Durak Ranked username
+        const auto account = accounts.find(client);
+        const bool signed_in = account != accounts.end();
+        std::string name;
+        if(signed_in) name = account->second.username;
+        else if(!sanitiseName(event.username, name)) {
+            return rejectJoin(client, "Please enter a name with 1 to 20 characters.");
+        }
+        const std::string user_id = signed_in ? account->second.user_id : "";
+
+        Room* room = nullptr;
+        std::string code = normaliseRoomCode(event.room);
+        if(code.empty()) {
+            if(event.ranked && !signed_in) {
+                popup(client, "Sign in with your Durak Ranked account to create a ranked room. Guests can play casual rooms.");
+                return;
+            }
+            if(rooms.size() >= DurakServer::MAX_ROOMS) return rejectJoin(client, "The server is full. Please try again later.");
+            do {
+                code = SecureRandom::fromAlphabet(ROOM_CODE_LENGTH, ROOM_CODE_ALPHABET);
+            } while(rooms.count(code));
+            room = (rooms[code] = std::make_unique<Room>(code, event.ranked)).get();
+            std::cout << "room " << code << " created (" << (event.ranked ? "ranked" : "casual") << ")" << std::endl;
+        } else {
+            auto it = rooms.find(code);
+            if(it == rooms.end()) return rejectJoin(client, "Room not found. Check the invite code.");
+            room = it->second.get();
+            if(room->gameRunning()) return rejectJoin(client, "This room is in the middle of a game. Try again when it is over.");
+            if(room->isFull()) return rejectJoin(client, "This room is full.");
+            // not counted as a failed join: the code was right
+            if(room->ranked() && !signed_in) {
+                popup(client, "This is a ranked room: sign in with your Durak Ranked account to join. Guests can play casual rooms.");
+                return;
+            }
+            if(signed_in && room->hasAccount(user_id)) {
+                popup(client, "Your account is already in this room (another tab or device).");
+                return;
+            }
+        }
+
+        failed_joins.erase(client);
+        client_room[client] = room;
+        room->join(client, name, user_id);
+    }
+
+    Room* roomOf(ClientID client) {
+        auto it = client_room.find(client);
+        return it == client_room.end() ? nullptr : it->second;
+    }
+
+    void sendAuthUpdate(ClientID client, const std::string& error = "") {
+        AuthUpdate update;
+        auto it = accounts.find(client);
+        update.signed_in = it != accounts.end();
+        if(update.signed_in) update.username = it->second.username;
+        update.error = error;
+        Network::sendMessage(std::make_unique<AuthUpdate>(update), client);
+    }
+
+    bool allowAuthAttempt(ClientID client) {
+        const auto now = std::chrono::steady_clock::now();
+        auto& [count, since] = auth_attempts[client];
+        if(count == 0 || now - since > AUTH_WINDOW) {
+            count = 0;
+            since = now;
+        }
+        return ++count <= AUTH_ATTEMPTS;
+    }
+
+    void handleAuth(ClientID client, const ClientAuthEvent& event) {
+        if(!Accounts::enabled()) return sendAuthUpdate(client, "Accounts are not available on this server.");
+        if(roomOf(client)) return sendAuthUpdate(client, "Leave the room to sign in or out.");
+
+        if(event.access_token.empty()) { // sign out: play as a guest again
+            accounts.erase(client);
+            auth_pending.erase(client);
+            return sendAuthUpdate(client);
+        }
+        if(auth_pending.count(client)) return; // one check at a time, the result is on its way
+        if(!allowAuthAttempt(client)) return sendAuthUpdate(client, "Too many sign-in attempts. Wait a minute.");
+        if(!Accounts::requestVerification(client, event.access_token)) {
+            return sendAuthUpdate(client, "Sign-in is busy right now. Please try again.");
+        }
+        auth_pending.insert(client);
+    }
+
+    void handleAuthResult(ClientID client, const AuthResultEvent& result) {
+        if(!auth_pending.erase(client)) return; // signed out, left or gone in the meantime
+        if(roomOf(client)) return sendAuthUpdate(client); // joined a room as guest meanwhile: keep it that way
+        if(!result.ok) {
+            accounts.erase(client);
+            return sendAuthUpdate(client, result.token_rejected
+                ? "Your sign-in is no longer valid. Please sign in again."
+                : "Could not reach Durak Ranked to check your account. Please try again.");
+        }
+        accounts[client] = Account{result.user_id, result.username};
+        std::cout << "client " << client << " signed in with a Durak Ranked account" << std::endl;
+        sendAuthUpdate(client);
+        if(Room::takeLeaveWarning(result.user_id)) {
+            popup(client, Room::LEAVE_WARNING);
+        }
+    }
+}
 
 void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
-    //da message handle dies das
-    using namespace DurakServer;
+    Room* room = roomOf(client);
+
     switch (msg_r->messageType) {
-        case MESSAGETYPE_TEST: {
-            std::cout << "just a test message from client: " << client <<std::endl;
-            // TestMessage* return_test = dynamic_cast<TestMessage*>(message.get());
-            TestMessage* ret_test = dynamic_cast<TestMessage*>(msg_r.get());
-            std::cout << "string: " << ret_test->string
-                      << "\nx: " <<ret_test->x
-                      << "\ny: " <<ret_test->y << std::endl;
-            dynamic_cast<TestMessage*>(msg_r.get())->x = client;
-            Network::sendMessage(std::move(msg_r), client);
-        }
-        break;
-
-        case MESSAGETYPE_CLIENT_CONNECT_EVENT: {
-            
-            if(clients.size() >= MAX_PLAYERS || current_game) {
-                RemoteDisconnectEvent event;
-                Network::sendMessage(std::make_unique<RemoteDisconnectEvent>(event), client);
-                break;
-            }
-
-            // Client connected, add name to a datastructure maybe a map
-            PlayerUpdate player_update;
-            if (clients.find(client) == clients.end() && clients.size() <= MAX_PLAYERS) {
-                clients.insert(client);
-                std::cout << "New client connected: " << client << std::endl;
-
-                Player p; //is there a way to name every player differently?
-                ClientConnectEvent* connect = dynamic_cast<ClientConnectEvent*>(msg_r.get());
-                p.name = connect->username;
-                p.player_id = client;
-                p.durak = false;
-                std::cout << "Client name: " << p.name <<  std::endl;
-
-                DurakServer::players_map[client] = p;
-
-                for(auto c : players_map){
-                    player_update.player_names[c.first] = c.second.name;
-                }
-                
-                // Gamestate update message
-                GameStateUpdate update;
-                update.state = GAMESTATE_LOBBY;
-                Network::sendMessage(std::make_unique<GameStateUpdate>(update), client);
-                std::cout << std::endl;
-
-                player_update.player_count = players_map.size();
-                player_update.durak = 0;
-
-                std::vector<ClientID> player_ids(clients.begin(), clients.end());
-
-                for(auto c : player_ids){
-                    Network::sendMessage(std::make_unique<PlayerUpdate>(player_update), c);
-                }
-
-                ReadyUpdate rupdate;
-                rupdate.players = ready_clients;
-                Network::sendMessage(std::make_unique<ReadyUpdate>(rupdate), client);
-            }
-            else{
-                std::cerr << "Failed to connect the client"<<std::endl;
-            }
-
+        case MESSAGETYPE_CLIENT_CONNECT_EVENT:
+            handleConnect(client, *dynamic_cast<ClientConnectEvent*>(msg_r.get()));
             break;
-        }
 
-        case MESSAGETYPE_CLIENT_ACTION_EVENT: {
-            // Example: Ready action from the client
-            ClientActionEvent* action = dynamic_cast<ClientActionEvent*>(msg_r.get());
-            if (action && action->action == CLIENTACTION_READY) {
-                ready_clients.insert(client);
-                std::cout << "Client " << client << " is ready." << std::endl;
-                std::cout << std::endl;
-            
-                ReadyUpdate update;
-                update.players = ready_clients;
-                for(ClientID c : clients) Network::sendMessage(std::make_unique<ReadyUpdate>(update), c);
+        case MESSAGETYPE_CLIENT_ACTION_EVENT:
+            if(room) room->handleAction(client, *dynamic_cast<ClientActionEvent*>(msg_r.get()));
+            break;
 
-                // Check if enough and all players are ready to start the game
-                if (ready_clients.size() >= MIN_PLAYERS && ready_clients.size() == clients.size() && current_game == nullptr ) {
-                    std::cout << "Starting a new game..." << std::endl;
-                    std::set<ClientID> player_ids(ready_clients.begin(), ready_clients.end());
-                    GameStateUpdate update;
-                    update.state = GAMESTATE_GAME;
-                    for(auto c : player_ids){
-                        Network::sendMessage(std::make_unique<GameStateUpdate>(update), c);
-                    }
-                    current_game = std::make_unique<Game>(player_ids);
-                    //searching bug 
-                    std::cout << "player ids vector with which the game is initialized \nid: "<< std::endl;
-                    for(auto p : player_ids){
-                        std::cout << p << " ";
-                    }
-                }
-            }
-            else if(action && action->action == CLIENTACTION_PICK_UP || 
-                                action->action == CLIENTACTION_PASS_ON ||
-                                action->action == CLIENTACTION_OK){
-                std::cout << "action message received from client: " << client << std::endl;
-                if(current_game){
-                    current_game->handleClientActionEvent(std::move(msg_r), client);
-                }
-                else{
-                    std::cerr << "No active game to handle action event" << std::endl;
-                }
-            }
-            else if(action && action->action == CLIENTACTION_LOBBY){
-                GameStateUpdate game_state;
-                game_state.state = GAMESTATE_LOBBY;
+        case MESSAGETYPE_PLAYCARD_EVENT:
+            if(room) room->handlePlayCard(client, std::move(msg_r));
+            break;
 
-                ready_clients.erase(client);
-                Network::sendMessage(std::make_unique<GameStateUpdate>(game_state),client);
+        case MESSAGETYPE_CLIENT_CONNECTION_LOST_EVENT:
+            if(room) room->connectionLost(client);
+            break;
+
+        case MESSAGETYPE_CLIENT_RECONNECT_EVENT:
+            if(Accounts::enabled()) sendAuthUpdate(client); // a reloaded page needs to know it is still signed in
+            if(room) room->reconnected(client);
+            break;
+
+        case MESSAGETYPE_CLIENT_AUTH_EVENT:
+            handleAuth(client, *dynamic_cast<ClientAuthEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_AUTH_RESULT_EVENT:
+            handleAuthResult(client, *dynamic_cast<AuthResultEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_REMOTE_DISCONNECT_EVENT:
+            failed_joins.erase(client);
+            accounts.erase(client);
+            auth_pending.erase(client);
+            auth_attempts.erase(client);
+            if(!room) break;
+            client_room.erase(client);
+            room->leave(client);
+            if(room->isEmpty()) {
+                std::cout << "room " << room->code() << " closed" << std::endl;
+                rooms.erase(room->code()); // destroys the room, do not use it afterwards
             }
-            else{
-                std::cerr << "game exists already or not all players ready" << std::endl;
+            break;
+
+        case MESSAGETYPE_TIMER_EVENT: {
+            const auto now = std::chrono::steady_clock::now();
+            for(auto& entry : rooms) {
+                entry.second->tick(now);
             }
             break;
         }
 
-        case MESSAGETYPE_PLAYCARD_EVENT: {
-            // Handle card play event if a game is active
-            if (current_game) {
-                // handleClientCardEvent() returns 0 if the event was passed on successfully (game is not yet finished and there is no durak)
-                // and it returns the duraks id if the game is finished
-                ClientID durak = current_game->handleClientCardEvent(std::move(msg_r), client);
-                if(durak){
-                    //clean up
-                    //player update first
-                    PlayerUpdate player_update;
-                    player_update.durak = durak; //getlastplayer
-                    players_map[durak].durak = true;
-                    player_update.player_count = players_map.size();
-                    for(auto player : players_map){
-                        player_update.player_names[player.first] = player.second.name;
-                    }
-                    
-                    GameStateUpdate normal_update;
-                    normal_update.state = GAMESTATE_GAME_OVER;
-
-                    GameStateUpdate durak_update;
-                    durak_update.state = GAMESTATE_DURAK_SCREEN;
-
-
-                    for(auto c : clients){
-                        if(c == durak){
-                            Network::sendMessage(std::make_unique<PlayerUpdate>(player_update), c);
-                            Network::sendMessage(std::make_unique<GameStateUpdate>(durak_update), c);
-                        } else {
-                            Network::sendMessage(std::make_unique<PlayerUpdate>(player_update), c);
-                            Network::sendMessage(std::make_unique<GameStateUpdate>(normal_update), c);
-                        }
-                    }
-                    ReadyUpdate ready_update;
-                    for(auto c : clients){
-                        ready_clients.erase(c); //unready the clients in the lobby so they restart the game
-                    }
-                    ready_update.players = ready_clients; // should be empty
-                    for(ClientID c : clients){
-                        Network::sendMessage(std::make_unique<ReadyUpdate>(ready_update), c);
-                    }
-                    std::cout << "Game ended, durak found" << durak << std::endl;
-                    // delete current game
-                    current_game.reset();
-                    
-                    
-                }
-            } else {
-                std::cerr << "No active game to handle play card event!" << std::endl;
-            }
+        default:
+            // the networking layer only lets client->server types through, anything else is ignored
             break;
-        }
-
-        case MESSAGETYPE_REMOTE_DISCONNECT_EVENT: {
-            std::cout << "Client disconnected: " << client << std::endl;
-            clients.erase(client);
-            ready_clients.erase(client);
-            players_map.erase(client);
-            if(players_map.size() < 3){
-                PlayerUpdate player_update;
-                player_update.player_count = players_map.size();
-                player_update.durak = 0;
-                for(ClientID c : clients){
-                    player_update.player_names[c] = players_map[c].name;
-                }
-                for(ClientID c : clients){
-                    Network::sendMessage(std::make_unique<PlayerUpdate>(player_update), c);
-                }
-                GameStateUpdate game_update;
-                game_update.state = GAMESTATE_LOBBY;
-                for(auto c : clients){
-                    //send message to send the players into the lobby
-                    ready_clients.erase(c);
-                    Network::sendMessage(std::make_unique<GameStateUpdate>(game_update), c);
-                }
-                ReadyUpdate ready_update_d;
-                ready_update_d.players = ready_clients;
-                for(auto c : clients){
-                    Network::sendMessage(std::make_unique<ReadyUpdate>(ready_update_d), c);
-                }
-                current_game.reset();
-            }
-            PlayerUpdate player_update;
-            player_update.player_count = players_map.size();
-            player_update.durak = 0;
-            for(ClientID c : clients){
-                player_update.player_names[c] = players_map[c].name;
-            }
-            for(ClientID c : clients){
-                Network::sendMessage(std::make_unique<PlayerUpdate>(player_update), c);
-            }
-            // Handle cleanup if a client disconnects mid-game
-            if (current_game) {
-                // current_game->
-                current_game->getCardManager()->clearPlayerHand(client);
-                PlayerUpdate player_update_g;
-                player_update_g.player_count = players_map.size();
-                player_update_g.durak = 0;
-                for(ClientID c : clients){
-                    player_update.player_names[c] = players_map[c].name;
-                }
-                for(ClientID c : clients){
-                    Network::sendMessage(std::make_unique<PlayerUpdate>(player_update), c);
-                }
-                current_game->getCurrentBattle()->removeFinishedPlayers();
-
-                current_game->getCurrentBattle()->sendBattleStateUpdate();
-
-                current_game->getCardManager()->cardUpdate();
-
-            }
-            break;
-        }
-
-        default: {
-            std::cerr << "Unhandled message type: " << msg_r->messageType << std::endl;
-            break;
-        }
     }
 }

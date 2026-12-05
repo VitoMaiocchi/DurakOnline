@@ -3,12 +3,10 @@
 #include <Networking/network.hpp>
 #include <Networking/message.hpp>
 
-#include "../include/server.hpp"
-#include "../include/game.hpp"
-
 #include <set>
+#include <map>
 #include <memory>
-#include <csignal>
+#include <string>
 #include <iostream>
 #include <algorithm>
 
@@ -17,28 +15,23 @@ struct Player{
     std::string name;
     ClientID player_id;
     bool durak = false;
+    std::string user_id; // Durak Ranked account (Supabase user id), empty for guests
 };
 
 namespace DurakServer{
-    // Track connected clients
-    extern std::set<ClientID> clients;
-
-    // Track ready clients
-    extern std::set<ClientID> ready_clients;
-
-    // Game instance
-    extern std::unique_ptr<Game> current_game;
-
-    //player info
-    extern std::map<ClientID, Player> players_map;
-
     // Minimum number of players required to start a game
-    constexpr size_t MIN_PLAYERS = 3; // changed this to test two player games
+    constexpr size_t MIN_PLAYERS = 3;
     //maximum number of players that can play the game
     constexpr size_t MAX_PLAYERS = 6;
+    // maximum number of rooms that can exist at the same time
+    constexpr size_t MAX_ROOMS = 200;
+    // failed join attempts (wrong code, bad name...) before the session is closed
+    constexpr int MAX_FAILED_JOINS = 5;
+    // length of the player names in characters
+    constexpr size_t MAX_NAME_CHARS = 20;
+    // seconds a player who lost the connection has to come back to a ranked game before they lose it
+    constexpr int RANKED_RECONNECT_SECONDS = 15;
 }
-void cleanup(int signum);
 
-void broadcastMessage(std::unique_ptr<Message> message);
-
+// entry point for every message coming from the networking layer (msg_handler.cpp)
 void handleMessage(std::unique_ptr<Message> msg_r, ClientID client);

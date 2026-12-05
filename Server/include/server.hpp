@@ -29,6 +29,8 @@ namespace DurakServer{
     constexpr int MAX_FAILED_JOINS = 5;
     // length of the player names in characters
     constexpr size_t MAX_NAME_CHARS = 20;
+    // length of a chat message in characters
+    constexpr size_t MAX_CHAT_CHARS = 120;
     // seconds a player who lost the connection has to come back to a ranked game before they lose it
     constexpr int RANKED_RECONNECT_SECONDS = 15;
 }

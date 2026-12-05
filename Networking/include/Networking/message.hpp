@@ -44,6 +44,9 @@ enum MessageType {
     // open rooms: rooms anyone can find and join from the home screen
     MESSAGETYPE_CLIENT_ROOM_LIST_REQUEST, // Client to Server: send me the list of open rooms
     MESSAGETYPE_ROOM_LIST_UPDATE, // Server to Client: the open rooms that can be joined right now
+    // chat in the room (shown as speech bubbles)
+    MESSAGETYPE_CLIENT_CHAT_EVENT, // Client to Server: say something to the players in my room
+    MESSAGETYPE_CHAT_NOTIFY, // Server to Client: a player in the room said something
     MESSAGETYPE_count // keep last
 };
 
@@ -52,6 +55,7 @@ constexpr size_t MAX_USERNAME_BYTES = 64;   // raw limit, the server additionall
 constexpr size_t MAX_ROOM_CODE_BYTES = 16;
 constexpr size_t MAX_CARDS_PER_PLAY = 6;
 constexpr size_t MAX_ACCESS_TOKEN_BYTES = 4096; // Supabase access tokens (JWT) are ~1 KB
+constexpr size_t MAX_CHAT_BYTES = 512;      // raw limit, the server additionally enforces 1..120 characters
 
 typedef rapidjson::MemoryPoolAllocator<rapidjson::CrtAllocator> Allocator;
 
@@ -308,6 +312,25 @@ struct RoomListUpdate : public Message {
     };
     std::vector<Entry> rooms;
     unsigned int max_players = 0;
+};
+
+// client -> server: a chat message to the players in my room
+struct ClientChatEvent : public Message {
+    ClientChatEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string text;
+};
+
+// server -> client: a player in the room said something
+struct ChatNotify : public Message {
+    ChatNotify();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    ClientID player = 0;
+    std::string text;
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

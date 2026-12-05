@@ -32,6 +32,8 @@ const state = {
   // open rooms anyone can join, shown on the Play tab: [{ code, ranked, players: [names] }] (null = not loaded)
   openRooms: null,
   maxPlayers: 8,
+  // chat: the last message of every player, shown as a speech bubble: id -> { text, at, until }
+  bubbles: new Map(),
   players: new Map(),        // id -> name
   accounts: new Set(),       // ids of players signed in with a Durak Ranked account
   ready: new Set(),
@@ -128,6 +130,7 @@ function resetToLogin() {
     screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, openRoom: false, players: new Map(), ready: new Set(),
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(),
     friends: { list: null, loading: false, error: '', invited: new Map() },
+    bubbles: new Map(),
   });
   resetGame();
   setRoomInUrl('');
@@ -255,6 +258,16 @@ function handleMessage({ message_type: type, content: c }) {
       state.rankedRoom = c.ranked === true;
       state.openRoom = c.open === true;
       break;
+
+    case MessageType.CHAT_NOTIFY: {
+      if (typeof c.text !== 'string' || !state.players.has(c.player)) return;
+      const now = Date.now();
+      const ms = Math.min(BUBBLE_MAX_MS, BUBBLE_MIN_MS + c.text.length * BUBBLE_MS_PER_CHAR);
+      state.bubbles.set(c.player, { text: c.text.slice(0, CHAT_MAX_CHARS), at: now, until: now + ms });
+      setTimeout(placeBubbles, ms + 50);
+      placeBubbles();
+      return; // only the bubbles change, the screen stays as it is
+    }
 
     case MessageType.ROOM_LIST_UPDATE:
       if (!Array.isArray(c.rooms)) break;
@@ -514,7 +527,14 @@ function render() {
   loginView = null;
   homeView = null;
   const builders = { lobby: buildLobby, game: buildGame, gameover: buildGameOver, durak: buildGameOver };
+  // the chat input is one element that moves into every new screen: keep its focus and cursor
+  const chatFocused = document.activeElement === chatInput;
+  const selection = [chatInput.selectionStart, chatInput.selectionEnd];
   app.replaceChildren(builders[state.screen]());
+  if (chatFocused && chatInput.isConnected) {
+    chatInput.focus({ preventScroll: true });
+    chatInput.setSelectionRange(selection[0], selection[1]);
+  }
   // on small screens the row of seats scrolls sideways: it starts at the right end, where the player's
   // own seat is, and keeps the place the player scrolled to (counted from the right end)
   const row = app.querySelector('.opponents');
@@ -522,9 +542,96 @@ function render() {
     row.scrollLeft = row.scrollWidth - row.clientWidth - seatScrollFromEnd;
     row.addEventListener('scroll', () => {
       seatScrollFromEnd = Math.max(0, row.scrollWidth - row.clientWidth - row.scrollLeft);
+      placeBubbles();
     }, { passive: true });
   }
+  placeBubbles();
 }
+
+// ---- chat: type a message, it appears as a speech bubble over your head ----
+const CHAT_MAX_CHARS = 120;
+const BUBBLE_MIN_MS = 4000;
+const BUBBLE_MS_PER_CHAR = 60;
+const BUBBLE_MAX_MS = 10000;
+
+const chatInput = h('input', {
+  class: 'chat-input', maxlength: CHAT_MAX_CHARS, placeholder: 'Say something…',
+  'aria-label': 'Chat message', autocomplete: 'off', enterkeyhint: 'send',
+});
+
+function chatBox() {
+  return h('form', {
+    class: 'chat',
+    onsubmit: (event) => {
+      event.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      send(outgoing.chat(text));
+      chatInput.value = '';
+    },
+  }, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
+}
+
+// bubbles live in a layer on top of the screen, so the scrolling row of seats can not cut them off.
+// Each one points at the avatar of its player (an element with data-player inside the screen).
+function placeBubbles() {
+  const screen = document.querySelector('#app > .screen');
+  const now = Date.now();
+  for (const [id, bubble] of state.bubbles) if (bubble.until <= now) state.bubbles.delete(id);
+  if (!screen) return;
+  let layer = screen.querySelector(':scope > .bubble-layer');
+  if (!layer) {
+    layer = h('div', { class: 'bubble-layer', 'aria-live': 'polite' });
+    screen.append(layer);
+  }
+  layer.replaceChildren();
+  if (state.screen !== 'game' && state.screen !== 'lobby') return;
+
+  const base = screen.getBoundingClientRect();
+  const items = [];
+  for (const [id, bubble] of state.bubbles) {
+    const holder = screen.querySelector(`[data-player="${id}"]`);
+    const anchor = holder?.querySelector('.avatar');
+    if (!anchor) continue;
+    const r = anchor.getBoundingClientRect();
+    let x = r.left + r.width / 2;
+    const row = anchor.closest('.opponents');
+    if (row) { // seat scrolled out of view: point at the edge of the row
+      const rr = row.getBoundingClientRect();
+      x = Math.min(Math.max(x, rr.left + 24), rr.right - 24);
+    }
+    items.push({ id, bubble, x, head: r, card: holder.getBoundingClientRect() });
+  }
+
+  // left to right; a bubble that would cover another one moves further away from the heads
+  items.sort((p, q) => p.x - q.x);
+  const placed = []; // rectangles in screen coordinates
+  const overlap = (a, b) => a.left < b.right + 4 && b.left < a.right + 4 && a.top < b.bottom + 4 && b.top < a.bottom + 4;
+  for (const { id, bubble, x, head, card } of items) {
+    const el = h('div', { class: `bubble${now - bubble.at < 400 ? ' bubble-new' : ''}` },
+      h('span', { class: 'sr-only' }, `${nameOf(id)} says: `), bubble.text);
+    layer.append(el);
+    const w = el.offsetWidth;
+    const height = el.offsetHeight;
+    const left = Math.min(Math.max(x - base.left - w / 2, 4), base.width - w - 4);
+    const rect = (top) => ({ left, right: left + w, top, bottom: top + height });
+
+    // above the head, as long as it stays on the page
+    let top = head.top - base.top - height - 12;
+    for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.top - height - 6;
+    let below = base.top + top < 4;
+    if (below) { // no room above (top of the page): under the whole seat, so the name stays readable
+      top = card.bottom - base.top + 12;
+      for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.bottom + 6;
+    }
+    placed.push(rect(top));
+    el.classList.toggle('bubble-below', below);
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    el.style.setProperty('--tail-x', `${Math.round(x - base.left - left)}px`);
+  }
+}
+window.addEventListener('resize', placeBubbles);
 
 let seatScrollFromEnd = 0;
 
@@ -927,7 +1034,7 @@ function buildLobby() {
   const everyoneReady = count > 0 && [...state.players.keys()].every((id) => state.ready.has(id));
 
   const list = h('ul', { class: 'player-list' },
-    [...state.players].map(([id, name]) => h('li', { class: 'player-row' },
+    [...state.players].map(([id, name]) => h('li', { class: 'player-row', 'data-player': id },
       avatar(name),
       h('span', { class: 'player-name' }, name, id === me ? h('span', { class: 'muted' }, ' (you)') : null),
       state.account.available
@@ -955,6 +1062,7 @@ function buildLobby() {
           h('button', { type: 'button', class: 'btn btn-secondary', onclick: copyInvite }, 'Copy invite link'),
           leaveButton())),
       list,
+      chatBox(),
       h('p', { class: 'muted' }, hint),
       lobbyFriends(),
       state.rankedRoom ? h('p', { class: 'muted small' }, 'Ranked room: only players signed in with Durak Ranked can join.') : null,
@@ -1018,7 +1126,7 @@ function nextRoundText(ids) {
 function seat(id, name, isMe = false) {
   const role = roleOf(id);
   const cards = state.cardCounts.get(id) ?? 0;
-  return h('div', { class: `seat seat-${role}${isMe ? ' seat-me' : ''}${state.offline.has(id) ? ' seat-offline' : ''}` },
+  return h('div', { class: `seat seat-${role}${isMe ? ' seat-me' : ''}${state.offline.has(id) ? ' seat-offline' : ''}`, 'data-player': id },
     h('div', { class: 'seat-avatar' },
       avatar(name),
       ROLE_ICON[role] ? h('img', { class: 'role-icon', src: `/assets/icons/${ROLE_ICON[role]}`, alt: '' }) : null),
@@ -1121,7 +1229,7 @@ function buildGame() {
         i > 0 ? h('span', { class: 'turn-arrow', 'aria-hidden': 'true' }, '‹') : null,
         seat(id, id === me ? 'You' : nameOf(id), id === me),
       ])),
-    nextRoundText(ids) ? h('p', { class: 'turn-hint muted small' }, nextRoundText(ids)) : null,
+    h('p', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? ''),
     h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
     h('section', { class: 'me' },
       h('div', { class: 'me-info' },
@@ -1137,6 +1245,7 @@ function buildGame() {
             render();
           },
         }, state.sortByRank ? 'Sort: rank' : 'Sort: suit')),
+      chatBox(),
       actions),
     h('p', { class: 'hint muted small' },
       hasSelection

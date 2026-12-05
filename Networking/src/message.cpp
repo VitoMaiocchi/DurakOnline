@@ -13,6 +13,7 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_AUTH_EVENT:
         case MESSAGETYPE_CLIENT_INVITE_EVENT:
         case MESSAGETYPE_CLIENT_ROOM_LIST_REQUEST:
+        case MESSAGETYPE_CLIENT_CHAT_EVENT:
             return true;
         default:
             return false;
@@ -117,6 +118,12 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_ROOM_LIST_UPDATE:
             message = std::make_unique<RoomListUpdate>();
+        break;
+        case MESSAGETYPE_CLIENT_CHAT_EVENT:
+            message = std::make_unique<ClientChatEvent>();
+        break;
+        case MESSAGETYPE_CHAT_NOTIFY:
+            message = std::make_unique<ChatNotify>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -614,4 +621,24 @@ void RoomListUpdate::fromJson(const rapidjson::Value& obj) {
         rooms.push_back(entry);
     }
     max_players = obj["max_players"].GetUint();
+}
+
+ClientChatEvent::ClientChatEvent() {messageType = MESSAGETYPE_CLIENT_CHAT_EVENT;}
+void ClientChatEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("text", rapidjson::Value(text.c_str(), allocator), allocator);
+}
+void ClientChatEvent::fromJson(const rapidjson::Value& obj) {
+    if(!obj.HasMember("text") || !obj["text"].IsString()) throw std::runtime_error("'text' missing or not a string");
+    if(obj["text"].GetStringLength() > MAX_CHAT_BYTES) throw std::runtime_error("chat message too long");
+    text.assign(obj["text"].GetString(), obj["text"].GetStringLength());
+}
+
+ChatNotify::ChatNotify() {messageType = MESSAGETYPE_CHAT_NOTIFY;}
+void ChatNotify::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("player", player, allocator);
+    content.AddMember("text", rapidjson::Value(text.c_str(), allocator), allocator);
+}
+void ChatNotify::fromJson(const rapidjson::Value& obj) {
+    player = obj["player"].GetUint();
+    text = obj["text"].GetString();
 }

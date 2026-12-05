@@ -24,6 +24,10 @@ in a room can ask for the list of open rooms (ClientRoomListRequest); it only co
 that are waiting in the lobby and have a free seat, and it is limited per session like the invites.
 All other rooms stay unlisted: only the invite code gets you in.
 
+Chat: players in a room can send short messages (ClientChatEvent) that everyone in the room sees as
+speech bubbles. The text is checked like names (valid UTF-8, no control or text direction characters,
+1..MAX_CHAT_CHARS characters), the number of messages per session is limited, and chat is never logged.
+
 Accounts: a session can sign in with a Durak Ranked account (ClientAuthEvent). The token
 is checked in the background (accounts.cpp); once the AuthResultEvent comes back the
 session plays under its Durak Ranked username. Guests can play casual rooms only.
@@ -62,6 +66,11 @@ namespace {
     constexpr std::chrono::seconds ROOM_LIST_WINDOW{60};
     constexpr size_t MAX_LISTED_ROOMS = 50;
     std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> room_list_attempts;
+
+    // chat messages per session: at most CHATS per CHAT_WINDOW
+    constexpr int CHATS = 5;
+    constexpr std::chrono::seconds CHAT_WINDOW{10};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> chat_attempts;
 
     void popup(ClientID client, const std::string& text) {
         PopupNotify message;
@@ -109,9 +118,9 @@ namespace {
         return true;
     }
 
-    // names are shown to other players: valid UTF-8, 1..20 characters, no control or
+    // names and chat are shown to other players: valid UTF-8, 1..max_chars characters, no control or
     // text direction characters (those can be used to fake other players' names)
-    bool sanitiseName(const std::string& input, std::string& name) {
+    bool sanitiseText(const std::string& input, std::string& name, size_t max_chars) {
         const size_t begin = input.find_first_not_of(" \t");
         if(begin == std::string::npos) return false;
         const size_t end = input.find_last_not_of(" \t");
@@ -126,7 +135,11 @@ namespace {
                (cp >= 0x2066 && cp <= 0x2069) || cp == 0xFEFF) return false;         // zero width / bidi overrides
             ++chars;
         }
-        return chars >= 1 && chars <= DurakServer::MAX_NAME_CHARS;
+        return chars >= 1 && chars <= max_chars;
+    }
+
+    bool sanitiseName(const std::string& input, std::string& name) {
+        return sanitiseText(input, name, DurakServer::MAX_NAME_CHARS);
     }
 
     void handleConnect(ClientID client, const ClientConnectEvent& event) {
@@ -255,6 +268,18 @@ namespace {
         popup(client, "Invite sent. Your friend sees it if Durak Online is open; otherwise send them the invite link.");
     }
 
+    void handleChat(ClientID client, const ClientChatEvent& event) {
+        Room* room = roomOf(client);
+        if(!room) return;
+        std::string text;
+        if(!sanitiseText(event.text, text, DurakServer::MAX_CHAT_CHARS)) return;
+        if(!allowAttempt(chat_attempts, client, CHATS, CHAT_WINDOW)) {
+            popup(client, "You are sending messages too fast. Wait a few seconds.");
+            return;
+        }
+        room->chat(client, text);
+    }
+
     void handleRoomListRequest(ClientID client) {
         if(roomOf(client)) return; // the list is for the home screen only
         if(!allowAttempt(room_list_attempts, client, ROOM_LISTS, ROOM_LIST_WINDOW)) return;
@@ -345,6 +370,10 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             handleRoomListRequest(client);
             break;
 
+        case MESSAGETYPE_CLIENT_CHAT_EVENT:
+            handleChat(client, *dynamic_cast<ClientChatEvent*>(msg_r.get()));
+            break;
+
         case MESSAGETYPE_AUTH_RESULT_EVENT:
             handleAuthResult(client, *dynamic_cast<AuthResultEvent*>(msg_r.get()));
             break;
@@ -356,6 +385,7 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             auth_attempts.erase(client);
             invite_attempts.erase(client);
             room_list_attempts.erase(client);
+            chat_attempts.erase(client);
             if(!room) break;
             client_room.erase(client);
             room->leave(client);

@@ -70,6 +70,7 @@ public:
     void tick(std::chrono::steady_clock::time_point now);
 
     void handleAction(ClientID client, const ClientActionEvent& event);
+    void chat(ClientID client, const std::string& text); // text is already checked (msg_handler.cpp)
     void handlePlayCard(ClientID client, std::unique_ptr<Message> message);
 
 private:

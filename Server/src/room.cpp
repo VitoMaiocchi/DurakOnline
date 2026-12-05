@@ -406,3 +406,12 @@ void Room::endGameIfOver() {
     const auto outcome = game_->result();
     if(outcome) endGame(*outcome);
 }
+
+// a chat message goes to everybody in the room, the sender included (their client shows it the same way)
+void Room::chat(ClientID client, const std::string& text) {
+    if(!players_.count(client)) return;
+    ChatNotify message;
+    message.player = client;
+    message.text = text;
+    broadcast(message);
+}

@@ -44,7 +44,7 @@
 :root[data-theme='onepiece'] .brand-mark {
   color: transparent;
   border-color: #2b1a0e;
-  background: url('img/jolly-roger.svg') center / 88% no-repeat, #0d3b66;
+  background: url('img/straw-hat-jolly-roger.svg') center / 88% no-repeat, #0d3b66;
 }
 :root[data-theme='onepiece'] .logo-ranked { font-weight: 400; letter-spacing: 0.03em; }
 
@@ -60,7 +60,7 @@
 }
 :root[data-theme='onepiece'] .card-back {
   background:
-    url('img/jolly-roger.svg') center 18% / 52% auto no-repeat,
+    url('img/straw-hat-jolly-roger.svg') center 18% / 52% auto no-repeat,
     url('img/card-back.svg') center / 100% 100% no-repeat,
     var(--back-a);
   color: #fdf6e3;

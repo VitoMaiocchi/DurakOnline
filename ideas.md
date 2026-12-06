@@ -40,11 +40,15 @@ Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on 
 - [ ] **One background per rank:** a different uniform background for each rank, one for all jacks, one for all
   queens, one for all kings (today all 12 share the same sky and sea). Drawn by `build_cards.py` (`scene()`),
   chosen per rank.
-- [ ] **Redo the queen pictures that look off:**
-  - Hancock: her face is only ~60 px wide in the current picture and gets enlarged ~3×, so it looks soft.
-  - Big Mom: her splash art keeps glow and lightning around her after the cut-out.
-  - Check Nami and Robin next to them once the new pictures are in.
-- [ ] **Whitebeard:** a picture from the chest up. His close-up ends at two thirds of the card window.
+- [x] **New pictures from `Backups`** (2026-12-06): Hancock, Robin, Whitebeard, Shanks, Ace.
+  - Hancock and Shanks were cropped out of bigger scenes before the cut-out
+  - Robin's light shirt came out see-through: fixed with the new `keep` option, buildings removed with `erase`
+  - Ace is a transparent PNG (no rembg needed). It is a close-up, so he is placed by his face like the kings,
+    not as a whole figure
+- [ ] **Big Mom:** her splash art keeps glow and lightning around her after the cut-out. A calmer picture would help.
+- [ ] **Law:** his picture is cropped at both sides and the waist, so as a whole figure he fills the window and fades
+  out at the sides. A picture with his whole figure (head to at least the hips, nothing cut off) would match Zorro and
+  Sanji. Hancock's new picture is an anime screenshot and a little soft; a sharper one would be better.
 
   For each new picture: put it in `MainTheme`, then measure its face box (or use `"whole": true`) and rebuild
   (`tools/card-art/onepiece/README.md`).
@@ -142,7 +146,7 @@ Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`]
 - **Cards** (old Phase 4): spec + preview page (`tools/card-art/`), build script, number cards, aces, trump cards.
   - Portrait deck: kings ♥ Luffy, ♦ Shanks, ♠ Roger, ♣ Whitebeard; queens ♥ Hancock, ♦ Nami, ♠ Robin, ♣ Big Mom;
     jacks ♥ Law, ♦ Ace, ♠ Zorro, ♣ Sanji. Cut out with rembg, one shared background; kings and queens placed by
-    face boxes, jacks show their whole figure (`"whole": true`).
+    face boxes, jacks show their whole figure (`"whole": true`) except Ace (a close-up, placed by his face).
   - Wanted-poster deck: kings Luffy, Shanks, Roger, Whitebeard; queens Hancock, Bonney, Robin, Big Mom; jacks Law,
     Doflamingo, Zorro, Usopp. Paper tinted to one colour. Players switch under Design → Cards; portraits are the default.
   - Pictures and built cards kept out of git; a server without them shows the default cards.

@@ -66,9 +66,14 @@ script, preview), `tools/screenshots/` (mock server + screenshots).
 
 - **All characters** are cut out with rembg and placed on one shared sky-and-sea background (`scene()` in the script).
 - **Kings and queens** are placed by a **face box** (`"face": [x0, y0, x1, y1]`, measured on a grid), so every face has the same size and height.
-- **Close-ups** get a `scale` (Luffy 1.25, Shanks 1.1, Whitebeard 1.45; Hancock 0.85, Robin 0.9 to match Nami).
-- **Jacks** show their **whole figure** (`"whole": true`).
-- **Clean-ups:** Roger's red background strip is removed with `erase_colour` (`[192, 21, 57]`), Whitebeard's watermark and Big Mom's fire with `erase` boxes.
+- **Close-ups** get a `scale` (Luffy 1.25, Shanks 1.1, Whitebeard 1.2, Robin 1.15; Hancock 0.7 to match Nami).
+- **Jacks** show their **whole figure** (`"whole": true`), except **Ace**: his picture is a close-up, so he is placed by
+  his face (`scale` 1.45, `y` 0.17 so the hat fits). His picture is a transparent PNG, used without rembg.
+- **Clean-ups:** Roger's red background strip is removed with `erase_colour` (`[192, 21, 57]`), Big Mom's fire, Shanks'
+  flag and the buildings behind Robin with `erase` boxes. Robin's light shirt, which rembg made see-through, is kept
+  solid with a `keep` polygon.
+- **Pictures replaced from `Backups/`** (Hancock, Robin, Whitebeard, Shanks, Ace). Hancock and Shanks were cropped out
+  of bigger scenes with Pillow before the cut-out; the local copy in `pictures/` is the crop.
 
 **Wanted posters** (`wanted.json`, `"mode": "poster"`, `"paper": [222, 200, 156]`, photo box `[0.1, 0.12, 0.9, 0.62]`)
 
@@ -124,8 +129,8 @@ cd build && env -u DURAK_SUPABASE_URL -u DURAK_SUPABASE_KEY -u DURAK_RANKED_RESU
 2. **A real phone test**, ideally also an older Android phone.
 3. **Card polish (portraits):**
    - one uniform background per rank (J, Q, K each its own)
-   - redo the queen pictures that look off (Hancock soft, Big Mom busy)
-   - a better Whitebeard picture (chest up)
+   - Law: a picture with his whole figure (today cropped at the sides, it fades out there)
+   - Big Mom: a calmer picture; Hancock: maybe a sharper one
 4. **Performance:**
    - build cards at **300 × 436** (64% less memory on phones)
    - **versioned card folders** (`cards-v2/`) against the one-day browser cache
@@ -150,6 +155,10 @@ cd build && env -u DURAK_SUPABASE_URL -u DURAK_SUPABASE_KEY -u DURAK_RANKED_RESU
 - **rembg cut-outs:**
   - the general model erased clothes, and `birefnet` ran out of memory in WSL: use `isnet-anime`
   - splash art keeps its effects (Big Mom), and half see-through spots are made solid by the script
-- **Square close-ups** (Whitebeard, Shanks) end high on the card. Head-and-chest pictures on a plain background work best.
+- **Square close-ups** end high on the card. Head-and-chest pictures on a plain background work best.
+- **A close-up as a whole figure** (`"whole": true`) fills the window and fades at the sides. Making it smaller only
+  shows the faded edges in mid-air: use a face box for close-ups, or get a full-figure picture.
+- **rembg on an already transparent PNG** removed the top of Ace's hat. The script now skips rembg for such PNGs.
+- **Erase boxes can cut hair:** check the card zoomed in after adding one. The overview is too small to judge.
 - **In the mock server**, `'gameover'.startswith('game')` once picked the wrong scene. Scenes are now matched exactly.
 - **Staging part of a file** for separate commits: filter `git diff -U1 <file>` by hunk and `git apply --cached --recount`.

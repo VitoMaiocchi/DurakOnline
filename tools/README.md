@@ -361,6 +361,16 @@ Sizes still differed, because each picture is framed differently. So every pictu
 his bust ends at two thirds of the window) and Big Mom (busy background). A picture from the chest up on a plain
 background would fix each.
 
+**Later, five pictures were replaced** (Hancock, Robin, Whitebeard, Shanks, Ace):
+- **Scenes:** Hancock (a group scene with Law and her snake) and Shanks (full body on his ship) were cropped to the
+  character with Pillow first, so rembg only sees one person. The face box is measured on the crop.
+- **See-through clothes:** rembg made Robin's light purple shirt half see-through with both models. The new `keep`
+  option shows the original picture solid inside a polygon traced around her shirt; `erase` boxes remove the buildings.
+- **Transparent PNG:** Ace's new picture already had no background. rembg still removed the orange top of his hat, so
+  the script now uses such PNGs as they are.
+- **Close-up jack:** Ace's picture is a close-up, not a full figure. As `"whole": true` it filled the window and faded
+  at the sides; smaller, the faded edges floated in the sky. Placed by his face like the kings, it looks right.
+
 ### Step 7: A second deck: wanted posters
 
 Twelve finished wanted posters (Windows folder `Pictures\Durak_Online_Theme\OnePiece\Wanted`) became a second card

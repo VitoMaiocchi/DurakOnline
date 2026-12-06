@@ -5,18 +5,20 @@
 
   "jack_of_clubs": { "file": "sanji.jpg", "whole": true },
   "queen_of_clubs": { "file": "bigmom.jpg", "face": [0.40, 0.17, 0.62, 0.29], "erase": [[0, 0, 0.31, 0.42]] },
-  "king_of_clubs": { "file": "whitebeard.jpg", "face": [0.30, 0.30, 0.82, 0.85], "scale": 1.45, "erase": [[0, 0.93, 0.42, 1]] },
+  "king_of_clubs": { "file": "whitebeard.jpg", "face": [0.47, 0.16, 0.65, 0.27], "scale": 1.2 },
 
   "jack_of_spades": { "file": "zorro.jpg", "whole": true },
-  "queen_of_spades": { "file": "robin.jpg", "face": [0.405, 0.07, 0.48, 0.30], "scale": 0.9 },
+  "queen_of_spades": { "file": "robin.jpg", "face": [0.20, 0.10, 0.71, 0.44], "scale": 1.15,
+    "keep": [[[0.3, 0.49], [0.66, 0.49], [0.72, 0.56], [0.97, 0.62], [1, 1], [0, 1], [0, 0.6], [0.12, 0.56]]],
+    "erase": [[0, 0.15, 0.105, 0.43], [0, 0.43, 0.14, 0.58], [0.805, 0.2, 1, 0.6]] },
   "king_of_spades": { "file": "roger.jpg", "face": [0.32, 0.31, 0.70, 0.62],
     "erase_colour": { "colour": [192, 21, 57], "tolerance": 30, "box": [0.24, 0, 0.76, 0.16] } },
 
-  "jack_of_diamonds": { "file": "ace.jpg", "whole": true },
+  "jack_of_diamonds": { "file": "ace.png", "face": [0.42, 0.33, 0.83, 0.71], "scale": 1.45, "y": 0.17 },
   "queen_of_diamonds": { "file": "nami.jpg", "face": [0.36, 0.06, 0.57, 0.19] },
-  "king_of_diamonds": { "file": "shanks.jpg", "face": [0.37, 0.18, 0.73, 0.68], "scale": 1.1 },
+  "king_of_diamonds": { "file": "shanks.jpg", "face": [0.40, 0.15, 0.575, 0.296], "scale": 1.1, "erase": [[0, 0, 1, 0.07], [0.72, 0, 1, 0.3]] },
 
   "jack_of_hearts": { "file": "law.jpg", "whole": true },
-  "queen_of_hearts": { "file": "hancock.jpg", "face": [0.47, 0.08, 0.56, 0.15], "scale": 0.85 },
+  "queen_of_hearts": { "file": "hancock.jpg", "face": [0.39, 0.11, 0.52, 0.22], "scale": 0.7 },
   "king_of_hearts": { "file": "luffy.jpg", "face": [0.22, 0.33, 0.82, 0.64], "scale": 1.25 }
 }

@@ -239,7 +239,8 @@ identical except for the design picker, which shows the new option.
 | Fonts | Headings: **Pirata One** (SIL Open Font License), downloaded from the Google Fonts GitHub repository as `.ttf` (no woff2 converter was installed; the server serves `.ttf` too), licence in `web/fonts/licenses/pirataone-OFL.txt`. Text: **Karla**, already in the project. |
 | Page | CSS gradient plus `img/waves.svg` along the bottom. |
 | Table | Only CSS: plank lines from `repeating-linear-gradient`, the rim as `inset` shadows (keeps the phone layout's exact size). |
-| Card back | `img/card-back.svg` (sea chart with compass ring) with `img/jolly-roger.svg` layered on top in CSS. |
+| Card back | `img/card-back.svg` (sea chart with compass ring) with the Straw Hat Jolly Roger layered on top in CSS. |
+| Straw Hat Jolly Roger | `img/straw-hat-jolly-roger.svg`, used as the logo on the home screen and on the card back. Redrawn as a vector from a reference picture (`Logos\Strwahats.jpg`), the same way as the Heart Pirates emblem (step 3): measured, drawn, then laid semi-transparently over the reference to correct the proportions. The reference itself is not in the repo. |
 | Pictures | `img/avatar.svg` (straw hat, default avatar), `img/wanted.svg` (game over for the Durak), `img/king.svg` (everyone else). All hand-written SVG, original drawings. |
 | Panels | Parchment gradient with a brown border. Text colours switched to dark ink inside `.panel`, `.seat`, `.sheet`, `.chat-input`. |
 | Labels | "I'm ready" → "ROOM!", "Ready ✓" → "Shambles ✓", game over: "WANTED: {name}, the Durak!" (`strings`). |

@@ -109,9 +109,11 @@ class CardManager {
     this.middle = Array.from({ length: 6 }, () => [EMPTY, EMPTY]);
     this.trump = 0;
     this.trumpCard = 0;
-    // recordings before version 2: with 3 players a pass on kept the attack limit of the player who
-    // passed (a server bug, fixed in version 2); kept so that old games can still be replayed
-    this.oldPassOnLimit = false;
+    // the rules of the server that recorded the game (replay.cpp), so that old games still replay:
+    // before 2, with 3 players a pass on kept the attack limit of the player who passed (a server bug);
+    // before 3, a fully beaten round only ended with Done, also when nobody could add a card any more,
+    // and a Done pressed before that (empty table, open attack) was stored and counted later
+    this.rules = 3;
   }
 
   clone() {
@@ -122,7 +124,7 @@ class CardManager {
     copy.middle = this.middle.map((slot) => [...slot]);
     copy.trump = this.trump;
     copy.trumpCard = this.trumpCard;
-    copy.oldPassOnLimit = this.oldPassOnLimit;
+    copy.rules = this.rules;
     return copy;
   }
 
@@ -457,11 +459,27 @@ class Battle {
       if (this.done) return;
       this.doneEvent(id);
     }
+
+    // everything is beaten and nothing can be added (the defender has no cards left or the table is at
+    // the limit): the round ends without Done. Not in recordings before version 3 (see CardManager).
+    if (this.done || this.phase !== PHASE_DEFENDED || this.cm.rules < 3) return;
+    const d = this.roles.roles.indexOf(DEFENDER);
+    if (d >= 0 && this.cm.handSize(this.roles.ids[d]) > 0 && this.currAttacks < this.maxAttacks) return;
+    const attackers = this.roles.ids.filter((id, i) => {
+      const role = this.roles.roles[i];
+      return (role === ATTACKER || role === CO_ATTACKER) && !this.ok[role];
+    });
+    for (const id of attackers) {
+      if (this.done) return;
+      this.doneEvent(id);
+    }
   }
 
   doneEvent(id) {
     const role = this.roles.get(id);
     if (role !== ATTACKER && role !== CO_ATTACKER) return;
+    // from version 3 on Done only counts when the app shows the button (see CardManager)
+    if (this.cm.rules >= 3 && this.phase !== PHASE_DEFENDED && this.phase !== PHASE_POST_PICKUP) return;
     this.ok[role] = true;
     if (this.type === TYPE_NORMAL || this.type === TYPE_FIRST) {
       if (this.phase === PHASE_DEFENDED) {
@@ -560,7 +578,7 @@ class Battle {
       r.roles[c] = DEFENDER;
       r.roles[d] = ATTACKER;
       // the new defender's cards limit the attack (before version 2: the old defender's, see CardManager)
-      this.maxAttacks = Math.min(this.cm.handSize(r.ids[this.cm.oldPassOnLimit ? d : c]), 6);
+      this.maxAttacks = Math.min(this.cm.handSize(r.ids[this.cm.rules < 2 ? d : c]), 6);
       return;
     }
     if (r.size) {
@@ -649,7 +667,7 @@ export class Game {
     if (cm.deck.length) cm.deck[cm.deck.length - 1] = replay.trump_card;
     cm.trumpCard = replay.trump_card;
     cm.trump = replay.trump_suit;
-    cm.oldPassOnLimit = !(replay.version >= 2);
+    cm.rules = Number.isInteger(replay.version) ? replay.version : 1;
     game.roles = RoleMap.from(start.roles);
     game.battle = new Battle(TYPE_FIRST, game.roles, cm);
     return game;

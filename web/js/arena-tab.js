@@ -1,6 +1,7 @@
-// The Bots tab: the bot arena. Players write a Durak bot (one JavaScript file), test it in their
-// own browser (arena/test-worker.js), upload it, and the arena service lets it play against all
-// other bots day and night (arena/main.mjs). The leaderboard is public; the code of a bot is
+// The Bots tab: the bot arena. Players write a Durak bot (one C++ file, or JavaScript), upload it,
+// and the arena service compiles it and lets it play against all other bots day and night
+// (arena/main.mjs, arena/compile-cpp.mjs). JavaScript bots can also be tested in the player's own
+// browser first (arena/test-worker.js). The leaderboard is public; the code of a bot is
 // secret, and only its owner sees its report (errors, timeouts, what it logged).
 //
 // The game server stores the uploads (Server/include/bots.hpp); this page talks to it with the
@@ -15,6 +16,11 @@ const REFRESH_MS = 20_000;
 const TEST_DEALS = 50;            // x 4 seats x 2 opponent bots = 400 games
 const TEST_STUCK_MS = 8_000;      // no progress for this long: the bot hangs
 const NAME = /^[A-Za-z0-9_.-](?:[A-Za-z0-9 _.-]{0,22}[A-Za-z0-9_.-])?$/;
+const HEADER_URL = '/js/arena/cpp/durak_bot.hpp';
+const CPP_START = '#include "durak_bot.hpp"\nusing namespace durak;\n\nMove decide(const View& view) {\n    return view.legalMoves[0];\n}';
+
+// a JavaScript bot exports its function; everything else is C++ (like Server/src/bots.cpp decides)
+const isJavaScript = (code) => code.includes('export default');
 
 let current = null; // the open tab, for receiveBotList
 
@@ -132,7 +138,7 @@ export function arenaTab({ toast, send }) {
   const nameInput = h('input', { type: 'text', class: 'input', maxlength: '24', placeholder: 'Bot name', value: draft.name, 'aria-label': 'Bot name' });
   const codeInput = h('textarea', {
     class: 'arena-code', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Bot code', rows: '16',
-    placeholder: 'export default function decide(view) {\n  return view.legalMoves[0];\n}',
+    placeholder: `${CPP_START}\n\n// Paste your C++ bot here, or start with an example above.`,
   });
   codeInput.value = draft.code;
   const save = () => saveDraft(nameInput.value, codeInput.value);
@@ -173,6 +179,12 @@ export function arenaTab({ toast, send }) {
     stopTest();
     const code = codeInput.value;
     if (!code.trim()) { toast('Write a bot first, or load an example.'); return; }
+    if (!isJavaScript(code)) {
+      testOut.replaceChildren(h('p', { class: 'small' },
+        'C++ bots are compiled and tested on the server: press Upload. Within about a minute your bot shows up under '
+        + '"My bots", with its first results or the compiler\'s error messages.'));
+      return;
+    }
     testOut.replaceChildren(h('p', { class: 'small' }, 'Testing…'));
     testWorker = new Worker('/js/arena/test-worker.js', { type: 'module' });
     const watchdog = () => {
@@ -219,7 +231,7 @@ export function arenaTab({ toast, send }) {
     const name = nameInput.value.trim();
     const code = codeInput.value;
     if (!NAME.test(name)) { toast('Bot names have 1 to 24 letters, digits, spaces, "_", "-" or "."'); return; }
-    if (!code.includes('export default')) { toast('The bot needs "export default function decide(view) { ... }".'); return; }
+    if (!code.includes('decide')) { toast('The bot needs the function "Move decide(const View& view)". Load an example to see how.'); return; }
     if (new TextEncoder().encode(code).length > MAX_CODE_BYTES) { toast('The bot is too big: at most 64 KB.'); return; }
     send(outgoing.botUpload(name, code));
   }
@@ -228,39 +240,72 @@ export function arenaTab({ toast, send }) {
   // the page
   /////////////////////////
 
-  const docs = h('details', { class: 'arena-docs' },
-    h('summary', {}, 'How bots work'),
-    h('p', { class: 'small' }, 'A bot is one JavaScript file without imports. It exports one function that gets what its player can see and returns a move:'),
-    h('pre', { class: 'arena-pre' }, 'export default function decide(view) {\n  return view.legalMoves[0];\n}'),
-    h('p', { class: 'small' }, 'view:'),
-    h('pre', { class: 'arena-pre' }, [
-      'me, role         my id; attacker | defender | co-attacker | idle',
-      'hand             my cards',
-      'table            6 slots { attack, defense } (card or null)',
-      'trumpSuit        0 clubs, 1 spades, 2 diamonds, 3 hearts',
-      'trumpCard, deck  the card under the deck; cards left in it',
-      'players          seating order: { id, cards, role, done, known }',
-      '                 known: cards we saw them pick up',
-      'discard          cards out of the game',
-      'pickingUp        the defender is taking the cards',
-      'attacksLeft      cards the defender can still be given',
-      'firstRound       no passing on in the first round',
-      'history          all moves: [player, type, cards]',
-      'legalMoves       every move allowed now',
-    ].join('\n')),
-    h('p', { class: 'small' }, 'A card is a number 0–51: suit = Math.floor(card / 13), rank = card % 13 (0 = 2 … 8 = 10, 9 = J, 10 = Q, 11 = K, 12 = A).'),
-    h('p', { class: 'small' }, 'Moves: { type: "play", cards: [card], slot } (defend by playing on the slot of the attack; '
-      + 'pass on by playing on an empty slot), { type: "ok" } (Done), { type: "pick_up" }, { type: "pass_on" } (reflect with a trump). '
-      + 'Several cards of one rank at once are allowed. An illegal move makes the bot pick up or press Done.'),
-    h('p', { class: 'small' }, 'Rules of the arena: 4 players per table, every deal is played 4 times so that each bot gets every seat. '
-      + 'A move may take at most 300 ms (a slower bot loses the game), keep it well below. '
-      + `Up to ${maxBots} bots per account, at most 64 KB each. Uploading a bot with the same name replaces it. `
-      + 'Your code is secret: nobody can see it, not even you after uploading. Keep your own copy.'));
+  // "How it works": a sheet with the whole explanation, step by step (C++ first, JavaScript in a note)
+  function openHelp() {
+    const close = h('button', { type: 'button', class: 'btn btn-ghost btn-small' }, 'Close');
+    const pre = (text) => h('pre', { class: 'arena-pre' }, text);
+    const p = (...text) => h('p', { class: 'small' }, ...text);
+    const dialog = h('dialog', { class: 'sheet arena-help', 'aria-labelledby': 'arena-help-title' },
+      h('div', { class: 'sheet-head' }, h('h2', { id: 'arena-help-title' }, 'How the bot arena works'), close),
+      h('div', { class: 'sheet-body' },
+        p('A bot is a small program that plays Durak on its own. You write it, upload it, and it plays against '
+          + 'everybody else\'s bots on our server, day and night. The leaderboard shows how often each bot ends up '
+          + 'as the Durak: the lower, the better.'),
+        h('h3', {}, 'Your first bot in 4 steps'),
+        h('ol', { class: 'arena-steps small' },
+          h('li', {}, 'Press ', h('b', {}, 'Example: Simple'), '. A complete, working bot appears in the editor.'),
+          h('li', {}, 'Give it a name and press ', h('b', {}, 'Upload'), '. That is already a real bot in the arena.'),
+          h('li', {}, 'Wait about a minute: it shows up under ', h('b', {}, 'My bots'), ' with its results. '
+            + 'If the code has a mistake, you see the compiler\'s message there instead.'),
+          h('li', {}, 'Make it smarter: change the rules in the code (when to pick up, which card to attack with, …) '
+            + 'and upload it again with the same name. It replaces the old one.')),
+        h('h3', {}, 'What you write'),
+        p('One C++ function. The arena calls it every time it is your bot\'s turn. It gets everything your player '
+          + 'can see (the view) and returns one of the moves that are allowed right now:'),
+        pre(CPP_START),
+        h('h3', {}, 'What the view tells you'),
+        pre([
+          'view.hand          your cards',
+          'view.role          Role::Attacker, Defender, CoAttacker or Idle',
+          'view.table[0..5]   .attack and .defense (NO_CARD if empty), .open() = not beaten yet',
+          'view.trumpSuit     the trump; view.isTrump(card)',
+          'view.deck          cards left in the deck',
+          'view.players       everybody: .id, .cards (how many), .role, .done',
+          '                   .known = cards you saw them pick up',
+          'view.discard       cards out of the game',
+          'view.attacksLeft   how many more cards the defender can take',
+          'view.legalMoves    every move allowed now: return one of these',
+        ].join('\n')),
+        p('A card is a number from 0 to 51: suit(card) is 0 clubs, 1 spades, 2 diamonds, 3 hearts; rank(card) is '
+          + '0 for a 2 up to 12 for an ace (JACK, QUEEN, KING, ACE are named). view.beats(attack, card) says whether '
+          + 'a card beats another.'),
+        p('Moves: Move::play(card, slot) attacks, throws in or defends (defend on the slot of the attack), '
+          + 'Move::ok() is Done, Move::pickUp() takes the cards, Move::passOn() reflects with a trump. '
+          + 'Moves that are not allowed count as illegal: your bot then picks up or presses Done.'),
+        p('You can use the C++ standard library (vector, algorithm, random, …), but no other files. '
+          + 'std::cout lines appear in your bot\'s report, handy for finding mistakes. All details: ',
+          h('a', { href: HEADER_URL, target: '_blank', rel: 'noopener' }, 'durak_bot.hpp'), '.'),
+        h('h3', {}, 'Rules of the arena'),
+        h('ul', { class: 'small' },
+          h('li', {}, '4 bots per table. Every deal is played 4 times, so that each bot gets every seat: luck evens out.'),
+          h('li', {}, 'A move may take at most 300 ms; a slower bot loses that game. 64 MB of memory.'),
+          h('li', {}, `Up to ${maxBots} bots per account, at most 64 KB of code each.`),
+          h('li', {}, 'Your code is secret: nobody can see it, not even you after uploading. Keep your own copy.')),
+        h('p', { class: 'muted small' }, 'JavaScript works too: ', h('code', {}, 'export default function decide(view) { … }'),
+          '. JavaScript bots can also be tested in your browser before uploading.')));
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+    close.focus();
+  }
 
   const root = h('section', { class: 'tab-page arena' },
     h('header', { class: 'tab-head' },
       h('h2', {}, 'Bot arena'),
-      h('p', { class: 'muted small' }, 'Write a Durak bot, test it here, upload it. It plays against the other bots day and night; the lower its Durak rate, the better.')),
+      h('p', { class: 'muted small' }, 'Write a Durak bot in C++, upload it, and it plays against the other bots day and night. The lower its Durak rate, the better.'),
+      h('button', { type: 'button', class: 'btn btn-secondary', 'aria-haspopup': 'dialog', onclick: openHelp }, 'How it works')),
     h('h3', { class: 'tab-subtitle' }, 'Leaderboard'),
     board,
     h('h3', { class: 'tab-subtitle' }, 'My bots'),
@@ -269,14 +314,16 @@ export function arenaTab({ toast, send }) {
     h('div', { class: 'arena-editor' },
       h('div', { class: 'arena-row' },
         nameInput,
-        h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => loadExample('simple.js', 'Simple') }, 'Example: Simple'),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => loadExample('random.js', 'Random') }, 'Example: Random')),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => loadExample('simple.cpp', 'Simple') }, 'Example: Simple'),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => loadExample('random.cpp', 'Random') }, 'Example: Random')),
       codeInput,
       h('div', { class: 'arena-row' },
-        h('button', { type: 'button', class: 'btn btn-secondary', onclick: test }, 'Test in my browser'),
+        h('button', { type: 'button', class: 'btn btn-secondary', onclick: test }, 'Test'),
         h('button', { type: 'button', class: 'btn btn-primary', onclick: upload }, 'Upload')),
-      testOut),
-    docs);
+      h('p', { class: 'muted small arena-js-note' }, 'Bots are written in C++. JavaScript works too (',
+        h('code', {}, 'export default function decide(view)'), '). ',
+        h('button', { type: 'button', class: 'link-button', onclick: openHelp }, 'How it works')),
+      testOut));
 
   mine.replaceChildren(h('p', { class: 'muted small' }, 'Loading…'));
   const refresh = () => {

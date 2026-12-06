@@ -399,6 +399,8 @@ std::string mimeType(const std::string& extension, bool& cacheable) {
         {".json", {"application/json", false}},
         {".webmanifest", {"application/manifest+json", false}},
         {".txt", {"text/plain; charset=utf-8", false}},
+        {".cpp", {"text/plain; charset=utf-8", false}}, // the C++ example bots (web/js/arena/bots)
+        {".hpp", {"text/plain; charset=utf-8", false}}, // durak_bot.hpp, for C++ bots
         {".png", {"image/png", true}},
         {".jpg", {"image/jpeg", true}},
         {".jpeg", {"image/jpeg", true}},

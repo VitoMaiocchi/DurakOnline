@@ -275,10 +275,24 @@ void CardManager::cardUpdate() {
         }
     }
 
+    // the hands that may be shown (ranked: only of players who chose to, see Room), sent to watchers
+    // and to players who are out (no cards left, nothing to draw)
+    CardUpdate open_message = card_message;
+    for(ClientID pl : players) {
+        if(!shown_hands_.count(pl)) continue;
+        open_message.hands[pl] = std::list<Card>(player_hands_[pl].begin(), player_hands_[pl].end());
+    }
+
     // send a update to all players
     for(ClientID client : players) {
-        card_message.hand = std::list<Card>(player_hands_[client].begin(), player_hands_[client].end());
-        Network::sendMessage(std::make_unique<CardUpdate>(card_message), client);
+        const bool out = deck_.empty() && player_hands_[client].empty();
+        CardUpdate& message = out ? open_message : card_message;
+        message.hand = std::list<Card>(player_hands_[client].begin(), player_hands_[client].end());
+        Network::sendMessage(std::make_unique<CardUpdate>(message), client);
+    }
+    open_message.hand.clear();
+    for(ClientID client : watchers_) {
+        Network::sendMessage(std::make_unique<CardUpdate>(open_message), client);
     }
 }
 

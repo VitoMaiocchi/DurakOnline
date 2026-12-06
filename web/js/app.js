@@ -52,6 +52,9 @@ const state = {
   players: new Map(),        // id -> name
   accounts: new Set(),       // ids of players signed in with a Durak Ranked account
   bots: new Set(),           // ids of players that are bots of the server
+  watchers: new Set(),       // joined during the running game: they watch it and play the next one
+  openHands: new Map(),      // id -> cards: every hand, only sent to watchers and players who are out
+  shownHands: new Set(),     // ranked: players who show their hand to watchers (casual: everybody does)
   ready: new Set(),
   offline: new Set(),
   durak: 0,
@@ -150,7 +153,7 @@ onFriendsChanged(() => { forgetFriends(); render(); }); // loaded again with the
 function resetToLogin() {
   Object.assign(state, {
     screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, openRoom: false, players: new Map(), ready: new Set(),
-    offline: new Set(), durak: 0, durakName: '', accounts: new Set(), bots: new Set(), lastReplay: '',
+    offline: new Set(), durak: 0, durakName: '', accounts: new Set(), bots: new Set(), watchers: new Set(), openHands: new Map(), shownHands: new Set(), lastReplay: '',
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
     chatLog: [],
@@ -382,6 +385,8 @@ function handleMessage({ message_type: type, content: c }) {
       state.durakName = typeof c.durak_name === 'string' ? c.durak_name : '';
       state.accounts = new Set(Array.isArray(c.accounts) ? c.accounts : []);
       state.bots = new Set(Array.isArray(c.bots) ? c.bots : []);
+      state.watchers = new Set(Array.isArray(c.watchers) ? c.watchers : []);
+      state.shownHands = new Set(Array.isArray(c.shown_hands) ? c.shown_hands : []);
       break;
 
     case MessageType.READY_UPDATE:
@@ -399,6 +404,9 @@ function handleMessage({ message_type: type, content: c }) {
       state.trumpCard = c.trump_card ?? 0;
       state.trumpSuit = c.trump_suit ?? 0;
       state.cardCounts = numberKeyedMap(c.opponent_cards);
+      state.openHands = new Map(Object.entries(c.hands && typeof c.hands === 'object' ? c.hands : {})
+        .filter(([id, cards]) => /^\d+$/.test(id) && Array.isArray(cards))
+        .map(([id, cards]) => [Number(id), cards.filter((card) => Number.isInteger(card))]));
       // drop selected cards that are no longer in the hand
       state.selected = new Set([...state.selected].filter((card) => state.hand.includes(card)));
       break;
@@ -478,7 +486,7 @@ function inviteCards() {
       }, 'Not now'))));
 }
 
-// a friend's status: a green dot and "online", "in a room" or "playing" (nothing when offline)
+// a friend's status: a green dot and "online", "in a room", "watching a game" or "playing" (nothing when offline)
 function presenceTag(userId) {
   const status = presenceOf(userId);
   if (!status) return null;
@@ -514,7 +522,7 @@ function lobbyFriends() {
   } else {
     const inRoom = new Set(state.players.values());
     const now = Date.now();
-    const order = { playing: 1, room: 1, online: 0 };
+    const order = { playing: 1, watching: 1, room: 1, online: 0 };
     const sorted = [...friends.list].sort((a, b) => (order[presenceOf(a.id)] ?? 2) - (order[presenceOf(b.id)] ?? 2));
     content = h('ul', { class: 'player-list friend-invites' }, sorted.map((friend) => {
       const here = inRoom.has(friend.name); // signed-in players play under their Durak Ranked username
@@ -997,16 +1005,18 @@ function buildLogin() {
         avatar(host, 'avatar-small'),
         h('div', { class: 'open-room-text' },
           h('div', { class: 'open-room-name' }, `${host}'s room `,
-            h('span', { class: room.ranked ? 'tag tag-ranked' : 'tag' }, room.ranked ? 'Ranked' : 'Casual')),
+            h('span', { class: room.ranked ? 'tag tag-ranked' : 'tag' }, room.ranked ? 'Ranked' : 'Casual'),
+            room.playing === true ? h('span', { class: 'tag tag-playing' }, 'Playing') : null),
           h('div', { class: 'muted small open-room-players' },
             `${room.players.length}/${state.maxPlayers} players · ${room.players.join(', ')}`)),
         h('button', {
           type: 'button',
           class: 'btn btn-secondary btn-small',
           disabled: disabled || guestBlocked,
-          title: guestBlocked ? 'Ranked room: sign in with Durak Ranked to join' : null,
+          title: guestBlocked ? 'Ranked room: sign in with Durak Ranked to join'
+            : room.playing === true ? 'Watch the game, then play the next one' : null,
           onclick: () => submit(room.code),
-        }, guestBlocked ? 'Sign in' : 'Join'));
+        }, guestBlocked ? 'Sign in' : room.playing === true ? 'Watch' : 'Join'));
     }));
   }
 
@@ -1377,6 +1387,7 @@ function buildLobby() {
           onclick: () => send(outgoing.roomEdit(RoomEdit.RANKED)),
         }, 'Switch to ranked')
         : null),
+    showCardsToggle(),
     state.rankedRoom ? h('span', { class: 'muted small' }, 'Bots can play in casual rooms.') : null);
 
   let hint;
@@ -1421,6 +1432,9 @@ function myStatusText() {
   if (state.gameEnding) {
     if (state.gameEnding === 'durak') return 'Game over: you are the Durak!';
     return state.durakName ? `Game over: ${state.durakName} is the Durak!` : 'Game over: nobody is the Durak!';
+  }
+  if (state.watchers.has(me)) {
+    return `Watching: ${state.attackers.map(nameOf).join(' & ') || '…'} vs ${nameOf(state.defender)}`;
   }
   if (state.hand.length === 0 && state.drawPile === 0) return 'You are out of cards. You are safe!';
   const role = roleOf(me);
@@ -1482,10 +1496,37 @@ function seat(id, name, isMe = false) {
     state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null);
 }
 
-function sortedHand() {
+// ranked: whether watchers (and players who are out) see my cards. Hidden by default, because a
+// watcher could tell a player what the others hold; in casual rooms everybody's cards are shown.
+function showCardsToggle() {
+  if (!state.rankedRoom) return null;
+  const shown = state.shownHands.has(state.myId);
+  return h('button', {
+    type: 'button',
+    class: `btn btn-ghost btn-small show-cards${shown ? ' is-on' : ''}`,
+    'aria-pressed': shown ? 'true' : 'false',
+    title: shown ? 'People watching (and players who are out) see your cards. Click to hide them.'
+      : 'People watching do not see your cards. Click to show them.',
+    onclick: () => send(outgoing.roomEdit(shown ? RoomEdit.HIDE_CARDS : RoomEdit.SHOW_CARDS)),
+  }, shown ? 'My cards: shown' : 'My cards: hidden');
+}
+
+// the cards of everyone still playing: for people watching and for players who are already out
+function openHands(ids) {
+  const rows = ids.filter((id) => (state.openHands.get(id) ?? []).length > 0);
+  if (!rows.length) return null;
+  return h('section', { class: 'open-hands', 'aria-label': 'The hands of the players' },
+    rows.map((id) => h('div', { class: 'open-hand' },
+      h('span', { class: 'open-hand-name small' }, nameOf(id)),
+      h('div', { class: 'open-hand-cards' },
+        sortedHand(state.openHands.get(id)).map((card) =>
+          h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))))));
+}
+
+function sortedHand(cards = state.hand) {
   const trump = state.trumpSuit;
   const isTrump = (card) => (cardSuit(card) === trump ? 1 : 0);
-  return [...state.hand].sort((a, b) => {
+  return [...cards].sort((a, b) => {
     if (state.sortByRank) {
       return isTrump(a) - isTrump(b) || cardRank(a) - cardRank(b) || cardSuit(a) - cardSuit(b);
     }
@@ -1506,8 +1547,9 @@ function playSelected(slot) {
 function buildGame() {
   const me = state.myId;
 
-  // other players, starting with the one after me (turn order is by id)
-  const ids = [...state.players.keys()].sort((a, b) => a - b);
+  // other players, starting with the one after me (turn order is by id); watchers have no seat
+  const watching = state.watchers.has(me);
+  const ids = [...state.players.keys()].filter((id) => !state.watchers.has(id)).sort((a, b) => a - b);
   const myIndex = ids.indexOf(me);
   const others = myIndex < 0 ? ids : [...ids.slice(myIndex + 1), ...ids.slice(0, myIndex)];
 
@@ -1572,13 +1614,18 @@ function buildGame() {
     // so I am on the far right and play goes right to left, then wraps around to me
     h('section', { class: 'opponents', 'aria-label': 'Players in turn order, counter-clockwise' },
       h('span', { class: 'turn-arrow turn-wrap', title: 'then back to you', 'aria-hidden': 'true' }, '↻'),
-      [me, ...others].filter((id) => state.players.has(id)).reverse().flatMap((id, i) => [
+      [...(watching ? [] : [me]), ...others].filter((id) => state.players.has(id)).reverse().flatMap((id, i) => [
         i > 0 ? h('span', { class: 'turn-arrow', 'aria-hidden': 'true' }, '‹') : null,
         seat(id, id === me ? 'You' : nameOf(id), id === me),
       ])),
     h('p', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? ''),
     h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
-    h('section', { class: 'me' },
+    openHands(ids),
+    watching ? h('section', { class: 'me' },
+      h('p', { class: 'muted small watching-note' }, 'You are watching this game. You play from the next one on.',
+        state.rankedRoom && !state.openHands.size ? ' The players keep their cards hidden.' : ''),
+      chatBox()) : null,
+    watching ? null : h('section', { class: 'me' },
       h('div', { class: 'me-info' },
         avatar(myName, 'avatar-small'),
         h('span', {}, myName),
@@ -1592,14 +1639,15 @@ function buildGame() {
             render();
           },
         }, state.sortByRank ? 'Sort: rank' : 'Sort: suit'),
+        showCardsToggle(),
         settingsButton('settings-phone')), // phones: here instead of the top row (web/css/settings.css)
       chatBox(),
       actions),
-    h('p', { class: 'hint muted small' },
+    watching || !handCards.length ? null : h('p', { class: 'hint muted small' },
       hasSelection
         ? `${state.selected.size} selected: click a spot on the table to play`
         : 'Select cards, then click a spot on the table'),
-    hand);
+    watching || !handCards.length ? null : hand);
 }
 
 function buildGameOver() {

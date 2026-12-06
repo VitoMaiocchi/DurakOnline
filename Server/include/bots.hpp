@@ -4,12 +4,13 @@
 #include <vector>
 
 /*
-The bot arena: signed-in players upload their own Durak bots (one JavaScript file each). The game
+The bot arena: signed-in players upload their own Durak bots (one C++ or JavaScript file each). The game
 server only stores them; it never runs them. The tournament service (arena/, its own container
 without network) reads the bots, lets them play and writes a leaderboard and a report per bot.
 
 Folders (both Docker volumes):
-  bots dir   <id>/bot.js and <id>/meta.json   written here: { id, name, owner_id, owner_name, uploaded_at }
+  bots dir   <id>/bot.cpp (or bot.js) and <id>/meta.json   written here: { id, name, owner_id, owner_name, uploaded_at }
+             C++ bots are compiled to WebAssembly by the arena (arena/compile-cpp.mjs)
   arena dir  leaderboard.json                  written by the arena, served as /arena/leaderboard.json
              reports/<id>.json                 written by the arena, sent only to the owner of the bot
 

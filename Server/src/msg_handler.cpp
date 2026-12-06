@@ -230,10 +230,7 @@ namespace {
             room = it->second.get();
             // not counted as failed joins: the code was right (and from the open room list a room
             // can easily fill up or start between seeing it and clicking it)
-            if(room->gameRunning()) {
-                popup(client, "This room is in the middle of a game. Try again when it is over.");
-                return;
-            }
+            // during a game a new player watches it and plays from the next game on (Room::join)
             if(room->isFull()) {
                 popup(client, "This room is full.");
                 return;
@@ -244,13 +241,17 @@ namespace {
             }
             if(signed_in && room->hasAccount(user_id)) {
                 const ClientID old = room->clientOfAccount(user_id);
+                if(room->gameRunning()) { // replacing a player in the game would make them leave it
+                    popup(client, "Your account is in this game already (another tab or device).");
+                    return;
+                }
                 if(!room->isOffline(old)) {
                     popup(client, "Your account is already in this room (another tab or device).");
                     return;
                 }
                 // the old session lost its connection (closed tab, phone asleep, Leave while offline):
                 // it would block the seat for the whole reconnect grace period, so this session takes over.
-                // Only in the lobby: a running game was refused above.
+                // Only in the lobby, see above.
                 std::cout << "room " << code << ": client " << client << " replaces offline client " << old << std::endl;
                 client_room.erase(old);
                 room->leave(old);
@@ -399,11 +400,12 @@ namespace {
     // friends online
     /////////////////////////
 
-    // what a session is doing, for its friends: "playing", "room" or "online"
+    // what a session is doing, for its friends: "playing", "watching", "room" or "online"
     std::string sessionStatus(ClientID client) {
         const auto room = client_room.find(client);
         if(room == client_room.end()) return "online";
-        return room->second->gameRunning() ? "playing" : "room";
+        if(!room->second->gameRunning()) return "room";
+        return room->second->isWatching(client) ? "watching" : "playing";
     }
 
     // the friends of this session that are online and list this session's account too
@@ -412,7 +414,7 @@ namespace {
         const auto me = accounts.find(client);
         const auto mine = presence_friends.find(client);
         if(me == accounts.end() || mine == presence_friends.end()) return update;
-        static const std::map<std::string, int> rank = {{"online", 1}, {"room", 2}, {"playing", 3}};
+        static const std::map<std::string, int> rank = {{"online", 1}, {"room", 2}, {"watching", 3}, {"playing", 4}};
         std::map<std::string, std::string> status; // friend's user id -> status (of their busiest session)
         for(const auto& [other, account] : accounts) {
             if(other == client || connection_lost.count(other) || !mine->second.count(account.user_id)) continue;
@@ -458,10 +460,12 @@ namespace {
         for(const auto& [code, room] : rooms) {
             if(update.rooms.size() >= MAX_LISTED_ROOMS) break;
             // a room whose players all lost the connection is not worth joining (they may never come back)
-            if(!room->open() || room->gameRunning() || room->isFull() || room->isEmpty() || room->everyoneOffline()) continue;
+            // a room with a running game is listed too: whoever joins watches it first (Room::join)
+            if(!room->open() || room->isFull() || room->isEmpty() || room->everyoneOffline()) continue;
             RoomListUpdate::Entry entry;
             entry.code = code;
             entry.ranked = room->ranked();
+            entry.playing = room->gameRunning();
             entry.players = room->playerNames();
             update.rooms.push_back(entry);
         }

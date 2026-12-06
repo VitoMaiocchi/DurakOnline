@@ -62,7 +62,7 @@ TEST_F(BotsTest, UploadAndList) {
 
 TEST_F(BotsTest, RejectsBadCode) {
     std::string error;
-    EXPECT_FALSE(Bots::upload("o", "n", "NoExport", "function decide() {}", error));
+    EXPECT_FALSE(Bots::upload("o", "n", "NoDecide", "int main() { return 0; }", error));
     EXPECT_FALSE(Bots::upload("o", "n", "Import", "import fs from 'node:fs';\n" + GOOD, error));
     EXPECT_FALSE(Bots::upload("o", "n", "Import2", GOOD + "\nimport {x} from './x.js'", error));
     EXPECT_FALSE(Bots::upload("o", "n", "Nul", GOOD + std::string(1, '\0'), error));
@@ -70,6 +70,22 @@ TEST_F(BotsTest, RejectsBadCode) {
     EXPECT_TRUE(Bots::ofOwner("o").empty());
     // "import" inside a name or a dynamic import() is not an import statement
     EXPECT_TRUE(Bots::upload("o", "n", "Words", "const important = 1;\n" + GOOD, error)) << error;
+}
+
+// without "export default" a bot is C++: stored as bot.cpp (the arena compiles it); a new upload in the
+// other language replaces the old file
+TEST_F(BotsTest, CppBotsAreStoredAsCpp) {
+    std::string error;
+    const std::string cpp = "Move decide(const View& view) { return view.legalMoves[0]; }";
+    ASSERT_TRUE(Bots::upload("o", "n", "Cpp", cpp, error)) << error;
+    const auto bots = Bots::ofOwner("o");
+    ASSERT_EQ(bots.size(), 1u);
+    const fs::path dir = root / "bots" / bots[0].id;
+    EXPECT_TRUE(fs::exists(dir / "bot.cpp"));
+    EXPECT_FALSE(fs::exists(dir / "bot.js"));
+    ASSERT_TRUE(Bots::upload("o", "n", "Cpp", GOOD, error)) << error;
+    EXPECT_TRUE(fs::exists(dir / "bot.js"));
+    EXPECT_FALSE(fs::exists(dir / "bot.cpp"));
 }
 
 TEST_F(BotsTest, SameNameReplaces) {

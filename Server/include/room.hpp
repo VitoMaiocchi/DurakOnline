@@ -58,6 +58,7 @@ public:
     bool gameRunning() const { return game_ != nullptr; }
     bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size() - bots_.size(); }
     bool isBot(ClientID client) const { return bots_.count(client) > 0; }
+    bool isWatching(ClientID client) const { return watchers_.count(client) > 0; }
 
     /**
      * @brief Text of the warning for players who left a ranked game (it counted as a loss).
@@ -95,6 +96,13 @@ private:
     std::set<ClientID> ready_;
     std::set<ClientID> offline_;
     std::set<ClientID> bots_; // players that are bots (see the top)
+    // joined while a game was running: they see it (all hands too) and play from the next game on
+    std::set<ClientID> watchers_;
+    // ranked: the players who show their hand to watchers and to players who are out (default: hidden,
+    // a watcher could tell a player what the others hold); in casual games every hand is shown
+    std::set<ClientID> show_cards_;
+    void syncWatchers();
+    void setShowCards(ClientID client, bool show);
     std::unique_ptr<Game> game_;
     Replays::Recorder recorder_; // records the running game (see replay.hpp)
 

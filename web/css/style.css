@@ -1250,6 +1250,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .presence { display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
 .presence-dot { width: 9px; height: 9px; border-radius: 50%; background: #2fb35a; box-shadow: 0 0 0 2px var(--surface, #fff); flex: none; }
 .presence-playing .presence-dot { background: #f0a020; }   /* busy: in a game */
+.presence-watching .presence-dot { background: #6aa6e8; }  /* watching a game: free from the next one on */
+.tag-playing { background: #f0a020; color: #1a1a1a; }
 .friend-list { display: flex; flex-direction: column; gap: 8px; }
 .friend-list .friend-online { order: -1; }                  /* online friends first */
 .friends-online { margin: 16px 0 20px; }                    /* above the invite code */
@@ -1261,3 +1263,31 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .room-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 4px; }
 .room-edit:empty { display: none; }
 .tag-bot { background: #2f3640; color: #ffffff; }
+
+/* ---------- watching a game / out of cards: everybody's hand ---------- */
+.open-hands { display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; }
+.open-hand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.open-hand-name { flex: 0 0 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.open-hand-cards { display: flex; flex-wrap: wrap; row-gap: 4px; min-width: 0; padding-left: 16px; }
+.open-hand-cards .card-img { width: 40px; margin-left: -16px; box-shadow: -1px 0 2px rgba(0, 0, 0, 0.25); }
+.watching-note { margin: 0; text-align: center; }
+@media (max-width: 720px) {
+  .open-hands { max-height: 28dvh; }
+  .open-hand-name { flex-basis: 56px; font-size: 0.72rem; }
+  .open-hand-cards { padding-left: 14px; }
+  .open-hand-cards .card-img { width: 30px; margin-left: -14px; }
+}
+.show-cards.is-on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+@media (max-width: 720px) {
+  .me-info .show-cards { font-size: 0.72rem; padding: 4px 8px; }
+}
+
+/* ---------- bot arena: help sheet and the C++ / JavaScript note ---------- */
+.link-button { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.arena-steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; line-height: 1.4; }
+.arena-help h3 { margin: 6px 0 0; font-size: 1.05rem; }
+.arena-help ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.arena-help p { line-height: 1.4; }
+.arena-help code, .arena-js-note code { font-size: 0.85em; }
+.arena-js-note { margin: 0; }
+.arena .tab-head .btn { margin-top: 8px; }

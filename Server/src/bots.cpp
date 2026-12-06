@@ -97,16 +97,22 @@ namespace {
         return bots;
     }
 
-    // what a bot file must look like at least; the arena reports everything else (syntax errors, ...)
+    // a JavaScript bot exports its decide function; everything else is C++
+    bool isJavaScript(const std::string& code) {
+        return code.find("export default") != std::string::npos;
+    }
+
+    // what a bot file must look like at least; the arena reports everything else (compile errors, ...)
     bool plausibleCode(const std::string& code, std::string& error) {
         if(code.find('\0') != std::string::npos) {
             error = "The bot contains invalid characters.";
             return false;
         }
-        if(code.find("export default") == std::string::npos) {
-            error = "The bot needs \"export default function decide(view) { ... }\".";
+        if(code.find("decide") == std::string::npos) {
+            error = "The bot needs \"Move decide(const View& view) { ... }\" (C++) or \"export default function decide(view) { ... }\" (JavaScript).";
             return false;
         }
+        if(!isJavaScript(code)) return true; // C++: compiled (and checked) by the arena
         static const std::regex imports("(^|[\\n;])\\s*import[\\s{*'\"]");
         if(std::regex_search(code, imports)) {
             error = "A bot is one file without imports.";
@@ -186,8 +192,11 @@ bool upload(const std::string& owner_id, const std::string& owner_name, const st
     const fs::path dir = fs::path(bots_dir) / bot.id;
     std::error_code ec;
     fs::create_directories(dir, ec);
-    // the code first: the arena only picks a bot up once its meta.json is there (or changed)
-    if(!writeFile(dir / "bot.js", code) || !writeFile(dir / "meta.json", metaJson(bot))) {
+    // the code first: the arena only picks a bot up once its meta.json is there (or changed).
+    // A bot is bot.cpp or bot.js: the file of the other language (an older upload) is removed.
+    const bool javascript = isJavaScript(code);
+    fs::remove(dir / (javascript ? "bot.cpp" : "bot.js"), ec);
+    if(!writeFile(dir / (javascript ? "bot.js" : "bot.cpp"), code) || !writeFile(dir / "meta.json", metaJson(bot))) {
         error = "The bot could not be saved. Please try again.";
         return false;
     }

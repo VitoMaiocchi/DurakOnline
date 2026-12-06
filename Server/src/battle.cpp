@@ -71,6 +71,9 @@ Battle::Battle(BattleType btype, std::map<ClientID, PlayerRole> players, CardMan
     for(ClientID c : audience()){
         Network::sendMessage(std::make_unique<BattleStateUpdate>(bsu_msg), c); //maybe make function to broadcast to all
     }
+    for(ClientID c : card_manager_ptr_->getWatchers()){
+        Network::sendMessage(std::make_unique<BattleStateUpdate>(bsu_msg), c);
+    }
 
     updateAvailableAction();
 
@@ -114,12 +117,18 @@ void Battle::sendBattleStateUpdate(){
     for(ClientID c : audience()){
         Network::sendMessage(std::make_unique<BattleStateUpdate>(bsu_msg), c); // maybe make function to broadcast to all
     }
+    for(ClientID c : card_manager_ptr_->getWatchers()){
+        Network::sendMessage(std::make_unique<BattleStateUpdate>(bsu_msg), c);
+    }
 }
 
 void Battle::broadcastPopup(const std::string& message) {
     PopupNotify popup;
     popup.message = message;
     for(ClientID client : audience()) {
+        Network::sendMessage(std::make_unique<PopupNotify>(popup), client);
+    }
+    for(ClientID client : card_manager_ptr_->getWatchers()) {
         Network::sendMessage(std::make_unique<PopupNotify>(popup), client);
     }
 }
@@ -618,12 +627,28 @@ void Battle::autoDoneForEmptyHands() {
         if(battle_done_) return;
         doneEvent(id);
     }
+
+    // everything is beaten and no card can be added any more (the defender has no cards left or the
+    // table is at the limit): the round ends without anyone having to press Done
+    if(battle_done_ || phase_ != BATTLEPHASE_DEFENDED) return;
+    if(!card_manager_ptr_->getPlayerHand(getCurrentDefender()).empty() && curr_attacks_ < max_attacks_) return;
+    std::vector<ClientID> attackers;
+    for(const auto& [id, role] : players_bs_) {
+        if((role == ATTACKER || role == CO_ATTACKER) && !ok_msg_[role]) attackers.push_back(id);
+    }
+    for(ClientID id : attackers) {
+        if(battle_done_) return;
+        doneEvent(id);
+    }
 }
 
 void Battle::doneEvent(ClientID clientID) {
     // only the attackers have a Done button; anything else (e.g. a modified client) is ignored
     auto role_it = players_bs_.find(clientID);
     if(role_it == players_bs_.end() || (role_it->second != ATTACKER && role_it->second != CO_ATTACKER)) return;
+    // and only once everything is beaten or the defender picked up (when the app shows the button):
+    // a Done on an empty table or during the defence used to be stored and counted later
+    if(phase_ != BATTLEPHASE_DEFENDED && phase_ != BATTLEPHASE_POST_PICKUP) return;
 
     if(players_bs_[clientID] == ATTACKER)    {ok_msg_[ATTACKER] = true; sendReadyUpdate(clientID);}
     if(players_bs_[clientID] == CO_ATTACKER) {ok_msg_[CO_ATTACKER] = true; sendReadyUpdate(clientID);}
@@ -727,7 +752,8 @@ void Battle::handleActionEvent(ClientID player_id, ClientAction action){
         case CLIENTACTION_OK: {
             // only an attacker's Done counts; announce nothing for a stale or foreign Done
             const auto role_it = players_bs_.find(player_id);
-            const bool attacker = role_it != players_bs_.end() && (role_it->second == ATTACKER || role_it->second == CO_ATTACKER);
+            const bool attacker = role_it != players_bs_.end() && (role_it->second == ATTACKER || role_it->second == CO_ATTACKER)
+                                  && (phase_ == BATTLEPHASE_DEFENDED || phase_ == BATTLEPHASE_POST_PICKUP);
             doneEvent(player_id);
             if(attacker) {
                 message = getClientName(player_id) + " pressed done.";
@@ -792,6 +818,16 @@ void Battle::updateAvailableAction() {
             update.pick_up = true;
         // send available action update
         Network::sendMessage(std::make_unique<AvailableActionUpdate>(update), id);
+    }
+
+    // players who are out are no longer in the battle: without this they kept the buttons of their
+    // last role (e.g. Pick up after beating the last attack with their last card)
+    AvailableActionUpdate none;
+    none.ok = false;
+    none.pass_on = false;
+    none.pick_up = false;
+    for(ClientID id : audience()) {
+        if(!players_bs_.count(id)) Network::sendMessage(std::make_unique<AvailableActionUpdate>(none), id);
     }
 }
 

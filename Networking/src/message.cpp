@@ -272,6 +272,17 @@ void CardUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
         handJson.PushBack(card.toInt(), allocator);
     }
     content.AddMember("hand", handJson, allocator);
+
+    // only filled for watchers and players who are out (card_manager.cpp)
+    if(!hands.empty()){
+        rapidjson::Value handsJson(rapidjson::kObjectType);
+        for(const auto& [id, cards] : hands){
+            rapidjson::Value list(rapidjson::kArrayType);
+            for(const auto card : cards) list.PushBack(card.toInt(), allocator);
+            handsJson.AddMember(rapidjson::Value(std::to_string(id).c_str(), allocator), list, allocator);
+        }
+        content.AddMember("hands", handsJson, allocator);
+    }
 }
 void CardUpdate::fromJson(const rapidjson::Value& obj){
     //turning opponent cards back to map
@@ -328,6 +339,14 @@ void PlayerUpdate::getContent(rapidjson::Value &content, Allocator &allocator) c
     rapidjson::Value botsJson(rapidjson::kArrayType);
     for(const auto id : bots) botsJson.PushBack(id, allocator);
     content.AddMember("bots", botsJson, allocator);
+
+    rapidjson::Value watchersJson(rapidjson::kArrayType);
+    for(const auto id : watchers) watchersJson.PushBack(id, allocator);
+    content.AddMember("watchers", watchersJson, allocator);
+
+    rapidjson::Value shownJson(rapidjson::kArrayType);
+    for(const auto id : shown_hands) shownJson.PushBack(id, allocator);
+    content.AddMember("shown_hands", shownJson, allocator);
 };
 
 void PlayerUpdate::fromJson(const rapidjson::Value& obj) {
@@ -633,6 +652,7 @@ void RoomListUpdate::getContent(rapidjson::Value &content, Allocator &allocator)
         rapidjson::Value room(rapidjson::kObjectType);
         room.AddMember("code", rapidjson::Value(entry.code.c_str(), allocator), allocator);
         room.AddMember("ranked", entry.ranked, allocator);
+        room.AddMember("playing", entry.playing, allocator);
         rapidjson::Value players(rapidjson::kArrayType);
         for(const std::string& name : entry.players) players.PushBack(rapidjson::Value(name.c_str(), allocator), allocator);
         room.AddMember("players", players, allocator);
@@ -648,6 +668,7 @@ void RoomListUpdate::fromJson(const rapidjson::Value& obj) {
         Entry entry;
         entry.code = list[i]["code"].GetString();
         entry.ranked = list[i]["ranked"].GetBool();
+        entry.playing = list[i].HasMember("playing") && list[i]["playing"].IsBool() && list[i]["playing"].GetBool();
         const rapidjson::Value& players = list[i]["players"];
         for(rapidjson::SizeType k = 0; k < players.Size(); ++k) entry.players.push_back(players[k].GetString());
         rooms.push_back(entry);

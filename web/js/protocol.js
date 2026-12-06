@@ -46,7 +46,7 @@ export const GameState = Object.freeze({
 });
 
 // changes to the room in the lobby (ClientRoomEditEvent)
-export const RoomEdit = Object.freeze({ ADD_BOT: 0, REMOVE_BOT: 1, CASUAL: 2, RANKED: 3 });
+export const RoomEdit = Object.freeze({ ADD_BOT: 0, REMOVE_BOT: 1, CASUAL: 2, RANKED: 3, SHOW_CARDS: 4, HIDE_CARDS: 5 });
 
 export const ClientAction = Object.freeze({
   OK: 0,

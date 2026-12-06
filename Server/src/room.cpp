@@ -91,6 +91,8 @@ void Room::broadcastPlayerUpdate() {
         if(!player.user_id.empty()) update.accounts.insert(id);
     }
     update.bots = bots_;
+    update.watchers = watchers_;
+    update.shown_hands = show_cards_;
     update.player_count = players_.size();
     update.durak = last_durak_;
     update.durak_name = last_durak_name_;
@@ -115,16 +117,22 @@ void Room::broadcastConnectionUpdate() {
 
 void Room::join(ClientID client, const std::string& name, const std::string& user_id) {
     players_[client] = Player{name, client, false, user_id};
-    std::cout << "room " << code_ << ": client " << client << " joined" << std::endl;
+    std::cout << "room " << code_ << ": client " << client << " joined" << (game_ ? " (watching)" : "") << std::endl;
 
     sendRoomUpdate(client);
-    GameStateUpdate lobby;
-    lobby.state = GAMESTATE_LOBBY;
-    sendTo(client, lobby);
+    GameStateUpdate state;
+    state.state = game_ ? GAMESTATE_GAME : GAMESTATE_LOBBY;
+    sendTo(client, state);
 
+    if(game_) { // a game is running: watch it, play from the next one on
+        watchers_.insert(client);
+        syncWatchers();
+        broadcastPopup(name + " joined and watches the game. They can play in the next one.");
+    }
     broadcastPlayerUpdate();
     broadcastReadyUpdate();
     broadcastConnectionUpdate();
+    if(game_) game_->resync(); // the table for the new watcher
 }
 
 void Room::leave(ClientID client) {
@@ -136,6 +144,8 @@ void Room::leave(ClientID client) {
 
     players_.erase(it);
     ready_.erase(client);
+    show_cards_.erase(client);
+    if(watchers_.erase(client)) syncWatchers();
     offline_.erase(client);
     return_deadline_.erase(client);
     std::cout << "room " << code_ << ": client " << client << " left" << std::endl;
@@ -156,7 +166,7 @@ void Room::leave(ClientID client) {
         return;
     }
 
-    if(game_ && players_.size() < DurakServer::MIN_PLAYERS) {
+    if(game_ && players_.size() - watchers_.size() < DurakServer::MIN_PLAYERS) {
         broadcastPopup(name + " left. Not enough players to continue.");
         backToLobby();
         return;
@@ -275,6 +285,7 @@ void Room::tryStartGame() {
     broadcast(update);
     game_ = std::make_unique<Game>(player_ids, names, first_attacker);
     recorder_.start(*game_, names, ranked_);
+    syncWatchers(); // whose hands may be shown (see room.hpp)
 }
 
 // Seating follows the player ids (turn order), so the same set of players means the same seating.
@@ -300,10 +311,22 @@ void Room::endGame(ClientID durak) {
     if(ranked_) {
         recordRankedResult(durak);
     }
+    // the watchers go to the lobby, ready to play the next game
+    const std::set<ClientID> watchers = watchers_;
+    watchers_.clear();
+    syncWatchers();
     broadcastPlayerUpdate();
 
     const std::string replay = recorder_.finish(durak);
     for(const auto& entry : players_) {
+        if(watchers.count(entry.first)) {
+            GameStateUpdate lobby;
+            lobby.state = GAMESTATE_LOBBY;
+            sendTo(entry.first, lobby);
+            popup(entry.first, last_durak_name_.empty() ? "The game is over: nobody is the Durak. You can play the next one."
+                                                        : "The game is over: " + last_durak_name_ + " is the Durak. You can play the next one.");
+            continue;
+        }
         GameStateUpdate update;
         update.state = entry.first == durak ? GAMESTATE_DURAK_SCREEN : GAMESTATE_GAME_OVER;
         update.replay = replay;
@@ -380,6 +403,7 @@ void Room::recordRankedResult(ClientID durak) {
 void Room::backToLobby() {
     rematch_durak_ = 0; // a cancelled game: the next one starts with the lowest trump again
     recorder_.discard(); // a cancelled game (not enough players) is not kept
+    watchers_.clear();
     game_.reset();
     return_deadline_.clear();
     ready_.clear();
@@ -481,6 +505,10 @@ void Room::chat(ClientID client, const std::string& text) {
 
 void Room::edit(ClientID client, const ClientRoomEditEvent& event) {
     if(!players_.count(client) || bots_.count(client)) return;
+    if(event.edit == ROOMEDIT_SHOW_CARDS || event.edit == ROOMEDIT_HIDE_CARDS) { // also during a game
+        setShowCards(client, event.edit == ROOMEDIT_SHOW_CARDS);
+        return;
+    }
     if(game_) {
         popup(client, "This can only be changed in the lobby, between games.");
         return;
@@ -490,7 +518,27 @@ void Room::edit(ClientID client, const ClientRoomEditEvent& event) {
         case ROOMEDIT_REMOVE_BOT: removeBot(client, event.player); return;
         case ROOMEDIT_CASUAL: setRanked(client, false); return;
         case ROOMEDIT_RANKED: setRanked(client, true); return;
+        case ROOMEDIT_SHOW_CARDS:
+        case ROOMEDIT_HIDE_CARDS:
         case ROOMEDIT_count: return;
+    }
+}
+
+void Room::syncWatchers() {
+    if(!game_) return;
+    CardManager* cards = game_->getCardManager();
+    cards->setWatchers(watchers_);
+    cards->setShownHands(ranked_ ? show_cards_ : cards->getPlayers());
+}
+
+void Room::setShowCards(ClientID client, bool show) {
+    if(show == (show_cards_.count(client) > 0)) return;
+    if(show) show_cards_.insert(client);
+    else show_cards_.erase(client);
+    broadcastPlayerUpdate();
+    if(game_) {
+        syncWatchers();
+        game_->getCardManager()->cardUpdate(); // the watchers see (or stop seeing) the hand right away
     }
 }
 
@@ -634,10 +682,11 @@ void Room::playBots() {
 // cheapest card that beats the attack (pick up rather than waste high trumps early), attack with the
 // cheapest card, throw in cheap cards (any card at the end of the game), then press Done.
 bool Room::botMove(ClientID bot) {
+    // between two rounds there is no battle: the attacker's first card starts the next one (Game creates
+    // it). Waiting for a battle here hung the game whenever a bot had to start the next attack.
     Battle* battle = game_->getCurrentBattle();
-    if(!battle) return false;
     CardManager* cards = game_->getCardManager();
-    const auto roles = battle->getPlayerRolesMap();
+    const auto roles = battle ? battle->getPlayerRolesMap() : game_->getPlayerRoles();
     const auto role_it = roles.find(bot);
     if(role_it == roles.end()) return false;
     const PlayerRole role = role_it->second;
@@ -658,6 +707,7 @@ bool Room::botMove(ClientID bot) {
         if(attack && !defense) open = true;
     }
     const bool late_game = cards->getNumberOfCardsOnDeck() == 0;
+    if(!battle && !table_empty) return false; // can not happen: the table is cleared when a round ends
 
     if(role == DEFENDER) {
         if(!open || battle->pickedUp()) return false;

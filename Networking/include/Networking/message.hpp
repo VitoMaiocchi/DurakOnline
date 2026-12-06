@@ -130,6 +130,8 @@ struct CardUpdate : public Message{
     Suit trump_suit;
     std::map<CardSlot, Card> middle_cards; //map of slot to card
     std::list<Card> hand; //list of cards in hand
+    // every player's hand: only for people watching the game and players who are already out
+    std::map<ClientID, std::list<Card>> hands;
 };
 
 // provides an update on the players in the game
@@ -143,7 +145,9 @@ struct PlayerUpdate : public Message {
     ClientID durak; // the playerid of the loser/durak
     std::string durak_name; // name of the durak, also when they already left the room (empty if none)
     std::set<ClientID> accounts; // players signed in with a Durak Ranked account (the others are guests)
-    std::set<ClientID> bots;     // players that are bots of the server (casual rooms only)
+    std::set<ClientID> bots;
+    std::set<ClientID> watchers; // joined during the running game: they watch it, then play the next one
+    std::set<ClientID> shown_hands; // ranked: players who show their hand to watchers (casual: everybody)     // players that are bots of the server (casual rooms only)
 };
 
 // contains the meta battle state info
@@ -322,6 +326,7 @@ struct RoomListUpdate : public Message {
     struct Entry {
         std::string code;
         bool ranked = false;
+        bool playing = false; // a game is running: whoever joins watches it first
         std::vector<std::string> players; // names, in seating order
     };
     std::vector<Entry> rooms;
@@ -417,6 +422,8 @@ enum RoomEdit {
     ROOMEDIT_REMOVE_BOT, // `player` is the bot
     ROOMEDIT_CASUAL,     // the room becomes casual
     ROOMEDIT_RANKED,     // the room becomes ranked (only without guests and bots)
+    ROOMEDIT_SHOW_CARDS, // ranked: watchers (and players who are out) may see my hand (also during a game)
+    ROOMEDIT_HIDE_CARDS, // ranked: they may not (the default)
     ROOMEDIT_count
 };
 struct ClientRoomEditEvent : public Message {

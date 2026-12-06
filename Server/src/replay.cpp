@@ -155,7 +155,7 @@ std::string Recorder::finish(ClientID durak) {
     rapidjson::StringBuffer buffer;
     rapidjson::Writer<rapidjson::StringBuffer> w(buffer);
     w.StartObject();
-    w.Key("version"); w.Uint(2); // 2: the attack limit after a pass on with 3 players is right (battle.cpp)
+    w.Key("version"); w.Uint(3); // 2: the attack limit after a pass on with 3 players is right; 3: a round that can not get more cards ends without Done, Done only counts when the button is shown (battle.cpp)
     w.Key("id"); w.String(id.c_str());
     w.Key("started_at"); w.String(started_at_.c_str());
     w.Key("ended_at"); w.String(utcNow().c_str());

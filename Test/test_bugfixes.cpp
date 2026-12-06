@@ -132,6 +132,44 @@ TEST(BugFixes, PassOnLimitsTheAttackToTheNewDefendersCards) {
     EXPECT_EQ(cm.getNumberOfCardsInHand(2), 5u);
 }
 
+// a round where the defender beat everything with their last card ended only after Done from the
+// attackers, although nobody could add a card any more
+TEST(BugFixes, RoundEndsWhenTheDefenderHasNoCardsLeft) {
+    CardManager cm({1, 2, 3});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_SPADES)}},
+                  {2, {Card(RANK_EIGHT, SUIT_CLUBS)}},
+                  {3, {Card(RANK_SEVEN, SUIT_DIAMONDS), Card(RANK_TWO, SUIT_SPADES)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    auto defend = one(RANK_EIGHT, SUIT_CLUBS);
+    battle.handleCardEvent(defend, 2, CARDSLOT_1);
+
+    EXPECT_TRUE(battle.battleIsDone()); // nobody pressed Done
+    EXPECT_FALSE(cm.getMiddleSlot(0).has_value());
+}
+
+// a Done pressed before everything was beaten (the app does not show the button then) was stored
+// and counted later, so the round could end without that attacker having been asked
+TEST(BugFixes, DoneOnlyCountsOnceEverythingIsBeaten) {
+    CardManager cm({1, 2, 3});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_SPADES)}},
+                  {2, {Card(RANK_EIGHT, SUIT_CLUBS), Card(RANK_TWO, SUIT_DIAMONDS), Card(RANK_THREE, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_SEVEN, SUIT_DIAMONDS), Card(RANK_TWO, SUIT_SPADES)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+    battle.handleActionEvent(3, CLIENTACTION_OK); // empty table
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    battle.handleActionEvent(1, CLIENTACTION_OK); // the attack is still open
+    auto defend = one(RANK_EIGHT, SUIT_CLUBS);
+    battle.handleCardEvent(defend, 2, CARDSLOT_1);
+
+    battle.handleActionEvent(3, CLIENTACTION_OK);
+    EXPECT_FALSE(battle.battleIsDone()); // the attacker's early Done does not count
+    battle.handleActionEvent(1, CLIENTACTION_OK);
+    EXPECT_TRUE(battle.battleIsDone());
+}
+
 // a co-attacker who played their last card crashed the server when the battle ended (use after free)
 TEST(BugFixes, CoAttackerRunningOutOfCards) {
     CardManager cm({1, 2, 3});

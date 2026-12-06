@@ -2,7 +2,8 @@
 // deploy/docker-compose.tunnel.yml): it reads the uploaded bots, lets them play against each other
 // and the example bots, and writes the results for the game server to show.
 //
-//   BOTS_DIR   the uploaded bots, read only: <id>/bot.js + <id>/meta.json (written by Server/src/bots.cpp)
+//   BOTS_DIR   the uploaded bots, read only: <id>/bot.cpp or <id>/bot.js + <id>/meta.json
+//              (written by Server/src/bots.cpp); C++ bots are compiled to WebAssembly (compile-cpp.mjs)
 //   ARENA_DIR  results: leaderboard.json (public), reports/<id>.json (only for the owner), state.json
 //
 // Tables have 4 seats. The bot with the fewest games gets a seat, the others are drawn from all
@@ -19,6 +20,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { playGame } from '../web/js/arena/bot-api.js';
+import { compileCpp } from './compile-cpp.mjs';
 import { seeded } from '../web/js/analysis.js';
 import randomBot from '../web/js/arena/bots/random.js';
 import simpleBot from '../web/js/arena/bots/simple.js';
@@ -67,7 +69,7 @@ function readJson(path, fallback) {
   try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return fallback; }
 }
 
-// the uploaded bots: [{ id, name, owner, version, code }]
+// the uploaded bots: [{ id, name, owner, version, language: 'cpp' | 'js', code }]
 function scanBots() {
   const bots = [];
   let entries = [];
@@ -77,10 +79,14 @@ function scanBots() {
     const meta = readJson(join(BOTS_DIR, entry.name, 'meta.json'), null);
     if (!meta || meta.id !== entry.name) continue;
     let code;
-    try { code = readFileSync(join(BOTS_DIR, entry.name, 'bot.js'), 'utf8'); } catch { continue; }
+    let language = 'cpp';
+    try { code = readFileSync(join(BOTS_DIR, entry.name, 'bot.cpp'), 'utf8'); } catch {
+      language = 'js';
+      try { code = readFileSync(join(BOTS_DIR, entry.name, 'bot.js'), 'utf8'); } catch { continue; }
+    }
     if (code.length > 64 * 1024) continue;
-    const version = createHash('sha256').update(meta.uploaded_at).update(code).digest('hex').slice(0, 16);
-    bots.push({ id: meta.id, name: String(meta.name).slice(0, 24), owner: String(meta.owner_name).slice(0, 40), version, code });
+    const version = createHash('sha256').update(meta.uploaded_at).update(language).update(code).digest('hex').slice(0, 16);
+    bots.push({ id: meta.id, name: String(meta.name).slice(0, 24), owner: String(meta.owner_name).slice(0, 40), version, language, code });
   }
   return bots;
 }
@@ -209,7 +215,9 @@ class Host {
     });
   }
 
-  load() { return this.request({ type: 'load', code: this.bot.code }, LOAD_LIMIT_MS); }
+  load(wasm) {
+    return this.request(wasm ? { type: 'load', wasm: wasm.toString('base64') } : { type: 'load', code: this.bot.code }, LOAD_LIMIT_MS);
+  }
 
   fail(text) {
     this.dead = true;
@@ -224,6 +232,23 @@ class Host {
 }
 
 const hosts = new Map(); // bot id -> Host (the most recently used last)
+const compiled = new Map(); // bot version -> WebAssembly of a C++ bot (the most recently used last)
+const MAX_COMPILED = 32;
+
+// a C++ bot compiled once per version: { wasm } or { error }
+function compiledBot(bot) {
+  let result = compiled.get(bot.version);
+  if (result) {
+    compiled.delete(bot.version);
+  } else {
+    const started = Date.now();
+    result = compileCpp(bot.code);
+    log(`arena: compiled bot ${bot.id} in ${Date.now() - started} ms${result.error ? ' (errors)' : ''}`);
+  }
+  compiled.set(bot.version, result);
+  while (compiled.size > MAX_COMPILED) compiled.delete(compiled.keys().next().value);
+  return result;
+}
 
 async function hostFor(bot) {
   let host = hosts.get(bot.id);
@@ -242,8 +267,17 @@ async function hostFor(bot) {
     old.stop();
     hosts.delete(oldId);
   }
+  let wasm = null;
+  if (bot.language === 'cpp') {
+    const result = compiledBot(bot);
+    if (result.error) {
+      statsOf(bot.id, bot.version).loadError = result.error;
+      return null;
+    }
+    wasm = result.wasm;
+  }
   host = new Host(bot);
-  const answer = await host.load();
+  const answer = await host.load(wasm);
   if (answer.type !== 'loaded') {
     host.stop();
     const s = statsOf(bot.id, bot.version);

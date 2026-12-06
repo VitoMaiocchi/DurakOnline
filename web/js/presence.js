@@ -8,10 +8,10 @@
 import { outgoing } from './protocol.js';
 import { loadFriends } from './tabs.js';
 
-export const PRESENCE_TEXT = { online: 'online', room: 'in a room', playing: 'playing' };
+export const PRESENCE_TEXT = { online: 'online', room: 'in a room', watching: 'watching a game', playing: 'playing' };
 
 let sendMessage = () => false;
-let statuses = new Map(); // friend's user id -> 'online' | 'room' | 'playing'
+let statuses = new Map(); // friend's user id -> 'online' | 'room' | 'watching' | 'playing'
 let shared = null; // the friend list the server got last (null: none yet)
 const listeners = new Set();
 const friendListeners = new Set();
@@ -62,7 +62,7 @@ export function receivePresence(content) {
   changed();
 }
 
-/** The status of a friend: 'online' | 'room' | 'playing', or undefined when offline. */
+/** The status of a friend: 'online' | 'room' | 'watching' | 'playing', or undefined when offline. */
 export const presenceOf = (userId) => statuses.get(userId);
 export const onlineCount = () => statuses.size;
 

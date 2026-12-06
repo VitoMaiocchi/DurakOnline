@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Builds a full card set (52 faces + 4 trump cards) from parts, following tools/card-art/SPEC.md.
 
-    python3 tools/card-art/build_cards.py onepiece
+    python3 tools/card-art/build_cards.py onepiece            the main card set
+    python3 tools/card-art/build_cards.py onepiece wanted     another card set of the same design
 
-Reads   tools/card-art/<design>/faces.json   which picture goes on which card (committed)
+Reads   tools/card-art/<design>/faces.json   (or <set>.json)  which picture goes on which card (committed)
         tools/card-art/<design>/pictures/    the pictures themselves (git-ignored)
-Writes  web/themes/<design>/cards/           {rank}_of_{suit}.jpg and trump_of_{suit}.jpg (git-ignored)
+Writes  web/themes/<design>/cards/           (or cards-<set>/) {rank}_of_{suit}.jpg, trump_of_{suit}.jpg (git-ignored)
 
 Every card is drawn the same way, so the corner index is always in the safe box of SPEC.md:
   * corner index (rank + suit) top left, in x 8-80, y 8-230
   * a framed window in the middle: suit symbols (2-10), a big suit symbol (aces, trump cards)
     or a picture (cards listed in faces.json; without a picture a placeholder is drawn)
+  * or, with "mode": "poster", a whole finished picture (e.g. a wanted poster) as the card, with the
+    index on a parchment tab in the corner
 Needs Python 3 and Pillow (pip install pillow).
 """
 import json
@@ -18,7 +21,7 @@ import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageStat
 
 ROOT = Path(__file__).resolve().parents[2]
 FONT = ROOT / 'Client/resources/fonts/OpenSans-ExtraBold.ttf'
@@ -349,15 +352,55 @@ def place_cutout(cutout, size, face, settings):
     return out
 
 
+# ---------- whole pictures as cards ("mode": "poster", e.g. wanted posters) ----------
+
+def harmonise_paper(img, target, photo):
+    """Tints the paper of a poster to one shared colour, so all posters of a set match.
+    The paper colour is measured outside the photo box (fractions x0, y0, x1, y1), ignoring dark ink;
+    the photo keeps its colours."""
+    w, h = img.size
+    x0, y0, x1, y1 = (round(v * d) for v, d in zip(photo, (w, h, w, h)))
+    outside = Image.new('L', (w, h), 255)
+    ImageDraw.Draw(outside).rectangle((x0, y0, x1, y1), fill=0)
+    grey = img.convert('L')
+    level = ImageStat.Stat(grey, outside).median[0]
+    paper = ImageChops.multiply(outside, grey.point(lambda v: 255 if v >= level else 0))   # light, outside the photo
+    measured = ImageStat.Stat(img, paper).median
+    bands = [band.point(lambda v, g=t / max(m, 1): min(255, round(v * g)))
+             for band, t, m in zip(img.split(), target, measured)]
+    tinted = Image.merge('RGB', bands)
+    mask = outside.filter(ImageFilter.GaussianBlur(max(2, w // 150)))   # soft edge around the photo
+    return Image.composite(tinted, img, mask)
+
+
+def poster_card(rank, suit, colour, face, settings):
+    poster = ImageOps.exif_transpose(Image.open(face['picture'])).convert('RGB')
+    if settings.get('paper'):
+        poster = harmonise_paper(poster, settings['paper'], face.get('photo') or settings.get('photo', (0.1, 0.12, 0.9, 0.62)))
+    # the card's shape: a taller poster loses some of its bottom (the "WANTED" stays), a wider one its sides
+    card = ImageOps.fit(poster, (s(W), s(H)), Image.LANCZOS, centering=(0.5, 0.0)).convert('RGBA')
+    # the index on a parchment tab, pinned over the top left corner
+    shadow = Image.new('RGBA', card.size, (0, 0, 0, 0))
+    tab = (-s(14), -s(14), s(92), s(244))
+    ImageDraw.Draw(shadow).rounded_rectangle(tuple(v + s(3) for v in tab), radius=s(14), fill=(30, 18, 8, 140))
+    card.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(s(4))))
+    draw = ImageDraw.Draw(card)
+    draw.rounded_rectangle(tab, radius=s(14), fill=STYLE['paper'] + (255,), outline=STYLE['wood'], width=s(3))
+    draw_index(card, draw, rank, suit, colour)
+    return card
+
+
 # ---------- the whole set ----------
 
-def load_faces(design_dir):
+def load_faces(design_dir, config='faces.json'):
     """faces.json: { "_settings": { "cutout": true },
                      "king_of_hearts": "law.png" or { "file": "law.png", …options… }, … }
     Options without cutout: focus [x, y], zoom. With cutout: face [x0, y0, x1, y1] (or scale, x, y),
     erase [[x0, y0, x1, y1], …], erase_colour. With face, scale/x/y fine-tune (1.0 / 0.5 / 0.08 = no change)."""
-    path = design_dir / 'faces.json'
-    data = json.loads(path.read_text()) if path.exists() else {}
+    path = design_dir / config
+    if not path.exists():
+        sys.exit(f'{path.relative_to(ROOT)} not found')
+    data = json.loads(path.read_text())
     settings = data.get('_settings', {})
     faces = {}
     for key, entry in data.items():
@@ -376,6 +419,7 @@ def load_faces(design_dir):
             'erase': entry.get('erase', []),
             'erase_colour': entry.get('erase_colour'),
             'face': entry.get('face'),
+            'photo': entry.get('photo'),
         }
     return settings, faces
 
@@ -387,13 +431,15 @@ def save(card, path):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     design = sys.argv[1]
+    card_set = sys.argv[2] if len(sys.argv) == 3 else None
     design_dir = ROOT / 'tools/card-art' / design
-    out_dir = ROOT / 'web/themes' / design / 'cards'
+    out_dir = ROOT / 'web/themes' / design / (f'cards-{card_set}' if card_set else 'cards')
     out_dir.mkdir(parents=True, exist_ok=True)
-    settings, faces = load_faces(design_dir)
+    settings, faces = load_faces(design_dir, f'{card_set}.json' if card_set else 'faces.json')
+    poster_mode = settings.get('mode') == 'poster'
     use_cutout = bool(settings.get('cutout'))
     model = settings.get('model', 'isnet-anime')
 
@@ -411,6 +457,8 @@ def main():
                 if not face or not face['picture']:
                     placeholders.append(key)
                     card = picture_card(rank, suit, colour, None)
+                elif poster_mode:
+                    card = poster_card(rank, suit, colour, face, settings)
                 else:
                     cutout = cut_out(face['picture'], model, face['erase'], face['erase_colour']) if use_cutout else None
                     card = picture_card(rank, suit, colour, face, cutout, settings)

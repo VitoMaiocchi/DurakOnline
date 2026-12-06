@@ -1,0 +1,20 @@
+{
+  "_how": "The wanted-poster card set of the One Piece design: every face card is a whole wanted poster. Posters: tools/card-art/onepiece/pictures/wanted/ (git-ignored). The paper of every poster is tinted to the same colour ('paper'), the photo box ('photo', fractions x0, y0, x1, y1; per card if a poster differs) keeps its colours. Build: python3 tools/card-art/build_cards.py onepiece wanted",
+
+  "_settings": { "mode": "poster", "paper": [222, 200, 156], "photo": [0.1, 0.12, 0.9, 0.62] },
+
+  "king_of_hearts": "wanted/luffy.jpg",
+  "king_of_diamonds": "wanted/shanks.jpg",
+  "king_of_spades": "wanted/roger.jpg",
+  "king_of_clubs": "wanted/whitebeard.jpg",
+
+  "queen_of_hearts": "wanted/hancock.jpg",
+  "queen_of_diamonds": "wanted/bonney.jpg",
+  "queen_of_spades": "wanted/robin.jpg",
+  "queen_of_clubs": "wanted/bigmom.jpg",
+
+  "jack_of_hearts": "wanted/law.jpg",
+  "jack_of_diamonds": "wanted/doflamingo.jpg",
+  "jack_of_spades": "wanted/zorro.jpg",
+  "jack_of_clubs": "wanted/usopp.jpg"
+}

@@ -120,6 +120,31 @@ TEST_F(DurakGameTest, TestGameConstructor_DefenderAndSecondAttacker) {
 }
 
 // Main function to run all tests
+// A rematch: the Room passes who starts (the player after the last durak), whoever holds the lowest trump
+TEST(DurakGameStarter, FirstAttackerHintIsUsed) {
+    for(ClientID hint : {ClientID(1), ClientID(2), ClientID(3), ClientID(4)}) {
+        std::set<ClientID> players = {1, 2, 3, 4};
+        Game game(players, {}, hint);
+        auto roles = game.getPlayerRoles();
+        const ClientID defender = hint == 4 ? 1 : hint + 1;
+        const ClientID co_attacker = defender == 4 ? 1 : defender + 1;
+        EXPECT_EQ(roles[hint], ATTACKER) << "hint " << hint;
+        EXPECT_EQ(roles[defender], DEFENDER) << "hint " << hint;
+        EXPECT_EQ(roles[co_attacker], CO_ATTACKER) << "hint " << hint;
+    }
+}
+
+// a hint that is not a player of this game is ignored (the lowest trump starts as usual)
+TEST(DurakGameStarter, UnknownHintIsIgnored) {
+    std::set<ClientID> players = {1, 2, 3};
+    Game game(players, {}, 99);
+    auto roles = game.getPlayerRoles();
+    int attackers = 0;
+    for(const auto& [id, role] : roles) attackers += role == ATTACKER;
+    EXPECT_EQ(attackers, 1);
+    EXPECT_EQ(roles.count(99), 0u);
+}
+
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();

@@ -56,8 +56,9 @@ class Game{
          * @brief Construct a new Game object
          * 
          * @param players set of player ids that are in the game
+         * @param first_attacker_hint who attacks first; 0 = the player with the lowest trump
          */
-        Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &player_names = {});
+        Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &player_names = {}, ClientID first_attacker_hint = 0);
 
         friend class DurakGameTest;
 

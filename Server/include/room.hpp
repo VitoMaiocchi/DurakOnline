@@ -89,6 +89,11 @@ private:
 
     // the durak of the last game, shown on the game over screens (also when they already left)
     ClientID last_durak_ = 0;
+    // who starts: in a rematch with exactly the same players (and so the same seating) the player after
+    // the last durak attacks first, otherwise the lowest trump does (see firstAttacker() in room.cpp)
+    std::set<ClientID> current_lineup_;    // players of the running game
+    std::set<ClientID> rematch_lineup_;    // players of the last finished game
+    ClientID rematch_durak_ = 0;           // its durak (0 = draw or no game yet)
     std::string last_durak_name_;
 
     // the current ranked game, for booking its result
@@ -113,6 +118,7 @@ private:
     void broadcastConnectionUpdate();
 
     void tryStartGame();
+    ClientID firstAttacker(const std::set<ClientID>& players) const;
     void endGame(ClientID durak);
     void recordRankedResult(ClientID durak);
     bool stillInGame(ClientID client) const;

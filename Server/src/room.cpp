@@ -244,6 +244,8 @@ void Room::tryStartGame() {
         names[id] = player.name;
     }
 
+    const ClientID first_attacker = firstAttacker(player_ids);
+    current_lineup_ = player_ids;
     last_durak_ = 0;
     last_durak_name_.clear();
     game_accounts_.clear();
@@ -259,13 +261,25 @@ void Room::tryStartGame() {
     GameStateUpdate update;
     update.state = GAMESTATE_GAME;
     broadcast(update);
-    game_ = std::make_unique<Game>(player_ids, names);
+    game_ = std::make_unique<Game>(player_ids, names, first_attacker);
     recorder_.start(*game_, names, ranked_);
+}
+
+// Seating follows the player ids (turn order), so the same set of players means the same seating.
+// A new player, someone who left (and came back with a new id) or a draw: the lowest trump starts.
+ClientID Room::firstAttacker(const std::set<ClientID>& players) const {
+    if(rematch_durak_ == 0 || players != rematch_lineup_) return 0;
+    auto it = players.find(rematch_durak_);
+    if(it == players.end()) return 0;
+    ++it;
+    return it == players.end() ? *players.begin() : *it;
 }
 
 void Room::endGame(ClientID durak) {
     std::cout << "room " << code_ << ": game ended, durak is " << durak << std::endl;
     last_durak_ = durak;
+    rematch_lineup_ = current_lineup_;
+    rematch_durak_ = durak;
     auto durak_it = players_.find(durak);
     if(durak_it != players_.end()) {
         durak_it->second.durak = true;
@@ -351,6 +365,7 @@ void Room::recordRankedResult(ClientID durak) {
 }
 
 void Room::backToLobby() {
+    rematch_durak_ = 0; // a cancelled game: the next one starts with the lowest trump again
     recorder_.discard(); // a cancelled game (not enough players) is not kept
     game_.reset();
     return_deadline_.clear();

@@ -6,7 +6,8 @@
 #include <iterator>
 
 
-Game::Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &player_names) : card_manager_(players), player_names_(player_names) {
+Game::Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &player_names, ClientID first_attacker_hint)
+    : card_manager_(players), player_names_(player_names) {
     // What does need to happen when a game of durak is created?
         // - Create a deck of 52 cards              //
         // - Shuffle the deck                       //
@@ -26,6 +27,10 @@ Game::Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &p
                     first_attacker = i;
                 }
             }
+        }
+        // a rematch at the same table: the player after the last durak starts (chosen by the Room)
+        if(first_attacker_hint != 0 && players.count(first_attacker_hint)) {
+            first_attacker = first_attacker_hint;
         }
         if(first_attacker == 0){
             // no one has a trump, choose a random player as the first attacker

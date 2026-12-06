@@ -569,6 +569,8 @@ function openRules() {
         '3 to 8 players, one deck of 52 cards (2 up to Ace).',
         'Everyone gets 6 cards. The last card of the deck is turned face up: its suit is trump for the whole game.',
         'The player with the lowest trump (a random player if nobody has one) starts the first attack, on the next player in turn order.',
+        'Rematch with exactly the same players in the same room: the player after the last Durak starts instead. '
+          + 'If someone joins or leaves, or the last game was a draw, the lowest trump starts again.',
         'Play goes counter-clockwise: the row of players at the top of the table shows the order.'),
       section('Attacking',
         'The attacker opens with any card, or several cards of the same rank.',

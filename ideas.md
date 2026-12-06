@@ -6,9 +6,12 @@ Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on 
 
 **How to make a design, and how this one was made, step by step:** [`tools/README.md`](tools/README.md).
 
-- [TODO](#todo): being worked on, small fixes, things that are half done
+- [TODO](#todo): being worked on, small fixes, things that are half done (finished items are checked off and stay
+  until the next clean-up; everything finished is also listed under Done)
 - [Ideas](#ideas): not started yet
 - [Done](#done) and [reference](#reference): decisions, ground rules, how the client works, the test checklist
+
+*Last updated: 2026-12-06.*
 
 ---
 
@@ -25,10 +28,15 @@ Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on 
 ### Testing
 - [ ] **Real phone:** play a round from a phone (`http://<your-ip>:42069`). Under WSL the phone needs a Windows port
   proxy first; the commands are in `tools/README.md`, Part 1, section 8. So far the phone layout was only checked in
-  headless Chrome.
-- [ ] **Every card at 32 px** in `tools/card-art/preview.html`, for both decks (`cards/` and `cards-wanted/`).
+  headless Chrome. If possible also on an **older Android phone**: that is where card memory and animations would
+  show problems first.
+- [x] **Every card at 32 px** in `tools/card-art/preview.html`, for both decks (`cards/` and `cards-wanted/`).
+  Done 2026-12-06: both decks opened with the preview's one-click buttons, rendered at phone pixel density (3×).
+  All 56 files found, all 500 × 726; every rank and suit readable in the 32 px hand, also on the wanted deck's tabs.
 
 ### Card polish (main theme, portrait deck)
+- [x] **Jacks show their whole figure** (2026-12-06): `"whole": true` in `faces.json` fits the whole cut-out into the
+  card window instead of placing it by the face, so Law's sword, Ace's necklace and Zorro's swords are on the card.
 - [ ] **One background per rank:** a different uniform background for each rank, one for all jacks, one for all
   queens, one for all kings (today all 12 share the same sky and sea). Drawn by `build_cards.py` (`scene()`),
   chosen per rank.
@@ -47,6 +55,26 @@ Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on 
   - `web/themes/_template/` with a documented `theme.json` and placeholder images
   - a checker for designs (`tools/check-theme.mjs` or Python): `theme.json` valid, all card files there with the right
     sizes, total size within budget, text contrast
+
+### Performance, battery and updates (from the check on 2026-12-06)
+Measured: portrait deck 2.0 MB, wanted deck 2.4 MB (default cards: 4.3 MB), the rest of the design ~75 KB,
+server memory ~16 of 64 MB. Fine overall; these are the improvements worth making:
+- [ ] **Smaller card images: 300 × 436 instead of 500 × 726.** Browsers unpack every card at full size (~1.45 MB of
+  memory each, up to ~80 MB for a whole deck) although a card is never shown wider than 96 px (≈ 288 real pixels
+  on a sharp phone screen). At 300 × 436: about 64% less memory and roughly half the file size, no visible difference.
+  Change `W`/`H` in `build_cards.py`, the size check in `preview.html` and `SPEC.md` (the ratio stays the same).
+- [ ] **Versioned card folders** (e.g. `cards-v2/`, set in `theme.json` → `cardSets`). Browsers keep card images for a
+  day: after rebuilding a card with the same name, players can see the old one for up to 24 hours.
+- [ ] **Lobby animation stops after a while:** the ROOM sphere "breathes" endlessly while someone waits in the lobby.
+  Cheap (graphics chip only), but it never stops; e.g. stop after a few breaths.
+- [ ] **Sea background on its own layer:** `background-attachment: fixed` on the page makes desktop browsers redraw
+  it while scrolling the home screen. Move it to a fixed layer (e.g. `body::before`) instead.
+- [ ] **Warning when the card folders are missing:** the cards are not in git; a server built without them silently
+  shows the default cards. A line in the deploy checklist and/or a warning when the server starts.
+- [ ] **Logos out of git?** The two redrawn logos (Straw Hat and Heart Pirates Jolly Rogers) are in the public repo.
+  Low risk, but they are symbols of a trademarked series; they could be kept out of git like the cards.
+
+### Minor fixes
 - [ ] **Phone sideways:** the game screen scrolls on phones in landscape (wider than 720 px but very short). This was
   there before the theme and is the same in every design; the One Piece design doesn't make it worse.
 
@@ -118,9 +146,16 @@ Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`]
   - Wanted-poster deck: kings Luffy, Shanks, Roger, Whitebeard; queens Hancock, Bonney, Robin, Big Mom; jacks Law,
     Doflamingo, Zorro, Usopp. Paper tinted to one colour. Players switch under Design → Cards; portraits are the default.
   - Pictures and built cards kept out of git; a server without them shows the default cards.
-- **Tools and docs:** `tools/README.md` (guide + how this design was made), `tools/screenshots/` (mock server and
-  screenshots), card tools.
-- **Played** on the laptop with the real server in guest mode (no accounts, no Elo).
+- **Tools and docs:**
+  - `tools/README.md`: the guide for new designs and how this design was made
+  - `tools/screenshots/`: mock server and screenshots of every screen, also per card set (`CARD_SET=wanted`)
+  - `tools/card-art/`:
+    - spec and build script (cut-outs, face boxes, whole figures, poster mode)
+    - an `overview.jpg` of the 12 face cards after every build
+    - `preview.html` with one-click buttons for the default cards and both One Piece decks
+- **Checked:**
+  - played on the laptop with the real server in guest mode (no accounts, no Elo)
+  - every card of both decks readable at 32 px
 
 ---
 
@@ -131,7 +166,8 @@ Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`]
 - **The lobby** (called "room" in the app) is Trafalgar Law's Operating Room ("ROOM"), inside the One Piece design.
 - **Cards built from parts** by a script; classic suits with a One Piece look; characters only on the face cards.
 - **Pictures from the web are kept out of git** (copyright; the repo is public). They reach the server separately.
-- **Consistent pictures:** cut-out characters on one shared background, every face the same size and height.
+- **Consistent pictures:** cut-out characters on one shared background, every face the same size and height;
+  the jacks show their whole figure instead.
   Considered and not chosen: a shared sepia look, only matching pictures, one picture source.
 - **Wanted-poster deck:** posters fill the card, index on a parchment tab, cast by role (the four women are the
   queens), number cards as in the portrait deck, same paper tone for all, portraits are the default deck.

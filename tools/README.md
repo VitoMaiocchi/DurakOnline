@@ -3,6 +3,9 @@
 A **design** (theme) changes how the web client looks: colours, fonts, the table, the card faces, the card back, the lobby,
 pictures and some labels. It never changes the game itself: no file in `Server/` or `Networking/` is touched.
 
+Working on a design with Claude Code? [`web/themes/CLAUDE.md`](../web/themes/CLAUDE.md) has the rules, the questions to
+ask and the files to read; each design can have its own (e.g. [`web/themes/onepiece/CLAUDE.md`](../web/themes/onepiece/CLAUDE.md)).
+
 This guide has two parts:
 
 1. **[How to make a new design](#part-1-how-to-make-a-new-design)**: everything you need, what to look out for, which tools to use.

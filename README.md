@@ -66,7 +66,7 @@ Without a domain (quick test only, unencrypted): `docker build -t durak-online .
   so several groups can play at the same time. The game logic (Game/Battle/CardManager) is unchanged.
 - **Reconnecting**: each tab gets a secret session token. If the connection drops (or the page is reloaded),
   the player gets their seat back within 90 seconds (`DURAK_RECONNECT_GRACE`). In a ranked game they have only
-  15 seconds, after that they lose the game (see `deploy/ACCOUNTS.md`).
+  30 seconds, after that they lose the game (see `deploy/ACCOUNTS.md`).
 - **Durak Ranked tabs**: Rankings, Profile, Friends and History next to Play (`web/js/tabs.js`). The browser reads them
   straight from Durak Ranked with the player's own sign-in, so the database's access rules apply; the game server is not involved.
 - **App icon**: the jester of the desktop client on the table red (`web/icons/`, `web/manifest.webmanifest`), so the

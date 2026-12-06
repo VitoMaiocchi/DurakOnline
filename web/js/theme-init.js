@@ -1,6 +1,5 @@
 // Runs synchronously in <head> so the saved theme is applied before the first paint
 // (no flash of the wrong colours). Must stay a classic script: the CSP forbids inline scripts.
-// Keep the key and ids in sync with web/js/theme.js.
 // The site must never be used over plain http: sign-in tokens would travel unencrypted, and the
 // http and https sites have separate storage (a sign-in started on http can not finish on https).
 // localhost and IP addresses stay as they are, for local development.
@@ -11,15 +10,42 @@
   }
 })();
 
+// Built-in themes only need data-theme. For a folder theme (web/themes/<id>/) the colours and the
+// stylesheet are taken from the cache that web/js/theme.js writes; theme.js then loads the theme properly.
+// Keep the keys, the id pattern and the built-in ids in sync with web/js/theme.js.
 (function () {
-  var ids = ['classic', 'cards', 'blue'];
   var colors = { classic: '#de5d5d', cards: '#ece6da', blue: '#e8f1f8' };
+  var root = document.documentElement;
   var theme = 'classic';
+  var color = colors.classic;
   try {
     var saved = localStorage.getItem('durak.theme');
-    if (ids.indexOf(saved) >= 0) theme = saved;
-  } catch (e) { /* storage blocked */ }
-  document.documentElement.setAttribute('data-theme', theme);
+    if (saved && colors.hasOwnProperty(saved)) {
+      theme = saved;
+      color = colors[saved];
+    } else if (saved && /^[a-z0-9-]{1,32}$/.test(saved)) {
+      theme = saved;
+      var cache = JSON.parse(localStorage.getItem('durak.themeCache') || 'null');
+      if (cache && cache.id === saved) {
+        if (/^#[0-9a-fA-F]{3,8}$/.test(cache.color)) color = cache.color;
+        var vars = cache.vars || {};
+        for (var name in vars) {
+          if (vars.hasOwnProperty(name) && /^--[a-z0-9-]{1,40}$/.test(name) && typeof vars[name] === 'string'
+              && !/url\(|[;{}<>\\]/i.test(vars[name])) {
+            root.style.setProperty(name, vars[name]);
+          }
+        }
+        if (typeof cache.css === 'string' && cache.css.indexOf('/themes/' + saved + '/') === 0 && cache.css.indexOf('..') < 0) {
+          var link = document.createElement('link');
+          link.id = 'theme-css';
+          link.rel = 'stylesheet';
+          link.href = cache.css;
+          document.head.appendChild(link);
+        }
+      }
+    }
+  } catch (e) { /* storage blocked or cache broken: theme.js sorts it out */ }
+  root.setAttribute('data-theme', theme);
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', colors[theme]);
+  if (meta) meta.setAttribute('content', color);
 })();

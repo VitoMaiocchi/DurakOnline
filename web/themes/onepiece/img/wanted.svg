@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400">
+  <!-- placeholder wanted poster for the Durak (original drawing for Durak Online) -->
+  <rect x="4" y="4" width="292" height="392" fill="#efdcae" stroke="#7a5230" stroke-width="4"/>
+  <rect x="12" y="12" width="276" height="376" fill="none" stroke="#a37a4b" stroke-width="2"/>
+  <text x="150" y="70" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="58" font-weight="700" fill="#3b2412" letter-spacing="4">WANTED</text>
+  <rect x="40" y="92" width="220" height="170" fill="#d9c08a" stroke="#3b2412" stroke-width="3"/>
+  <!-- the outlaw: a jester's hat, because the Durak is the fool -->
+  <g transform="translate(150 182)">
+    <circle cy="22" r="38" fill="#b89a62"/>
+    <path d="M-50 -10 q20 -60 50 -50 q30 -10 50 50 q-50 -18 -100 0 z" fill="#c8102e" stroke="#3b2412" stroke-width="3"/>
+    <path d="M0 -60 q4 30 0 50" fill="none" stroke="#3b2412" stroke-width="3"/>
+    <circle cx="-50" cy="-10" r="8" fill="#e9c46a" stroke="#3b2412" stroke-width="2"/>
+    <circle cx="50" cy="-10" r="8" fill="#e9c46a" stroke="#3b2412" stroke-width="2"/>
+    <circle cx="0" cy="-62" r="8" fill="#e9c46a" stroke="#3b2412" stroke-width="2"/>
+    <path d="M-16 30 q16 14 32 0" fill="none" stroke="#3b2412" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="-14" cy="12" r="4" fill="#3b2412"/><circle cx="14" cy="12" r="4" fill="#3b2412"/>
+  </g>
+  <text x="150" y="296" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="22" font-weight="700" fill="#3b2412" letter-spacing="3">DEAD OR ALIVE</text>
+  <text x="150" y="340" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" fill="#3b2412" letter-spacing="2">DURAK</text>
+  <text x="150" y="376" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#3b2412">B 0,000,000,000 –</text>
+</svg>

@@ -1,0 +1,61 @@
+{
+  "css": "theme.css",
+  "vars": {
+    "--bg": "#0d3b66",
+    "--surface": "#f4e4bc",
+    "--sunk": "rgba(255, 255, 255, 0.1)",
+    "--line": "rgba(253, 246, 227, 0.3)",
+    "--line-strong": "#cfe3f2",
+    "--text": "#fdf6e3",
+    "--muted": "#cfe3f2",
+    "--accent": "#b3202a",
+    "--accent-deep": "#8c1820",
+    "--accent-tint": "#f0d2b0",
+    "--on-accent": "#fff8e7",
+    "--danger": "#b3202a",
+    "--danger-tint": "#f3d0c4",
+    "--input-bg": "#fffaf0",
+    "--input-line": "#8a6a45",
+    "--table": "#7a4e24",
+    "--table-deep": "#4e3016",
+    "--on-table": "#fdf6e3",
+    "--on-table-muted": "#f7ead0",
+    "--slot-line": "rgba(253, 246, 227, 0.45)",
+    "--highlight": "#f2c14e",
+    "--attack": "#f2c14e",
+    "--attack-ink": "#5a3d00",
+    "--defend": "#5fa8d3",
+    "--defend-ink": "#0d3b66",
+    "--back-a": "#0d3b66",
+    "--back-b": "#135082",
+    "--back-border": "#f4e4bc",
+    "--toast-bg": "#2b1a0e",
+    "--toast-text": "#f4e4bc",
+    "--focus": "#f2c14e",
+    "--font": "'Karla', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    "--font-display": "'Pirata One', Georgia, 'Times New Roman', serif",
+    "--font-mono": "ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+    "--radius": "12px",
+    "--radius-sm": "8px",
+    "--btn-radius": "8px",
+    "--shadow": "0 4px 14px rgba(0, 0, 0, 0.35)",
+    "--chart-bg": "#fffaf0",
+    "--peak": "#b3202a",
+    "--sheet-bg": "#f4e4bc"
+  },
+  "cardSets": [
+    { "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg?v=2", "trump": "cards/trump_of_{key}.jpg?v=2" },
+    { "id": "wanted", "name": "Wanted posters", "cards": "cards-wanted/{key}.jpg?v=2", "trump": "cards-wanted/trump_of_{key}.jpg?v=2" }
+  ],
+  "assets": {
+    "end": { "durak": "img/wanted.svg", "king": "img/king.svg" },
+    "avatars": { "default": "img/avatar.svg" }
+  },
+  "strings": {
+    "ready": "ROOM!",
+    "readyDone": "Shambles ✓",
+    "youDurak": "WANTED: you are the Durak!",
+    "otherDurak": "WANTED: {name}, the Durak!",
+    "draw": "Draw! Nobody is the Durak."
+  }
+}

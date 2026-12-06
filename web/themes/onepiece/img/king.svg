@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400">
+  <!-- placeholder: a crown on a straw hat, for everyone who made it out (original drawing for Durak Online) -->
+  <circle cx="150" cy="200" r="140" fill="#0d3b66"/>
+  <circle cx="150" cy="200" r="128" fill="none" stroke="#e9c46a" stroke-width="4" stroke-dasharray="14 8"/>
+  <ellipse cx="150" cy="250" rx="120" ry="24" fill="#e9c46a" stroke="#1b1b1b" stroke-width="6"/>
+  <path d="M90 246 q0 -76 60 -76 q60 0 60 76 z" fill="#e9c46a" stroke="#1b1b1b" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M93 222 q57 14 114 0 l3 22 q-60 10 -120 0 z" fill="#c8102e" stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M100 160 l-8 -78 l34 34 l24 -48 l24 48 l34 -34 l-8 78 z" fill="#f2c14e" stroke="#1b1b1b" stroke-width="6" stroke-linejoin="round"/>
+  <circle cx="150" cy="128" r="9" fill="#c8102e" stroke="#1b1b1b" stroke-width="3"/>
+  <circle cx="118" cy="138" r="7" fill="#5fa8d3" stroke="#1b1b1b" stroke-width="3"/>
+  <circle cx="182" cy="138" r="7" fill="#5fa8d3" stroke="#1b1b1b" stroke-width="3"/>
+</svg>

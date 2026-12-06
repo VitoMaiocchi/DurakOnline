@@ -289,6 +289,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .theme-picker { margin-top: 20px; border: 0; padding: 0; }
 .theme-picker legend { font-size: 0.875rem; color: var(--muted); margin-bottom: 6px; padding: 0; }
 .theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* more than the 3 built-in designs (folder themes, web/themes/): as many columns as fit */
+.theme-options:has(> :nth-child(4)) { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .theme-option {
   display: flex;
   align-items: center;
@@ -304,12 +306,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   text-align: left;
 }
 .theme-option[aria-checked='true'] { border-color: var(--accent); background: var(--accent-tint); }
+/* card sets of a design ("Cards: Portraits / Wanted posters"), web/js/theme.js */
+.card-set-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.card-set-label { font-size: 0.875rem; color: var(--muted); }
 .swatch {
   width: 22px;
   height: 22px;
   flex: none;
   border-radius: 50%;
   border: 1.5px solid rgba(0, 0, 0, 0.35);
+  background: var(--swatch, #888);   /* folder themes set --swatch from web/themes/index.json */
 }
 .swatch-classic { background: linear-gradient(135deg, #de5d5d 50%, #000 50%); }
 .swatch-cards { background: linear-gradient(135deg, #ece6da 50%, #2a5540 50%); }

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="285 320 630 560">
+  <!-- Straw Hat Pirates Jolly Roger, redrawn as a vector from a reference picture (Durak Online, One Piece design).
+       Coordinates are those of the 1200 x 1200 reference. -->
+  <defs>
+    <clipPath id="dome"><path d="M432 515 Q432 362 600 362 Q768 362 768 515 Z"/></clipPath>
+  </defs>
+
+  <!-- crossbones, behind the skull: a black outline, then the white bone on top -->
+  <g stroke="#111" stroke-linecap="round">
+    <path d="M354 398 L805 810 M846 398 L395 810" stroke-width="52" fill="none"/>
+  </g>
+  <g fill="#111">
+    <circle cx="371" cy="366" r="37"/><circle cx="327" cy="416" r="37"/>
+    <circle cx="829" cy="366" r="37"/><circle cx="873" cy="416" r="37"/>
+    <circle cx="378" cy="778" r="37"/><circle cx="424" cy="834" r="37"/>
+    <circle cx="822" cy="778" r="37"/><circle cx="776" cy="834" r="37"/>
+  </g>
+  <g stroke="#fff" stroke-linecap="round">
+    <path d="M354 398 L805 810 M846 398 L395 810" stroke-width="30" fill="none"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="371" cy="366" r="27"/><circle cx="327" cy="416" r="27"/>
+    <circle cx="829" cy="366" r="27"/><circle cx="873" cy="416" r="27"/>
+    <circle cx="378" cy="778" r="27"/><circle cx="424" cy="834" r="27"/>
+    <circle cx="822" cy="778" r="27"/><circle cx="776" cy="834" r="27"/>
+  </g>
+
+  <!-- jaw with the teeth grid -->
+  <path d="M498 660 C498 770 512 864 600 864 C688 864 702 770 702 660 Z" fill="#fff" stroke="#111" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M498 738 L702 738 M500 778 L700 778 M548 690 L548 776 M600 690 L600 776 M652 690 L652 776" stroke="#111" stroke-width="9" fill="none"/>
+
+  <!-- cranium -->
+  <path d="M428 520 A172 172 0 0 0 600 692 A172 172 0 0 0 772 520 Z" fill="#fff" stroke="#111" stroke-width="10" stroke-linejoin="round"/>
+  <circle cx="535" cy="605" r="45" fill="#111"/>
+  <circle cx="665" cy="605" r="45" fill="#111"/>
+  <ellipse cx="600" cy="660" rx="15" ry="12" fill="#111"/>
+
+  <!-- straw hat: dome, red band, straw lines, brim -->
+  <path d="M432 515 Q432 362 600 362 Q768 362 768 515 Z" fill="#fdd023"/>
+  <g clip-path="url(#dome)">
+    <rect x="420" y="462" width="360" height="52" fill="#e60012"/>
+    <path d="M420 462 L780 462" stroke="#111" stroke-width="8"/>
+  </g>
+  <path d="M432 515 Q432 362 600 362 Q768 362 768 515" fill="none" stroke="#111" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M497 427 Q502 437 506 449 M521 422 Q527 432 531 446 M545 433 Q549 438 551 446 M655 433 Q651 438 649 446 M679 422 Q673 432 669 446 M703 427 Q698 437 694 449"
+        stroke="#111" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <rect x="343" y="514" width="517" height="32" rx="16" fill="#fdd023" stroke="#111" stroke-width="9"/>
+</svg>

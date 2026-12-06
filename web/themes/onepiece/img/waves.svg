@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" preserveAspectRatio="none">
+  <!-- tileable wave strip for the bottom of the page (original drawing for Durak Online) -->
+  <path d="M0 22 q30 -18 60 0 t60 0 t60 0 t60 0 v38 h-240 z" fill="#0b3559"/>
+  <path d="M0 36 q30 -16 60 0 t60 0 t60 0 t60 0 v24 h-240 z" fill="#082a47"/>
+  <path d="M0 22 q30 -18 60 0 t60 0 t60 0 t60 0" fill="none" stroke="#2f77ad" stroke-width="2.5"/>
+</svg>

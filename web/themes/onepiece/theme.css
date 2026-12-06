@@ -1,0 +1,218 @@
+/* =====================================================================
+   One Piece design (web/themes/onepiece/)
+   Colours and fonts are the "vars" in theme.json; this file only has the details.
+   Every rule starts with :root[data-theme='onepiece'] so it never touches the other designs
+   and always wins over the plain rules of web/css/style.css.
+   Images: original placeholder drawings in img/ (see ideas.md, "Artwork source").
+   ===================================================================== */
+
+@font-face { font-family: 'Pirata One'; src: url('/fonts/pirata-one.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+
+/* ---------- the sea (page) ---------- */
+
+:root[data-theme='onepiece'] body {
+  background:
+    url('img/waves.svg') left bottom / 480px 60px repeat-x fixed,
+    linear-gradient(180deg, #0f4c81 0%, #0d3b66 45%, #082a47 100%) fixed;
+}
+:root[data-theme='onepiece'] :is(h1, h2, h3) { font-weight: 400; letter-spacing: 0.02em; }
+
+/* ---------- parchment: panels, seats, dialogs (dark ink instead of the light text on the sea) ---------- */
+
+:root[data-theme='onepiece'] :is(.panel, .sheet, .seat, .chat-input) {
+  --text: #2b1a0e;
+  --muted: #5c4127;
+  --line: rgba(43, 26, 14, 0.25);
+  --line-strong: #5c4127;
+  --sunk: rgba(43, 26, 14, 0.07);
+  --focus: #8c1820;
+  color: var(--text);
+}
+:root[data-theme='onepiece'] :is(.panel, .sheet) {
+  background: radial-gradient(ellipse at center, #f8ecd0 0%, #f4e4bc 60%, #e9d3a0 100%);
+  border: 2px solid #7a5230;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+/* my own seat: parchment too, but faded with a dashed rim (it is mine, not an opponent) */
+:root[data-theme='onepiece'] .seat-me { background: #e9d7ab; border-color: #8a6a45; }
+/* buttons that are transparent elsewhere would be dark red on the dark sea: give them parchment */
+:root[data-theme='onepiece'] .actions .btn-danger { background: var(--surface); }
+:root[data-theme='onepiece'] .actions .btn-danger:hover:not(:disabled) { background: var(--danger-tint); }
+
+/* ---------- logo: the Jolly Roger instead of the spade ---------- */
+
+:root[data-theme='onepiece'] .brand-mark {
+  color: transparent;
+  border-color: #2b1a0e;
+  background: url('img/straw-hat-jolly-roger.svg') center / 88% no-repeat, #0d3b66;
+}
+:root[data-theme='onepiece'] .logo-ranked { font-weight: 400; letter-spacing: 0.03em; }
+
+/* ---------- the ship's deck (table) and the card back ---------- */
+
+:root[data-theme='onepiece'] .table {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 38px, rgba(0, 0, 0, 0.22) 38px 40px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 120px, transparent 120px 240px),
+    radial-gradient(ellipse at center, var(--table) 0%, var(--table-deep) 100%);
+  /* the rim is a shadow, not a border: the phone layout keeps its exact size */
+  box-shadow: inset 0 0 0 4px #3a220e, inset 0 0 0 7px #b88a4a, inset 0 0 40px rgba(0, 0, 0, 0.45);
+}
+:root[data-theme='onepiece'] .card-back {
+  background:
+    url('img/straw-hat-jolly-roger.svg') center 18% / 52% auto no-repeat,
+    url('img/card-back.svg') center / 100% 100% no-repeat,
+    var(--back-a);
+  color: #fdf6e3;
+  text-shadow: 0 0 4px #000, 0 0 2px #000;
+}
+
+/* ---------- game over: a wanted poster ---------- */
+
+:root[data-theme='onepiece'] .gameover-panel h1 { font-size: clamp(1.6rem, 6vw, 2.2rem); }
+:root[data-theme='onepiece'] .gameover-img { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
+
+/* ---------- notices ---------- */
+
+:root[data-theme='onepiece'] .toast { border-left: 4px solid #f2c14e; }
+
+/* =====================================================================
+   The lobby: Trafalgar Law's ROOM
+   ===================================================================== */
+
+:root[data-theme='onepiece'] .screen.lobby {
+  background: radial-gradient(ellipse at 50% 35%, #123a52 0%, #0a1a26 55%, #05090d 100%);
+}
+/* Heart Pirates: black and yellow */
+:root[data-theme='onepiece'] .screen.lobby :is(.panel, .chat-input) {
+  --surface: #16191d;
+  --text: #f4f1e8;
+  --muted: #c9c3b0;
+  --accent: #f5c400;
+  --accent-deep: #d9ad00;
+  --on-accent: #111;
+  --accent-tint: rgba(245, 196, 0, 0.16);
+  --line: rgba(245, 196, 0, 0.35);
+  --line-strong: #f5c400;
+  --sunk: rgba(255, 255, 255, 0.06);
+  --input-bg: #0f1114;
+  --input-line: rgba(245, 196, 0, 0.5);
+  --focus: #f5c400;
+  --danger: #ff8a7a;
+  --danger-tint: rgba(255, 138, 122, 0.14);
+}
+:root[data-theme='onepiece'] .screen.lobby .panel {
+  position: relative;
+  z-index: 1;
+  background: rgba(14, 17, 20, 0.9);
+  border: 2px solid #f5c400;
+  box-shadow: 0 0 0 1px #000, 0 0 40px rgba(110, 200, 255, 0.25);
+}
+/* the Heart Pirates Jolly Roger, pinned to the corner like a badge */
+:root[data-theme='onepiece'] .screen.lobby .panel::after {
+  content: '';
+  position: absolute;
+  top: -26px;
+  right: -8px;
+  width: 68px;
+  height: 68px;
+  background: url('img/heart-pirates.svg') center / contain no-repeat;
+  filter: drop-shadow(0 0 6px rgba(110, 200, 255, 0.35));
+  pointer-events: none;
+}
+/* the room code as the sign over the operating room */
+:root[data-theme='onepiece'] .screen.lobby .room-code {
+  display: inline-block;
+  margin: 4px 0 0;
+  padding: 2px 14px 6px;
+  border: 2px solid #f5c400;
+  border-radius: 6px;
+  background: #0a0c0e;
+  color: #f5c400;
+  text-shadow: 0 0 10px rgba(245, 196, 0, 0.55);
+  font-size: clamp(1.6rem, 7vw, 2.2rem);
+}
+:root[data-theme='onepiece'] .screen.lobby .room-code::before {
+  content: 'OPERATING ROOM';
+  display: block;
+  font-family: var(--font);
+  font-size: 0.62rem;
+  letter-spacing: 0.32em;
+  color: #c9c3b0;
+  text-shadow: none;
+}
+/* "ready" as a heartbeat */
+:root[data-theme='onepiece'] .screen.lobby .player-row .tag-ok { background: #f5c400; color: #111; }
+:root[data-theme='onepiece'] .screen.lobby .player-row .tag-ok::before {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  height: 9px;
+  margin-right: 5px;
+  background: url('img/heartbeat.svg') center / contain no-repeat;
+}
+/* the ready button says ROOM! */
+:root[data-theme='onepiece'] .screen.lobby .btn-large {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  letter-spacing: 0.06em;
+}
+
+/* the ROOM: a pale blue sphere around everything. It spreads out when you come in, then breathes.
+   Animations use the marks of web/js/screen-marks.js, so a server update does not restart them. */
+:root[data-theme='onepiece'] .screen.lobby::before {
+  content: '';
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  width: min(150vmin, 1200px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle closest-side,
+    rgba(110, 200, 255, 0) 0 80%, rgba(110, 200, 255, 0.1) 90%,
+    rgba(170, 225, 255, 0.45) 97%, rgba(110, 200, 255, 0) 100%);
+  pointer-events: none;
+  animation: op-room-breathe 5s ease-in-out var(--clock, 0ms) infinite;
+}
+:root[data-theme='onepiece'] .screen.lobby.screen-enter::before {
+  animation:
+    op-room-expand 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) var(--since, 0ms) both,
+    op-room-breathe 5s ease-in-out var(--clock, 0ms) infinite;
+}
+@keyframes op-room-expand {
+  from { transform: translate(-50%, -50%) scale(0.04); opacity: 0; }
+  60% { opacity: 1; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+@keyframes op-room-breathe {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.025; }
+}
+
+/* "Shambles": a player who comes in is swapped into the list */
+:root[data-theme='onepiece'] .screen.lobby .player-row.row-joined {
+  animation: op-shambles 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) var(--join-since, 0ms) both;
+}
+@keyframes op-shambles {
+  0% { opacity: 0; transform: translateX(-24px) rotate(-6deg) scale(0.85); box-shadow: 0 0 0 2px rgba(170, 225, 255, 0.9); }
+  45% { opacity: 1; transform: translateX(8px) rotate(2deg) scale(1.02); }
+  100% { opacity: 1; transform: none; box-shadow: 0 0 0 0 rgba(170, 225, 255, 0); }
+}
+/* a player who becomes ready: the heartbeat jumps */
+:root[data-theme='onepiece'] .screen.lobby .player-row.row-ready .tag-ok {
+  display: inline-block;
+  animation: op-heartbeat 0.9s ease-out var(--ready-since, 0ms) both;
+}
+@keyframes op-heartbeat {
+  0%, 30%, 60%, 100% { transform: scale(1); }
+  15% { transform: scale(1.25); }
+  45% { transform: scale(1.15); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='onepiece'] *,
+  :root[data-theme='onepiece'] *::before,
+  :root[data-theme='onepiece'] *::after { animation: none !important; }
+}

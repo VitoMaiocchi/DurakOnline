@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- Heart Pirates Jolly Roger, redrawn as a vector for the lobby (Durak Online, One Piece design).
+       Yellow on a dark disc, so it reads on the black and yellow lobby panel. -->
+  <defs><clipPath id="face"><circle cx="100" cy="100" r="61.2"/></clipPath></defs>
+  <circle cx="100" cy="100" r="88" fill="#0e1114"/>
+  <g fill="none" stroke="#f5c400" stroke-width="7.8" stroke-linecap="butt">
+    <path d="M72.33 29.75 A75.5 75.5 0 0 1 127.67 29.75 M147.00 40.91 A75.5 75.5 0 0 1 174.67 88.84 M174.67 111.16 A75.5 75.5 0 0 1 147.00 159.09 M127.67 170.25 A75.5 75.5 0 0 1 72.33 170.25 M25.33 88.84 A75.5 75.5 0 0 1 53.00 40.91 M53.00 159.09 A75.5 75.5 0 0 1 25.33 111.16"/>
+    <path d="M100.00 38.80 L100.00 24.50 M153.00 69.40 L165.38 62.25 M153.00 130.60 L165.38 137.75 M100.00 161.20 L100.00 175.50 M47.00 69.40 L34.62 62.25 M47.00 130.60 L34.62 137.75"/>
+    <circle cx="100" cy="100" r="61.2"/>
+  </g>
+  <g fill="#f5c400">
+    <circle cx="75.9" cy="82.7" r="15.7"/>
+    <circle cx="124.1" cy="82.7" r="15.7"/>
+    <circle cx="100" cy="97.5" r="4.1"/>
+    <g clip-path="url(#face)"><rect x="62.90" y="105" width="7.8" height="63"/><rect x="85.40" y="105" width="7.8" height="63"/><rect x="106.80" y="105" width="7.8" height="63"/><rect x="129.30" y="105" width="7.8" height="63"/></g>
+  </g>
+  <path d="M36 97.6 Q100 114.6 164 97.6" fill="none" stroke="#f5c400" stroke-width="7.8" clip-path="url(#face)"/>
+</svg>

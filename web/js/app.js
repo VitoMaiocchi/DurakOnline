@@ -4,7 +4,10 @@ import {
   cardImage, trumpImage, cardLabel, suitLabel, cardSuit, cardRank,
   outgoing, numberKeyedMap,
 } from './protocol.js';
-import { THEMES, readTheme, applyTheme, saveTheme } from './theme.js';
+import {
+  themes, readTheme, applyTheme, saveTheme, loadThemes, onThemeChange, themeAsset, t, cardSets, readCardSet, saveCardSet,
+} from './theme.js';
+import { markScreen } from './screen-marks.js';
 import { h } from './dom.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId } from './replay.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
@@ -92,8 +95,10 @@ const AVATARS = {
 };
 
 function avatarFor(name) {
-  const file = AVATARS[(name ?? '').toLowerCase()] ?? 'durak.png';
-  return `/assets/skins/${encodeURIComponent(file)}`;
+  const key = (name ?? '').toLowerCase();
+  const file = AVATARS[key];
+  if (file) return `/assets/skins/${encodeURIComponent(file)}`;
+  return themeAsset('avatars', key, '/assets/skins/durak.png'); // a design can bring its own default avatar
 }
 
 function nameOf(id) {
@@ -527,7 +532,7 @@ function toast(text) {
 // theme picker (per device). Buttons with role=radio, so it works with the keyboard and screen readers.
 function themePicker() {
   const current = readTheme();
-  const options = THEMES.map((theme) => h('button', {
+  const options = themes().map((theme) => h('button', {
     type: 'button',
     role: 'radio',
     class: 'theme-option',
@@ -540,10 +545,39 @@ function themePicker() {
         option.setAttribute('aria-checked', option.dataset.themeId === theme.id ? 'true' : 'false');
       }
     },
-  }, h('span', { class: `swatch swatch-${theme.id}`, 'aria-hidden': 'true' }), theme.name));
+  }, swatch(theme), theme.name));
   return h('fieldset', { class: 'theme-picker' },
     h('legend', {}, 'Design'),
-    h('div', { class: 'theme-options', role: 'radiogroup', 'aria-label': 'Design' }, options));
+    h('div', { class: 'theme-options', role: 'radiogroup', 'aria-label': 'Design' }, options),
+    fillCardSets(h('div', { class: 'card-set-picker' })));
+}
+
+// "Cards: Portraits / Wanted posters" for a design with several card sets (web/js/theme.js)
+function fillCardSets(row) {
+  const sets = cardSets();
+  row.hidden = sets.length < 2;
+  if (row.hidden) {
+    row.replaceChildren();
+    return row;
+  }
+  const current = readCardSet();
+  row.replaceChildren(
+    h('span', { class: 'card-set-label', id: 'card-set-label' }, 'Cards'),
+    h('div', { class: 'chips', role: 'radiogroup', 'aria-labelledby': 'card-set-label' }, sets.map((set) => h('button', {
+      type: 'button',
+      role: 'radio',
+      class: 'chip',
+      'aria-pressed': set.id === current ? 'true' : 'false',
+      'aria-checked': set.id === current ? 'true' : 'false',
+      onclick: () => saveCardSet(set.id),
+    }, set.name))));
+  return row;
+}
+
+function swatch(theme) {
+  const el = h('span', { class: `swatch swatch-${theme.id}`, 'aria-hidden': 'true' });
+  if (theme.swatch) el.style.setProperty('--swatch', `linear-gradient(135deg, ${theme.swatch[0]} 50%, ${theme.swatch[1]} 50%)`);
+  return el;
 }
 
 function logo() {
@@ -685,6 +719,7 @@ function render() {
       app.replaceChildren(homeView.root);
     }
     homeView.update();
+    markScreen(homeView.root, state);
     return;
   }
   loginView = null;
@@ -695,6 +730,7 @@ function render() {
   const selection = [chatInput.selectionStart, chatInput.selectionEnd];
   app.replaceChildren(builders[state.screen]());
   updateChatUi();
+  markScreen(app.firstElementChild, state);
   if (chatFocused && chatInput.isConnected) {
     chatInput.focus({ preventScroll: true });
     chatInput.setSelectionRange(selection[0], selection[1]);
@@ -1318,7 +1354,7 @@ function buildLobby() {
         class: 'btn btn-primary btn-large',
         disabled: iAmReady,
         onclick: () => send(outgoing.action(ClientAction.READY)),
-      }, iAmReady ? 'Ready ✓' : "I'm ready"),
+      }, iAmReady ? t('readyDone', 'Ready ✓') : t('ready', "I'm ready")),
       themePicker()));
 }
 
@@ -1384,7 +1420,7 @@ function seat(id, name, isMe = false) {
   return h('div', { class: `seat seat-${role}${isMe ? ' seat-me' : ''}${state.offline.has(id) ? ' seat-offline' : ''}`, 'data-player': id },
     h('div', { class: 'seat-avatar' },
       avatar(name),
-      ROLE_ICON[role] ? h('img', { class: 'role-icon', src: `/assets/icons/${ROLE_ICON[role]}`, alt: '' }) : null),
+      ROLE_ICON[role] ? h('img', { class: 'role-icon', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: '' }) : null),
     h('div', { class: 'seat-name' }, name),
     // on phones only the number is shown (with a small card icon), the role is shown by the border and icon
     h('div', { class: 'seat-info muted small' },
@@ -1452,9 +1488,9 @@ function buildGame() {
     }));
 
   const actions = h('div', { class: 'actions' },
-    state.actions.ok ? h('button', { type: 'button', class: 'btn btn-primary', onclick: () => send(outgoing.action(ClientAction.OK)) }, 'Done') : null,
-    state.actions.pick_up ? h('button', { type: 'button', class: 'btn btn-danger', onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, 'Pick up') : null,
-    state.actions.pass_on ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, 'Reflect') : null);
+    state.actions.ok ? h('button', { type: 'button', class: 'btn btn-primary', onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', 'Done')) : null,
+    state.actions.pick_up ? h('button', { type: 'button', class: 'btn btn-danger', onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', 'Pick up')) : null,
+    state.actions.pass_on ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, t('reflect', 'Reflect')) : null);
 
   const handCards = sortedHand();
   const hand = h('div', { class: 'hand', role: 'group', 'aria-label': 'Your hand' },
@@ -1519,9 +1555,10 @@ function buildGameOver() {
   const durakName = state.durakName || nameOf(state.durak);
   return h('main', { class: 'screen gameover' },
     h('div', { class: 'panel gameover-panel' },
-      h('img', { class: 'gameover-img', src: `/assets/icons/${iAmDurak ? 'durak_end.png' : 'king_end.png'}`, alt: '' }),
+      h('img', { class: 'gameover-img', src: iAmDurak ? themeAsset('end', 'durak', '/assets/icons/durak_end.png') : themeAsset('end', 'king', '/assets/icons/king_end.png'), alt: '' }),
       // durak 0: the last players ran out of cards at the same time
-      h('h1', {}, iAmDurak ? 'You are the Durak!' : state.durak ? `${durakName} is the Durak!` : 'Draw! Nobody is the Durak.'),
+      h('h1', {}, iAmDurak ? t('youDurak', 'You are the Durak!')
+        : state.durak ? t('otherDurak', '{name} is the Durak!', { name: durakName }) : t('draw', 'Draw! Nobody is the Durak.')),
       h('p', { class: 'muted' }, iAmDurak ? 'Better luck next time.' : 'Well played, you made it out.'),
       h('div', { class: 'login-buttons' },
         h('button', {
@@ -1541,6 +1578,11 @@ function buildGameOver() {
 /////////////////////////
 
 applyTheme(readTheme());
+// a design brings its own images and labels: show them (the home screen has none, and keeps typed text)
+onThemeChange(() => {
+  for (const row of document.querySelectorAll('.card-set-picker')) fillCardSets(row);
+  if (state.screen !== 'login') render();
+});
 const rankedSignInReturn = takeRankedSignInCode(); // before the first render: it restores ?room=…
 render();
 connection.connect();
@@ -1549,11 +1591,11 @@ connection.connect();
   const id = new URLSearchParams(location.search).get('replay');
   if (validReplayId(id)) openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0);
 }
-loadAccountConfig().then(() => {
+Promise.all([loadAccountConfig(), loadThemes()]).then(() => {
   state.account.available = accountsAvailable();
   if (rankedSignInReturn) finishRankedSignIn(rankedSignInReturn);
   else autoSignInFromRanked();
-  if (homeView) { // the sign-in form needs the sign-up link from the config
+  if (homeView) { // the sign-in form needs the sign-up link from the config, the design picker the theme list
     loginView = null;
     homeView = null;
     render();

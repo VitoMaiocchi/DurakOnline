@@ -85,7 +85,7 @@ So:
 - **Number cards (2–10)** should still show their value at a glance at laptop size, e.g. the right number of suit symbols,
   or one big symbol with a big number.
 - **Face cards (J, Q, K)** and aces: these are the natural place for characters. Which character goes on which card is an open
-  choice (see `ideas.md`).
+  choice (the One Piece cast is in `ideas.md`, "Done").
 - **Edges:** fill the card to the edges (full bleed) or use a light border. The game draws a white background behind the card,
   rounds the corners and adds a shadow. Don't add your own rounded corners or a shadow in the image.
 - **No text besides the index:** names or captions are unreadable at 32–96 px and only add noise.
@@ -112,7 +112,7 @@ No rank.
 - **Drawn by hand:** draw at 2× (1000 × 1452) and shrink, and use a template layer with the index box from section 4.
 
 **Copyright:** official One Piece art (screenshots, manga panels, traced art) must not go into this public repository.
-Use original fan art, or keep the images out of git (see `ideas.md`, Phase 4).
+Use original fan art, or keep the images out of git (see `tools/README.md`, Part 1, section 7).
 
 ## Checklist for a finished set
 

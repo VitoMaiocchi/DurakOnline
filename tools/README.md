@@ -383,7 +383,7 @@ set that players can switch to under **Design → Cards**. Portraits stay the de
 
 ### Still open
 
-See Phase 4 in [`ideas.md`](../ideas.md):
+See the TODO section in [`ideas.md`](../ideas.md#todo):
 - possibly new pictures for Whitebeard (chest up) and Big Mom (plain background)
 - a test on a real phone
 - getting the cards to the server your friends play on (Part 1, section 7)

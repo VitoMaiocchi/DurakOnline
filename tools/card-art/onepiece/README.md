@@ -31,6 +31,7 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
    | Option | What it does | Default |
    |---|---|---|
    | `"face": [0.36, 0.20, 0.60, 0.31]` | **where the face is in the picture** (x0, y0, x1, y1 as fractions: cheek to cheek, forehead to chin). Every face then gets the same size and height on the card (`face_width` and `face_top` in `_settings`). Measure it once per picture; this is what makes the cards match. | – |
+   | `"whole": true` | show the **whole cut-out figure** instead of placing by the face: it fits into the window, standing on its bottom edge (used for the jacks) | – |
    | `"scale": 1.2` | with `face`: make this character a bit bigger (e.g. a close-up picture that would end too high); without `face`: the character's width as a share of the window | `1.0` |
    | `"y": 0.05` / `"x": 0.45` | move the character (share of the window; without `face`: top of the head / horizontal centre) | `0.08` / `0.5` |
    | `"erase": [[0, 0.9, 0.4, 1]]` | blank out boxes the cut-out kept by mistake (fractions of the picture: x0, y0, x1, y1), e.g. a watermark | – |

@@ -295,8 +295,8 @@ def cut_out(picture, model, erase, erase_colour=None):
 _SESSION = None
 
 
-def fade_cut_edges(img):
-    """Where the character is cut off by an edge of the picture, let it fade out softly."""
+def fade_cut_edges(img, bottom=True):
+    """Where the character is cut off by an edge of the picture, let it fade out softly (bottom=False: not at the bottom)."""
     alpha = img.getchannel('A')
     w, h = img.size
     px = alpha.load()
@@ -314,7 +314,7 @@ def fade_cut_edges(img):
     if touches([(x, 0) for x in range(w)]):
         for y in range(fh):
             rd.line((0, y, w, y), fill=round(255 * y / fh))
-    if touches([(x, h - 1) for x in range(w)]):
+    if bottom and touches([(x, h - 1) for x in range(w)]):
         for y in range(fh):
             rd.line((0, h - 1 - y, w, h - 1 - y), fill=min(255, round(255 * y / fh)), width=1)
     img.putalpha(ImageChops.multiply(alpha, ramp))
@@ -326,12 +326,18 @@ def place_cutout(cutout, size, face, settings):
     With "face": [x0, y0, x1, y1] (where the face is in the picture, fractions from forehead to chin and cheek to
     cheek) every face gets the same width and the same height on the card: settings "face_width" (share of the
     window width, default 0.45) and "face_top" (share of the window height, default 0.22).
-    Without it: scale = the character's width as a share of the window, x = its centre, y = top of the head.
+    With "whole": true the whole cut-out figure fits into the window, standing on its bottom edge (scale, x, y fine-tune).
+    Without either: scale = the character's width as a share of the window, x = its centre, y = top of the head.
     A bust that ends above the bottom of the window fades out."""
     w, h = size
     box = cutout.getchannel('A').point(lambda a: 255 if a > 20 else 0).getbbox() or (0, 0, *cutout.size)
-    img = fade_cut_edges(cutout.crop(box))
-    if face['face']:
+    img = fade_cut_edges(cutout.crop(box), bottom=not face['whole'])
+    if face['whole']:
+        k = min(w * 0.98 / img.width, h * 0.96 / img.height) * face['scale']
+        width, height = round(img.width * k), round(img.height * k)
+        left = round((w - width) / 2 + w * (face['x'] - 0.5))
+        top = h - height + round(h * (face['y'] - 0.08))
+    elif face['face']:
         fx0, fy0, fx1, fy1 = face['face']
         pw, ph = cutout.size
         k = w * settings.get('face_width', 0.45) * face['scale'] / ((fx1 - fx0) * pw)
@@ -395,7 +401,7 @@ def poster_card(rank, suit, colour, face, settings):
 def load_faces(design_dir, config='faces.json'):
     """faces.json: { "_settings": { "cutout": true },
                      "king_of_hearts": "law.png" or { "file": "law.png", …options… }, … }
-    Options without cutout: focus [x, y], zoom. With cutout: face [x0, y0, x1, y1] (or scale, x, y),
+    Options without cutout: focus [x, y], zoom. With cutout: face [x0, y0, x1, y1] or whole: true (or scale, x, y),
     erase [[x0, y0, x1, y1], …], erase_colour. With face, scale/x/y fine-tune (1.0 / 0.5 / 0.08 = no change)."""
     path = design_dir / config
     if not path.exists():
@@ -419,6 +425,7 @@ def load_faces(design_dir, config='faces.json'):
             'erase': entry.get('erase', []),
             'erase_colour': entry.get('erase_colour'),
             'face': entry.get('face'),
+            'whole': bool(entry.get('whole')),
             'photo': entry.get('photo'),
         }
     return settings, faces

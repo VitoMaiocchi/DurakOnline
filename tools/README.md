@@ -343,6 +343,8 @@ Sizes still differed, because each picture is framed differently. So every pictu
 3. The script scales every picture so the face is **50% of the window wide** with its top at **22% of the window height**
    (`face_width` / `face_top` in `_settings`).
 4. Close-up pictures (Luffy, Shanks, Whitebeard) get a `scale` of 1.1–1.45 so their bust doesn't end too high.
+5. Later the jacks switched to `"whole": true`: instead of the face, the whole cut-out figure is fitted into the
+   window, standing on its bottom edge, so Law's sword, Ace's necklace and Zorro's swords are on the card.
 
 **The queens** showed two more lessons:
 - Full-body pictures have small faces. Measure them on a zoomed crop with a 2% grid; a rough box makes the face far too

@@ -255,3 +255,40 @@ TEST(BugFixes, AttackerWithoutCardsDoesNotHaveToPressDoneAfterDefense) {
     EXPECT_TRUE(battle.battleIsDone());
     EXPECT_EQ(cm.getNumberOfCardsInHand(2), 1u);
 }
+
+// found by the rules engine (web/js/engine.js): reflecting after picking up moved the roles, and with
+// a finished player removed the battle waited forever for a co-attacker that did not exist any more
+TEST(BugFixes, NoReflectAfterPickUp) {
+    CardManager cm({1, 2, 3});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_CLUBS)}},
+                  {2, {Card(RANK_SEVEN, SUIT_HEARTS), Card(RANK_FIVE, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_NINE, SUIT_DIAMONDS), Card(RANK_TEN, SUIT_DIAMONDS)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    battle.handleActionEvent(2, CLIENTACTION_PICK_UP);
+    battle.handleActionEvent(2, CLIENTACTION_PASS_ON); // the 7 of hearts is a trump of the attacked rank
+
+    EXPECT_EQ(battle.getPlayerRolesMap().at(1), ATTACKER);
+    EXPECT_EQ(battle.getPlayerRolesMap().at(2), DEFENDER);
+    EXPECT_EQ(battle.getPlayerRolesMap().at(3), CO_ATTACKER);
+    EXPECT_FALSE(battle.battleIsDone());
+}
+
+// a player who already finished (not in the battle any more) could be added back as an attacker
+TEST(BugFixes, FinishedPlayerIsNotAddedBack) {
+    CardManager cm({1, 2, 3, 4});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS)}},
+                  {2, {Card(RANK_NINE, SUIT_DIAMONDS), Card(RANK_FIVE, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_EIGHT, SUIT_SPADES)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    battle.handleActionEvent(4, CLIENTACTION_PICK_UP);
+    battle.handleActionEvent(4, CLIENTACTION_PASS_ON);
+
+    EXPECT_EQ(battle.getPlayerRolesMap().count(4), 0u);
+    EXPECT_EQ(countRole(battle.getPlayerRolesMap(), ATTACKER), 1u);
+}

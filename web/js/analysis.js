@@ -1,0 +1,259 @@
+// Game analysis: how likely is every player to become the Durak, after every move of a recorded game,
+// and how good was each move?
+//
+// The method (Monte Carlo with determinization):
+// - The analysis knows every hand, like a chess engine sees the whole board, but never the order
+//   of the deck: for every simulated game the cards nobody has seen yet are shuffled.
+// - From there the game is played to the end by simple bots (policyMove below) many times. The
+//   Durak chance of a player is the share of those games they lose.
+// - A move is rated by playing out every move the player could have made instead, with the same
+//   shuffled decks and the same bot dice for every alternative (so only the move makes the
+//   difference). The loss of a move is how much higher the player's Durak chance is than after
+//   the best alternative.
+//
+// The numbers are estimates: the bots play reasonably, not perfectly, and a few hundred games per
+// position leave a few percent of noise. No DOM: runs in a worker (analysis-worker.js) and in Node.
+
+import {
+  Game, ATTACKER, DEFENDER, CO_ATTACKER, EMPTY, UNKNOWN,
+  PHASE_FIRST_ATTACK, PHASE_OPEN, PHASE_DEFENDED, PHASE_POST_PICKUP, TYPE_ENDGAME,
+  suitOf, rankOf,
+} from './engine.js';
+
+export const ANALYSIS_VERSION = 1; // raise when the results change (cached analyses are dropped)
+
+const MAX_MOVES = 1500; // a simulated game that takes longer is stopped (counts as no result)
+
+// the rating of a move from its loss (how much higher the Durak chance is than after the best move)
+export const GRADES = [
+  { max: 0.02, key: 'best', label: 'Best move' },
+  { max: 0.06, key: 'good', label: 'Good move' },
+  { max: 0.12, key: 'inaccuracy', label: 'Inaccuracy' },
+  { max: 0.25, key: 'mistake', label: 'Mistake' },
+  { max: Infinity, key: 'blunder', label: 'Blunder' },
+];
+export const gradeOf = (loss) => GRADES.find((g) => loss <= g.max);
+
+/** A small, fast random number generator with a seed (mulberry32): () => [0, 1) */
+export function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/////////////////////////
+// the bots of the simulated games
+/////////////////////////
+
+// how much a card is worth keeping: trumps above everything else
+const worth = (card, trump) => rankOf(card) + (suitOf(card) === trump ? 13 : 0);
+
+function cheapest(cards, trump) {
+  let best = UNKNOWN;
+  for (const card of cards) if (best === UNKNOWN || worth(card, trump) < worth(best, trump)) best = card;
+  return best;
+}
+
+// the cheapest card of the hand that beats `attack`, or UNKNOWN
+function cheapestBeating(cm, hand, attack, used) {
+  let best = UNKNOWN;
+  for (const card of hand) {
+    if (used.has(card) || !cm.beats(attack, card)) continue;
+    if (best === UNKNOWN || worth(card, cm.trump) < worth(best, cm.trump)) best = card;
+  }
+  return best;
+}
+
+/**
+ * The next move of the simulated game: [player, move] or null. Simple rules of thumb with a bit of
+ * chance, so that the simulated games differ:
+ * - attack with the cheapest card; throw in cheap cards of a rank on the table, trumps only late
+ * - defend with the cheapest card that beats; pick up if not everything can be beaten or the defence
+ *   would cost high trumps early; pass on or reflect when that is cheap
+ */
+export function policyMove(game, random) {
+  const cm = game.cm;
+  const trump = cm.trump;
+  const battle = game.battle;
+  const roles = game.currentRoles();
+  const phase = battle ? battle.phase : PHASE_FIRST_ATTACK;
+  const lateGame = cm.deck.length === 0;
+
+  if (phase === PHASE_FIRST_ATTACK) {
+    const attacker = roles.find(ATTACKER);
+    if (attacker === undefined) return null;
+    const hand = cm.hand(attacker);
+    if (!hand.length) return null;
+    let card = cheapest(hand, trump);
+    if (random() < 0.15) card = hand[Math.floor(random() * hand.length)];
+    return [attacker, { type: 'play', cards: [card], slot: 0 }];
+  }
+
+  if (phase === PHASE_OPEN) {
+    const defender = roles.find(DEFENDER);
+    if (defender === undefined) return null;
+    const hand = cm.hand(defender);
+    const open = [];
+    cm.middle.forEach(([a, d], slot) => { if (a !== EMPTY && d === EMPTY) open.push(slot); });
+
+    // reflect (only shows a trump) or pass on with a cheap card of the same rank
+    if (battle.reflectCard(defender) !== undefined && random() < 0.7) return [defender, { type: 'pass_on' }];
+    if (!battle.firstBattle && battle.topSlotsClear()) {
+      const rank = rankOf(cm.middle.find(([a]) => a !== EMPTY)[0]);
+      if (battle.passOnRankMatch(rank)) {
+        const same = hand.filter((card) => rankOf(card) === rank && suitOf(card) !== trump);
+        const free = cm.middle.findIndex(([a]) => a === EMPTY);
+        if (same.length && free >= 0 && battle.nextDefenderCanTake(battle.currAttacks + 1, defender) && random() < 0.5) {
+          return [defender, { type: 'play', cards: [same[0]], slot: free }];
+        }
+      }
+    }
+
+    // beat the most valuable attacks first, each with the cheapest card that does it
+    open.sort((x, y) => worth(cm.middle[y][0], trump) - worth(cm.middle[x][0], trump));
+    const used = new Set();
+    const plan = [];
+    for (const slot of open) {
+      const card = cheapestBeating(cm, hand, cm.middle[slot][0], used);
+      if (card === UNKNOWN) return [defender, { type: 'pick_up' }];
+      used.add(card);
+      plan.push([card, slot]);
+    }
+    // a defence that costs high trumps while the deck is still big is often not worth it
+    const highTrumps = plan.filter(([card]) => suitOf(card) === trump && rankOf(card) >= 9).length;
+    if (highTrumps && cm.deck.length > 8 && random() < 0.35 * highTrumps) return [defender, { type: 'pick_up' }];
+    if (!plan.length) return [defender, { type: 'pick_up' }];
+    const [card, slot] = plan[0];
+    return [defender, { type: 'play', cards: [card], slot }];
+  }
+
+  if (phase === PHASE_DEFENDED || phase === PHASE_POST_PICKUP) {
+    // the attackers throw in what is cheap, then press Done
+    const attackers = [];
+    roles.ids.forEach((id, i) => {
+      const role = roles.roles[i];
+      if ((role === ATTACKER || role === CO_ATTACKER) && !battle.ok[role]) attackers.push(id);
+    });
+    if (!attackers.length) return null;
+    if (attackers.length > 1 && random() < 0.5) attackers.reverse();
+    for (const id of attackers) {
+      if (battle.currAttacks >= battle.maxAttacks) break;
+      const hand = cm.hand(id);
+      let best = UNKNOWN;
+      for (const card of hand) {
+        if (!cm.rankOnTable(rankOf(card))) continue;
+        const isTrump = suitOf(card) === trump;
+        if (isTrump && !lateGame) continue;
+        if (!lateGame && rankOf(card) >= 10 && random() < 0.6) continue; // keep high cards for later
+        if (best === UNKNOWN || worth(card, trump) < worth(best, trump)) best = card;
+      }
+      if (best !== UNKNOWN && random() < 0.85 && battle.isValidMove(best, id, 0)) {
+        return [id, { type: 'play', cards: [best], slot: 0 }];
+      }
+    }
+    const first = attackers.find((id) => roles.get(id) === ATTACKER) ?? attackers[0];
+    if (battle.type === TYPE_ENDGAME && roles.get(first) !== ATTACKER) return null;
+    return [first, { type: 'ok' }];
+  }
+  return null;
+}
+
+/**
+ * Plays the game to the end with the bots. Returns the durak (0: a draw), or -1 if the game got stuck
+ * or took too long. Changes `game`.
+ */
+export function playOut(game, random) {
+  for (let moves = 0; moves < MAX_MOVES; moves++) {
+    const result = game.result();
+    if (result !== undefined) return result;
+    let next = policyMove(game, random);
+    const before = game.fingerprint();
+    if (next) game.apply(next[0], next[1]);
+    if (!next || game.fingerprint() === before) {
+      // the bots did not find a move the server accepts: take any move that changes something
+      const options = game.cm.players.flatMap((id) => game.legalMoves(id).map((move) => [id, move]));
+      if (!options.length) return -1;
+      next = options[Math.floor(random() * options.length)];
+      game.apply(next[0], next[1]);
+    }
+  }
+  return -1;
+}
+
+/////////////////////////
+// the analysis
+/////////////////////////
+
+/**
+ * The Durak chance of every player in a position: { [id]: 0..1 }, from `rollouts` simulated games.
+ * seed: the same seed gives the same decks and bot dice.
+ */
+export function durakChances(state, players, rollouts, seed) {
+  const lost = Object.fromEntries(players.map((id) => [id, 0]));
+  let counted = 0;
+  for (let i = 0; i < rollouts; i++) {
+    const random = seeded(seed + i * 7919);
+    const game = state.game.clone();
+    game.determinize(state.seen, random);
+    const durak = playOut(game, random);
+    if (durak < 0) continue;
+    counted++;
+    if (durak) lost[durak]++;
+  }
+  for (const id of players) lost[id] = counted ? lost[id] / counted : 0;
+  return lost;
+}
+
+// the same move, written differently (a defence on slot 3 or 9 is the same move)
+const moveKey = (move) => `${move.type}:${(move.cards ?? []).slice().sort((a, b) => a - b).join(',')}:${move.type === 'play' ? move.slot % 6 : ''}`;
+
+/**
+ * Rates the move of a recording: the Durak chance of the player after each move they could have
+ * made (with the same decks and dice), the best of them, and the loss of the move that was made.
+ * Returns null for steps that are not a choice (the deal, leaving) or when there was nothing else
+ * to do.
+ */
+export function rateMove(before, step, rollouts, seed) {
+  if (!['play', 'ok', 'pick_up', 'pass_on'].includes(step.move.type)) return null;
+  const player = step.by;
+  const options = before.game.legalMoves(player);
+  const played = moveKey(step.move);
+  if (!options.some((move) => moveKey(move) === played)) options.push(step.move); // e.g. several cards at once
+  // the same move on another slot number counts once
+  const unique = [...new Map(options.map((move) => [moveKey(move), move])).values()];
+  if (unique.length < 2) return null;
+
+  const results = unique.map((move) => {
+    let lost = 0;
+    let counted = 0;
+    for (let i = 0; i < rollouts; i++) {
+      const random = seeded(seed + i * 7919);
+      const game = before.game.clone();
+      game.determinize(before.seen, random);
+      game.apply(player, move);
+      const durak = playOut(game, random);
+      if (durak < 0) continue;
+      counted++;
+      if (durak === player) lost++;
+    }
+    return { move, chance: counted ? lost / counted : 0 };
+  });
+  results.sort((a, b) => a.chance - b.chance);
+  const mine = results.find((r) => moveKey(r.move) === played);
+  const best = results[0];
+  const loss = Math.max(0, mine.chance - best.chance);
+  return {
+    player,
+    chance: mine.chance,
+    best: moveKey(best.move) === played ? null : best.move,
+    bestChance: best.chance,
+    loss,
+    grade: gradeOf(loss).key,
+    options: results.length,
+  };
+}

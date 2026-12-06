@@ -8,6 +8,7 @@
 
 import { h } from './dom.js';
 import { SLOT_COUNT, cardImage, cardLabel, cardRank, cardSuit, suitLabel, trumpImage, SUITS } from './protocol.js';
+import { analysisPanel } from './replay-analysis.js';
 
 const RECENT_KEY = 'durak.recentReplays';
 const RECENT_MAX = 30;
@@ -156,6 +157,15 @@ export function replayView(replay, ctx) {
   }
   document.addEventListener('keydown', onKey);
 
+  // the analysis (Durak chances and move ratings), shown under the move text when opened
+  const analysis = analysisPanel({ replay, ids, nameOf, short, onSeek: (n) => { stop(); go(n); } });
+  let showAnalysis = analysis.done; // a game analysed before opens with its analysis
+  function toggleAnalysis() {
+    showAnalysis = !showAnalysis;
+    if (showAnalysis) analysis.start(); // does nothing if it already ran
+    draw();
+  }
+
   // what happened in this step, in words
   function describe(i) {
     const s = replay.steps[i];
@@ -297,15 +307,23 @@ export function replayView(replay, ctx) {
       h('header', { class: 'topbar' },
         h('span', { class: 'muted small' }, `Replay${when ? ` · ${when}` : ''}${replay.ranked ? ' · ranked' : ''}`),
         h('span', { class: 'status-text' }, replay.durak ? `${durakName} the Durak` : 'Draw: nobody was the Durak'),
-        h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => ctx.onClose() }, 'Close')),
+        h('span', { class: 'replay-top-buttons' },
+          h('button', {
+            type: 'button', class: `btn ${showAnalysis ? 'btn-secondary' : 'btn-ghost'}`, 'aria-pressed': showAnalysis ? 'true' : 'false',
+            onclick: toggleAnalysis,
+          }, 'Analysis'),
+          h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => ctx.onClose() }, 'Close'))),
       h('section', { class: 'opponents', 'aria-label': 'Players in turn order, counter-clockwise. Pick one to see their hand.' },
         h('span', { class: 'turn-arrow turn-wrap', 'aria-hidden': 'true' }, '↻'),
         rowOrder.flatMap((id, i) => [i > 0 ? h('span', { class: 'turn-arrow', 'aria-hidden': 'true' }, '‹') : null, seat(id, s)])),
       h('p', { class: 'turn-hint replay-move', 'aria-live': 'polite' }, describe(step)),
+      showAnalysis ? analysis.el : null,
       h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
       h('section', { class: 'me' }, controls),
       h('p', { class: 'hint muted small' }, `${viewing === me ? 'Your hand' : `Hand of ${nameOf(viewing)}`}. Tap a player to see their hand.`),
       hand);
+    root.classList.toggle('with-analysis', showAnalysis);
+    if (showAnalysis) analysis.update(step, viewing);
   }
 
   draw();
@@ -313,6 +331,7 @@ export function replayView(replay, ctx) {
     root,
     destroy() {
       stop();
+      analysis.destroy();
       document.removeEventListener('keydown', onKey);
     },
   };

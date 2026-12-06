@@ -677,7 +677,11 @@ void Battle::doneEvent(ClientID clientID) {
 }
 
 std::optional<Card> Battle::getReflectCard(ClientID clientID) {
-    if(players_bs_[clientID] != DEFENDER) return std::nullopt;
+    // find, not operator[]: a player who already finished was added back as an attacker
+    const auto role_it = players_bs_.find(clientID);
+    if(role_it == players_bs_.end() || role_it->second != DEFENDER) return std::nullopt;
+    // only against an open attack: reflecting after picking up froze the game
+    if(phase_ != BATTLEPHASE_OPEN) return std::nullopt;
     if(first_battle_) return std::nullopt;
     if(!topSlotsClear()) return std::nullopt;
     if(!nextDefenderCanTake(static_cast<std::size_t>(curr_attacks_), clientID)) return std::nullopt;
@@ -707,7 +711,8 @@ void Battle::reflectEvent(ClientID clientID) {
 }
 
 void Battle::pickupEvent(ClientID clientID) {
-    if(players_bs_[clientID] != DEFENDER || phase_ != BATTLEPHASE_OPEN) return;
+    const auto role_it = players_bs_.find(clientID); // find: do not add a finished player back
+    if(role_it == players_bs_.end() || role_it->second != DEFENDER || phase_ != BATTLEPHASE_OPEN) return;
     phase_ = BATTLEPHASE_POST_PICKUP;
     previous_phase_ = BATTLEPHASE_POST_PICKUP; // this is set to check against in the next battlephase
     tryPickUp();

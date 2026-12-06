@@ -20,7 +20,7 @@ import {
   suitOf, rankOf,
 } from './engine.js';
 
-export const ANALYSIS_VERSION = 1; // raise when the results change (cached analyses are dropped)
+export const ANALYSIS_VERSION = 2; // raise when the results change (cached analyses are dropped)
 
 const MAX_MOVES = 1500; // a simulated game that takes longer is stopped (counts as no result)
 
@@ -33,6 +33,11 @@ export const GRADES = [
   { max: Infinity, key: 'blunder', label: 'Blunder' },
 ];
 export const gradeOf = (loss) => GRADES.find((g) => loss <= g.max);
+// a best move is a great move when every other move was clearly worse (the only good move)
+export const GREAT_MARGIN = 0.15;
+
+/** How accurate a move was, 0..100, from its loss (the formula of lichess.org, with the loss in percentage points). */
+export const accuracyOf = (loss) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss * 100) - 3.1669));
 
 /** A small, fast random number generator with a seed (mulberry32): () => [0, 1) */
 export function seeded(seed) {
@@ -226,7 +231,8 @@ export function rateMove(before, step, rollouts, seed) {
   if (!options.some((move) => moveKey(move) === played)) options.push(step.move); // e.g. several cards at once
   // the same move on another slot number counts once
   const unique = [...new Map(options.map((move) => [moveKey(move), move])).values()];
-  if (unique.length < 2) return null;
+  // no other choice: nothing to rate (and nothing to play out)
+  if (unique.length < 2) return { player, chance: null, best: null, bestChance: null, loss: 0, grade: 'forced', options: 1 };
 
   const results = unique.map((move) => {
     let lost = 0;
@@ -247,13 +253,15 @@ export function rateMove(before, step, rollouts, seed) {
   const mine = results.find((r) => moveKey(r.move) === played);
   const best = results[0];
   const loss = Math.max(0, mine.chance - best.chance);
+  const nextBest = results.find((r) => r !== mine);
+  const great = moveKey(best.move) === played && nextBest.chance - mine.chance >= GREAT_MARGIN;
   return {
     player,
     chance: mine.chance,
     best: moveKey(best.move) === played ? null : best.move,
     bestChance: best.chance,
     loss,
-    grade: gradeOf(loss).key,
+    grade: great ? 'great' : gradeOf(loss).key,
     options: results.length,
   };
 }

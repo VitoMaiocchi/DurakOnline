@@ -1,12 +1,16 @@
-// The analysis panel of the replay screen: a graph of every player's Durak chance over the game,
-// and a rating of the move on screen (Best move ... Blunder) with the better move, if there was one.
+// The game review of the replay screen: how accurate every player was, a meter and a graph of
+// every player's Durak chance, a coach card that explains the move on screen (Great move ... Blunder,
+// with the better move), and the list of all moves with their ratings.
+//
+// Wide screens show it as a column next to the table. Phones show the meter, the graph and the coach
+// card under the move text; the accuracy, the counts and the move list open as a sheet ("Review").
 //
 // The numbers come from analysis-worker.js (see analysis.js for the method). A finished analysis
 // is kept in this browser (localStorage), so a replay opens with it next time.
 
 import { h, svg } from './dom.js';
 import { SLOT_COUNT } from './protocol.js';
-import { ANALYSIS_VERSION, GRADES } from './analysis.js';
+import { ANALYSIS_VERSION, accuracyOf } from './analysis.js';
 
 const CACHE_PREFIX = 'durak.analysis.';
 const CACHE_INDEX = 'durak.analysisIndex';
@@ -18,8 +22,21 @@ const MAX_WORKERS = 6;
 // categorical colours in a fixed order, one per seat (validated palette, light surface)
 const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
 
-const GRADE_MARK = { best: '★', good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??' };
+// the grades, best first: icon and name
+const GRADE_INFO = {
+  great: { mark: '!', label: 'Great move' },
+  best: { mark: '★', label: 'Best move' },
+  good: { mark: '✓', label: 'Good move' },
+  inaccuracy: { mark: '?!', label: 'Inaccuracy' },
+  mistake: { mark: '?', label: 'Mistake' },
+  blunder: { mark: '??', label: 'Blunder' },
+  forced: { mark: '□', label: 'Forced' },
+};
+const GRADE_ORDER = ['great', 'best', 'good', 'inaccuracy', 'mistake', 'blunder', 'forced'];
+const KEY_MOMENT = new Set(['inaccuracy', 'mistake', 'blunder']);
 const pct = (x) => `${Math.round(x * 100)}%`;
+
+const icon = (grade, extra = '') => h('span', { class: `grade-icon grade-${grade}${extra}`, 'aria-hidden': 'true' }, GRADE_INFO[grade].mark);
 
 /////////////////////////
 // cache
@@ -52,13 +69,15 @@ function storeCached(id, chances, ratings) {
 /////////////////////////
 
 /**
- * ctx: { replay, ids (seating order), nameOf(id), short(card), onSeek(step) }
- * Returns { el, available, start(), update(step, viewing), destroy() }
+ * ctx: { replay, ids (seating order), nameOf(id), short(card), onSeek(step), onView(id) }
+ * Returns { el, done, start(), update(step, viewing), destroy() }
  */
 export function analysisPanel(ctx) {
   const { replay, ids, nameOf, short } = ctx;
   const last = replay.steps.length - 1;
   const colorOf = new Map(ids.map((id, i) => [id, SERIES[i % SERIES.length]]));
+  // CSP: no inline style attributes, colours go through the CSSOM
+  const tint = (el, id) => { el.style.setProperty('--player', colorOf.get(id)); return el; };
 
   let chances = []; // per step: { [id]: chance }
   let ratings = []; // per step: rating or null
@@ -70,6 +89,7 @@ export function analysisPanel(ctx) {
   let step = 0;
   let viewing = ids[0];
   let hoverStep = -1;
+  let sheetOpen = false;
 
   const cached = replay.id ? loadCached(replay.id) : null;
   if (cached) {
@@ -78,7 +98,7 @@ export function analysisPanel(ctx) {
     status = 'done';
   }
 
-  const el = h('section', { class: 'analysis', 'aria-label': 'Analysis' });
+  const el = h('section', { class: 'analysis', 'aria-label': 'Game review' });
   const plot = h('div', { class: 'analysis-plot' });
   const resize = new ResizeObserver(() => drawGraph());
   resize.observe(plot);
@@ -144,7 +164,11 @@ export function analysisPanel(ctx) {
     workers = [];
   }
 
-  // what a move does, in words (for the better move)
+  /////////////////////////
+  // moves in words
+  /////////////////////////
+
+  // what a move does, as advice ("beat 7♠ with 9♠")
   function moveWords(move, prev, player) {
     if (move.type === 'ok') return 'press Done';
     if (move.type === 'pick_up') return 'pick up';
@@ -158,13 +182,99 @@ export function analysisPanel(ctx) {
     return prev.middle.some((c) => c >= 0) ? `throw in ${cards}` : `attack with ${cards}`;
   }
 
+  // what a recorded move did, short, for the move list ("beats 7♠ with 9♠")
+  function moveShort(i) {
+    const s = replay.steps[i];
+    const prev = replay.steps[i - 1];
+    switch (s.move.type) {
+      case 'deal': return 'cards dealt';
+      case 'ok': return 'Done';
+      case 'pick_up': return 'picks up';
+      case 'pass_on': return 'reflects';
+      case 'leave': return 'left the game';
+      case 'forfeit': return 'forfeits';
+      case 'play': {
+        return moveWords(s.move, prev, s.by).replace(/^(beat|attack|throw) /, '$1s ').replace(/^pass /, 'passes ');
+      }
+      default: return s.move.type;
+    }
+  }
+
+  // the round every step belongs to: a new round starts with an attack on an empty table
+  const roundOf = [0];
+  for (let i = 1; i <= last; i++) {
+    const prev = replay.steps[i - 1];
+    const s = replay.steps[i];
+    const opens = s.move.type === 'play' && !prev.middle.some((c) => c >= 0);
+    roundOf.push(roundOf[i - 1] + (opens ? 1 : 0));
+  }
+
+  /////////////////////////
+  // numbers
+  /////////////////////////
+
   const ratingOf = (s) => ratings[s] ?? null;
 
-  // per player: how many moves of each grade
-  function summary(id) {
-    const counts = Object.fromEntries(GRADES.map((g) => [g.key, 0]));
-    for (const r of ratings) if (r && r.player === id) counts[r.grade]++;
-    return counts;
+  function counts(id) {
+    const c = Object.fromEntries(GRADE_ORDER.map((g) => [g, 0]));
+    for (const r of ratings) if (r && r.player === id && c[r.grade] !== undefined) c[r.grade]++;
+    return c;
+  }
+
+  // the average accuracy of the moves that had a choice
+  function accuracy(id) {
+    let sum = 0;
+    let n = 0;
+    for (const r of ratings) {
+      if (!r || r.player !== id || r.grade === 'forced') continue;
+      sum += accuracyOf(r.loss);
+      n++;
+    }
+    return n ? sum / n : null;
+  }
+
+  // the moves worth a look: inaccuracies, mistakes and blunders
+  const keyMoments = () => ratings.flatMap((r, s) => (r && KEY_MOMENT.has(r.grade) ? [s] : []));
+
+  /////////////////////////
+  // parts
+  /////////////////////////
+
+  // the accuracy of every player; pick one to follow their moves
+  const players = h('div', { class: 'review-players' });
+  function drawPlayers() {
+    players.replaceChildren(...ids.map((id) => {
+      const a = status === 'done' ? accuracy(id) : null;
+      return tint(h('button', {
+        type: 'button', class: `review-player${id === viewing ? ' review-player-viewing' : ''}`,
+        'aria-pressed': id === viewing ? 'true' : 'false', title: `Show the hand of ${nameOf(id)}`,
+        onclick: () => ctx.onView?.(id),
+      },
+      h('span', { class: 'review-player-name' }, nameOf(id)),
+      h('span', { class: 'review-accuracy' }, a === null ? '…' : a.toFixed(1)),
+      h('span', { class: 'review-player-sub' }, id === replay.durak ? 'Durak' : 'accuracy')), id);
+    }));
+  }
+
+  // the Durak chance of every player right now, as one bar (the parts add up to 100%)
+  const meter = h('div', { class: 'review-meter', role: 'img' });
+  const legend = h('div', { class: 'analysis-legend' });
+  function drawMeter() {
+    const shown = hoverStep >= 0 ? hoverStep : step;
+    const c = chances[shown];
+    const total = c ? ids.reduce((sum, id) => sum + (c[id] ?? 0), 0) : 0;
+    meter.setAttribute('aria-label', c ? `Durak chance: ${ids.map((id) => `${nameOf(id)} ${pct(c[id] ?? 0)}`).join(', ')}` : 'Durak chance: not known yet');
+    meter.replaceChildren(...(c && total > 0 ? ids.filter((id) => (c[id] ?? 0) > 0).map((id) => {
+      const part = tint(h('span', { class: 'review-meter-part' }), id);
+      part.style.flexGrow = String(c[id]);
+      return part;
+    }) : [h('span', { class: 'review-meter-empty' })]));
+    legend.replaceChildren(
+      h('span', { class: 'analysis-legend-title' }, hoverStep >= 0 ? `Durak chance after move ${hoverStep}` : 'Durak chance'),
+      ...ids.map((id) => tint(h('span', { class: `analysis-key${id === viewing ? ' analysis-key-viewing' : ''}` },
+        h('span', { class: 'analysis-swatch' }),
+        h('span', { class: 'analysis-name' }, nameOf(id)),
+        h('b', {}, c ? pct(c[id] ?? 0) : '…')), id)));
   }
 
   function drawGraph() {
@@ -183,18 +293,20 @@ export function analysisPanel(ctx) {
       svg('line', { class: 'analysis-grid', x1: padL, x2: width - padR, y1: y(v), y2: y(v) }),
       svg('text', { class: 'analysis-tick', x: padL - 6, y: y(v), 'text-anchor': 'end', 'dominant-baseline': 'middle' }, pct(v)),
     ]);
-    const lines = ids.map((id) => {
+    // the player looked at is drawn last (on top) and a little stronger
+    const order = [...ids.filter((id) => id !== viewing), viewing];
+    const lines = order.map((id) => {
       const points = [];
       for (let s = 0; s < known; s++) if (chances[s]) points.push(`${x(s).toFixed(1)},${y(chances[s][id] ?? 0).toFixed(1)}`);
-      return svg('polyline', { class: 'analysis-line', points: points.join(' '), stroke: colorOf.get(id) });
+      return svg('polyline', { class: `analysis-line${id === viewing ? ' analysis-line-viewing' : ''}`, points: points.join(' '), stroke: colorOf.get(id) });
     });
-    // mistakes and blunders: a marker on the line of the player who made them
+    // inaccuracies, mistakes and blunders: a marker on the line of the player who made them
     const marks = [];
     ratings.forEach((r, s) => {
-      if (!r || (r.grade !== 'mistake' && r.grade !== 'blunder') || !chances[s]) return;
+      if (!r || !KEY_MOMENT.has(r.grade) || !chances[s]) return;
       marks.push(svg('circle', {
-        class: `analysis-mark analysis-mark-${r.grade}`, cx: x(s), cy: y(chances[s][r.player] ?? 0), r: r.grade === 'blunder' ? 5 : 4,
-        fill: colorOf.get(r.player),
+        class: `analysis-mark analysis-mark-${r.grade}`, cx: x(s), cy: y(chances[s][r.player] ?? 0),
+        r: r.grade === 'blunder' ? 5 : r.grade === 'mistake' ? 4 : 3,
       }));
     });
     const shown = hoverStep >= 0 ? hoverStep : step;
@@ -212,64 +324,121 @@ export function analysisPanel(ctx) {
     };
     const chart = svg('svg', { width, height, role: 'img', 'aria-label': 'Durak chance of every player after every move' },
       grid.flat(), lines, marks, hover, cursor, dots);
-    chart.addEventListener('pointermove', (event) => { hoverStep = stepAt(event); drawGraph(); drawLegend(); });
-    chart.addEventListener('pointerleave', () => { hoverStep = -1; drawGraph(); drawLegend(); });
+    chart.addEventListener('pointermove', (event) => { hoverStep = stepAt(event); drawGraph(); drawMeter(); });
+    chart.addEventListener('pointerleave', () => { hoverStep = -1; drawGraph(); drawMeter(); });
     chart.addEventListener('click', (event) => { hoverStep = -1; ctx.onSeek(stepAt(event)); });
     plot.replaceChildren(chart);
   }
 
-  const legend = h('div', { class: 'analysis-legend' });
-  function drawLegend() {
-    const shown = hoverStep >= 0 ? hoverStep : step;
-    const c = chances[shown];
-    legend.replaceChildren(...ids.map((id) => h('span', { class: `analysis-key${id === viewing ? ' analysis-key-viewing' : ''}` },
-      h('span', { class: 'analysis-swatch' }),
-      h('span', { class: 'analysis-name' }, nameOf(id)),
-      h('b', {}, c ? pct(c[id] ?? 0) : '…'))));
-    // CSP: no inline style attributes, the colour is set through the CSSOM
-    [...legend.querySelectorAll('.analysis-swatch')].forEach((swatch, i) => { swatch.style.background = colorOf.get(ids[i]); });
-    if (hoverStep >= 0) legend.append(h('span', { class: 'muted small' }, `after move ${hoverStep}`));
-  }
-
-  const verdict = h('p', { class: 'analysis-verdict small' });
-  function drawVerdict() {
+  // the coach: what the move on screen was worth, and what would have been better
+  const coach = h('div', { class: 'review-coach', 'aria-live': 'polite' });
+  function drawCoach() {
     const r = ratingOf(step);
     const prev = replay.steps[step - 1];
+    const moments = keyMoments();
+    const before = moments.filter((s) => s < step).pop();
+    const after = moments.find((s) => s > step);
+    const nav = status === 'done' ? h('div', { class: 'review-nav' },
+      moments.length ? h('button', {
+        type: 'button', class: 'btn btn-ghost btn-small', disabled: before === undefined,
+        title: 'The previous inaccuracy, mistake or blunder', onclick: () => ctx.onSeek(before),
+      }, '◀ Key moment') : null,
+      sheetButton,
+      moments.length ? h('button', {
+        type: 'button', class: 'btn btn-ghost btn-small', disabled: after === undefined,
+        title: 'The next inaccuracy, mistake or blunder', onclick: () => ctx.onSeek(after),
+      }, 'Key moment ▶') : null) : null;
+
+    let body;
     if (status === 'running' && step > 0 && ratings[step] === undefined) {
-      verdict.replaceChildren(h('span', { class: 'muted' }, 'Rating the moves…'));
-      return;
+      body = [h('p', { class: 'review-coach-text muted' }, 'Rating the moves…')];
+    } else if (!r || !prev) {
+      body = [h('p', { class: 'review-coach-text muted' }, step === 0
+        ? 'The cards are dealt. Step through the game, or jump to a key moment.'
+        : 'Nothing to rate here.')];
+    } else {
+      const info = GRADE_INFO[r.grade];
+      const was = chances[step - 1]?.[r.player];
+      const now = r.chance ?? chances[step]?.[r.player];
+      const change = was !== undefined && now !== undefined
+        ? h('p', { class: 'review-coach-chance' }, 'Durak chance ', h('b', {}, pct(was)), ' → ', h('b', {}, pct(now))) : null;
+      // within the noise of the estimate (Best move) another move is not called better
+      const better = r.best && r.grade !== 'best' && r.grade !== 'great'
+        ? h('p', { class: 'review-coach-better' }, icon('best', ' grade-icon-small'), ` Best was to ${moveWords(r.best, prev, r.player)} (${pct(r.bestChance)}).`)
+        : null;
+      body = [
+        h('div', { class: 'review-coach-head' },
+          icon(r.grade, ' grade-icon-large'),
+          h('p', { class: 'review-coach-title' }, h('b', {}, info.label), ' ', h('span', {}, `${nameOf(r.player)} ${moveShort(step)}`))),
+        change, better,
+      ];
     }
-    if (!r || !prev) {
-      verdict.replaceChildren(h('span', { class: 'muted' }, step === 0 ? 'Pick a move to see how good it was.' : 'Nothing to rate: there was no other choice.'));
-      return;
-    }
-    const grade = GRADES.find((g) => g.key === r.grade);
-    const parts = [
-      h('span', { class: `grade grade-${r.grade}` }, h('span', { 'aria-hidden': 'true' }, GRADE_MARK[r.grade]), ` ${grade.label}`),
-      ` ${nameOf(r.player)}: Durak chance ${pct(r.chance)} after this move.`,
-    ];
-    // within the noise of the estimate (Best move) another move is not called better
-    if (r.best && r.grade !== 'best') parts.push(` Better: ${moveWords(r.best, prev, r.player)} (${pct(r.bestChance)}).`);
-    verdict.replaceChildren(...parts);
+    coach.replaceChildren(...[...body, nav].filter(Boolean));
   }
 
-  const totals = h('p', { class: 'analysis-totals muted small' });
-  function drawTotals() {
-    if (status !== 'done') { totals.replaceChildren(); return; }
-    const counts = summary(viewing);
-    const words = { best: ['best', 'best'], good: ['good', 'good'], inaccuracy: ['inaccuracy', 'inaccuracies'],
-      mistake: ['mistake', 'mistakes'], blunder: ['blunder', 'blunders'] };
-    totals.replaceChildren(`${nameOf(viewing)}: `, ...GRADES.flatMap((g, i) => [
-      i ? ' · ' : '',
-      h('span', { class: `grade grade-${g.key}` }, h('span', { 'aria-hidden': 'true' }, GRADE_MARK[g.key])),
-      ` ${counts[g.key]} ${words[g.key][counts[g.key] === 1 ? 0 : 1]}`,
-    ]));
+  // all moves, by round, with their ratings; the one on screen is marked
+  const moveList = h('ol', { class: 'review-moves', 'aria-label': 'Moves' });
+  let listBuiltFor = -1;
+  let rows = [];
+  function drawMoves() {
+    const version = status === 'done' ? Infinity : finished;
+    if (listBuiltFor !== version) {
+      listBuiltFor = version;
+      rows = [];
+      const items = [];
+      for (let i = 1; i <= last; i++) {
+        if (roundOf[i] !== roundOf[i - 1]) items.push(h('li', { class: 'review-round', 'aria-hidden': 'true' }, `Round ${roundOf[i]}`));
+        const s = replay.steps[i];
+        const r = ratingOf(i);
+        const row = h('li', {},
+          h('button', { type: 'button', class: 'review-move', onclick: () => ctx.onSeek(i) },
+            h('span', { class: 'review-move-n' }, String(i)),
+            tint(h('span', { class: 'review-move-dot', 'aria-hidden': 'true' }), s.by),
+            h('span', { class: 'review-move-who' }, nameOf(s.by)),
+            h('span', { class: 'review-move-what' }, moveShort(i)),
+            r ? icon(r.grade, ' grade-icon-small') : h('span', { class: 'grade-icon-space' }),
+            r ? h('span', { class: 'sr-only' }, GRADE_INFO[r.grade].label) : null));
+        rows[i] = row;
+        items.push(row);
+      }
+      moveList.replaceChildren(...items);
+    }
+    rows.forEach((row, i) => row?.classList.toggle('review-move-current', i === step));
+    // the move on screen in the middle of the list (only the list scrolls, never the page)
+    const row = rows[step];
+    if (row && moveList.clientHeight) {
+      const top = row.offsetTop; // the list is positioned, so this is the row's place in it
+      moveList.scrollTop = top - (moveList.clientHeight - row.offsetHeight) / 2; // in the middle: the next moves show too
+    }
   }
+
+  // how many moves of each grade every player made
+  const table = h('div', { class: 'review-counts' });
+  function drawCounts() {
+    if (status !== 'done') { table.replaceChildren(); return; }
+    const all = new Map(ids.map((id) => [id, counts(id)]));
+    table.replaceChildren(h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, h('span', { class: 'sr-only' }, 'Grade')),
+        ...ids.map((id) => tint(h('th', { class: id === viewing ? 'review-counts-viewing' : '' }, nameOf(id)), id)))),
+      h('tbody', {}, GRADE_ORDER.map((g) => h('tr', {},
+        h('th', { scope: 'row' }, icon(g, ' grade-icon-small'), ` ${GRADE_INFO[g].label}`),
+        ...ids.map((id) => h('td', { class: `${id === viewing ? 'review-counts-viewing' : ''}${all.get(id)[g] ? '' : ' review-zero'}` },
+          String(all.get(id)[g]))))))));
+  }
+
+  /////////////////////////
+  // the whole panel
+  /////////////////////////
+
+  const sheetButton = h('button', { type: 'button', class: 'btn btn-secondary btn-small review-open', onclick: () => { sheetOpen = true; draw(); } }, 'Review');
+  const more = h('div', { class: 'review-more' });
 
   function draw() {
     if (status === 'idle') {
       el.replaceChildren(
-        h('p', { class: 'small' }, 'Durak chance after every move, and a rating of every move. The analysis sees all hands but not the deck; it plays each position out a few hundred times with simple bots, so the numbers are estimates.'),
+        h('h2', { class: 'review-title' }, 'Game review'),
+        h('p', { class: 'small' }, 'How accurate every player was, the Durak chance after every move, and a rating of every move. '
+          + 'The analysis sees all hands but not the deck; it plays each position out a few hundred times with simple bots, so the numbers are estimates.'),
         h('button', { type: 'button', class: 'btn btn-primary btn-small', onclick: start }, 'Analyse this game'));
       return;
     }
@@ -278,14 +447,27 @@ export function analysisPanel(ctx) {
       return;
     }
     const progress = status === 'running'
-      ? h('p', { class: 'analysis-progress muted small', role: 'status' },
-        `Analysing… ${Math.round((finished / progressTotal) * 100)}%`)
+      ? h('p', { class: 'analysis-progress muted small', role: 'status' }, `Analysing… ${Math.round((finished / progressTotal) * 100)}%`)
       : null;
-    el.replaceChildren(...[progress, legend, plot, verdict, totals].filter(Boolean));
-    drawLegend();
+    more.classList.toggle('review-sheet-open', sheetOpen);
+    more.replaceChildren(...[
+      h('div', { class: 'review-sheet-head' },
+        h('h2', { class: 'review-title' }, 'Game review'),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-small review-close', onclick: () => { sheetOpen = false; draw(); } }, 'Close')),
+      players,
+      moveList,
+      table,
+    ]);
+    el.replaceChildren(...[
+      h('div', { class: `review-top${progress ? ' review-top-busy' : ''}` }, h('h2', { class: 'review-title review-title-wide' }, 'Game review'), progress),
+      meter, legend, plot, coach, more,
+    ].filter(Boolean));
+    drawPlayers();
+    drawMeter();
     drawGraph();
-    drawVerdict();
-    drawTotals();
+    drawCoach();
+    drawMoves();
+    drawCounts();
   }
 
   return {

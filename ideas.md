@@ -85,7 +85,8 @@ Open decisions are tracked in the sections above. Each phase below says which de
 ### Phase 0 – Groundwork ✅ (mostly done)
 
 - [x] `OnePieceTheme` branch based on `origin/transition-to-web-app`.
-- [ ] Run locally (README "Play locally"): open 3 tabs at `http://localhost:42069`, and on a phone use `http://<your-ip>:42069`.
+- [x] Run locally (README "Play locally"): open 3 tabs at `http://localhost:42069`. Played on the laptop 2026-12-06, looks fine.
+- [ ] On a real phone: `http://<your-ip>:42069` (under WSL the phone needs a Windows port proxy: `netsh interface portproxy add v4tov4 listenport=42069 listenaddress=0.0.0.0 connectport=42069 connectaddress=<WSL ip>` plus a firewall rule).
 - [x] **Baseline screenshots** of every screen in all 3 themes, at desktop and phone width (done 2026-12-06 with headless Chrome and a mock server; still worth a check on a real phone):
   - home with the Play / History / Rankings / Friends / Profile tabs
   - player sheet dialog

@@ -108,16 +108,16 @@
   border: 2px solid #f5c400;
   box-shadow: 0 0 0 1px #000, 0 0 40px rgba(110, 200, 255, 0.25);
 }
-/* the Heart Pirates flag pinned to the corner */
+/* the Heart Pirates Jolly Roger, pinned to the corner like a badge */
 :root[data-theme='onepiece'] .screen.lobby .panel::after {
   content: '';
   position: absolute;
-  top: -24px;
+  top: -26px;
   right: -8px;
   width: 68px;
   height: 68px;
-  background: url('img/heart-jolly.svg') center / contain no-repeat;
-  transform: rotate(12deg);
+  background: url('img/heart-pirates.svg') center / contain no-repeat;
+  filter: drop-shadow(0 0 6px rgba(110, 200, 255, 0.35));
   pointer-events: none;
 }
 /* the room code as the sign over the operating room */

@@ -55,6 +55,7 @@ enum MessageType {
     // which friends are online: only between friends who both list each other (msg_handler.cpp)
     MESSAGETYPE_CLIENT_PRESENCE_EVENT, // Client to Server: my Durak Ranked friends (user ids)
     MESSAGETYPE_PRESENCE_UPDATE, // Server to Client: which of my friends are online, and what they do
+    MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT, // Client to Server: add / remove a bot, switch the room casual / ranked
     MESSAGETYPE_count // keep last
 };
 
@@ -142,6 +143,7 @@ struct PlayerUpdate : public Message {
     ClientID durak; // the playerid of the loser/durak
     std::string durak_name; // name of the durak, also when they already left the room (empty if none)
     std::set<ClientID> accounts; // players signed in with a Durak Ranked account (the others are guests)
+    std::set<ClientID> bots;     // players that are bots of the server (casual rooms only)
 };
 
 // contains the meta battle state info
@@ -407,6 +409,23 @@ struct PresenceUpdate : public Message {
         std::string status; // "online" (on the home screen), "room" (waiting in a room), "playing"
     };
     std::vector<Entry> friends;
+};
+
+// client -> server: change the room in the lobby (Room::edit in room.cpp)
+enum RoomEdit {
+    ROOMEDIT_ADD_BOT,    // a bot takes a free seat (casual rooms)
+    ROOMEDIT_REMOVE_BOT, // `player` is the bot
+    ROOMEDIT_CASUAL,     // the room becomes casual
+    ROOMEDIT_RANKED,     // the room becomes ranked (only without guests and bots)
+    ROOMEDIT_count
+};
+struct ClientRoomEditEvent : public Message {
+    ClientRoomEditEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    RoomEdit edit = ROOMEDIT_ADD_BOT;
+    ClientID player = 0;
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

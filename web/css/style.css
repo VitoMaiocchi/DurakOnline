@@ -1256,3 +1256,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .friends-online .open-room-text { display: grid; gap: 1px; }
 .friends-online .name-link { font-weight: 700; }
 .friend-invites .presence { margin-left: auto; margin-right: 8px; }
+
+/* ---------- bots and the room mode in the lobby ---------- */
+.room-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 4px; }
+.room-edit:empty { display: none; }
+.tag-bot { background: #2f3640; color: #ffffff; }

@@ -18,6 +18,7 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_BOT_DELETE_EVENT:
         case MESSAGETYPE_CLIENT_BOT_LIST_REQUEST:
         case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
+        case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
             return true;
         default:
             return false;
@@ -146,6 +147,9 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_PRESENCE_UPDATE:
             message = std::make_unique<PresenceUpdate>();
+        break;
+        case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
+            message = std::make_unique<ClientRoomEditEvent>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -320,6 +324,10 @@ void PlayerUpdate::getContent(rapidjson::Value &content, Allocator &allocator) c
     rapidjson::Value accountsJson(rapidjson::kArrayType);
     for(const auto id : accounts) accountsJson.PushBack(id, allocator);
     content.AddMember("accounts", accountsJson, allocator);
+
+    rapidjson::Value botsJson(rapidjson::kArrayType);
+    for(const auto id : bots) botsJson.PushBack(id, allocator);
+    content.AddMember("bots", botsJson, allocator);
 };
 
 void PlayerUpdate::fromJson(const rapidjson::Value& obj) {
@@ -762,5 +770,22 @@ void PresenceUpdate::fromJson(const rapidjson::Value& obj) {
     friends.clear();
     for(const auto& item : obj["friends"].GetArray()) {
         friends.push_back(Entry{item["user_id"].GetString(), item["status"].GetString()});
+    }
+}
+
+ClientRoomEditEvent::ClientRoomEditEvent() {messageType = MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT;}
+void ClientRoomEditEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("edit", static_cast<unsigned>(edit), allocator);
+    content.AddMember("player", player, allocator);
+}
+void ClientRoomEditEvent::fromJson(const rapidjson::Value& obj) {
+    if(!obj.HasMember("edit") || !obj["edit"].IsUint() || obj["edit"].GetUint() >= ROOMEDIT_count) {
+        throw std::runtime_error("'edit' missing or invalid");
+    }
+    edit = static_cast<RoomEdit>(obj["edit"].GetUint());
+    player = 0;
+    if(obj.HasMember("player")) {
+        if(!obj["player"].IsUint()) throw std::runtime_error("'player' is not an unsigned int");
+        player = obj["player"].GetUint();
     }
 }

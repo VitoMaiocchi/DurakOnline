@@ -561,6 +561,10 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             handleBotListRequest(client);
             break;
 
+        case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
+            if(room) room->edit(client, *dynamic_cast<ClientRoomEditEvent*>(msg_r.get()));
+            break;
+
         case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
             handlePresence(client, *dynamic_cast<ClientPresenceEvent*>(msg_r.get()));
             break;

@@ -1,6 +1,6 @@
 import { Connection } from './connection.js';
 import {
-  MessageType, GameState, ClientAction, SLOT_COUNT,
+  MessageType, GameState, ClientAction, RoomEdit, SLOT_COUNT,
   cardImage, trumpImage, cardLabel, suitLabel, cardSuit, cardRank,
   outgoing, numberKeyedMap,
 } from './protocol.js';
@@ -51,6 +51,7 @@ const state = {
   doneMarks: new Map(),
   players: new Map(),        // id -> name
   accounts: new Set(),       // ids of players signed in with a Durak Ranked account
+  bots: new Set(),           // ids of players that are bots of the server
   ready: new Set(),
   offline: new Set(),
   durak: 0,
@@ -149,7 +150,7 @@ onFriendsChanged(() => { forgetFriends(); render(); }); // loaded again with the
 function resetToLogin() {
   Object.assign(state, {
     screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, openRoom: false, players: new Map(), ready: new Set(),
-    offline: new Set(), durak: 0, durakName: '', accounts: new Set(), lastReplay: '',
+    offline: new Set(), durak: 0, durakName: '', accounts: new Set(), bots: new Set(), lastReplay: '',
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
     chatLog: [],
@@ -380,6 +381,7 @@ function handleMessage({ message_type: type, content: c }) {
       state.durak = c.durak ?? 0;
       state.durakName = typeof c.durak_name === 'string' ? c.durak_name : '';
       state.accounts = new Set(Array.isArray(c.accounts) ? c.accounts : []);
+      state.bots = new Set(Array.isArray(c.bots) ? c.bots : []);
       break;
 
     case MessageType.READY_UPDATE:
@@ -1337,16 +1339,48 @@ function buildLobby() {
     [...state.players].map(([id, name]) => h('li', { class: 'player-row', 'data-player': id },
       avatar(name),
       h('span', { class: 'player-name' }, name, id === me ? h('span', { class: 'muted' }, ' (you)') : null),
-      state.account.available
+      state.bots.has(id) ? h('span', { class: 'tag tag-bot', title: 'A bot of the server' }, 'bot')
+        : state.account.available
         ? (state.accounts.has(id)
           ? h('span', { class: 'tag tag-account', title: 'Signed in with a Durak Ranked account' }, '✓ account')
           : h('span', { class: 'tag', title: 'Not signed in' }, 'guest'))
         : null,
       state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null,
-      h('span', { class: state.ready.has(id) ? 'tag tag-ok' : 'tag' }, state.ready.has(id) ? 'ready' : 'not ready'))));
+      h('span', { class: state.ready.has(id) ? 'tag tag-ok' : 'tag' }, state.ready.has(id) ? 'ready' : 'not ready'),
+      state.bots.has(id)
+        ? h('button', {
+          type: 'button', class: 'btn btn-ghost btn-small', title: `Remove ${name} from the room`,
+          onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_BOT, id)),
+        }, 'Remove')
+        : null)));
+
+  // the room: bots (casual only) and switching between casual and ranked
+  const full = count >= state.maxPlayers;
+  const everyoneSignedIn = [...state.players.keys()].every((id) => state.accounts.has(id));
+  const roomButtons = h('div', { class: 'room-edit' },
+    !state.rankedRoom
+      ? h('button', {
+        type: 'button', class: 'btn btn-secondary btn-small', disabled: full,
+        title: full ? 'The room is full' : 'A bot of the server takes a free seat',
+        onclick: () => send(outgoing.roomEdit(RoomEdit.ADD_BOT)),
+      }, '+ Add bot')
+      : null,
+    state.rankedRoom
+      ? h('button', {
+        type: 'button', class: 'btn btn-ghost btn-small',
+        title: 'Casual games do not count for the rating; guests and bots can join',
+        onclick: () => send(outgoing.roomEdit(RoomEdit.CASUAL)),
+      }, 'Switch to casual')
+      : (state.account.available && everyoneSignedIn && state.bots.size === 0
+        ? h('button', {
+          type: 'button', class: 'btn btn-ghost btn-small', title: 'Ranked games count for the Durak Ranked rating',
+          onclick: () => send(outgoing.roomEdit(RoomEdit.RANKED)),
+        }, 'Switch to ranked')
+        : null),
+    state.rankedRoom ? h('span', { class: 'muted small' }, 'Bots can play in casual rooms.') : null);
 
   let hint;
-  if (count < 3) hint = `Waiting for players: ${count} of at least 3.`;
+  if (count < 3) hint = `Waiting for players: ${count} of at least 3.${state.rankedRoom ? '' : ' Or add a bot.'}`;
   else if (!everyoneReady) hint = 'The game starts as soon as everyone is ready.';
   else hint = 'Starting…';
 
@@ -1362,6 +1396,7 @@ function buildLobby() {
           h('button', { type: 'button', class: 'btn btn-secondary', onclick: copyInvite }, 'Copy invite link'),
           leaveButton())),
       list,
+      roomButtons,
       chatBox(),
       h('p', { class: 'muted' }, hint),
       lobbyFriends(),

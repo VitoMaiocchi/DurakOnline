@@ -867,7 +867,10 @@ void openSocket(uint port) {
     openSocket(config);
 }
 
-bool sendMessage(std::unique_ptr<Message> message, ClientID id) {
+// messages held back while a server bot tries a move (see holdMessages in network.hpp)
+thread_local std::vector<std::pair<ClientID, std::string>>* held_messages = nullptr;
+
+bool sendJson(ClientID id, const std::string& json) {
     ConnPtr c;
     {
         std::lock_guard<std::mutex> lock(state_mut);
@@ -875,9 +878,28 @@ bool sendMessage(std::unique_ptr<Message> message, ClientID id) {
         if(it == sessions.end() || !it->second.conn) return false;
         c = it->second.conn;
     }
-    const std::string json = message->toJson();
     if(cfg.debug_log) std::cout << "(network debug) SENDING to " << id << ": " << json << std::endl;
     return sendFrame(*c, OP_TEXT, json);
+}
+
+void holdMessages() {
+    if(!held_messages) held_messages = new std::vector<std::pair<ClientID, std::string>>();
+}
+
+void releaseMessages(bool deliver) {
+    std::vector<std::pair<ClientID, std::string>>* held = held_messages;
+    held_messages = nullptr;
+    if(!held) return;
+    if(deliver) for(const auto& [id, json] : *held) sendJson(id, json);
+    delete held;
+}
+
+bool sendMessage(std::unique_ptr<Message> message, ClientID id) {
+    if(held_messages) {
+        held_messages->emplace_back(id, message->toJson());
+        return true;
+    }
+    return sendJson(id, message->toJson());
 }
 
 void injectMessage(ClientID id, std::unique_ptr<Message> message) {

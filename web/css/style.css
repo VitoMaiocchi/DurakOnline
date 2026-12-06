@@ -1252,6 +1252,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .presence-playing .presence-dot { background: #f0a020; }   /* busy: in a game */
 .friend-list { display: flex; flex-direction: column; gap: 8px; }
 .friend-list .friend-online { order: -1; }                  /* online friends first */
+.friends-online { margin: 16px 0 20px; }                    /* above the invite code */
 .friends-online .open-room-text { display: grid; gap: 1px; }
 .friends-online .name-link { font-weight: 700; }
 .friend-invites .presence { margin-left: auto; margin-right: 8px; }

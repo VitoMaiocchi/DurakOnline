@@ -1,0 +1,368 @@
+// The bot arena's tournament service. Runs in its own container without network (see
+// deploy/docker-compose.tunnel.yml): it reads the uploaded bots, lets them play against each other
+// and the example bots, and writes the results for the game server to show.
+//
+//   BOTS_DIR   the uploaded bots, read only: <id>/bot.js + <id>/meta.json (written by Server/src/bots.cpp)
+//   ARENA_DIR  results: leaderboard.json (public), reports/<id>.json (only for the owner), state.json
+//
+// Tables have 4 seats. The bot with the fewest games gets a seat, the others are drawn from all
+// bots. Every deal is played 4 times, each bot once in every seat, so the cards decide nothing.
+// The score is how often a bot is the Durak (lower is better). A new upload starts from zero.
+//
+// Every uploaded bot runs in its own process (bot-host.mjs) under Node's permission model, gets
+// its code over IPC, and is killed if it thinks longer than MOVE_LIMIT_MS on one move (it then
+// loses that game). Run locally: BOTS_DIR=... ARENA_DIR=... node arena/main.mjs
+
+import { fork } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { playGame } from '../web/js/arena/bot-api.js';
+import { seeded } from '../web/js/analysis.js';
+import randomBot from '../web/js/arena/bots/random.js';
+import simpleBot from '../web/js/arena/bots/simple.js';
+
+const BOTS_DIR = process.env.BOTS_DIR ?? '/data/bots';
+const ARENA_DIR = process.env.ARENA_DIR ?? '/data/arena';
+const HOST = join(dirname(fileURLToPath(import.meta.url)), 'bot-host.mjs');
+
+const SEATS = 4;
+const MOVE_LIMIT_MS = 300;      // one move; a slower bot is stopped and loses the game
+const LOAD_LIMIT_MS = 3000;
+const MIN_RANKED_GAMES = 200;   // fewer games: listed, but without a rank
+const MAX_HOSTS = 8;            // bot processes kept running (the least recently used one is stopped)
+const WRITE_EVERY_MS = 10_000;
+const IDLE_SLEEP_MS = 5_000;    // no uploaded bot yet: look again later
+const RESCAN_EVERY_MS = 15_000;
+const MAX_LOGS = 40;
+const MAX_ERRORS = 5;
+
+const HOUSE = [
+  { id: 'house-simple', name: 'Simple', owner: 'Example', decide: simpleBot },
+  { id: 'house-random', name: 'Random', owner: 'Example', decide: randomBot },
+];
+
+// an error for the report: only the text (a stack trace would show this file, not the bot)
+const plainError = (text) => {
+  const error = new Error(text);
+  error.stack = text;
+  return error;
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const log = (...args) => console.log(new Date().toISOString(), ...args);
+
+/////////////////////////
+// files
+/////////////////////////
+
+function writeJson(path, data) {
+  const temp = `${path}.tmp`;
+  writeFileSync(temp, JSON.stringify(data));
+  renameSync(temp, path);
+}
+
+function readJson(path, fallback) {
+  try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return fallback; }
+}
+
+// the uploaded bots: [{ id, name, owner, version, code }]
+function scanBots() {
+  const bots = [];
+  let entries = [];
+  try { entries = readdirSync(BOTS_DIR, { withFileTypes: true }); } catch { return bots; }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !/^[0-9a-f]{16}$/.test(entry.name)) continue;
+    const meta = readJson(join(BOTS_DIR, entry.name, 'meta.json'), null);
+    if (!meta || meta.id !== entry.name) continue;
+    let code;
+    try { code = readFileSync(join(BOTS_DIR, entry.name, 'bot.js'), 'utf8'); } catch { continue; }
+    if (code.length > 64 * 1024) continue;
+    const version = createHash('sha256').update(meta.uploaded_at).update(code).digest('hex').slice(0, 16);
+    bots.push({ id: meta.id, name: String(meta.name).slice(0, 24), owner: String(meta.owner_name).slice(0, 40), version, code });
+  }
+  return bots;
+}
+
+/////////////////////////
+// results
+/////////////////////////
+
+const state = readJson(join(ARENA_DIR, 'state.json'), { deal: 0, bots: {} });
+state.deal ??= 0;
+state.bots ??= {};
+
+function statsOf(id, version) {
+  let s = state.bots[id];
+  if (!s || s.version !== version) {
+    s = state.bots[id] = {
+      version, games: 0, durak: 0, unfinished: 0, decisions: 0, thinkMs: 0, maxMs: 0, illegal: 0, timeouts: 0,
+      errors: [], logs: [], loadError: '', updatedAt: new Date().toISOString(),
+    };
+  }
+  return s;
+}
+
+const rate = (s) => (s.games ? s.durak / s.games : 0);
+const margin = (s) => (s.games ? 1.96 * Math.sqrt(Math.max(rate(s) * (1 - rate(s)), 0.0025) / s.games) : 1);
+
+function writeResults(uploaded) {
+  const entries = [
+    ...uploaded.map((b) => ({ bot: b, s: statsOf(b.id, b.version), house: false })),
+    ...HOUSE.map((b) => ({ bot: b, s: statsOf(b.id, 'house'), house: true })),
+  ];
+  const ranked = entries.filter((e) => e.s.games >= MIN_RANKED_GAMES && !e.s.loadError).sort((a, b) => rate(a.s) - rate(b.s));
+  const rankOf = new Map(ranked.map((e, i) => [e.bot.id, i + 1]));
+  const now = new Date().toISOString();
+
+  const board = entries
+    .filter((e) => !e.s.loadError)
+    .map((e) => ({
+      rank: rankOf.get(e.bot.id) ?? null,
+      name: e.bot.name,
+      owner: e.bot.owner,
+      example: e.house,
+      games: e.s.games,
+      durak_rate: Math.round(rate(e.s) * 10000) / 10000,
+      margin: Math.round(margin(e.s) * 10000) / 10000,
+      avg_ms: e.s.decisions ? Math.round((e.s.thinkMs / e.s.decisions) * 100) / 100 : 0,
+    }))
+    .sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || b.games - a.games);
+  writeJson(join(ARENA_DIR, 'leaderboard.json'), { updated_at: now, min_games: MIN_RANKED_GAMES, seats: SEATS, bots: board });
+
+  mkdirSync(join(ARENA_DIR, 'reports'), { recursive: true });
+  const live = new Set(uploaded.map((b) => b.id));
+  for (const { bot, s, house } of entries) {
+    if (house) continue;
+    writeJson(join(ARENA_DIR, 'reports', `${bot.id}.json`), {
+      updated_at: now,
+      status: s.loadError ? 'error' : s.games >= MIN_RANKED_GAMES ? 'ranked' : 'playing',
+      load_error: s.loadError,
+      rank: rankOf.get(bot.id) ?? null,
+      ranked_bots: ranked.length,
+      games: s.games,
+      durak_rate: rate(s),
+      margin: margin(s),
+      unfinished: s.unfinished,
+      decisions: s.decisions,
+      avg_ms: s.decisions ? s.thinkMs / s.decisions : 0,
+      max_ms: s.maxMs,
+      illegal: s.illegal,
+      timeouts: s.timeouts,
+      errors: s.errors,
+      logs: s.logs,
+    });
+  }
+  // reports and results of deleted bots
+  for (const name of readdirSync(join(ARENA_DIR, 'reports'))) {
+    const id = name.replace(/\.json$/, '');
+    if (!live.has(id)) rmSync(join(ARENA_DIR, 'reports', name), { force: true });
+  }
+  for (const id of Object.keys(state.bots)) if (!live.has(id) && !id.startsWith('house-')) delete state.bots[id];
+  writeJson(join(ARENA_DIR, 'state.json'), state);
+}
+
+/////////////////////////
+// bot processes
+/////////////////////////
+
+class Host {
+  constructor(bot) {
+    this.bot = bot;
+    this.pending = new Map();
+    this.nextId = 1;
+    this.dead = false;
+    this.child = fork(HOST, [], {
+      execArgv: ['--permission', '--max-old-space-size=128', '--stack-size=2048'],
+      env: {},
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      serialization: 'json',
+    });
+    this.child.on('message', (message) => this.receive(message));
+    this.child.on('exit', () => this.fail('The bot process ended.'));
+    this.child.on('error', () => this.fail('The bot process could not run.'));
+  }
+
+  receive(message) {
+    if (message?.logs) {
+      const s = statsOf(this.bot.id, this.bot.version);
+      for (const line of message.logs) if (s.logs.length < MAX_LOGS) s.logs.push(String(line).slice(0, 300));
+    }
+    const waiting = this.pending.get(message?.id ?? 0);
+    if (!waiting) return;
+    this.pending.delete(message.id ?? 0);
+    waiting(message);
+  }
+
+  request(message, limitMs) {
+    if (this.dead) return Promise.resolve({ type: 'error', message: 'The bot process ended.' });
+    const id = message.type === 'load' ? 0 : this.nextId++;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        this.stop();
+        resolve({ type: 'timeout' });
+      }, limitMs);
+      this.pending.set(id, (answer) => { clearTimeout(timer); resolve(answer); });
+      this.child.send({ ...message, id });
+    });
+  }
+
+  load() { return this.request({ type: 'load', code: this.bot.code }, LOAD_LIMIT_MS); }
+
+  fail(text) {
+    this.dead = true;
+    for (const resolve of this.pending.values()) resolve({ type: 'error', message: text });
+    this.pending.clear();
+  }
+
+  stop() {
+    this.dead = true;
+    try { this.child.kill('SIGKILL'); } catch { /* already gone */ }
+  }
+}
+
+const hosts = new Map(); // bot id -> Host (the most recently used last)
+
+async function hostFor(bot) {
+  let host = hosts.get(bot.id);
+  if (host && (host.dead || host.bot.version !== bot.version)) {
+    host.stop();
+    hosts.delete(bot.id);
+    host = null;
+  }
+  if (host) {
+    hosts.delete(bot.id);
+    hosts.set(bot.id, host);
+    return host;
+  }
+  while (hosts.size >= MAX_HOSTS) {
+    const [oldId, old] = hosts.entries().next().value;
+    old.stop();
+    hosts.delete(oldId);
+  }
+  host = new Host(bot);
+  const answer = await host.load();
+  if (answer.type !== 'loaded') {
+    host.stop();
+    const s = statsOf(bot.id, bot.version);
+    s.loadError = answer.type === 'timeout' ? 'Loading the bot took too long.' : String(answer.message ?? 'The bot could not be loaded.');
+    return null;
+  }
+  hosts.set(bot.id, host);
+  return host;
+}
+
+/////////////////////////
+// tables
+/////////////////////////
+
+function pickTable(uploaded) {
+  const pool = [
+    ...uploaded.filter((b) => !statsOf(b.id, b.version).loadError).map((b) => ({ ...b, stats: statsOf(b.id, b.version) })),
+    ...HOUSE.map((b) => ({ ...b, version: 'house', stats: statsOf(b.id, 'house') })),
+  ];
+  // the bot with the fewest games, then others at random; only the example bots may sit twice
+  const focus = pool.reduce((a, b) => (b.stats.games < a.stats.games ? b : a));
+  const table = [focus];
+  const others = pool.filter((b) => b.id !== focus.id).sort(() => Math.random() - 0.5);
+  for (const bot of others) if (table.length < SEATS) table.push(bot);
+  while (table.length < SEATS) {
+    const house = HOUSE[table.length % HOUSE.length];
+    table.push({ ...house, version: 'house', stats: statsOf(house.id, 'house') });
+  }
+  return table;
+}
+
+async function playDeal(table) {
+  // a decide function per bot: the example bots run here, uploaded bots in their own process
+  const timedOut = new Set();
+  const deciders = new Map();
+  for (const bot of table) {
+    if (deciders.has(bot.id)) continue;
+    if (bot.decide) { deciders.set(bot.id, bot.decide); continue; }
+    const host = await hostFor(bot);
+    if (!host) return false; // could not be loaded: reported, left out from now on
+    deciders.set(bot.id, async (view) => {
+      if (timedOut.has(bot.id)) throw plainError('(no more moves in this game after the timeout)');
+      const current = await hostFor(bot);
+      if (!current) throw plainError('The bot could not be loaded.');
+      const answer = await current.request({ type: 'decide', view }, MOVE_LIMIT_MS);
+      if (answer.type === 'move') return answer.move;
+      if (answer.type === 'timeout') {
+        timedOut.add(bot.id);
+        throw plainError(`Timeout: the bot thought longer than ${MOVE_LIMIT_MS} ms on one move and lost the game.`);
+      }
+      throw plainError(answer.message ?? 'error');
+    });
+  }
+
+  const seed = ++state.deal;
+  for (let rotation = 0; rotation < SEATS; rotation++) {
+    timedOut.clear();
+    const seats = table.map((_, i) => {
+      const bot = table[(i + rotation) % SEATS];
+      return { id: i + 1, bot, decide: deciders.get(bot.id) };
+    });
+    const game = await playGame({ seats, random: seeded(seed * 7919) });
+    for (const seat of seats) {
+      const s = seat.bot.stats;
+      const g = game.stats.get(seat.id);
+      // a bot that timed out loses the game, whatever happened afterwards
+      const lost = timedOut.has(seat.bot.id) ? true : game.durak === seat.id;
+      s.games++;
+      if (lost) s.durak++;
+      if (game.durak < 0) s.unfinished++;
+      if (timedOut.has(seat.bot.id)) s.timeouts++;
+      s.decisions += g.decisions;
+      s.thinkMs += g.thinkMs;
+      s.maxMs = Math.max(s.maxMs, Math.round(g.maxMs));
+      s.illegal += g.illegal;
+      for (const e of g.errors) if (s.errors.length < MAX_ERRORS && !s.errors.includes(e)) s.errors.push(e);
+    }
+  }
+  return true;
+}
+
+/////////////////////////
+// main loop
+/////////////////////////
+
+mkdirSync(ARENA_DIR, { recursive: true });
+log(`arena: bots from ${BOTS_DIR}, results to ${ARENA_DIR}`);
+let uploaded = scanBots();
+let lastScan = Date.now();
+let lastWrite = 0;
+writeResults(uploaded);
+
+// docker stop: keep the results of the last few seconds
+process.on('SIGTERM', () => {
+  for (const host of hosts.values()) host.stop();
+  if (existsSync(ARENA_DIR)) writeResults(uploaded);
+  process.exit(0);
+});
+
+for (;;) {
+  if (Date.now() - lastScan > RESCAN_EVERY_MS) {
+    uploaded = scanBots();
+    lastScan = Date.now();
+  }
+  if (!uploaded.some((b) => !statsOf(b.id, b.version).loadError)) {
+    if (Date.now() - lastWrite > WRITE_EVERY_MS) { writeResults(uploaded); lastWrite = Date.now(); }
+    await sleep(IDLE_SLEEP_MS);
+    lastScan = 0;
+    continue;
+  }
+  try {
+    await playDeal(pickTable(uploaded));
+  } catch (error) {
+    log('arena: a deal failed:', error?.message ?? error);
+    await sleep(1000);
+  }
+  if (Date.now() - lastWrite > WRITE_EVERY_MS) {
+    writeResults(uploaded);
+    lastWrite = Date.now();
+  }
+}
+

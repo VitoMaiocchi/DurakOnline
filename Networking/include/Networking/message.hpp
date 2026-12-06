@@ -47,6 +47,11 @@ enum MessageType {
     // chat in the room (shown as speech bubbles)
     MESSAGETYPE_CLIENT_CHAT_EVENT, // Client to Server: say something to the players in my room
     MESSAGETYPE_CHAT_NOTIFY, // Server to Client: a player in the room said something
+    // the bot arena: signed-in players upload their own Durak bots (Server/include/bots.hpp)
+    MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT, // Client to Server: upload (or replace) one of my bots
+    MESSAGETYPE_CLIENT_BOT_DELETE_EVENT, // Client to Server: delete one of my bots
+    MESSAGETYPE_CLIENT_BOT_LIST_REQUEST, // Client to Server: send me my bots and their reports
+    MESSAGETYPE_BOT_LIST_UPDATE, // Server to Client: my bots and their reports
     MESSAGETYPE_count // keep last
 };
 
@@ -56,6 +61,8 @@ constexpr size_t MAX_ROOM_CODE_BYTES = 16;
 constexpr size_t MAX_CARDS_PER_PLAY = 6;
 constexpr size_t MAX_ACCESS_TOKEN_BYTES = 4096; // Supabase access tokens (JWT) are ~1 KB
 constexpr size_t MAX_CHAT_BYTES = 512;      // raw limit, the server additionally enforces 1..120 characters
+constexpr size_t MAX_BOT_NAME_BYTES = 64;   // raw limit, the server additionally enforces 1..24 characters
+constexpr size_t MAX_BOT_CODE_BYTES = 64 * 1024;
 
 typedef rapidjson::MemoryPoolAllocator<rapidjson::CrtAllocator> Allocator;
 
@@ -332,6 +339,47 @@ struct ChatNotify : public Message {
 
     ClientID player = 0;
     std::string text;
+};
+
+// client -> server: upload one of my bots (the same name replaces it)
+struct ClientBotUploadEvent : public Message {
+    ClientBotUploadEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string name;
+    std::string code;
+};
+
+// client -> server: delete one of my bots
+struct ClientBotDeleteEvent : public Message {
+    ClientBotDeleteEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string name;
+};
+
+// client -> server: send me my bots
+struct ClientBotListRequest : public Message {
+    ClientBotListRequest();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+};
+
+// server -> client: the bots of the signed-in player, with the arena's report of each
+struct BotListUpdate : public Message {
+    BotListUpdate();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    struct Entry {
+        std::string name;
+        std::string uploaded_at; // UTC, ISO 8601
+        std::string report;      // the arena's report as JSON text, empty while the bot waits for its games
+    };
+    std::vector<Entry> bots;
+    unsigned int max_bots = 0;
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

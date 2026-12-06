@@ -14,6 +14,9 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_INVITE_EVENT:
         case MESSAGETYPE_CLIENT_ROOM_LIST_REQUEST:
         case MESSAGETYPE_CLIENT_CHAT_EVENT:
+        case MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT:
+        case MESSAGETYPE_CLIENT_BOT_DELETE_EVENT:
+        case MESSAGETYPE_CLIENT_BOT_LIST_REQUEST:
             return true;
         default:
             return false;
@@ -124,6 +127,18 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_CHAT_NOTIFY:
             message = std::make_unique<ChatNotify>();
+        break;
+        case MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT:
+            message = std::make_unique<ClientBotUploadEvent>();
+        break;
+        case MESSAGETYPE_CLIENT_BOT_DELETE_EVENT:
+            message = std::make_unique<ClientBotDeleteEvent>();
+        break;
+        case MESSAGETYPE_CLIENT_BOT_LIST_REQUEST:
+            message = std::make_unique<ClientBotListRequest>();
+        break;
+        case MESSAGETYPE_BOT_LIST_UPDATE:
+            message = std::make_unique<BotListUpdate>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -643,4 +658,55 @@ void ChatNotify::getContent(rapidjson::Value &content, Allocator &allocator) con
 void ChatNotify::fromJson(const rapidjson::Value& obj) {
     player = obj["player"].GetUint();
     text = obj["text"].GetString();
+}
+
+namespace {
+    std::string boundedString(const rapidjson::Value& obj, const char* key, size_t max_bytes) {
+        if(!obj.HasMember(key) || !obj[key].IsString()) throw std::runtime_error(std::string("'") + key + "' missing or not a string");
+        if(obj[key].GetStringLength() > max_bytes) throw std::runtime_error(std::string("'") + key + "' too long");
+        return std::string(obj[key].GetString(), obj[key].GetStringLength());
+    }
+}
+
+ClientBotUploadEvent::ClientBotUploadEvent() {messageType = MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT;}
+void ClientBotUploadEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("name", rapidjson::Value(name.c_str(), allocator), allocator);
+    content.AddMember("code", rapidjson::Value(code.c_str(), allocator), allocator);
+}
+void ClientBotUploadEvent::fromJson(const rapidjson::Value& obj) {
+    name = boundedString(obj, "name", MAX_BOT_NAME_BYTES);
+    code = boundedString(obj, "code", MAX_BOT_CODE_BYTES);
+}
+
+ClientBotDeleteEvent::ClientBotDeleteEvent() {messageType = MESSAGETYPE_CLIENT_BOT_DELETE_EVENT;}
+void ClientBotDeleteEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("name", rapidjson::Value(name.c_str(), allocator), allocator);
+}
+void ClientBotDeleteEvent::fromJson(const rapidjson::Value& obj) {
+    name = boundedString(obj, "name", MAX_BOT_NAME_BYTES);
+}
+
+ClientBotListRequest::ClientBotListRequest() {messageType = MESSAGETYPE_CLIENT_BOT_LIST_REQUEST;}
+void ClientBotListRequest::getContent(rapidjson::Value &, Allocator &) const {}
+void ClientBotListRequest::fromJson(const rapidjson::Value&) {}
+
+BotListUpdate::BotListUpdate() {messageType = MESSAGETYPE_BOT_LIST_UPDATE;}
+void BotListUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    rapidjson::Value list(rapidjson::kArrayType);
+    for(const Entry& entry : bots) {
+        rapidjson::Value item(rapidjson::kObjectType);
+        item.AddMember("name", rapidjson::Value(entry.name.c_str(), allocator), allocator);
+        item.AddMember("uploaded_at", rapidjson::Value(entry.uploaded_at.c_str(), allocator), allocator);
+        item.AddMember("report", rapidjson::Value(entry.report.c_str(), allocator), allocator);
+        list.PushBack(item, allocator);
+    }
+    content.AddMember("bots", list, allocator);
+    content.AddMember("max_bots", max_bots, allocator);
+}
+void BotListUpdate::fromJson(const rapidjson::Value& obj) {
+    bots.clear();
+    for(const auto& item : obj["bots"].GetArray()) {
+        bots.push_back(Entry{item["name"].GetString(), item["uploaded_at"].GetString(), item["report"].GetString()});
+    }
+    max_bots = obj["max_bots"].GetUint();
 }

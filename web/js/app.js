@@ -12,6 +12,7 @@ import { markScreen } from './screen-marks.js';
 import { h } from './dom.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId } from './replay.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
+import { arenaTab, receiveBotList } from './arena-tab.js';
 import {
   loadAccountConfig, accountsAvailable, signupUrl, hasStoredSession,
   signIn, signOut, freshAccessToken, forgetSession,
@@ -397,6 +398,10 @@ function handleMessage({ message_type: type, content: c }) {
     case MessageType.INVITE_NOTIFY:
       receiveInvite(c);
       return; // renders itself once the friendship is checked
+
+    case MessageType.BOT_LIST_UPDATE:
+      receiveBotList(c);
+      return; // the Bots tab draws itself
 
     case MessageType.AVAILABLE_ACTION_UPDATE:
       state.actions = { ok: !!c.ok, pick_up: !!c.pick_up, pass_on: !!c.pass_on };
@@ -1131,12 +1136,13 @@ function buildLogin() {
 
 // Home screen: Play (create / join a room) and the Durak Ranked tabs. The tabs are only shown when
 // this server has Durak Ranked accounts switched on; their pages need a signed-in player.
-const TABS = [ // the order of Durak Ranked: Home, History, Rankings, Friends, Profile
+const TABS = [ // the order of Durak Ranked: Home, History, Rankings, Friends, Profile; then the bot arena (only here)
   { id: 'play', label: 'Play' },
   { id: 'history', label: 'History', build: historyTab, signedOut: 'your game history' },
   { id: 'rankings', label: 'Rankings', build: rankingsTab, signedOut: 'the rankings' },
   { id: 'friends', label: 'Friends', build: friendsTab, signedOut: 'your friends' },
   { id: 'profile', label: 'Profile', build: profileTab, signedOut: 'your ratings and rating chart' },
+  { id: 'bots', label: 'Bots', build: arenaTab, signedOut: 'the bot arena' },
 ];
 
 function buildHome() {
@@ -1217,8 +1223,13 @@ function buildHome() {
       const signedIn = state.account.signedIn;
       if (state.tab !== shownTab || (state.tab !== 'play' && signedIn !== shownSignedIn)) {
         const tab = TABS.find((t) => t.id === state.tab);
+        // on narrow phones the tab bar scrolls sideways: keep the open tab in view (only the bar moves)
+        const bar = tabBar.getBoundingClientRect();
+        const box = buttons[TABS.indexOf(tab)].getBoundingClientRect();
+        if (box.right > bar.right) tabBar.scrollLeft += box.right - bar.right + 4;
+        else if (box.left < bar.left) tabBar.scrollLeft -= bar.left - box.left + 4;
         if (tab.id === 'play') content.replaceChildren(loginView.root);
-        else content.replaceChildren(signedIn ? tab.build({ toast }) : signedOutPage(tab));
+        else content.replaceChildren(signedIn ? tab.build({ toast, send }) : signedOutPage(tab));
         shownTab = state.tab;
         shownSignedIn = signedIn;
       }

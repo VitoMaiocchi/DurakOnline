@@ -248,7 +248,8 @@ export function analysisPanel(ctx) {
       h('span', { class: `grade grade-${r.grade}` }, h('span', { 'aria-hidden': 'true' }, GRADE_MARK[r.grade]), ` ${grade.label}`),
       ` ${nameOf(r.player)}: Durak chance ${pct(r.chance)} after this move.`,
     ];
-    if (r.best) parts.push(` Better: ${moveWords(r.best, prev, r.player)} (${pct(r.bestChance)}).`);
+    // within the noise of the estimate (Best move) another move is not called better
+    if (r.best && r.grade !== 'best') parts.push(` Better: ${moveWords(r.best, prev, r.player)} (${pct(r.bestChance)}).`);
     verdict.replaceChildren(...parts);
   }
 

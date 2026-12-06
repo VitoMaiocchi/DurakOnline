@@ -1,6 +1,7 @@
 #include "../include/server.hpp"
 #include "../include/room.hpp"
 #include "../include/accounts.hpp"
+#include "../include/bots.hpp"
 
 #include <Networking/secure_random.hpp>
 
@@ -27,6 +28,10 @@ All other rooms stay unlisted: only the invite code gets you in.
 Chat: players in a room can send short messages (ClientChatEvent) that everyone in the room sees as
 speech bubbles. The text is checked like names (valid UTF-8, no control or text direction characters,
 1..MAX_CHAT_CHARS characters), the number of messages per session is limited, and chat is never logged.
+
+Bot arena: signed-in players upload their own bots (ClientBotUploadEvent, at most a few per account)
+and get the list of their own bots with the arena's reports (BotListUpdate). The bots are only
+stored here (bots.cpp); the arena service runs them. Nobody can download the code of a bot.
 
 Accounts: a session can sign in with a Durak Ranked account (ClientAuthEvent). The token
 is checked in the background (accounts.cpp); once the AuthResultEvent comes back the
@@ -71,6 +76,14 @@ namespace {
     constexpr int CHATS = 5;
     constexpr std::chrono::seconds CHAT_WINDOW{10};
     std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> chat_attempts;
+
+    // bot arena: uploads (and deletes) and list requests per session
+    constexpr int BOT_UPLOADS = 10;
+    constexpr std::chrono::seconds BOT_UPLOAD_WINDOW{600};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> bot_upload_attempts;
+    constexpr int BOT_LISTS = 30;
+    constexpr std::chrono::seconds BOT_LIST_WINDOW{60};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> bot_list_attempts;
 
     void popup(ClientID client, const std::string& text) {
         PopupNotify message;
@@ -151,6 +164,8 @@ namespace {
         invite_attempts.erase(client);
         room_list_attempts.erase(client);
         chat_attempts.erase(client);
+        bot_upload_attempts.erase(client);
+        bot_list_attempts.erase(client);
     }
 
     void handleConnect(ClientID client, const ClientConnectEvent& event) {
@@ -302,6 +317,63 @@ namespace {
         room->chat(client, text);
     }
 
+    // the bot arena (Server/include/bots.hpp): only for signed-in players, each sees only their own bots
+    const Account* arenaAccount(ClientID client) {
+        if(!Bots::enabled()) {
+            popup(client, "The bot arena is not available on this server.");
+            return nullptr;
+        }
+        const auto account = accounts.find(client);
+        if(account == accounts.end()) {
+            popup(client, "Sign in with your Durak Ranked account to use the bot arena.");
+            return nullptr;
+        }
+        return &account->second;
+    }
+
+    void sendBotList(ClientID client, const std::string& user_id) {
+        BotListUpdate update;
+        update.max_bots = Bots::MAX_BOTS_PER_OWNER;
+        for(const Bots::Bot& bot : Bots::ofOwner(user_id)) {
+            update.bots.push_back(BotListUpdate::Entry{bot.name, bot.uploaded_at, Bots::report(bot.id)});
+        }
+        Network::sendMessage(std::make_unique<BotListUpdate>(update), client);
+    }
+
+    void handleBotUpload(ClientID client, const ClientBotUploadEvent& event) {
+        const Account* account = arenaAccount(client);
+        if(!account) return;
+        if(!allowAttempt(bot_upload_attempts, client, BOT_UPLOADS, BOT_UPLOAD_WINDOW)) {
+            popup(client, "Too many uploads. Please wait a few minutes.");
+            return;
+        }
+        std::string error;
+        if(!Bots::upload(account->user_id, account->username, event.name, event.code, error)) {
+            popup(client, error);
+            return;
+        }
+        popup(client, "Bot uploaded. Its games start in a moment.");
+        sendBotList(client, account->user_id);
+    }
+
+    void handleBotDelete(ClientID client, const ClientBotDeleteEvent& event) {
+        const Account* account = arenaAccount(client);
+        if(!account) return;
+        if(!allowAttempt(bot_upload_attempts, client, BOT_UPLOADS, BOT_UPLOAD_WINDOW)) {
+            popup(client, "Too many changes. Please wait a few minutes.");
+            return;
+        }
+        if(Bots::remove(account->user_id, event.name)) popup(client, "Bot deleted.");
+        sendBotList(client, account->user_id);
+    }
+
+    void handleBotListRequest(ClientID client) {
+        const Account* account = arenaAccount(client);
+        if(!account) return;
+        if(!allowAttempt(bot_list_attempts, client, BOT_LISTS, BOT_LIST_WINDOW)) return;
+        sendBotList(client, account->user_id);
+    }
+
     void handleRoomListRequest(ClientID client) {
         if(roomOf(client)) return; // the list is for the home screen only
         if(!allowAttempt(room_list_attempts, client, ROOM_LISTS, ROOM_LIST_WINDOW)) return;
@@ -395,6 +467,18 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
 
         case MESSAGETYPE_CLIENT_CHAT_EVENT:
             handleChat(client, *dynamic_cast<ClientChatEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT:
+            handleBotUpload(client, *dynamic_cast<ClientBotUploadEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_CLIENT_BOT_DELETE_EVENT:
+            handleBotDelete(client, *dynamic_cast<ClientBotDeleteEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_CLIENT_BOT_LIST_REQUEST:
+            handleBotListRequest(client);
             break;
 
         case MESSAGETYPE_AUTH_RESULT_EVENT:

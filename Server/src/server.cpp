@@ -5,6 +5,7 @@
 #include "../include/server.hpp"
 #include "../include/accounts.hpp"
 #include "../include/replay.hpp"
+#include "../include/bots.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -33,6 +34,8 @@ Durak Ranked accounts (optional; without them everybody plays as a guest):
                              Never put the service role key here.
   DURAK_RANKED_SIGNUP_URL    where guests can create an account (default https://durak-ranked.pages.dev)
   DURAK_REPLAY_DIR           folder for game recordings (replays); empty = games are not recorded
+  DURAK_BOTS_DIR             folder for the uploaded bots of the bot arena; empty = no bot arena
+  DURAK_ARENA_DIR            folder the arena service writes its results to (served as /arena/leaderboard.json)
   DURAK_RANKED_RESULT_SECRET shared secret for booking ranked games into the Online rating
                              (see deploy/ACCOUNTS.md); empty = ranked results are not booked
 */
@@ -83,6 +86,7 @@ namespace {
         config.reconnect_grace_seconds = envUint("DURAK_RECONNECT_GRACE", 90);
         config.debug_log = env("DURAK_DEBUG") == "1";
         if(Replays::configure(env("DURAK_REPLAY_DIR"))) config.replay_dir = env("DURAK_REPLAY_DIR");
+        if(Bots::configure(env("DURAK_BOTS_DIR"), env("DURAK_ARENA_DIR"))) config.arena_dir = env("DURAK_ARENA_DIR");
 
         std::stringstream origins(env("DURAK_ALLOWED_ORIGINS"));
         std::string origin;

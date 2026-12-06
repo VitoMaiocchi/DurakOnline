@@ -849,7 +849,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .rating-card strong { font-size: 1.15rem; }
   .stat-grid dd { font-size: 1.1rem; }
   .tabs { gap: 2px; padding: 3px; }
-  .tab { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: 0.82rem; }
+  /* natural widths: the text never overlaps; with too many tabs the bar scrolls sideways */
+  .tab { flex: 1 0 auto; padding: 6px 4px; font-size: 0.76rem; }
   [data-theme='classic'] .tab { letter-spacing: 0; }
 }
 
@@ -1068,4 +1069,36 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .toast { padding: 6px 12px; font-size: 0.85rem; }
   .bubble { max-width: 66vw; font-size: 0.92rem; padding: 4px 10px 5px; border-width: 2px; }
   .bubble-name { display: block; font-size: 0.68rem; font-weight: 700; color: #5a6875; line-height: 1.2; }
+}
+
+/* ---------- bot arena (arena-tab.js) ---------- */
+.arena-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.arena-table th, .arena-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--line); }
+.arena-table th { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
+.arena-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.arena-example td { color: var(--muted); }
+.arena-board > p, .arena-mine > p, .arena-test > p { margin: 4px 0; }
+.arena-bot { display: grid; gap: 2px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); margin-bottom: 6px; }
+.arena-bot p { margin: 0; }
+.arena-bot-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.arena-bot-head .btn { margin-left: auto; }
+.arena-editor { display: grid; gap: 8px; }
+.arena-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.arena-row input { flex: 1 1 160px; }
+.arena-code {
+  width: 100%; min-height: 260px; resize: vertical; box-sizing: border-box;
+  font: 0.82rem/1.45 var(--font-mono); tab-size: 2; white-space: pre; overflow: auto;
+  padding: 8px 10px; border: 1.5px solid var(--input-line); border-radius: var(--radius-sm);
+  background: var(--input-bg); color: var(--text);
+}
+.arena-code:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.arena-pre {
+  margin: 4px 0; padding: 6px 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  font: 0.75rem/1.4 var(--font-mono); background: var(--sunk); border-radius: var(--radius-sm);
+}
+.arena-docs summary, .arena-bot summary { cursor: pointer; font-weight: 700; }
+.arena-docs p { margin: 6px 0; }
+@media (max-width: 720px) {
+  .arena-code { font-size: 16px; } /* iOS zooms into smaller text fields */
+  .arena-table { font-size: 0.8rem; }
 }

@@ -32,11 +32,32 @@ services:
       - "42069"                                               # only inside the compose network, not on the host
     volumes:
       - replays:/data/replays                                 # game recordings, kept across updates (max ~1 GB, see Server/include/replay.hpp)
+      - bots:/data/bots                                       # bot arena: the uploaded bots (Server/include/bots.hpp)
+      - arena:/data/arena:ro                                  # bot arena: results, written by the arena service
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
     pids_limit: 1024
+
+  # the bot arena's tournament service: runs the uploaded bots, so it is locked down hard
+  arena:
+    build:
+      context: ..
+      dockerfile: arena/Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    network_mode: none                                        # no network at all: bots can not send anything anywhere
+    volumes:
+      - bots:/data/bots:ro                                    # the uploaded bots (written by the game server)
+      - arena:/data/arena                                     # leaderboard and reports (read by the game server)
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    cpus: 1.0                                                 # the games always get the rest of the machine
+    pids_limit: 64
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0                   # pinned; bump the version now and then
@@ -53,3 +74,5 @@ services:
 
 volumes:
   replays:
+  bots:
+  arena:

@@ -174,6 +174,11 @@ link button still work.
 
 ### Phase 4 – Card art and assets
 
+**In progress (2026-12-06).** Decided: cards built from parts by `tools/card-art/build_cards.py`; classic suits with a
+One Piece look, characters only on the 12 face cards; pictures collected from the web, so pictures and cards stay out of git
+(`tools/card-art/onepiece/README.md`). The full deck is built and in the game with placeholders on the face cards.
+**Next:** pick the 12 characters, collect the pictures, fill in `tools/card-art/onepiece/faces.json`, build.
+
 **Needs a decision from the section above, "Artwork source".**
 
 - **Spec sheet** ✅ written 2026-12-06: [`tools/card-art/SPEC.md`](tools/card-art/SPEC.md), with a check and preview page

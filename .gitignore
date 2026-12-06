@@ -12,3 +12,7 @@ doxygen_warnings.log
 
 # deployment secrets / local settings
 deploy/.env
+
+# card art collected from the web: never in the public repo (tools/card-art/SPEC.md, "Copyright")
+tools/card-art/*/pictures/
+web/themes/*/cards/

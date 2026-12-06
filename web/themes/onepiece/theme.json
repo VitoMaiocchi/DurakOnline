@@ -44,6 +44,8 @@
     "--sheet-bg": "#f4e4bc"
   },
   "assets": {
+    "cards": "cards/{key}.jpg",
+    "trump": "cards/trump_of_{key}.jpg",
     "end": { "durak": "img/wanted.svg", "king": "img/king.svg" },
     "avatars": { "default": "img/avatar.svg" }
   },

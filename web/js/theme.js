@@ -97,6 +97,12 @@ export async function applyTheme(id) {
     const data = await response.json();
     if (mine !== applying) return; // another theme was picked meanwhile
     const theme = { id, base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings) };
+    // card pictures may be kept out of git (tools/card-art/SPEC.md): one look whether they are on this server
+    if (typeof theme.assets.cards === 'string' && !(await exists(base + theme.assets.cards.replaceAll('{key}', 'ace_of_spades')))) {
+      delete theme.assets.cards;
+      delete theme.assets.trump;
+    }
+    if (mine !== applying) return;
     const vars = cleanVars(data.vars);
     const css = typeof data.css === 'string' && SAFE_PATH.test(data.css) && !data.css.includes('..') ? base + data.css : '';
     const color = (list.find((t) => t.id === id) ?? {}).color ?? vars['--bg'] ?? '#888888';
@@ -137,6 +143,14 @@ function install(theme, color, vars, css) {
   active = theme;
   fallbacks.clear();
   for (const callback of listeners) callback(theme.id);
+}
+
+async function exists(url) {
+  try {
+    return (await fetch(url, { method: 'HEAD', cache: 'no-cache' })).ok;
+  } catch {
+    return false;
+  }
 }
 
 function cleanVars(vars) {

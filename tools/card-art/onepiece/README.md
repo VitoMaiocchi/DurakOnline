@@ -23,6 +23,7 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
    - At least **400 px wide**; head and shoulders work best. Square pictures are fine.
    - A **plain or simple background** cuts out most cleanly.
    - PNG or JPG, any file name without spaces, e.g. `law.png`.
+   - A PNG that is **already transparent** (background removed) is used as it is, without rembg: the cleanest result.
    - No text or logos in the picture: they are unreadable on a card.
 3. **Write the file names into `faces.json`**, e.g. `"king_of_hearts": "law.png"`.
    The design cuts every character out of its picture (`"_settings": { "cutout": true }`) and puts them all on the
@@ -36,6 +37,7 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
    | `"y": 0.05` / `"x": 0.45` | move the character (share of the window; without `face`: top of the head / horizontal centre) | `0.08` / `0.5` |
    | `"erase": [[0, 0.9, 0.4, 1]]` | blank out boxes the cut-out kept by mistake (fractions of the picture: x0, y0, x1, y1), e.g. a watermark | – |
    | `"erase_colour": { "colour": [192, 21, 57], "tolerance": 30, "box": [0.24, 0, 0.76, 0.16] }` | blank out one leftover background colour inside a box | – |
+   | `"keep": [[[0.3, 0.49], [0.66, 0.49], [1, 1], [0, 1]]]` | show the **original picture, fully solid** inside these areas (a box `[x0, y0, x1, y1]` or a polygon of `[x, y]` points, fractions of the picture), for clothes the cut-out made see-through (a light shirt). Runs before `erase`. | – |
 
    Example: `"jack_of_hearts": { "file": "law.jpg", "face": [0.36, 0.20, 0.60, 0.31] }`.
    Aces show a big suit symbol; to give an ace a picture too, add it the same way (`"ace_of_spades": "…"`).

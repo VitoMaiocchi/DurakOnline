@@ -256,12 +256,17 @@ def scene(size):
     return img
 
 
-def cut_out(picture, model, erase, erase_colour=None):
-    """The picture without its background (rembg), cached in pictures/.cutouts/. Cleaned up: half see-through
-    pixels become solid, `erase` boxes (fractions of the picture) become empty, and so does one colour inside a box:
+def cut_out(picture, model, erase, erase_colour=None, keep=()):
+    """The picture without its background (rembg), cached in pictures/.cutouts/; a PNG that is already transparent is
+    used as it is. Cleaned up: half see-through pixels become solid, `keep` areas (fractions of the picture: a box
+    [x0, y0, x1, y1] or a polygon [[x, y], …]) show the original picture fully solid (clothes rembg made see-through),
+    `erase` boxes become empty, and so does one colour inside a box:
     erase_colour = { "colour": [r, g, b], "tolerance": 40, "box": [x0, y0, x1, y1] } (background left over by rembg)."""
     cache = picture.parent / '.cutouts' / f'{picture.stem}-{model}.png'
-    if not cache.exists() or cache.stat().st_mtime < picture.stat().st_mtime:
+    source = ImageOps.exif_transpose(Image.open(picture))
+    if source.mode in ('RGBA', 'LA', 'PA') and source.getchannel('A').getextrema()[0] < 255:
+        cache = picture   # already cut out (a PNG with a transparent background): use it as it is
+    elif not cache.exists() or cache.stat().st_mtime < picture.stat().st_mtime:
         try:
             from rembg import new_session, remove
         except ImportError:
@@ -272,10 +277,20 @@ def cut_out(picture, model, erase, erase_colour=None):
         if _SESSION is None or _SESSION[0] != model:
             _SESSION = (model, new_session(model))
         cache.parent.mkdir(exist_ok=True)
-        remove(ImageOps.exif_transpose(Image.open(picture)), session=_SESSION[1]).save(cache)
-    img = Image.open(cache).convert('RGBA')
+        remove(source, session=_SESSION[1]).save(cache)
+    img = ImageOps.exif_transpose(Image.open(cache)).convert('RGBA')
     alpha = img.getchannel('A').point(lambda a: max(0, min(255, round((a - 40) * 255 / 150))))
     w, h = img.size
+    if keep:
+        mask = Image.new('L', (w, h), 0)
+        for area in keep:
+            if isinstance(area[0], (list, tuple)):
+                ImageDraw.Draw(mask).polygon([(x * w, y * h) for x, y in area], fill=255)
+            else:
+                ImageDraw.Draw(mask).rectangle((area[0] * w, area[1] * h, area[2] * w, area[3] * h), fill=255)
+        original = ImageOps.exif_transpose(Image.open(picture)).convert('RGBA')
+        img.paste(original, (0, 0), mask)
+        alpha.paste(255, (0, 0, w, h), mask)
     if erase:
         draw = ImageDraw.Draw(alpha)
         for x0, y0, x1, y1 in erase:
@@ -403,7 +418,7 @@ def load_faces(design_dir, config='faces.json'):
     """faces.json: { "_settings": { "cutout": true },
                      "king_of_hearts": "law.png" or { "file": "law.png", …options… }, … }
     Options without cutout: focus [x, y], zoom. With cutout: face [x0, y0, x1, y1] or whole: true (or scale, x, y),
-    erase [[x0, y0, x1, y1], …], erase_colour. With face, scale/x/y fine-tune (1.0 / 0.5 / 0.08 = no change)."""
+    erase [[x0, y0, x1, y1], …], erase_colour, keep [box or polygon, …]. With face, scale/x/y fine-tune (1.0 / 0.5 / 0.08 = no change)."""
     path = design_dir / config
     if not path.exists():
         sys.exit(f'{path.relative_to(ROOT)} not found')
@@ -428,6 +443,7 @@ def load_faces(design_dir, config='faces.json'):
             'face': entry.get('face'),
             'whole': bool(entry.get('whole')),
             'photo': entry.get('photo'),
+            'keep': entry.get('keep', []),
         }
     return settings, faces
 
@@ -479,7 +495,7 @@ def main():
                 elif poster_mode:
                     card = poster_card(rank, suit, colour, face, settings)
                 else:
-                    cutout = cut_out(face['picture'], model, face['erase'], face['erase_colour']) if use_cutout else None
+                    cutout = cut_out(face['picture'], model, face['erase'], face['erase_colour'], face['keep']) if use_cutout else None
                     card = picture_card(rank, suit, colour, face, cutout, settings)
             elif rank == 'ace':
                 card = ace_card(rank, suit, colour)

@@ -24,6 +24,7 @@ const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'
 
 // the grades, best first: icon and name
 const GRADE_INFO = {
+  brilliant: { mark: '!!', label: 'Brilliant move' },
   great: { mark: '!', label: 'Great move' },
   best: { mark: '★', label: 'Best move' },
   good: { mark: '✓', label: 'Good move' },
@@ -32,11 +33,18 @@ const GRADE_INFO = {
   blunder: { mark: '??', label: 'Blunder' },
   forced: { mark: '□', label: 'Forced' },
 };
-const GRADE_ORDER = ['great', 'best', 'good', 'inaccuracy', 'mistake', 'blunder', 'forced'];
+const GRADE_ORDER = ['brilliant', 'great', 'best', 'good', 'inaccuracy', 'mistake', 'blunder', 'forced'];
 const KEY_MOMENT = new Set(['inaccuracy', 'mistake', 'blunder']);
 const pct = (x) => `${Math.round(x * 100)}%`;
 
 const icon = (grade, extra = '') => h('span', { class: `grade-icon grade-${grade}${extra}`, 'aria-hidden': 'true' }, GRADE_INFO[grade].mark);
+
+/** The grade of a move as a badge for the table (on the card that was played, or on the seat), with its name for screen readers. */
+export function gradeBadge(grade, extra = '') {
+  const info = GRADE_INFO[grade];
+  if (!info) return null;
+  return h('span', { class: `grade-icon grade-badge grade-${grade}${extra}`, role: 'img', 'aria-label': info.label, title: info.label }, info.mark);
+}
 
 /////////////////////////
 // cache
@@ -363,7 +371,7 @@ export function analysisPanel(ctx) {
       const change = was !== undefined && now !== undefined
         ? h('p', { class: 'review-coach-chance' }, 'Durak chance ', h('b', {}, pct(was)), ' → ', h('b', {}, pct(now))) : null;
       // within the noise of the estimate (Best move) another move is not called better
-      const better = r.best && r.grade !== 'best' && r.grade !== 'great'
+      const better = r.best && !['best', 'great', 'brilliant'].includes(r.grade)
         ? h('p', { class: 'review-coach-better' }, icon('best', ' grade-icon-small'), ` Best was to ${moveWords(r.best, prev, r.player)} (${pct(r.bestChance)}).`)
         : null;
       body = [
@@ -473,6 +481,8 @@ export function analysisPanel(ctx) {
   return {
     el,
     get done() { return status === 'done'; },
+    /** The rating of the move of a step (undefined while it is not known yet, null if there is none). */
+    ratingAt: (s) => ratings[s],
     start,
     update(newStep, newViewing) {
       step = newStep;

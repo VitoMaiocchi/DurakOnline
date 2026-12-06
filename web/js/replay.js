@@ -8,7 +8,7 @@
 
 import { h } from './dom.js';
 import { SLOT_COUNT, cardImage, cardLabel, cardRank, cardSuit, suitLabel, trumpImage, SUITS } from './protocol.js';
-import { analysisPanel } from './replay-analysis.js';
+import { analysisPanel, gradeBadge } from './replay-analysis.js';
 
 const RECENT_KEY = 'durak.recentReplays';
 const RECENT_MAX = 30;
@@ -250,12 +250,18 @@ export function replayView(replay, ctx) {
       h('span', { class: 'seat-role' }, ` · ${isDurak ? 'Durak' : ROLE_TEXT[role] ?? 'out'}`)),
     s.done.has(id) ? h('span', { class: 'seat-done', title: 'pressed done' }, '✓', h('span', { class: 'seat-done-word' }, ' done')) : null,
     role === 1 && s.pickedUp ? h('span', { class: 'tag tag-warn seat-tag' }, 'picks up') : null,
-    isDurak ? h('span', { class: 'tag tag-warn seat-tag' }, 'Durak') : null);
+    isDurak ? h('span', { class: 'tag tag-warn seat-tag' }, 'Durak') : null,
+    // the grade of a move without a card (Done, picking up, reflecting), with the review open
+    showAnalysis && s.by === id && s.move.type !== 'play' && analysis.ratingAt(step)
+      ? gradeBadge(analysis.ratingAt(step).grade, ' seat-grade') : null);
   }
 
   function draw() {
     const s = replay.steps[step];
     const played = new Set(s.move.type === 'play' ? s.move.cards : []);
+    // with the review open: the grade of the move as a badge on the card that was played (or on the
+    // seat of the player, for Done, picking up and reflecting)
+    const grade = showAnalysis ? analysis.ratingAt(step)?.grade : undefined;
     slider.value = String(step);
 
     const deck = h('div', { class: 'deck' },
@@ -276,7 +282,9 @@ export function replayView(replay, ctx) {
         });
         return h('div', { class: `slot${bottom < 0 ? ' slot-empty' : ''}` },
           bottom >= 0 ? img(bottom, '') : null,
-          top >= 0 ? img(top, ' card-top') : null);
+          top >= 0 ? img(top, ' card-top') : null,
+          grade && played.has(bottom) && !played.has(top) ? gradeBadge(grade, ' card-grade') : null,
+          grade && played.has(top) ? gradeBadge(grade, ' card-grade card-grade-top') : null);
       }));
 
     // the hand of the player looked at, sorted like in the game (trumps last)

@@ -20,7 +20,7 @@ import {
   suitOf, rankOf,
 } from './engine.js';
 
-export const ANALYSIS_VERSION = 2; // raise when the results change (cached analyses are dropped)
+export const ANALYSIS_VERSION = 3; // raise when the results change (cached analyses are dropped)
 
 const MAX_MOVES = 1500; // a simulated game that takes longer is stopped (counts as no result)
 
@@ -35,6 +35,22 @@ export const GRADES = [
 export const gradeOf = (loss) => GRADES.find((g) => loss <= g.max);
 // a best move is a great move when every other move was clearly worse (the only good move)
 export const GREAT_MARGIN = 0.15;
+// ... and brilliant when it is also a sacrifice (picking up although the attack could be beaten, or
+// a trump or a much higher card although a cheap one would do) that was clearly better than the
+// natural move (the cheap card, or beating the attack)
+export const BRILLIANT_MARGIN = 0.1;
+const SACRIFICE_WORTH = 4; // how much more a sacrificed card is worth than the cheap one (ranks; trumps count 13 more)
+
+// the natural move a sacrifice was played instead of, or undefined if the move is no sacrifice
+function sacrificed(results, mine, trump) {
+  const plays = results.filter((r) => r.move.type === 'play' && r !== mine);
+  if (!plays.length) return undefined;
+  const worth = (move) => Math.max(...move.cards.map((card) => rankOf(card) + (suitOf(card) === trump ? 13 : 0)));
+  const natural = plays.reduce((a, b) => (worth(b.move) < worth(a.move) ? b : a));
+  if (mine.move.type === 'pick_up') return plays.reduce((a, b) => (b.chance < a.chance ? b : a)); // the best defence
+  if (mine.move.type === 'play' && worth(mine.move) - worth(natural.move) >= SACRIFICE_WORTH) return natural;
+  return undefined;
+}
 
 /** How accurate a move was, 0..100, from its loss (the formula of lichess.org, with the loss in percentage points). */
 export const accuracyOf = (loss) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss * 100) - 3.1669));
@@ -254,14 +270,17 @@ export function rateMove(before, step, rollouts, seed) {
   const best = results[0];
   const loss = Math.max(0, mine.chance - best.chance);
   const nextBest = results.find((r) => r !== mine);
-  const great = moveKey(best.move) === played && nextBest.chance - mine.chance >= GREAT_MARGIN;
+  const isBest = moveKey(best.move) === played;
+  const great = isBest && nextBest.chance - mine.chance >= GREAT_MARGIN;
+  const natural = isBest ? sacrificed(results, mine, before.game.cm.trump) : undefined;
+  const brilliant = natural !== undefined && natural.chance - mine.chance >= BRILLIANT_MARGIN;
   return {
     player,
     chance: mine.chance,
     best: moveKey(best.move) === played ? null : best.move,
     bestChance: best.chance,
     loss,
-    grade: great ? 'great' : gradeOf(loss).key,
+    grade: brilliant ? 'brilliant' : great ? 'great' : gradeOf(loss).key,
     options: results.length,
   };
 }

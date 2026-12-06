@@ -997,8 +997,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .analysis-swatch { width: 14px; height: 3px; border-radius: 2px; background: var(--player); }
 
 /* grades: a round icon with the classic annotation sign, always next to the name of the grade */
-.analysis {
-  --grade-great: #1f84c6; --grade-best: #2b9348; --grade-good: #5d8f3c; --grade-inaccuracy: #efb100;
+.replay {
+  --grade-brilliant: #0f9e9a; --grade-great: #1f84c6; --grade-best: #2b9348; --grade-good: #5d8f3c; --grade-inaccuracy: #efb100;
   --grade-mistake: #e06a1b; --grade-blunder: #d1342b; --grade-forced: #8a929b;
 }
 .grade-icon {
@@ -1008,6 +1008,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .grade-icon-small { width: 18px; height: 18px; font-size: 0.62rem; vertical-align: -4px; }
 .grade-icon-large { width: 38px; height: 38px; font-size: 1.05rem; }
+.grade-icon.grade-brilliant { background: var(--grade-brilliant); }
 .grade-icon.grade-great { background: var(--grade-great); }
 .grade-icon.grade-best { background: var(--grade-best); }
 .grade-icon.grade-good { background: var(--grade-good); }
@@ -1016,6 +1017,19 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .grade-icon.grade-blunder { background: var(--grade-blunder); }
 .grade-icon.grade-forced { background: var(--grade-forced); }
 .grade-icon-space { width: 18px; }
+
+/* on the table: the grade of the move on screen, on the top right corner of the card that was
+   played (or of the seat, for moves without a card) */
+.grade-badge {
+  position: absolute; z-index: 3; width: 28px; height: 28px; font-size: 0.8rem; pointer-events: none;
+  border: 2px solid #ffffff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  animation: grade-pop 0.22s ease-out;
+}
+.card-grade { left: calc(4px + var(--card-w) - 16px); top: -8px; }
+.card-grade-top { left: calc(14px + var(--card-w) - 12px); top: 8px; }
+.seat-grade { top: -10px; left: -10px; }
+@keyframes grade-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .grade-badge { animation: none; } }
 
 /* the coach card */
 .review-coach { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: #f6f7f8; flex: none; }
@@ -1151,6 +1165,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .slots { gap: 4px 6px; flex: none; align-content: center; }
   .game .slot { width: calc(var(--card-w) + 12px); height: calc(var(--card-w) * 1.45 + 14px); }
   .game .slot .card-top { left: 10px; top: 12px; }
+  .grade-badge { width: 22px; height: 22px; font-size: 0.66rem; }
+  .card-grade { left: calc(4px + var(--card-w) - 13px); top: -7px; }
+  .card-grade-top { left: calc(10px + var(--card-w) - 10px); top: 2px; }
+  .seat-grade { top: -8px; left: -8px; }
 
   /* my row: role, sort and the action buttons in one line, the chat below; my name is in the seat row */
   .game .me { gap: 6px; }

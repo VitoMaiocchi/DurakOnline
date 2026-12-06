@@ -82,6 +82,7 @@ std::string buildSecurityHeaders(const std::vector<std::string>& extra_connect_s
     for(const auto& origin : extra_connect_src) connect_src += " " + origin;
     return
         "X-Content-Type-Options: nosniff\r\n"
+        "Strict-Transport-Security: max-age=31536000\r\n" // browsers only honour it over https, so http://localhost is unaffected
         "X-Frame-Options: DENY\r\n"
         "Referrer-Policy: no-referrer\r\n"
         "Cross-Origin-Opener-Policy: same-origin\r\n"

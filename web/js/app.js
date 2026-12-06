@@ -34,6 +34,10 @@ const state = {
   maxPlayers: 8,
   // chat: the last message of every player, shown as a speech bubble: id -> { text, at, until }
   bubbles: new Map(),
+  // every chat message since joining the room, for the chat panel: [{ player, name, text, at }]
+  chatLog: [],
+  chatOpen: false,
+  chatUnread: 0,
   // "X pressed done": shown as a short mark on the player's seat instead of a notice: id -> time
   doneMarks: new Map(),
   players: new Map(),        // id -> name
@@ -133,9 +137,13 @@ function resetToLogin() {
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(),
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
+    chatLog: [],
+    chatOpen: false,
+    chatUnread: 0,
     doneMarks: new Map(),
     gameEnding: null,
   });
+  chatLogList.replaceChildren();
   clearTimeout(gameEndTimer);
   resetGame();
   setRoomInUrl('');
@@ -282,9 +290,11 @@ function handleMessage({ message_type: type, content: c }) {
       if (typeof c.text !== 'string' || !state.players.has(c.player)) return;
       const now = Date.now();
       const ms = Math.min(BUBBLE_MAX_MS, BUBBLE_MIN_MS + c.text.length * BUBBLE_MS_PER_CHAR);
-      state.bubbles.set(c.player, { text: c.text.slice(0, CHAT_MAX_CHARS), at: now, until: now + ms });
+      const text = c.text.slice(0, CHAT_MAX_CHARS);
+      state.bubbles.set(c.player, { text, at: now, until: now + ms });
       setTimeout(placeBubbles, ms + 50);
       placeBubbles();
+      addToChatLog(c.player, text, now);
       return; // only the bubbles change, the screen stays as it is
     }
 
@@ -532,6 +542,52 @@ function logo() {
     h('span', { class: 'logo-ranked' }, 'Durak Online'));
 }
 
+// ---- the rules of the game, as the server plays them (Server/src/battle.cpp, game.cpp, card_manager.cpp) ----
+function openRules() {
+  const section = (title, ...items) => h('section', {},
+    h('h3', {}, title),
+    h('ul', {}, items.map((item) => h('li', {}, item))));
+  const closeButton = h('button', { type: 'button', class: 'btn btn-ghost btn-small' }, 'Close');
+  const dialog = h('dialog', { class: 'sheet rules-sheet', 'aria-labelledby': 'rules-title' },
+    h('div', { class: 'sheet-head' }, h('h2', { id: 'rules-title' }, 'Rules'), closeButton),
+    h('div', { class: 'sheet-body rules-body' },
+      h('p', {}, 'Get rid of all your cards. There is no winner, only one loser: the last player still holding cards is the ',
+        h('strong', {}, 'Durak'), ' (the fool).'),
+      section('Setup',
+        '3 to 8 players, one deck of 52 cards (2 up to Ace).',
+        'Everyone gets 6 cards. The last card of the deck is turned face up: its suit is trump for the whole game.',
+        'The player with the lowest trump (a random player if nobody has one) starts the first attack, on the next player in turn order.',
+        'Play goes counter-clockwise: the row of players at the top of the table shows the order.'),
+      section('Attacking',
+        'The attacker opens with any card, or several cards of the same rank.',
+        'After that, the attacker and the co-attacker (the player after the defender) can throw in more cards, '
+          + 'but only of a rank that is already on the table.',
+        'At most 6 attacking cards per round (5 in the very first round), and never more than the defender holds.'),
+      section('Defending',
+        'Beat each attacking card with a higher card of the same suit, or with any trump. '
+          + 'A trump can only be beaten by a higher trump.',
+        h('span', {}, h('strong', {}, 'Pass on: '), 'before you beat anything, you can play a card of the same rank as the attack. '
+          + 'The attack then goes on to the next player, who becomes the defender. '
+          + 'Not in the first round, and only if the next player has enough cards to answer.'),
+        h('span', {}, h('strong', {}, 'Pick up: '), 'if you can not or do not want to defend, take all cards on the table. '
+          + 'The attackers may still throw in matching cards for you to take, then you skip your turn to attack.')),
+      section('End of a round',
+        'When every attack is beaten and the attackers press Done, the cards on the table are discarded. '
+          + 'The defender attacks next.',
+        'If the defender picked up, the player after the defender attacks next.',
+        'Everyone draws back up to 6 cards: the attackers first, the defender last.'),
+      section('End of the game',
+        'Once the deck is empty, players who have no cards left are out and safe.',
+        'The last player holding cards is the Durak. If the last players run out at the same moment, it is a draw.',
+        'In ranked rooms, leaving a game while you still hold cards counts as a loss.')));
+  closeButton.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  closeButton.focus();
+}
+
 function avatar(name, extraClass = '') {
   return h('img', { class: `avatar ${extraClass}`, src: avatarFor(name), alt: '', draggable: 'false' });
 }
@@ -547,6 +603,7 @@ function render() {
   const app = document.getElementById('app');
   document.body.dataset.screen = state.screen;
   renderBanner();
+  updateChatUi();
 
   if (state.screen === 'login') {
     if (!homeView) {
@@ -564,6 +621,7 @@ function render() {
   const chatFocused = document.activeElement === chatInput;
   const selection = [chatInput.selectionStart, chatInput.selectionEnd];
   app.replaceChildren(builders[state.screen]());
+  updateChatUi();
   if (chatFocused && chatInput.isConnected) {
     chatInput.focus({ preventScroll: true });
     chatInput.setSelectionRange(selection[0], selection[1]);
@@ -593,17 +651,92 @@ const chatInput = h('input', {
   'aria-label': 'Chat message', autocomplete: 'off', enterkeyhint: 'send',
 });
 
+function submitChat(event) {
+  event.preventDefault();
+  const text = chatInput.value.trim();
+  if (!text) return;
+  send(outgoing.chat(text));
+  chatInput.value = '';
+}
+
+// ---- the chat panel: the whole chat since joining, for messages whose bubble was missed ----
+// It lives outside #app, so it survives the screen being rebuilt (scroll position included).
+// While it is open the message field moves into it.
+const CHAT_LOG_MAX = 200;
+const chatToggle = h('button', {
+  type: 'button', class: 'btn btn-ghost btn-small chat-toggle', 'aria-controls': 'chat-panel',
+  onclick: () => setChatOpen(!state.chatOpen),
+});
+const chatLogList = h('ol', { class: 'chat-log', 'aria-live': 'polite' });
+const chatPanelForm = h('form', { class: 'chat chat-panel-form', onsubmit: submitChat },
+  h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
+const chatPanel = h('aside', { id: 'chat-panel', class: 'chat-panel', 'aria-label': 'Chat', hidden: true },
+  h('div', { class: 'chat-panel-head' },
+    h('strong', {}, 'Chat'),
+    h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-label': 'Close chat', onclick: () => setChatOpen(false) }, '✕')),
+  h('p', { class: 'chat-empty muted small' }, 'No messages yet. Messages sent before you joined are not shown.'),
+  chatLogList,
+  chatPanelForm);
+document.body.append(chatPanel);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.chatOpen) setChatOpen(false);
+});
+
+function setChatOpen(open) {
+  state.chatOpen = open;
+  if (open) state.chatUnread = 0;
+  render();
+  if (open) {
+    chatLogList.scrollTop = chatLogList.scrollHeight;
+    if (!PHONE.matches) chatInput.focus({ preventScroll: true }); // on phones the keyboard would cover the chat
+  } else {
+    chatToggle.focus({ preventScroll: true });
+  }
+}
+
+function addToChatLog(player, text, at) {
+  const entry = { player, name: player === state.myId ? 'You' : nameOf(player), text, at };
+  state.chatLog.push(entry);
+  const atBottom = chatLogList.scrollHeight - chatLogList.scrollTop - chatLogList.clientHeight < 40;
+  chatLogList.append(chatLine(entry));
+  while (state.chatLog.length > CHAT_LOG_MAX) {
+    state.chatLog.shift();
+    chatLogList.firstElementChild?.remove();
+  }
+  if (atBottom || player === state.myId) chatLogList.scrollTop = chatLogList.scrollHeight;
+  if (!state.chatOpen && player !== state.myId) state.chatUnread++;
+  updateChatUi();
+}
+
+function chatLine({ player, name, text, at }) {
+  const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return h('li', { class: player === state.myId ? 'chat-line chat-line-mine' : 'chat-line' },
+    h('span', { class: 'chat-line-head' }, h('strong', {}, name), ' ', h('time', { class: 'muted' }, time)),
+    h('span', { class: 'chat-line-text' }, text));
+}
+
+function updateChatUi() {
+  const unread = state.chatUnread;
+  chatToggle.replaceChildren(state.chatOpen ? 'Hide chat' : 'Chat',
+    ...(unread ? [h('span', { class: 'chat-unread' }, unread > 99 ? '99+' : String(unread))] : []));
+  chatToggle.setAttribute('aria-expanded', String(state.chatOpen));
+  chatToggle.setAttribute('aria-label', state.chatOpen ? 'Hide chat'
+    : unread ? `Show chat, ${unread} new message${unread === 1 ? '' : 's'}` : 'Show chat');
+  const shown = state.chatOpen && (state.screen === 'lobby' || state.screen === 'game');
+  chatPanel.hidden = !shown;
+  document.body.classList.toggle('chat-open', shown);
+  chatPanel.querySelector('.chat-empty').hidden = state.chatLog.length > 0;
+  if (shown && chatInput.parentNode !== chatPanelForm) {
+    const focused = document.activeElement === chatInput;
+    chatPanelForm.prepend(chatInput);
+    if (focused) chatInput.focus({ preventScroll: true });
+  }
+}
+
 function chatBox() {
-  return h('form', {
-    class: 'chat',
-    onsubmit: (event) => {
-      event.preventDefault();
-      const text = chatInput.value.trim();
-      if (!text) return;
-      send(outgoing.chat(text));
-      chatInput.value = '';
-    },
-  }, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
+  if (state.chatOpen) return h('div', { class: 'chat' }, chatToggle);
+  return h('form', { class: 'chat', onsubmit: submitChat },
+    chatToggle, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
 }
 
 // bubbles live in a layer on top of the screen, so the scrolling row of seats can not cut them off.
@@ -1000,7 +1133,9 @@ function buildHome() {
 
   const invitesBox = h('div', {});
   const root = h('main', { class: 'screen login' },
-    h('div', { class: 'panel login-panel' }, logo(), invitesBox, tabBar, content));
+    h('div', { class: 'panel login-panel' }, logo(),
+      h('button', { type: 'button', class: 'rules-link', onclick: openRules, 'aria-haspopup': 'dialog' }, 'Rules'),
+      invitesBox, tabBar, content));
 
   return {
     root,

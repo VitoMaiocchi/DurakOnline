@@ -142,7 +142,7 @@
   --shadow: 0 1px 2px rgba(27, 42, 55, 0.06), 0 10px 28px rgba(35, 85, 124, 0.1);
 }
 
-:root { --card-w: clamp(52px, 9vw, 96px); color-scheme: light; }
+:root { --avail-w: 100vw; --card-w: clamp(52px, calc(var(--avail-w) * 0.09), 96px); color-scheme: light; }
 
 /* ---------- base ---------- */
 
@@ -495,6 +495,18 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   background: var(--sheet-bg); color: var(--text); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.3);
 }
 .sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
+
+/* the small "Rules" link under the logo */
+.rules-link {
+  display: block; margin: 2px auto 10px; padding: 2px 10px;
+  border: 0; background: none; color: inherit; cursor: pointer;
+  font: italic 1.05rem Georgia, 'Times New Roman', serif; text-decoration: underline; text-underline-offset: 3px;
+  opacity: 0.85;
+}
+.rules-link:hover, .rules-link:focus-visible { opacity: 1; }
+.rules-body h3 { margin: 4px 0 4px; font-size: 1.05rem; }
+.rules-body ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.rules-body p { line-height: 1.4; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .sheet-head h2 { margin: 0; font-size: 1.4rem; overflow: hidden; text-overflow: ellipsis; }
 .sheet-body { display: grid; gap: 12px; }
@@ -671,8 +683,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   justify-content: center;
   padding: 18px 8px 4px;
   min-height: calc(var(--card-w) * 1.45 + 30px);
-  /* cards overlap just enough to fit: n cards with n-1 overlaps in 90% of the screen width */
-  --overlap: clamp(0px, calc((var(--count) * var(--card-w) - 90vw) / max(var(--count) - 1, 1)), calc(var(--card-w) * 0.78));
+  /* cards overlap just enough to fit: n cards with n-1 overlaps in 90% of the width */
+  --overlap: clamp(0px, calc((var(--count) * var(--card-w) - var(--avail-w) * 0.9) / max(var(--count) - 1, 1)), calc(var(--card-w) * 0.78));
 }
 .hand-card {
   border: none;
@@ -853,6 +865,40 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: inherit;
 }
 .lobby .chat { max-width: none; margin: 4px 0; }
+.chat-toggle { position: relative; flex: none; }
+.chat-unread {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
+  border-radius: 9px; background: #d93a3a; color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1;
+}
+
+/* the whole chat: a sidebar on wide screens (the game moves over), a sheet from the bottom on phones */
+.chat-panel {
+  position: fixed; z-index: 40; top: 0; right: 0; bottom: 0; width: 340px;
+  display: flex; flex-direction: column; gap: 8px; padding: 12px;
+  background: linear-gradient(var(--sunk), var(--sunk)), var(--bg); color: var(--text); border-left: 1.5px solid var(--line);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18);
+}
+.chat-panel[hidden] { display: none; }
+@media (min-width: 721px) {
+  body.chat-open #app { padding-right: 340px; }
+  /* cards are sized for the space next to the chat (declared again: custom properties resolve where declared) */
+  body.chat-open { --avail-w: calc(100vw - 340px); --card-w: clamp(52px, calc(var(--avail-w) * 0.09), 96px); }
+}
+.chat-panel-head { display: flex; align-items: center; justify-content: space-between; }
+.chat-empty { margin: 0; }
+.chat-log {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  list-style: none; margin: 0; padding: 0 2px; display: flex; flex-direction: column; gap: 8px;
+}
+.chat-line {
+  align-self: flex-start; max-width: 88%; padding: 6px 10px; border-radius: 12px 12px 12px 4px;
+  background: #fff; color: #111; border: 1.5px solid rgba(0, 0, 0, 0.15); overflow-wrap: anywhere;
+}
+.chat-line-mine { align-self: flex-end; border-radius: 12px 12px 4px 12px; background: #e7f0ff; }
+.chat-line-head { display: block; font-size: 0.75rem; }
+.chat-line-head time { color: #66717c; font-weight: 400; }
+.chat-line-text { display: block; line-height: 1.3; }
+.chat-panel-form { flex: none; max-width: none; }
 .bubble-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
 .bubble {
   /* white with a dark outline: stands out on every design, also the light ones */
@@ -937,6 +983,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .me .btn { min-height: 34px; padding: 4px 12px; }
   .game .chat { flex: 1 1 100%; max-width: none; order: 3; }
   .game .chat-input { padding: 5px 8px; }
+  .chat-panel {
+    top: auto; left: 0; width: auto; height: min(62dvh, 520px);
+    border-left: 0; border-top: 1.5px solid var(--line); border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
   .game .hint { display: none; }
   .game .hand { padding: 14px 4px 0; min-height: calc(var(--card-w) * 1.45 + 14px); }
   .game .hand-card.selected { transform: translateY(-12px); }

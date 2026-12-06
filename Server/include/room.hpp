@@ -2,6 +2,7 @@
 
 #include "server.hpp"
 #include "game.hpp"
+#include "replay.hpp"
 
 #include <chrono>
 #include <map>
@@ -84,6 +85,7 @@ private:
     std::set<ClientID> ready_;
     std::set<ClientID> offline_;
     std::unique_ptr<Game> game_;
+    Replays::Recorder recorder_; // records the running game (see replay.hpp)
 
     // the durak of the last game, shown on the game over screens (also when they already left)
     ClientID last_durak_ = 0;

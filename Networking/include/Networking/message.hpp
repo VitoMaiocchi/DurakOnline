@@ -166,6 +166,7 @@ struct GameStateUpdate : public Message {
     void fromJson(const rapidjson::Value& obj);
 
     GameState state; 
+    std::string replay; // game over screens: id of the recording of the game ("" = none)
 };
 
 //informs server that a player is trying to play a card -> specific slot?

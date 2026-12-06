@@ -405,10 +405,12 @@ void AvailableActionUpdate::fromJson(const rapidjson::Value& obj) {
 GameStateUpdate::GameStateUpdate() {messageType = MESSAGETYPE_GAME_STATE_UPDATE;}
 void GameStateUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
     content.AddMember("state", ToInt(state), allocator);
+    if(!replay.empty()) content.AddMember("replay", rapidjson::Value(replay.c_str(), allocator), allocator);
 }
 void GameStateUpdate::fromJson(const rapidjson::Value& obj) {
     if(obj.HasMember("state") && obj["state"].IsInt()){
         state = FromInt<GameState>(obj["state"].GetInt());
+        if(obj.HasMember("replay") && obj["replay"].IsString()) replay = obj["replay"].GetString();
 
     } else std::cerr << "Error: 'state' is missing or not in the string." << std::endl;
 }

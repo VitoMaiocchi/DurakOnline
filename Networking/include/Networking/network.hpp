@@ -64,6 +64,7 @@ namespace Network {
         bool debug_log = false;                     // log every message (never enable in production)
         std::vector<std::string> extra_connect_src; // origins the web client may fetch from (CSP connect-src)
         std::string client_config_json;             // served as /config.json (public settings for the web client)
+        std::string replay_dir;                     // game recordings, served as /replays/<32 hex>.json; empty = none
     };
 
     void openSocket(const ServerConfig& config);

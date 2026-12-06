@@ -30,6 +30,8 @@ services:
       DURAK_RANKED_RESULT_SECRET: ${DURAK_RANKED_RESULT_SECRET:-}   # books ranked games into the Online rating
     expose:
       - "42069"                                               # only inside the compose network, not on the host
+    volumes:
+      - replays:/data/replays                                 # game recordings, kept across updates (max ~1 GB, see Server/include/replay.hpp)
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -48,3 +50,6 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
+
+volumes:
+  replays:

@@ -29,6 +29,8 @@ services:
       DURAK_RANKED_RESULT_SECRET: ${DURAK_RANKED_RESULT_SECRET:-}   # books ranked games into the Online rating
     expose:
       - "42069"
+    volumes:
+      - replays:/data/replays                                 # game recordings, kept across updates
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -52,5 +54,6 @@ services:
       - caddy_config:/config
 
 volumes:
+  replays:
   caddy_data:
   caddy_config:

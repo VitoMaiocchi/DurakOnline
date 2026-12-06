@@ -6,6 +6,7 @@ import {
 } from './protocol.js';
 import { THEMES, readTheme, applyTheme, saveTheme } from './theme.js';
 import { h } from './dom.js';
+import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId } from './replay.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
 import {
   loadAccountConfig, accountsAvailable, signupUrl, hasStoredSession,
@@ -38,6 +39,8 @@ const state = {
   chatLog: [],
   chatOpen: false,
   chatUnread: 0,
+  lastReplay: '',            // recording of the game that just ended (see replay.js)
+  replayView: null,          // the replay being watched, shown instead of the screen
   // "X pressed done": shown as a short mark on the player's seat instead of a notice: id -> time
   doneMarks: new Map(),
   players: new Map(),        // id -> name
@@ -134,7 +137,7 @@ function send(text) {
 function resetToLogin() {
   Object.assign(state, {
     screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, openRoom: false, players: new Map(), ready: new Set(),
-    offline: new Set(), durak: 0, durakName: '', accounts: new Set(),
+    offline: new Set(), durak: 0, durakName: '', accounts: new Set(), lastReplay: '',
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
     chatLog: [],
@@ -324,6 +327,15 @@ function handleMessage({ message_type: type, content: c }) {
       };
       const next = screens[c.state];
       if (!next) break;
+      if (next === 'game') state.lastReplay = '';
+      if ((next === 'gameover' || next === 'durak') && validReplayId(c.replay) && c.replay !== state.lastReplay) {
+        state.lastReplay = c.replay;
+        rememberReplay({
+          id: c.replay, at: Date.now(), me: state.myId, ranked: state.rankedRoom,
+          players: [...state.players.keys()].sort((a, b) => a - b).map((id) => (id === state.myId ? 'You' : nameOf(id))),
+          durak: next === 'durak' ? 'You' : (state.durakName || (state.durak ? nameOf(state.durak) : '')),
+        });
+      }
       clearTimeout(gameEndTimer);
       state.gameEnding = null;
       // the game just ended: leave the last cards on the table for a moment before the end screen
@@ -569,6 +581,8 @@ function openRules() {
         h('span', {}, h('strong', {}, 'Pass on: '), 'before you beat anything, you can play a card of the same rank as the attack. '
           + 'The attack then goes on to the next player, who becomes the defender. '
           + 'Not in the first round, and only if the next player has enough cards to answer.'),
+        h('span', {}, h('strong', {}, 'Reflect: '), 'if you hold the trump of that rank, you can just show it instead '
+          + '(the Reflect button): the attack passes on the same way and you keep the card.'),
         h('span', {}, h('strong', {}, 'Pick up: '), 'if you can not or do not want to defend, take all cards on the table. '
           + 'The attackers may still throw in matching cards for you to take, then you skip your turn to attack.')),
       section('End of a round',
@@ -588,6 +602,57 @@ function openRules() {
   closeButton.focus();
 }
 
+/////////////////////////
+// replays (replay.js)
+/////////////////////////
+
+let replayLoading = '';
+async function openReplay(id, me = 0) {
+  if (!validReplayId(id) || replayLoading) return;
+  replayLoading = id;
+  try {
+    const replay = await loadReplay(id);
+    state.replayView?.destroy();
+    state.replayView = replayView(replay, { avatar, me, onClose: closeReplay });
+    setUrlParam('replay', id);
+    render();
+    state.replayView.root.focus({ preventScroll: true });
+  } catch (error) {
+    toast(error instanceof Error ? error.message : 'Could not load the replay.');
+    setUrlParam('replay', '');
+  } finally {
+    replayLoading = '';
+  }
+}
+
+function closeReplay() {
+  state.replayView?.destroy();
+  state.replayView = null;
+  setUrlParam('replay', '');
+  render();
+}
+
+function setUrlParam(name, value) {
+  const url = new URL(location.href);
+  if (value) url.searchParams.set(name, value);
+  else url.searchParams.delete(name);
+  history.replaceState(history.state, '', url);
+}
+
+// recently played games of this browser, on the Play tab
+function recentGamesSection() {
+  const games = recentReplays();
+  if (!games.length) return null;
+  const when = (at) => new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return h('details', { class: 'recent-games' },
+    h('summary', {}, `Recent games (${games.length})`),
+    h('ul', { class: 'recent-list' }, games.map((g) => h('li', { class: 'recent-game' },
+      h('div', { class: 'recent-text' },
+        h('strong', {}, g.durak === 'You' ? 'You were the Durak' : g.durak ? `${g.durak} was the Durak` : 'Draw'),
+        h('span', { class: 'muted small' }, `${when(g.at)}${g.ranked ? ' · ranked' : ''} · ${g.players.join(', ')}`)),
+      h('button', { type: 'button', class: 'btn btn-secondary btn-small', onclick: () => openReplay(g.id, g.me) }, 'Watch')))));
+}
+
 function avatar(name, extraClass = '') {
   return h('img', { class: `avatar ${extraClass}`, src: avatarFor(name), alt: '', draggable: 'false' });
 }
@@ -601,9 +666,15 @@ let homeView = null;  // the home screen: logo, tabs and the current tab
 
 function render() {
   const app = document.getElementById('app');
-  document.body.dataset.screen = state.screen;
+  document.body.dataset.screen = state.replayView ? 'replay' : state.screen;
   renderBanner();
   updateChatUi();
+  if (state.replayView) { // a replay is shown on top of everything; the room goes on behind it
+    if (app.firstChild !== state.replayView.root) app.replaceChildren(state.replayView.root);
+    loginView = null;
+    homeView = null;
+    return;
+  }
 
   if (state.screen === 'login') {
     if (!homeView) {
@@ -722,7 +793,7 @@ function updateChatUi() {
   chatToggle.setAttribute('aria-expanded', String(state.chatOpen));
   chatToggle.setAttribute('aria-label', state.chatOpen ? 'Hide chat'
     : unread ? `Show chat, ${unread} new message${unread === 1 ? '' : 's'}` : 'Show chat');
-  const shown = state.chatOpen && (state.screen === 'lobby' || state.screen === 'game');
+  const shown = state.chatOpen && !state.replayView && (state.screen === 'lobby' || state.screen === 'game');
   chatPanel.hidden = !shown;
   document.body.classList.toggle('chat-open', shown);
   chatPanel.querySelector('.chat-empty').hidden = state.chatLog.length > 0;
@@ -742,6 +813,7 @@ function chatBox() {
 // bubbles live in a layer on top of the screen, so the scrolling row of seats can not cut them off.
 // Each one points at the avatar of its player (an element with data-player inside the screen).
 function placeBubbles() {
+  if (state.replayView) return;
   const screen = document.querySelector('#app > .screen');
   const now = Date.now();
   for (const [id, bubble] of state.bubbles) if (bubble.until <= now) state.bubbles.delete(id);
@@ -1022,6 +1094,7 @@ function buildLogin() {
       accountSection,
       form,
       openRoomsSection,
+      recentGamesSection(),
       h('details', { class: 'rules' },
         h('summary', {}, 'How to play'),
         h('ul', {},
@@ -1454,6 +1527,9 @@ function buildGameOver() {
           class: 'btn btn-primary btn-large',
           onclick: () => send(outgoing.action(ClientAction.LOBBY)),
         }, 'Back to the lobby'),
+        state.lastReplay ? h('button', {
+          type: 'button', class: 'btn btn-secondary btn-large', onclick: () => openReplay(state.lastReplay, state.myId),
+        }, 'Watch replay') : null,
         leaveButton()),
       themePicker()));
 }
@@ -1466,6 +1542,11 @@ applyTheme(readTheme());
 const rankedSignInReturn = takeRankedSignInCode(); // before the first render: it restores ?room=…
 render();
 connection.connect();
+{
+  // a replay link (?replay=…): open it, as the player you were if this browser played that game
+  const id = new URLSearchParams(location.search).get('replay');
+  if (validReplayId(id)) openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0);
+}
 loadAccountConfig().then(() => {
   state.account.available = accountsAvailable();
   if (rankedSignInReturn) finishRankedSignIn(rankedSignInReturn);

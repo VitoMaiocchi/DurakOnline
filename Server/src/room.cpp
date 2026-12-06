@@ -157,6 +157,9 @@ void Room::leave(ClientID client) {
     if(game_ && was_playing) {
         broadcastPopup(name + " left the game.");
         game_->removePlayer(client);
+        Replays::Move move;
+        move.type = "leave";
+        recorder_.record(*game_, client, move, true);
         checkGameStillPlayable();
     } else {
         broadcastReadyUpdate();
@@ -257,6 +260,7 @@ void Room::tryStartGame() {
     update.state = GAMESTATE_GAME;
     broadcast(update);
     game_ = std::make_unique<Game>(player_ids, names);
+    recorder_.start(*game_, names, ranked_);
 }
 
 void Room::endGame(ClientID durak) {
@@ -272,9 +276,11 @@ void Room::endGame(ClientID durak) {
     }
     broadcastPlayerUpdate();
 
+    const std::string replay = recorder_.finish(durak);
     for(const auto& entry : players_) {
         GameStateUpdate update;
         update.state = entry.first == durak ? GAMESTATE_DURAK_SCREEN : GAMESTATE_GAME_OVER;
+        update.replay = replay;
         sendTo(entry.first, update);
     }
     ready_.clear(); // everyone has to press ready again for the next game
@@ -302,6 +308,11 @@ void Room::forfeit(ClientID client, const std::string& name, const std::string& 
         leave_warnings.insert(user_id);
     }
     last_durak_name_ = name; // endGame can not look the name up if the player already left the room
+    if(game_) {
+        Replays::Move move;
+        move.type = "forfeit";
+        recorder_.record(*game_, client, move, true);
+    }
     endGame(client);
 }
 
@@ -340,6 +351,7 @@ void Room::recordRankedResult(ClientID durak) {
 }
 
 void Room::backToLobby() {
+    recorder_.discard(); // a cancelled game (not enough players) is not kept
     game_.reset();
     return_deadline_.clear();
     ready_.clear();
@@ -382,6 +394,11 @@ void Room::handleAction(ClientID client, const ClientActionEvent& event) {
         case CLIENTACTION_PICK_UP:
             if(!game_ || !game_->getCardManager()->getPlayers().count(client)) return;
             game_->handleClientActionEvent(std::make_unique<ClientActionEvent>(event), client);
+            {
+                Replays::Move move;
+                move.type = event.action == CLIENTACTION_OK ? "ok" : event.action == CLIENTACTION_PICK_UP ? "pick_up" : "pass_on";
+                recorder_.record(*game_, client, move);
+            }
             endGameIfOver(); // the game can also end with Done / Pick up (e.g. the last defence was the last card)
             return;
     }
@@ -402,7 +419,12 @@ void Room::handlePlayCard(ClientID client, std::unique_ptr<Message> message) {
     auto* event = dynamic_cast<PlayCardEvent*>(message.get());
     if(!event || !validatePlayCard(client, *event)) return;
 
+    Replays::Move move;
+    move.type = "play";
+    for(const Card& card : event->cards) move.cards.push_back(card.toInt());
+    move.slot = static_cast<int>(event->slot);
     game_->handleClientCardEvent(std::move(message), client);
+    recorder_.record(*game_, client, move);
     endGameIfOver();
 }
 

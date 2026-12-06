@@ -296,6 +296,13 @@ class Battle {
         friend class DurakBattleTest;
         friend class DurakGameTest;
 
+        // read-only state for game recordings (replay.cpp)
+        bool pickedUp() const { return phase_ == BATTLEPHASE_POST_PICKUP; } // the defender picked up, attackers may still throw in
+        bool donePressed(PlayerRole role) const {
+            auto it = ok_msg_.find(role);
+            return it != ok_msg_.end() && it->second;
+        }
+
         //////////////////////////
         // public member functions
         //////////////////////////

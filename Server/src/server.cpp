@@ -4,6 +4,7 @@
 
 #include "../include/server.hpp"
 #include "../include/accounts.hpp"
+#include "../include/replay.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -31,6 +32,7 @@ Durak Ranked accounts (optional; without them everybody plays as a guest):
   DURAK_SUPABASE_KEY         its PUBLIC publishable/anon key (the one the Durak Ranked website uses).
                              Never put the service role key here.
   DURAK_RANKED_SIGNUP_URL    where guests can create an account (default https://durak-ranked.pages.dev)
+  DURAK_REPLAY_DIR           folder for game recordings (replays); empty = games are not recorded
   DURAK_RANKED_RESULT_SECRET shared secret for booking ranked games into the Online rating
                              (see deploy/ACCOUNTS.md); empty = ranked results are not booked
 */
@@ -80,6 +82,7 @@ namespace {
         config.trust_proxy = env("DURAK_TRUST_PROXY") == "1";
         config.reconnect_grace_seconds = envUint("DURAK_RECONNECT_GRACE", 90);
         config.debug_log = env("DURAK_DEBUG") == "1";
+        if(Replays::configure(env("DURAK_REPLAY_DIR"))) config.replay_dir = env("DURAK_REPLAY_DIR");
 
         std::stringstream origins(env("DURAK_ALLOWED_ORIGINS"));
         std::string origin;

@@ -21,6 +21,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -443,10 +444,32 @@ void loadStaticFiles(const std::string& root, const std::string& url_prefix) {
     std::cout << "serving static files from " << root << " under " << url_prefix << std::endl;
 }
 
+// Game recordings (written by the server, see Server/include/replay.hpp). Only names of exactly
+// 32 hex characters are looked up, so a request can never reach any other file.
+void serveReplay(Connection& c, const std::string& name, bool head) {
+    constexpr std::size_t MAX_REPLAY_BYTES = 8 * 1024 * 1024;
+    static const std::regex pattern("^[0-9a-f]{32}$");
+    if(cfg.replay_dir.empty() || !std::regex_match(name, pattern)) return sendError(c, 404, "Not Found");
+    std::ifstream file(std::filesystem::path(cfg.replay_dir) / (name + ".json"), std::ios::binary);
+    if(!file) return sendError(c, 404, "Not Found");
+    std::string body;
+    char chunk[16384];
+    while(file.read(chunk, sizeof(chunk)) || file.gcount() > 0) {
+        body.append(chunk, static_cast<std::size_t>(file.gcount()));
+        if(body.size() > MAX_REPLAY_BYTES) return sendError(c, 404, "Not Found");
+    }
+    sendHttp(c, 200, "OK", "application/json; charset=utf-8", body, head, true); // a recording never changes
+}
+
 void serveStatic(Connection& c, const HttpRequest& request) {
     const bool head = request.method == "HEAD";
     if(request.method != "GET" && !head) return sendError(c, 405, "Method Not Allowed");
     if(request.path == "/healthz") return sendHttp(c, 200, "OK", "text/plain; charset=utf-8", "ok\n", head, false);
+    static const std::string replays = "/replays/", json = ".json";
+    if(request.path.size() > replays.size() + json.size() && request.path.compare(0, replays.size(), replays) == 0 &&
+       request.path.compare(request.path.size() - json.size(), json.size(), json) == 0) {
+        return serveReplay(c, request.path.substr(replays.size(), request.path.size() - replays.size() - json.size()), head);
+    }
 
     const std::string path = request.path == "/" ? "/index.html" : request.path;
     auto it = static_files.find(path);

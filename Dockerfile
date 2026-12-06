@@ -34,6 +34,8 @@ RUN apt-get update \
 
 # unprivileged user, the server never needs root
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin durak
+# game recordings; a volume is mounted here (it takes over this owner the first time)
+RUN mkdir -p /data/replays && chown durak /data/replays
 
 WORKDIR /app
 COPY --from=build /src/build/Server/DurakServer /app/DurakServer
@@ -46,7 +48,8 @@ COPY Client/resources/fonts/OpenSans-Regular.ttf Client/resources/fonts/OpenSans
 ENV DURAK_PORT=42069 \
     DURAK_BIND=0.0.0.0 \
     DURAK_WEB_ROOT=/app/web \
-    DURAK_ASSET_ROOT=/app/assets
+    DURAK_ASSET_ROOT=/app/assets \
+    DURAK_REPLAY_DIR=/data/replays
 
 USER durak
 EXPOSE 42069

@@ -43,9 +43,11 @@
     "--peak": "#b3202a",
     "--sheet-bg": "#f4e4bc"
   },
+  "cardSets": [
+    { "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg", "trump": "cards/trump_of_{key}.jpg" },
+    { "id": "wanted", "name": "Wanted posters", "cards": "cards-wanted/{key}.jpg", "trump": "cards-wanted/trump_of_{key}.jpg" }
+  ],
   "assets": {
-    "cards": "cards/{key}.jpg",
-    "trump": "cards/trump_of_{key}.jpg",
     "end": { "durak": "img/wanted.svg", "king": "img/king.svg" },
     "avatars": { "default": "img/avatar.svg" }
   },

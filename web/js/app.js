@@ -4,7 +4,9 @@ import {
   cardImage, trumpImage, cardLabel, suitLabel, cardSuit, cardRank,
   outgoing, numberKeyedMap,
 } from './protocol.js';
-import { themes, readTheme, applyTheme, saveTheme, loadThemes, onThemeChange, themeAsset, t } from './theme.js';
+import {
+  themes, readTheme, applyTheme, saveTheme, loadThemes, onThemeChange, themeAsset, t, cardSets, readCardSet, saveCardSet,
+} from './theme.js';
 import { markScreen } from './screen-marks.js';
 import { h } from './dom.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId } from './replay.js';
@@ -546,7 +548,30 @@ function themePicker() {
   }, swatch(theme), theme.name));
   return h('fieldset', { class: 'theme-picker' },
     h('legend', {}, 'Design'),
-    h('div', { class: 'theme-options', role: 'radiogroup', 'aria-label': 'Design' }, options));
+    h('div', { class: 'theme-options', role: 'radiogroup', 'aria-label': 'Design' }, options),
+    fillCardSets(h('div', { class: 'card-set-picker' })));
+}
+
+// "Cards: Portraits / Wanted posters" for a design with several card sets (web/js/theme.js)
+function fillCardSets(row) {
+  const sets = cardSets();
+  row.hidden = sets.length < 2;
+  if (row.hidden) {
+    row.replaceChildren();
+    return row;
+  }
+  const current = readCardSet();
+  row.replaceChildren(
+    h('span', { class: 'card-set-label', id: 'card-set-label' }, 'Cards'),
+    h('div', { class: 'chips', role: 'radiogroup', 'aria-labelledby': 'card-set-label' }, sets.map((set) => h('button', {
+      type: 'button',
+      role: 'radio',
+      class: 'chip',
+      'aria-pressed': set.id === current ? 'true' : 'false',
+      'aria-checked': set.id === current ? 'true' : 'false',
+      onclick: () => saveCardSet(set.id),
+    }, set.name))));
+  return row;
 }
 
 function swatch(theme) {
@@ -1554,7 +1579,10 @@ function buildGameOver() {
 
 applyTheme(readTheme());
 // a design brings its own images and labels: show them (the home screen has none, and keeps typed text)
-onThemeChange(() => { if (state.screen !== 'login') render(); });
+onThemeChange(() => {
+  for (const row of document.querySelectorAll('.card-set-picker')) fillCardSets(row);
+  if (state.screen !== 'login') render();
+});
 const rankedSignInReturn = takeRankedSignInCode(); // before the first render: it restores ?room=…
 render();
 connection.connect();

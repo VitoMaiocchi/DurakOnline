@@ -11,7 +11,11 @@
 //                              "icons":   { "attack": …, "defend": …, "watch": … },
 //                              "end":     { "durak": …, "king": … },
 //                              "avatars": { "default": …, "<lowercase name>": … } },
-//                 "strings": { "ready": "ROOM!", … } }      labels shown by the client (see t() calls)
+//                 "strings": { "ready": "ROOM!", … },     labels shown by the client (see t() calls)
+//                 "cardSets": [ { "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg",
+//                                 "trump": "cards/trump_of_{key}.jpg" }, … ] }
+//                                 several card decks to choose from (the first is the default; a set whose
+//                                 cards are not on the server is left out). Without cardSets: assets.cards/trump.
 // Everything is optional: whatever a theme leaves out falls back to the default look and images,
 // and a theme image that fails to load is replaced by its default (a half-finished theme never breaks).
 //
@@ -26,6 +30,7 @@ export const THEMES = [
 
 const KEY = 'durak.theme';
 const CACHE_KEY = 'durak.themeCache'; // { id, color, vars, css } of the last folder theme, for theme-init.js
+const CARD_SET_KEY = 'durak.cardSet.'; // + theme id: the card set chosen for that design
 const ID = /^[a-z0-9-]{1,32}$/;
 const VAR_NAME = /^--[a-z0-9-]{1,40}$/;
 const SAFE_PATH = /^[A-Za-z0-9_-][A-Za-z0-9_./{}-]{0,120}$/;
@@ -38,7 +43,7 @@ const listeners = new Set();
 let applying = 0;
 
 function emptyTheme(id) {
-  return { id, base: '', assets: {}, strings: {} };
+  return { id, base: '', assets: {}, strings: {}, cardSets: [], cardSet: '' };
 }
 
 const storage = {
@@ -96,13 +101,18 @@ export async function applyTheme(id) {
     if (!response.ok) throw new Error(`theme ${id}: ${response.status}`);
     const data = await response.json();
     if (mine !== applying) return; // another theme was picked meanwhile
-    const theme = { id, base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings) };
+    const theme = { ...emptyTheme(id), base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings) };
     // card pictures may be kept out of git (tools/card-art/SPEC.md): one look whether they are on this server
-    if (typeof theme.assets.cards === 'string' && !(await exists(base + theme.assets.cards.replaceAll('{key}', 'ace_of_spades')))) {
+    const onServer = (pattern) => exists(base + pattern.replaceAll('{key}', 'ace_of_spades'));
+    const sets = cleanCardSets(data.cardSets);
+    const available = await Promise.all(sets.map((set) => onServer(set.cards)));
+    theme.cardSets = sets.filter((_, i) => available[i]);
+    if (!theme.cardSets.length && typeof theme.assets.cards === 'string' && !(await onServer(theme.assets.cards))) {
       delete theme.assets.cards;
       delete theme.assets.trump;
     }
     if (mine !== applying) return;
+    if (theme.cardSets.length) useCardSet(theme, storage.get(CARD_SET_KEY + id));
     const vars = cleanVars(data.vars);
     const css = typeof data.css === 'string' && SAFE_PATH.test(data.css) && !data.css.includes('..') ? base + data.css : '';
     const color = (list.find((t) => t.id === id) ?? {}).color ?? vars['--bg'] ?? '#888888';
@@ -151,6 +161,39 @@ async function exists(url) {
   } catch {
     return false;
   }
+}
+
+function cleanCardSets(sets) {
+  if (!Array.isArray(sets)) return [];
+  const safe = (path) => typeof path === 'string' && SAFE_PATH.test(path) && !path.includes('..');
+  return sets.filter((set) => set && ID.test(set.id) && typeof set.name === 'string' && safe(set.cards) && (!set.trump || safe(set.trump)))
+    .map((set) => ({ id: set.id, name: set.name.slice(0, 24), cards: set.cards, trump: set.trump || '' }));
+}
+
+// the chosen card set (or the first one) becomes the theme's card pictures
+function useCardSet(theme, id) {
+  const set = theme.cardSets.find((s) => s.id === id) ?? theme.cardSets[0];
+  theme.cardSet = set.id;
+  theme.assets.cards = set.cards;
+  if (set.trump) theme.assets.trump = set.trump;
+  else delete theme.assets.trump;
+}
+
+/** The card sets of the current design that are on this server: [{ id, name }] (fewer than 2: nothing to choose). */
+export function cardSets() {
+  return active.cardSets.map(({ id, name }) => ({ id, name }));
+}
+
+export function readCardSet() {
+  return active.cardSet;
+}
+
+export function saveCardSet(id) {
+  if (!active.cardSets.some((s) => s.id === id)) return;
+  storage.set(CARD_SET_KEY + active.id, id);
+  useCardSet(active, id);
+  fallbacks.clear();
+  for (const callback of listeners) callback(active.id);
 }
 
 function cleanVars(vars) {

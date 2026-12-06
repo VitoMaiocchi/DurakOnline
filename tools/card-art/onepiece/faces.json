@@ -1,19 +1,19 @@
 {
-  "_how": "Which picture goes on which card. Put the pictures in tools/card-art/onepiece/pictures/ (git-ignored) and write the file name here. Empty = placeholder. Optional focus: [x, y] from 0 to 1, the point of the picture that stays visible when it is cropped to the card window (default [0.5, 0.35], a face in the upper middle). Aces show a big suit symbol unless you add them here too, e.g. \"ace_of_hearts\": \"law.png\". Then run: python3 tools/card-art/build_cards.py onepiece",
+  "_how": "Which picture goes on which card. Put the pictures in tools/card-art/onepiece/pictures/ (git-ignored) and write the file name here. Empty = placeholder. Optional focus: [x, y] from 0 to 1, the point of the picture that stays visible when it is cropped to the card window (default [0.5, 0.35], a face in the upper middle). Optional zoom, e.g. 1.1: crop 10% closer (to lose a watermark at the edge). Aces show a big suit symbol unless you add them here too, e.g. \"ace_of_hearts\": \"law.png\". Then run: python3 tools/card-art/build_cards.py onepiece",
 
   "jack_of_clubs": "",
   "queen_of_clubs": "",
-  "king_of_clubs": "",
+  "king_of_clubs": { "file": "whitebeard.jpg", "focus": [0.55, 0.3], "zoom": 1.12 },
 
   "jack_of_spades": "",
   "queen_of_spades": "",
-  "king_of_spades": "",
+  "king_of_spades": "roger.jpg",
 
   "jack_of_diamonds": "",
   "queen_of_diamonds": "",
-  "king_of_diamonds": "",
+  "king_of_diamonds": { "file": "shanks.jpg", "focus": [0.55, 0.5] },
 
   "jack_of_hearts": "",
   "queen_of_hearts": "",
-  "king_of_hearts": ""
+  "king_of_hearts": "luffy.jpg"
 }

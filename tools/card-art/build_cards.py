@@ -200,13 +200,18 @@ def ace_card(rank, suit, colour, big=230, index=True):
     return card
 
 
-def picture_card(rank, suit, colour, picture, focus):
+def picture_card(rank, suit, colour, picture, focus, zoom=1.0):
     card = paper()
     inner = window_frame(card, fill=STYLE['placeholder'])
     x0, y0, x1, y1 = inner
     size = (x1 - x0, y1 - y0)
     if picture:
         img = ImageOps.exif_transpose(Image.open(picture)).convert('RGBA')
+        if zoom > 1:  # crop closer first, e.g. to lose a watermark at the edge
+            w, h = img.size
+            cw, ch = w / zoom, h / zoom
+            left, top = (w - cw) * focus[0], (h - ch) * focus[1]
+            img = img.crop((round(left), round(top), round(left + cw), round(top + ch)))
         img = ImageOps.fit(img, size, Image.LANCZOS, centering=focus)   # fill the window, crop the rest
     else:  # placeholder: a big gold suit symbol on the sea
         img = Image.new('RGBA', size, STYLE['placeholder'] + (255,))
@@ -221,7 +226,7 @@ def picture_card(rank, suit, colour, picture, focus):
 # ---------- the whole set ----------
 
 def load_faces(design_dir):
-    """faces.json: { "king_of_hearts": "law.png" or { "file": "law.png", "focus": [0.5, 0.3] }, … }"""
+    """faces.json: { "king_of_hearts": "law.png" or { "file": "law.png", "focus": [0.5, 0.3], "zoom": 1.1 }, … }"""
     path = design_dir / 'faces.json'
     faces = json.loads(path.read_text()) if path.exists() else {}
     out = {}
@@ -232,7 +237,8 @@ def load_faces(design_dir):
             entry = {'file': entry}
         file = entry.get('file') or ''
         focus = tuple(entry.get('focus', (0.5, 0.35)))
-        out[key] = (design_dir / 'pictures' / file if file else None, focus)
+        zoom = max(1.0, float(entry.get('zoom', 1.0)))
+        out[key] = (design_dir / 'pictures' / file if file else None, focus, zoom)
     return out
 
 
@@ -251,7 +257,7 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     faces = load_faces(design_dir)
 
-    missing = [str(p) for p, _ in faces.values() if p and not p.exists()]
+    missing = [str(p) for p, _, _ in faces.values() if p and not p.exists()]
     if missing:
         sys.exit('Pictures not found (put them in tools/card-art/%s/pictures/):\n  %s' % (design, '\n  '.join(missing)))
 
@@ -261,10 +267,10 @@ def main():
         for rank in RANKS:
             key = f'{rank}_of_{suit}'
             if key in faces:
-                picture, focus = faces[key]
+                picture, focus, zoom = faces[key]
                 if not picture:
                     placeholders.append(key)
-                card = picture_card(rank, suit, colour, picture, focus)
+                card = picture_card(rank, suit, colour, picture, focus, zoom)
             elif rank == 'ace':
                 card = ace_card(rank, suit, colour)
             elif rank in LETTER:      # a face card that faces.json does not list

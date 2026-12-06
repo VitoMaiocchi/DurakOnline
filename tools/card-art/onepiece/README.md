@@ -28,6 +28,7 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
 3. **Write the file names into `faces.json`**, e.g. `"king_of_hearts": "law.png"`.
    If the crop cuts off the face, add a focus point: `"king_of_hearts": { "file": "law.png", "focus": [0.5, 0.2] }`
    ([x, y] from 0 to 1; smaller y keeps more of the top of the picture).
+   A watermark or signature at the edge: add `"zoom": 1.1` to crop 10% closer.
    Aces show a big suit symbol; to give an ace a picture too, add it the same way (`"ace_of_spades": "…"`).
 4. **Build:** `python3 tools/card-art/build_cards.py onepiece` (needs Pillow: `pip install pillow`).
    It lists every face card that still has a placeholder.

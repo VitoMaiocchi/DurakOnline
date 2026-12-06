@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card art preview</title>
+<!--
+  Card art preview and check (see SPEC.md next to this file).
+  Open this file in a browser (no server needed) and pick the folder with the card images.
+  It checks names, sizes and file sizes, and shows the cards the way the game overlaps them,
+  at phone and laptop sizes. Nothing is uploaded anywhere: the images stay on your computer.
+-->
+<style>
+  :root {
+    --bg: #f3f1ec; --panel: #fff; --text: #1d1b18; --muted: #5d574e; --line: #d9d3c7;
+    --ok: #1d7a3f; --warn: #a15c00; --bad: #b3261e; --table: #7a4e24; --table-deep: #4e3016;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17181a; --panel: #212326; --text: #ecebe8; --muted: #a9a59d; --line: #3a3d42; --ok: #5cc27f; --warn: #e0a24a; --bad: #ff8a7a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.5rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 4px; }
+  p { margin: 4px 0; }
+  .muted { color: var(--muted); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 16px 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+  button, select, input[type=file] { font: inherit; }
+  button { min-height: 40px; padding: 6px 14px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+  label.inline { display: inline-flex; gap: 8px; align-items: center; }
+  .checks { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; }
+  .checks li::before { display: inline-block; width: 1.4em; font-weight: 700; }
+  .checks .ok::before { content: '✓'; color: var(--ok); }
+  .checks .warn::before { content: '!'; color: var(--warn); }
+  .checks .bad::before { content: '✗'; color: var(--bad); }
+  details summary { cursor: pointer; color: var(--muted); }
+
+  /* the felt: like the table in the game */
+  .felt { background: radial-gradient(ellipse at center, var(--table) 0%, var(--table-deep) 100%); border-radius: 12px; padding: 16px; color: #fdf6e3; overflow-x: auto; }
+  .felt.green { --table: #2a5540; --table-deep: #1f4232; }
+  .felt.red { --table: #c95454; --table-deep: #a94343; }
+  .felt.light { --table: #f4f1ea; --table-deep: #dcd6ca; color: #1d1b18; }
+  .felt-label { font-size: 0.85rem; opacity: 0.85; margin: 0 0 6px; }
+
+  /* a card exactly like .card-img in web/css/style.css */
+  .card { position: relative; width: var(--w); aspect-ratio: 500 / 726; border-radius: 6px; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); flex: none; overflow: hidden; }
+  .card img { display: block; width: 100%; height: 100%; }
+  .card.missing { background: repeating-linear-gradient(45deg, #ddd 0 4px, #bbb 4px 8px); }
+  /* the index box of SPEC.md: x 8-80, y 8-230 of 500 x 726 */
+  .card .box { position: absolute; left: 1.6%; top: 1.1%; width: 14.4%; height: 30.6%; outline: 1.5px solid #00c853; pointer-events: none; }
+  .no-box .card .box { display: none; }
+
+  /* the hand: each card covers 78% of the one before (the most the game ever does) */
+  .hand { display: flex; padding: 4px 0 10px; }
+  .hand .card + .card { margin-left: calc(var(--w) * -0.78); }
+  .rows { display: grid; gap: 6px; }
+
+  /* the table: a defending card on top of the attacking one, as .slot .card-top in style.css */
+  .pairs { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pair { position: relative; width: calc(var(--w) + 18px); height: calc(var(--w) * 1.45 + 24px); }
+  .pair .card { position: absolute; left: 4px; top: 4px; }
+  .pair .card.top { left: var(--dx); top: var(--dy); transform: rotate(8deg); }
+
+  /* the draw pile with the trump card lying under it, as .deck-stack in style.css */
+  .deck { position: relative; width: calc(var(--w) * 2); height: calc(var(--w) * 1.45); }
+  .deck .card.trump { position: absolute; left: calc(var(--w) * 0.75); top: 50%; transform: translateY(-50%) rotate(90deg); }
+  .deck .back { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
+    color: #fff; font-weight: 700; font-size: calc(var(--w) * 0.22); text-shadow: 0 0 4px #000, 0 0 2px #000; border: 2px solid #fff; }
+  .deck .back.default { background: repeating-linear-gradient(45deg, #8b1e2d 0 6px, #a8293a 6px 12px); }
+  .flex { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
+
+  .grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .grid figure { margin: 0; display: grid; gap: 2px; justify-items: center; font-size: 0.7rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Card art preview</h1>
+  <p class="muted">Pick the folder with your card images (see <code>SPEC.md</code>). Nothing is uploaded: the images stay on your computer.</p>
+
+  <section>
+    <div class="controls">
+      <label class="inline">Card folder <input id="folder" type="file" webkitdirectory multiple></label>
+      <button id="defaults" type="button">Show the default cards</button>
+      <label class="inline">Table
+        <select id="felt">
+          <option value="">Wood (One Piece)</option>
+          <option value="green">Green (Cards)</option>
+          <option value="red">Red (Classic)</option>
+          <option value="light">Light</option>
+        </select>
+      </label>
+      <label class="inline"><input id="showbox" type="checkbox" checked> Show the index box</label>
+    </div>
+    <ul id="checks" class="checks"><li class="warn">No cards loaded yet.</li></ul>
+  </section>
+
+  <section>
+    <h2>Phone hand, 32 px (the smallest phones)</h2>
+    <p class="muted">Every rank and suit must be readable here: only the left 22% of each card is visible.</p>
+    <div class="felt" data-felt><div class="rows" id="hand32" style="--w: 32px"></div></div>
+  </section>
+
+  <section>
+    <h2>Hand at 52 px (big phone) and 96 px (laptop)</h2>
+    <div class="felt" data-felt>
+      <p class="felt-label">52 px</p><div class="rows" id="hand52" style="--w: 52px"></div>
+      <p class="felt-label">96 px</p><div class="rows" id="hand96" style="--w: 96px"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>On the table: beaten cards</h2>
+    <p class="muted">The attacking card underneath must still be recognisable by its corner.</p>
+    <div class="felt" data-felt>
+      <p class="felt-label">Phone, 50 px</p><div class="pairs" id="pairs50" style="--w: 50px; --dx: 10px; --dy: 12px"></div>
+      <p class="felt-label">Laptop, 96 px</p><div class="pairs" id="pairs96" style="--w: 96px; --dx: 14px; --dy: 20px"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Draw pile, trump cards and the back</h2>
+    <div class="felt" data-felt><div class="flex" id="deck"></div></div>
+  </section>
+
+  <section>
+    <h2>All cards</h2>
+    <div class="controls"><label class="inline">Size <input id="size" type="range" min="32" max="160" value="72"> <span id="sizeText">72 px</span></label></div>
+    <div class="felt" data-felt><div class="grid" id="grid" style="--w: 72px"></div></div>
+  </section>
+</main>
+
+<script>
+  const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'jack', 'queen', 'king', 'ace'];
+  const SUITS = ['clubs', 'spades', 'diamonds', 'hearts'];
+  const FACES = SUITS.flatMap((s) => RANKS.map((r) => `${r}_of_${s}`));
+  const TRUMPS = SUITS.map((s) => `trump_of_${s}`);
+  const EXTENSIONS = ['png', 'jpg', 'jpeg', 'svg'];
+  const MAX_CARD_BYTES = 100 * 1024;
+  const MAX_TOTAL_BYTES = 6 * 1024 * 1024;
+
+  // name (without extension) -> { url, bytes, ext }
+  let cards = new Map();
+  let back = null;
+
+  const $ = (id) => document.getElementById(id);
+  function el(tag, props = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (key === 'class') node.className = value;
+      else if (key === 'style') node.style.cssText = value;
+      else node.setAttribute(key, value);
+    }
+    node.append(...children);
+    return node;
+  }
+
+  function card(name, extraClass = '') {
+    const entry = cards.get(name);
+    const node = el('div', { class: `card ${extraClass}${entry ? '' : ' missing'}`, title: name });
+    if (entry) node.append(el('img', { src: entry.url, alt: name }));
+    if (!extraClass.includes('trump') && !extraClass.includes('back')) node.append(el('div', { class: 'box' }));
+    return node;
+  }
+
+  function render() {
+    for (const id of ['hand32', 'hand52', 'hand96']) {
+      $(id).replaceChildren(...SUITS.map((s) => el('div', { class: 'hand' }, ...RANKS.map((r) => card(`${r}_of_${s}`)))));
+    }
+    // a few attacks with their defence on top: every suit and some face cards
+    const pairs = [['6_of_clubs', '9_of_clubs'], ['10_of_hearts', 'jack_of_hearts'], ['queen_of_spades', 'ace_of_spades'],
+      ['7_of_diamonds', 'king_of_diamonds'], ['ace_of_clubs', '2_of_hearts'], ['jack_of_spades', '8_of_diamonds']];
+    for (const id of ['pairs50', 'pairs96']) {
+      $(id).replaceChildren(...pairs.map(([bottom, top]) => el('div', { class: 'pair' }, card(bottom), card(top, 'top'))));
+    }
+    const decks = [52, 72, 96].map((w) => {
+      const backNode = el('div', { class: `card back${back ? '' : ' default'}` }, '18');
+      if (back) backNode.style.background = `url("${back.url}") center / 100% 100% no-repeat`;
+      return el('div', { class: 'deck', style: `--w: ${w}px` }, card('5_of_hearts', 'trump'), backNode);
+    });
+    $('deck').replaceChildren(...decks,
+      el('div', { class: 'flex', style: '--w: 52px; gap: 8px' }, ...TRUMPS.map((t) => card(t, 'trump'))));
+    $('grid').replaceChildren(...[...FACES, ...TRUMPS].map((name) => el('figure', {}, card(name), el('figcaption', {}, name))));
+  }
+
+  // ---- checks (SPEC.md, "Checklist for a finished set") ----
+  async function dimensions(url) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve([img.naturalWidth, img.naturalHeight]);
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
+
+  async function check(unknownFiles) {
+    const list = $('checks');
+    const items = [];
+    const add = (level, text) => items.push(el('li', { class: level }, text));
+    const expected = [...FACES, ...TRUMPS];
+    const missing = expected.filter((n) => !cards.has(n));
+    if (missing.length) add('bad', `${missing.length} of ${expected.length} cards missing: ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ' …' : ''}`);
+    else add('ok', `All ${expected.length} card files found (52 faces + 4 trump cards).`);
+    add(back ? 'ok' : 'warn', back ? 'Card back found.' : 'No back.png: the game uses the design\'s own back (theme.css).');
+    if (unknownFiles.length) add('warn', `Not used by the game: ${unknownFiles.slice(0, 6).join(', ')}${unknownFiles.length > 6 ? ' …' : ''}`);
+
+    const extensions = new Set([...cards.values()].map((c) => c.ext));
+    if (extensions.size > 1) add('bad', `Mixed file types (${[...extensions].join(', ')}): theme.json has one pattern, use one type for all cards.`);
+
+    const wrongSize = [];
+    const broken = [];
+    for (const [name, entry] of [...cards, ...(back ? [['back', back]] : [])]) {
+      const size = await dimensions(entry.url);
+      if (!size) broken.push(name);
+      else if (entry.ext !== 'svg' && (size[0] !== 500 || size[1] !== 726)) wrongSize.push(`${name} (${size[0]}×${size[1]})`);
+      else if (entry.ext === 'svg' && Math.abs(size[1] / size[0] - 1.452) > 0.01) wrongSize.push(`${name} (ratio ${(size[1] / size[0]).toFixed(3)})`);
+    }
+    if (broken.length) add('bad', `Can not be opened: ${broken.join(', ')}`);
+    if (wrongSize.length) add('bad', `Not 500 × 726: ${wrongSize.slice(0, 6).join(', ')}${wrongSize.length > 6 ? ' …' : ''}`);
+    else if (cards.size) add('ok', 'Every card is 500 × 726.');
+
+    const sized = [...cards].filter(([, c]) => c.bytes !== null);
+    if (sized.length) {
+      const heavy = sized.filter(([, c]) => c.bytes > MAX_CARD_BYTES).map(([n, c]) => `${n} (${Math.round(c.bytes / 1024)} KB)`);
+      const total = sized.reduce((sum, [, c]) => sum + c.bytes, 0) + (back?.bytes ?? 0);
+      if (heavy.length) add('warn', `Over 100 KB: ${heavy.slice(0, 6).join(', ')}${heavy.length > 6 ? ' …' : ''}`);
+      add(total > MAX_TOTAL_BYTES ? 'bad' : 'ok', `All together ${(total / 1024 / 1024).toFixed(1)} MB (budget 6 MB).`);
+    }
+    add('warn', 'Now look: is every card readable in the 32 px hand, and the attacking cards on the table?');
+    list.replaceChildren(...items);
+  }
+
+  // ---- loading ----
+  $('folder').addEventListener('change', (event) => {
+    for (const c of cards.values()) URL.revokeObjectURL(c.url);
+    if (back) URL.revokeObjectURL(back.url);
+    cards = new Map();
+    back = null;
+    const unknown = [];
+    for (const file of event.target.files) {
+      const match = /^(.+)\.([a-z0-9]+)$/i.exec(file.name);
+      if (!match || file.name.startsWith('.')) continue;
+      const [, name, extension] = match;
+      const ext = extension.toLowerCase();
+      if (!EXTENSIONS.includes(ext)) { unknown.push(file.name); continue; }
+      const entry = { url: URL.createObjectURL(file), bytes: file.size, ext };
+      if (name === 'back') back = entry;
+      else if (FACES.includes(name) || TRUMPS.includes(name)) cards.set(name, entry);
+      else { unknown.push(file.name); URL.revokeObjectURL(entry.url); }
+    }
+    render();
+    check(unknown);
+  });
+
+  $('defaults').addEventListener('click', () => {
+    // the default cards of the repository, next to this file: tools/card-art -> Client/resources/cards
+    cards = new Map([...FACES, ...TRUMPS].map((n) => [n, { url: `../../Client/resources/cards/${n}.png`, bytes: null, ext: 'png' }]));
+    back = null;
+    render();
+    check([]);
+  });
+
+  $('felt').addEventListener('change', (event) => {
+    for (const felt of document.querySelectorAll('[data-felt]')) felt.className = `felt ${event.target.value}`;
+  });
+  $('showbox').addEventListener('change', (event) => document.body.classList.toggle('no-box', !event.target.checked));
+  $('size').addEventListener('input', (event) => {
+    $('grid').style.setProperty('--w', `${event.target.value}px`);
+    $('sizeText').textContent = `${event.target.value} px`;
+  });
+
+  render();
+  if (location.hash === '#default-cards') $('defaults').click(); // preview.html#default-cards opens with the default cards
+</script>
+</body>
+</html>

@@ -175,9 +175,10 @@ link button still work.
 
 **Needs a decision from the section above, "Artwork source".**
 
-- **Spec sheet** (written first, so any artist or AI can follow it):
+- **Spec sheet** ✅ written 2026-12-06: [`tools/card-art/SPEC.md`](tools/card-art/SPEC.md), with a check and preview page
+  [`tools/card-art/preview.html`](tools/card-art/preview.html) (open it in a browser, pick the card folder). Summary:
   - Size 500×726 px (same ratio as today; the CSS uses `aspect-ratio: 500 / 726`). PNG with transparent rounded corners.
-  - **Big corner index** (rank + suit): must be readable at 32 px wide on a phone. Test every card at 32, 52 and 96 px.
+  - **Big corner index** (rank + suit) inside x 8–80, y 8–230: must be readable at 32 px wide on a phone. Test every card at 32, 52 and 96 px.
   - Safe zone: the top-left corner is always visible when cards overlap in the hand (`--overlap` covers up to 78%).
   - Four suits that are clearly distinguishable by **colour and shape**: red and black suits stay red and black.
   - The 4 `trump_of_{suit}` cards (shown when the draw pile is empty), plus 1 back.

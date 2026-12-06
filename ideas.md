@@ -190,8 +190,11 @@ the how-to for the pictures: [`tools/card-art/onepiece/README.md`](tools/card-ar
 - [x] Queens: ♥ Hancock, ♦ Nami, ♠ Robin, ♣ Big Mom. All 12 face cards done (2026-12-06).
 - [ ] Maybe better pictures for **Whitebeard** (chest up; his close-up ends at two thirds of the window) and
   **Big Mom** (plain background; her splash art keeps glow and lightning around her).
+- [x] **Second deck: wanted posters** (2026-12-06), switchable under Design → Cards, portraits stay the default.
+  Kings Luffy/Shanks/Roger/Whitebeard, queens Hancock/Bonney/Robin/Big Mom, jacks Law/Doflamingo/Zorro/Usopp.
+  How it was done: `tools/README.md`, Part 2, step 7.
 - [ ] Check every card in `preview.html` at 32 px, and on a real phone.
-- [ ] Send the `web/themes/onepiece/cards/` folder to whoever runs the server (`tools/README.md`, Part 1, section 7).
+- [ ] Send the `web/themes/onepiece/cards/` and `cards-wanted/` folders to whoever runs the server (`tools/README.md`, Part 1, section 7).
 
 Original plan:
 

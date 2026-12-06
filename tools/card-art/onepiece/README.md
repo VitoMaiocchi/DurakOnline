@@ -51,11 +51,22 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
    Look at the 32 px hand and the beaten cards on the table.
 6. **Try it in the game:** restart the server (it reads files only when it starts), then press Ctrl + Shift + R.
 
+## The wanted-poster deck
+
+A second card set: every face card is a whole wanted poster. Players switch under **Design → Cards**.
+
+1. Put the posters in `tools/card-art/onepiece/pictures/wanted/` (git-ignored).
+2. Say which poster goes on which card in `tools/card-art/onepiece/wanted.json`, e.g. `"king_of_hearts": "wanted/luffy.jpg"`.
+   The paper of every poster is tinted to the same colour (`paper` in `_settings`). The photo area keeps its colours;
+   if a poster's photo sits elsewhere than the usual x 0.1–0.9, y 0.12–0.62, give it its own `"photo": [x0, y0, x1, y1]`.
+3. Build: `python3 tools/card-art/build_cards.py onepiece wanted` (writes `web/themes/onepiece/cards-wanted/`, git-ignored).
+
 ## Getting the cards onto the server your friends play on
 
 The server only shows what is in its `web/` folder, and the cards are not in git. So once, and after every change:
 
-1. Zip `web/themes/onepiece/cards/` and send it to whoever runs the server.
-2. They unpack it to `web/themes/onepiece/cards/` in their copy of the repository (so the folder contains `ace_of_spades.jpg` …).
+1. Zip `web/themes/onepiece/cards/` and `web/themes/onepiece/cards-wanted/` and send them to whoever runs the server.
+2. They unpack them to the same places in their copy of the repository (each folder contains `ace_of_spades.jpg` …).
+   A server without `cards-wanted/` simply doesn't offer the wanted deck.
 3. They rebuild and restart as usual (`docker compose up -d --build` in `deploy/`). The Docker build copies the
    whole `web/` folder, including the git-ignored cards.

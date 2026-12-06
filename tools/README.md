@@ -65,6 +65,7 @@ web/themes/<id>/
 | `assets.end` | game over pictures | `{ "durak": "img/wanted.svg", "king": "img/king.svg" }` |
 | `assets.icons` | role icons on the seats | `{ "attack": …, "defend": …, "watch": … }` |
 | `assets.avatars` | `default`: picture of players without their own avatar; or one per lowercase player name | `{ "default": "img/avatar.svg" }` |
+| `cardSets` | several card decks to choose from: `[{ "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg", "trump": "cards/trump_of_{key}.jpg" }, …]`. The first is the default. Players choose under **Design → Cards**, saved per device. A set whose cards are not on the server is left out (with one set left, the choice is hidden). Use it instead of `assets.cards` / `assets.trump`. | see the One Piece `theme.json` |
 | `strings` | labels. Keys: `ready`, `readyDone`, `done`, `pickUp`, `reflect`, `youDurak`, `otherDurak` (with `{name}`), `draw`. Texts sent by the server are never changed. | `{ "ready": "ROOM!" }` |
 
 **`theme.css`** rules:
@@ -128,7 +129,12 @@ Two ways to make them:
   does this; see Part 2 and [`card-art/onepiece/README.md`](card-art/onepiece/README.md). For a new design, copy
   `card-art/onepiece/` to `card-art/<id>/`, adjust colours (`STYLE` at the top of the script) and pictures, and run
   `python3 tools/card-art/build_cards.py <id>`.
+- **Finished pictures as whole cards** (e.g. wanted posters): the same script with `"mode": "poster"` crops each picture to
+  the card shape, tints all papers to one colour and puts the index on a parchment tab. See Part 2, step 7.
 - **Each card individually:** draw or collect 57 images that follow the spec, put them in `web/themes/<id>/cards/`.
+
+A design can offer **several decks** (`cardSets` in `theme.json`): build each into its own folder
+(`build_cards.py <id> <set>` reads `tools/card-art/<id>/<set>.json` and writes `web/themes/<id>/cards-<set>/`).
 
 Either way: **check them in [`card-art/preview.html`](card-art/preview.html)**. Open it in a browser (no server needed),
 pick the folder, look at the 32 px hand and the beaten cards on the table.
@@ -196,6 +202,7 @@ Chromium on its own, or set `CHROME=`:
 ```
 tools/screenshots/shoot.sh /tmp/shots classic cards blue <id>
 SIZES="390,844 844,390" SCENES="lobby game" tools/screenshots/shoot.sh /tmp/shots <id>   # phone, phone sideways
+CARD_SET=wanted SCENES="game" tools/screenshots/shoot.sh /tmp/shots <id>                  # with another card set
 ```
 
 It runs [`screenshots/mock_server.py`](screenshots/mock_server.py), a stand-in for the game server with the real
@@ -346,6 +353,31 @@ Sizes still differed, because each picture is framed differently. So every pictu
 **Result:** all 12 face cards look like one deck. Two pictures could still be better: Whitebeard (a tight close-up,
 his bust ends at two thirds of the window) and Big Mom (busy background). A picture from the chest up on a plain
 background would fix each.
+
+### Step 7: A second deck: wanted posters
+
+Twelve finished wanted posters (Windows folder `Pictures\Durak_Online_Theme\OnePiece\Wanted`) became a second card
+set that players can switch to under **Design → Cards**. Portraits stay the default.
+
+| Card | ♥ | ♦ | ♠ | ♣ |
+|---|---|---|---|---|
+| King | Luffy | Shanks | Roger | Whitebeard |
+| Queen | Hancock | Bonney | Robin | Big Mom |
+| Jack | Law | Doflamingo | Zorro | Usopp |
+
+- **Decisions:**
+  - the poster fills the whole card, and the index sits on a parchment tab over its top-left corner (covering part of the "W")
+  - cast by role: the four women are the queens
+  - number cards, aces and trump cards are the same as in the portrait deck
+- **Poster mode** in `build_cards.py` (`"mode": "poster"` in `tools/card-art/onepiece/wanted.json`):
+  - The posters had different papers (dark brown, light beige, yellow) and shapes (ratio 1.33–1.49).
+  - The script measures each poster's paper colour outside the photo box (`photo`, default x 0.1–0.9, y 0.12–0.62),
+    ignoring the dark ink, and tints it to one shared colour (`paper`, `[222, 200, 156]`). The photo keeps its colours.
+  - Each poster is then cropped to the card shape: a taller one loses a little of its bottom, so "WANTED" stays; a wider one loses its sides.
+- **Card sets in the engine:** `theme.js` reads `cardSets` from `theme.json`, checks which sets are on the server,
+  and swaps the card pictures when a player picks another set. The picker shows the "Cards" row only when there is a choice.
+- **Out of git** like the other art: the posters live in `tools/card-art/onepiece/pictures/wanted/`, the built cards in `web/themes/onepiece/cards-wanted/`.
+- **Build:** `python3 tools/card-art/build_cards.py onepiece wanted` (Pillow only, no rembg needed).
 
 ### Still open
 

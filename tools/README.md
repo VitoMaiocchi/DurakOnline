@@ -368,8 +368,11 @@ background would fix each.
   option shows the original picture solid inside a polygon traced around her shirt; `erase` boxes remove the buildings.
 - **Transparent PNG:** Ace's new picture already had no background. rembg still removed the orange top of his hat, so
   the script now uses such PNGs as they are.
-- **Close-up jack:** Ace's picture is a close-up, not a full figure. As `"whole": true` it filled the window and faded
-  at the sides; smaller, the faded edges floated in the sky. Placed by his face like the kings, it looks right.
+- **Close-up jack:** Ace's first new picture was a close-up, not a full figure. As `"whole": true` it filled the window
+  and faded at the sides; smaller, the faded edges floated in the sky. Placed by his face it worked, but looked unlike
+  the other jacks, so it was replaced again by a waist-up picture (`Ace2.jpg`) shown as a whole figure.
+- **Wide whole figures look small:** a picture with swords or arms reaching the sides is fitted to the window width,
+  so the figure ends up smaller. Zorro and Ace got a `scale` of 1.2 and 1.25 to match Law and Sanji.
 
 ### Step 7: A second deck: wanted posters
 

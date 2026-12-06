@@ -43,8 +43,8 @@ Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on 
 - [x] **New pictures from `Backups`** (2026-12-06): Hancock, Robin, Whitebeard, Shanks, Ace.
   - Hancock and Shanks were cropped out of bigger scenes before the cut-out
   - Robin's light shirt came out see-through: fixed with the new `keep` option, buildings removed with `erase`
-  - Ace is a transparent PNG (no rembg needed). It is a close-up, so he is placed by his face like the kings,
-    not as a whole figure
+  - Ace: first a transparent close-up (placed by his face), then replaced by `Ace2.jpg`, a waist-up figure on white,
+    so he is a whole figure like the other jacks (`scale` 1.25; Zorro got 1.2 too, both were smaller than Law and Sanji)
 - [ ] **Big Mom:** her splash art keeps glow and lightning around her after the cut-out. A calmer picture would help.
 - [ ] **Law:** his picture is cropped at both sides and the waist, so as a whole figure he fills the window and fades
   out at the sides. A picture with his whole figure (head to at least the hips, nothing cut off) would match Zorro and
@@ -151,7 +151,7 @@ Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`]
 - **Cards** (old Phase 4): spec + preview page (`tools/card-art/`), build script, number cards, aces, trump cards.
   - Portrait deck: kings ♥ Luffy, ♦ Shanks, ♠ Roger, ♣ Whitebeard; queens ♥ Hancock, ♦ Nami, ♠ Robin, ♣ Big Mom;
     jacks ♥ Law, ♦ Ace, ♠ Zorro, ♣ Sanji. Cut out with rembg, one shared background; kings and queens placed by
-    face boxes, jacks show their whole figure (`"whole": true`) except Ace (a close-up, placed by his face).
+    face boxes, jacks show their whole figure (`"whole": true`).
   - Wanted-poster deck: kings Luffy, Shanks, Roger, Whitebeard; queens Hancock, Bonney, Robin, Big Mom; jacks Law,
     Doflamingo, Zorro, Usopp. Paper tinted to one colour. Players switch under Design → Cards; portraits are the default.
   - Pictures and built cards kept out of git; a server without them shows the default cards.

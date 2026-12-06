@@ -69,12 +69,12 @@ script, preview), `tools/screenshots/` (mock server + screenshots).
   picked this "for now"; other options are listed in `ideas.md` (Ideas, Pictures).
 - **Kings and queens** are placed by a **face box** (`"face": [x0, y0, x1, y1]`, measured on a grid), so every face has the same size and height.
 - **Close-ups** get a `scale` (Luffy 1.25, Shanks 1.1, Whitebeard 1.2, Robin 1.15; Hancock 0.7 to match Nami).
-- **Jacks** show their **whole figure** (`"whole": true`), except **Ace**: his picture is a close-up, so he is placed by
-  his face (`scale` 1.45, `y` 0.17 so the hat fits). His picture is a transparent PNG, used without rembg.
+- **Jacks** show their **whole figure** (`"whole": true`); Zorro (`scale` 1.2) and Ace (`scale` 1.25, picture `Ace2.jpg`)
+  are enlarged so all four heads have the same size (their pictures are wide, so the fit shrank them).
 - **Clean-ups:** Roger's red background strip is removed with `erase_colour` (`[192, 21, 57]`), Big Mom's fire, Shanks'
   flag and the buildings behind Robin with `erase` boxes. Robin's light shirt, which rembg made see-through, is kept
   solid with a `keep` polygon.
-- **Pictures replaced from `Backups/`** (Hancock, Robin, Whitebeard, Shanks, Ace). Hancock and Shanks were cropped out
+- **Pictures replaced from `Backups/`** (Hancock, Robin, Whitebeard, Shanks, and Ace from `Ace2.jpg`). Hancock and Shanks were cropped out
   of bigger scenes with Pillow before the cut-out; the local copy in `pictures/` is the crop.
 
 **Wanted posters** (`wanted.json`, `"mode": "poster"`, `"paper": [222, 200, 156]`, photo box `[0.1, 0.12, 0.9, 0.62]`)

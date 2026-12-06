@@ -52,6 +52,9 @@ enum MessageType {
     MESSAGETYPE_CLIENT_BOT_DELETE_EVENT, // Client to Server: delete one of my bots
     MESSAGETYPE_CLIENT_BOT_LIST_REQUEST, // Client to Server: send me my bots and their reports
     MESSAGETYPE_BOT_LIST_UPDATE, // Server to Client: my bots and their reports
+    // which friends are online: only between friends who both list each other (msg_handler.cpp)
+    MESSAGETYPE_CLIENT_PRESENCE_EVENT, // Client to Server: my Durak Ranked friends (user ids)
+    MESSAGETYPE_PRESENCE_UPDATE, // Server to Client: which of my friends are online, and what they do
     MESSAGETYPE_count // keep last
 };
 
@@ -63,6 +66,7 @@ constexpr size_t MAX_ACCESS_TOKEN_BYTES = 4096; // Supabase access tokens (JWT) 
 constexpr size_t MAX_CHAT_BYTES = 512;      // raw limit, the server additionally enforces 1..120 characters
 constexpr size_t MAX_BOT_NAME_BYTES = 64;   // raw limit, the server additionally enforces 1..24 characters
 constexpr size_t MAX_BOT_CODE_BYTES = 64 * 1024;
+constexpr size_t MAX_PRESENCE_FRIENDS = 500;   // friends in one ClientPresenceEvent
 
 typedef rapidjson::MemoryPoolAllocator<rapidjson::CrtAllocator> Allocator;
 
@@ -380,6 +384,29 @@ struct BotListUpdate : public Message {
     };
     std::vector<Entry> bots;
     unsigned int max_bots = 0;
+};
+
+// client -> server: my Durak Ranked friends. A player's status is only shown to friends who
+// list each other, so nobody can find out whether a stranger is online.
+struct ClientPresenceEvent : public Message {
+    ClientPresenceEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::vector<std::string> friends; // user ids
+};
+
+// server -> client: the friends that are online now (friends not in the list are offline)
+struct PresenceUpdate : public Message {
+    PresenceUpdate();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    struct Entry {
+        std::string user_id;
+        std::string status; // "online" (on the home screen), "room" (waiting in a room), "playing"
+    };
+    std::vector<Entry> friends;
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

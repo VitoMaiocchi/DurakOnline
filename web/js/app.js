@@ -13,6 +13,7 @@ import { h } from './dom.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId } from './replay.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
 import { arenaTab, receiveBotList } from './arena-tab.js';
+import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
 import {
   loadAccountConfig, accountsAvailable, signupUrl, hasStoredSession,
   signIn, signOut, freshAccessToken, forgetSession,
@@ -140,6 +141,10 @@ const connection = new Connection({
 function send(text) {
   if (!connection.send(text)) toast('Not connected right now, please wait a moment.');
 }
+initPresence((text) => connection.send(text));
+onPresence(() => render());
+const forgetFriends = () => { state.friends = { list: null, loading: false, error: '', invited: new Map() }; };
+onFriendsChanged(() => { forgetFriends(); render(); }); // loaded again with the new names
 
 function resetToLogin() {
   Object.assign(state, {
@@ -323,7 +328,14 @@ function handleMessage({ message_type: type, content: c }) {
         if (c.error.includes('no longer valid')) forgetSession();
       }
       if (!state.account.signedIn) autoSignIn();
+      // friends online: tell the server who our friends are (or that nobody is shown any more)
+      if (state.account.signedIn) shareFriends();
+      else { clearPresence(); forgetFriends(); }
       break;
+
+    case MessageType.PRESENCE_UPDATE:
+      receivePresence(c); // listeners redraw (see onPresence below)
+      return;
 
     case MessageType.GAME_STATE_UPDATE: {
       const screens = {
@@ -464,6 +476,13 @@ function inviteCards() {
       }, 'Not now'))));
 }
 
+// a friend's status: a green dot and "online", "in a room" or "playing" (nothing when offline)
+function presenceTag(userId) {
+  const status = presenceOf(userId);
+  if (!status) return null;
+  return h('span', { class: `presence presence-${status}` }, h('span', { class: 'presence-dot', 'aria-hidden': 'true' }), PRESENCE_TEXT[status]);
+}
+
 // lobby: your friends with an Invite button
 const INVITE_AGAIN_MS = 30 * 1000;
 
@@ -493,7 +512,9 @@ function lobbyFriends() {
   } else {
     const inRoom = new Set(state.players.values());
     const now = Date.now();
-    content = h('ul', { class: 'player-list friend-invites' }, friends.list.map((friend) => {
+    const order = { playing: 1, room: 1, online: 0 };
+    const sorted = [...friends.list].sort((a, b) => (order[presenceOf(a.id)] ?? 2) - (order[presenceOf(b.id)] ?? 2));
+    content = h('ul', { class: 'player-list friend-invites' }, sorted.map((friend) => {
       const here = inRoom.has(friend.name); // signed-in players play under their Durak Ranked username
       const invitedAt = friends.invited.get(friend.id) ?? 0;
       const justInvited = now - invitedAt < INVITE_AGAIN_MS;
@@ -502,6 +523,7 @@ function lobbyFriends() {
         h('span', { class: 'player-name' },
           h('button', { type: 'button', class: 'name-link', onclick: () => openPlayerSheet(friend.id, friend.name, { toast }) },
             friend.name)),
+        here ? null : presenceTag(friend.id),
         here
           ? h('span', { class: 'tag tag-ok' }, 'in the room')
           : h('button', {
@@ -910,6 +932,39 @@ function buildLogin() {
     openCheckbox,
     h('span', {}, h('strong', {}, 'Open room'), h('span', { class: 'muted small' }, ' anyone can find it below and join')));
 
+  // friends online (signed in only): who has Durak Online open right now
+  const friendsOnlineList = h('div', { class: 'open-rooms-list' });
+  const friendsOnlineSection = h('section', { class: 'open-rooms friends-online', 'aria-label': 'Friends online', hidden: true },
+    h('h2', { class: 'open-rooms-title' }, 'Friends online'),
+    friendsOnlineList);
+  let shownFriendsKey = '';
+  function updateFriendsOnline() {
+    const signedIn = state.account.available && state.account.signedIn;
+    const friends = state.friends;
+    if (signedIn && !friends.list && !friends.loading && !friends.error) loadLobbyFriends();
+    const online = signedIn && friends.list ? friends.list.filter((f) => presenceOf(f.id)) : [];
+    friendsOnlineSection.hidden = !signedIn;
+    const key = JSON.stringify([signedIn, friends.list === null, online.map((f) => [f.id, presenceOf(f.id)])]);
+    if (key === shownFriendsKey) return;
+    shownFriendsKey = key;
+    if (!signedIn) return;
+    if (!friends.list) {
+      friendsOnlineList.replaceChildren(h('p', { class: 'muted small' }, 'Looking for your friends…'));
+      return;
+    }
+    if (!online.length) {
+      friendsOnlineList.replaceChildren(h('p', { class: 'muted small' },
+        friends.list.length ? 'None of your friends is online right now.' : 'No Durak Ranked friends yet. Add them in the Friends tab.'));
+      return;
+    }
+    friendsOnlineList.replaceChildren(...online.map((friend) => h('div', { class: 'open-room' },
+      avatar(friend.name, 'avatar-small'),
+      h('div', { class: 'open-room-text' },
+        h('div', { class: 'open-room-name' },
+          h('button', { type: 'button', class: 'name-link', onclick: () => openPlayerSheet(friend.id, friend.name, { toast }) }, friend.name)),
+        presenceTag(friend.id)))));
+  }
+
   const openRoomsList = h('div', { class: 'open-rooms-list' });
   const openRoomsSection = h('section', { class: 'open-rooms', 'aria-label': 'Open rooms' },
     h('h2', { class: 'open-rooms-title' }, 'Open rooms'),
@@ -1086,6 +1141,7 @@ function buildLogin() {
       h('p', { class: 'tagline' }, 'Play Durak with your friends, wherever they are.'),
       accountSection,
       form,
+      friendsOnlineSection,
       openRoomsSection,
       recentGamesSection(),
       h('details', { class: 'rules' },
@@ -1130,6 +1186,7 @@ function buildLogin() {
       createButton.textContent = !signedIn ? 'Create new room'
         : (rankedCheckbox.checked ? 'Create ranked room' : 'Create casual room');
       updateOpenRooms();
+      updateFriendsOnline();
     },
   };
 }

@@ -565,7 +565,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   border-radius: var(--radius-sm);
   background: var(--sunk);
 }
-.player-name { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a row never gets wider than its list: the name shrinks ("…"), the tags and buttons stay whole */
+.player-list > .player-row { min-width: 0; }
+.player-row > .tag, .player-row > .btn, .player-row > .presence { flex: none; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: #fff; flex: none; }
 .avatar-small { width: 32px; height: 32px; }
 
@@ -1165,6 +1168,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .slots { gap: 4px 6px; flex: none; align-content: center; }
   .game .slot { width: calc(var(--card-w) + 12px); height: calc(var(--card-w) * 1.45 + 14px); }
   .game .slot .card-top { left: 10px; top: 12px; }
+  .player-row { gap: 8px; padding: 6px 10px; }
+  .player-row > .tag { font-size: 0.66rem; padding: 2px 7px; }
   .grade-badge { width: 22px; height: 22px; font-size: 0.66rem; }
   .card-grade { left: calc(4px + var(--card-w) - 13px); top: -7px; }
   .card-grade-top { left: calc(10px + var(--card-w) - 10px); top: 2px; }
@@ -1240,3 +1245,13 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .arena-code { font-size: 16px; } /* iOS zooms into smaller text fields */
   .arena-table { font-size: 0.8rem; }
 }
+
+/* ---------- friends online (presence.js) ---------- */
+.presence { display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+.presence-dot { width: 9px; height: 9px; border-radius: 50%; background: #2fb35a; box-shadow: 0 0 0 2px var(--surface, #fff); flex: none; }
+.presence-playing .presence-dot { background: #f0a020; }   /* busy: in a game */
+.friend-list { display: flex; flex-direction: column; gap: 8px; }
+.friend-list .friend-online { order: -1; }                  /* online friends first */
+.friends-online .open-room-text { display: grid; gap: 1px; }
+.friends-online .name-link { font-weight: 700; }
+.friend-invites .presence { margin-left: auto; margin-right: 8px; }

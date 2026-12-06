@@ -179,3 +179,31 @@ TEST(Accounts, RankedFlagIsOptionalAndStrict) {
     EXPECT_TRUE(dynamic_cast<ClientConnectEvent*>(ranked.get())->ranked);
     EXPECT_EQ(deserialiseMessage(R"({"message_type":10,"content":{"username":"Vito","ranked":"yes"}})"), nullptr);
 }
+
+TEST(Messages, PresenceNeedsValidFriendIds) {
+    auto ok = deserialiseMessage(R"({"message_type":30,"content":{"friends":["1A2B3C4D-0000-4000-8000-00000000ABCD","11111111-1111-4111-8111-111111111111"]}})");
+    ASSERT_NE(ok, nullptr);
+    auto* presence = dynamic_cast<ClientPresenceEvent*>(ok.get());
+    ASSERT_NE(presence, nullptr);
+    ASSERT_EQ(presence->friends.size(), 2u);
+    EXPECT_EQ(presence->friends[0], "1a2b3c4d-0000-4000-8000-00000000abcd");
+    EXPECT_NE(deserialiseMessage(R"({"message_type":30,"content":{"friends":[]}})"), nullptr); // no friends yet
+    const char* bad[] = {
+        R"({"message_type":30,"content":{}})",
+        R"({"message_type":30,"content":{"friends":"11111111-1111-4111-8111-111111111111"}})",
+        R"({"message_type":30,"content":{"friends":[42]}})",
+        R"({"message_type":30,"content":{"friends":["not-a-uuid"]}})",
+    };
+    for(const char* text : bad) EXPECT_EQ(deserialiseMessage(text), nullptr) << text;
+    // too many friends in one message
+    std::string many = R"({"message_type":30,"content":{"friends":[)";
+    for(std::size_t i = 0; i <= MAX_PRESENCE_FRIENDS; ++i) many += std::string(i ? "," : "") + "\"11111111-1111-4111-8111-111111111111\"";
+    many += "]}}";
+    EXPECT_EQ(deserialiseMessage(many), nullptr);
+}
+
+TEST(Messages, ClientsCannotSendPresenceUpdates) {
+    // only the server says who is online
+    EXPECT_TRUE(isClientToServerMessage(MESSAGETYPE_CLIENT_PRESENCE_EVENT));
+    EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_PRESENCE_UPDATE)); // the network layer drops it
+}

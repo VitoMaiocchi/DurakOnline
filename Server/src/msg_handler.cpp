@@ -33,6 +33,12 @@ Bot arena: signed-in players upload their own bots (ClientBotUploadEvent, at mos
 and get the list of their own bots with the arena's reports (BotListUpdate). The bots are only
 stored here (bots.cpp); the arena service runs them. Nobody can download the code of a bot.
 
+Friends online: a signed-in web client sends the user ids of its Durak Ranked friends
+(ClientPresenceEvent, from its own friend list). Player A sees whether B is online, waiting in a
+room or playing (PresenceUpdate) only if A lists B and B's own client lists A: the server does not
+know who is friends with whom, but B's client only lists B's real friends, so a stranger can not
+find out whether B is online. Updates are sent when something changes (checked every few seconds).
+
 Accounts: a session can sign in with a Durak Ranked account (ClientAuthEvent). The token
 is checked in the background (accounts.cpp); once the AuthResultEvent comes back the
 session plays under its Durak Ranked username. Guests can play casual rooms only.
@@ -84,6 +90,17 @@ namespace {
     constexpr int BOT_LISTS = 30;
     constexpr std::chrono::seconds BOT_LIST_WINDOW{60};
     std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> bot_list_attempts;
+
+    // friends online (see the top): the friends each signed-in session listed, the sessions that lost
+    // their connection (they count as offline), and the last update sent to each session
+    std::map<ClientID, std::set<std::string>> presence_friends;
+    std::set<ClientID> connection_lost;
+    std::map<ClientID, std::string> presence_sent;
+    constexpr int PRESENCE_EVENTS = 10;
+    constexpr std::chrono::seconds PRESENCE_WINDOW{60};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> presence_attempts;
+    constexpr int PRESENCE_EVERY_TICKS = 3; // timer ticks (seconds) between checks for changes
+    int presence_ticks = 0;
 
     void popup(ClientID client, const std::string& text) {
         PopupNotify message;
@@ -166,6 +183,10 @@ namespace {
         chat_attempts.erase(client);
         bot_upload_attempts.erase(client);
         bot_list_attempts.erase(client);
+        presence_friends.erase(client);
+        connection_lost.erase(client);
+        presence_sent.erase(client);
+        presence_attempts.erase(client);
     }
 
     void handleConnect(ClientID client, const ClientConnectEvent& event) {
@@ -374,6 +395,60 @@ namespace {
         sendBotList(client, account->user_id);
     }
 
+    /////////////////////////
+    // friends online
+    /////////////////////////
+
+    // what a session is doing, for its friends: "playing", "room" or "online"
+    std::string sessionStatus(ClientID client) {
+        const auto room = client_room.find(client);
+        if(room == client_room.end()) return "online";
+        return room->second->gameRunning() ? "playing" : "room";
+    }
+
+    // the friends of this session that are online and list this session's account too
+    PresenceUpdate presenceFor(ClientID client) {
+        PresenceUpdate update;
+        const auto me = accounts.find(client);
+        const auto mine = presence_friends.find(client);
+        if(me == accounts.end() || mine == presence_friends.end()) return update;
+        static const std::map<std::string, int> rank = {{"online", 1}, {"room", 2}, {"playing", 3}};
+        std::map<std::string, std::string> status; // friend's user id -> status (of their busiest session)
+        for(const auto& [other, account] : accounts) {
+            if(other == client || connection_lost.count(other) || !mine->second.count(account.user_id)) continue;
+            const auto theirs = presence_friends.find(other);
+            if(theirs == presence_friends.end() || !theirs->second.count(me->second.user_id)) continue; // not mutual
+            const std::string now = sessionStatus(other);
+            auto& known = status[account.user_id];
+            if(known.empty() || rank.at(now) > rank.at(known)) known = now;
+        }
+        for(const auto& [user_id, now] : status) update.friends.push_back(PresenceUpdate::Entry{user_id, now});
+        return update;
+    }
+
+    // sends the update if it changed since the last one (or always, when forced)
+    void sendPresence(ClientID client, bool force = false) {
+        if(connection_lost.count(client)) return;
+        const PresenceUpdate update = presenceFor(client);
+        const std::string text = update.toJson();
+        auto& sent = presence_sent[client];
+        if(!force && text == sent) return;
+        sent = text;
+        Network::sendMessage(std::make_unique<PresenceUpdate>(update), client);
+    }
+
+    void sendAllPresence() {
+        for(const auto& [client, friends] : presence_friends) sendPresence(client);
+    }
+
+    void handlePresence(ClientID client, const ClientPresenceEvent& event) {
+        if(!accounts.count(client)) return; // only signed-in players have friends
+        if(!allowAttempt(presence_attempts, client, PRESENCE_EVENTS, PRESENCE_WINDOW)) return;
+        presence_friends[client] = std::set<std::string>(event.friends.begin(), event.friends.end());
+        sendPresence(client, true);
+        sendAllPresence(); // the friends who list this player see them right away
+    }
+
     void handleRoomListRequest(ClientID client) {
         if(roomOf(client)) return; // the list is for the home screen only
         if(!allowAttempt(room_list_attempts, client, ROOM_LISTS, ROOM_LIST_WINDOW)) return;
@@ -400,6 +475,8 @@ namespace {
         if(event.access_token.empty()) { // sign out: play as a guest again
             accounts.erase(client);
             auth_pending.erase(client);
+            presence_friends.erase(client);
+            presence_sent.erase(client);
             return sendAuthUpdate(client);
         }
         if(auth_pending.count(client)) return; // one check at a time, the result is on its way
@@ -445,10 +522,13 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             break;
 
         case MESSAGETYPE_CLIENT_CONNECTION_LOST_EVENT:
+            connection_lost.insert(client);
             if(room) room->connectionLost(client);
             break;
 
         case MESSAGETYPE_CLIENT_RECONNECT_EVENT:
+            connection_lost.erase(client);
+            presence_sent.erase(client); // the page may have been reloaded: it needs the whole list again
             if(Accounts::enabled()) sendAuthUpdate(client); // a reloaded page needs to know it is still signed in
             if(room) room->reconnected(client);
             break;
@@ -481,6 +561,10 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             handleBotListRequest(client);
             break;
 
+        case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
+            handlePresence(client, *dynamic_cast<ClientPresenceEvent*>(msg_r.get()));
+            break;
+
         case MESSAGETYPE_AUTH_RESULT_EVENT:
             handleAuthResult(client, *dynamic_cast<AuthResultEvent*>(msg_r.get()));
             break;
@@ -500,6 +584,10 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             const auto now = std::chrono::steady_clock::now();
             for(auto& entry : rooms) {
                 entry.second->tick(now);
+            }
+            if(++presence_ticks >= PRESENCE_EVERY_TICKS) {
+                presence_ticks = 0;
+                sendAllPresence();
             }
             break;
         }

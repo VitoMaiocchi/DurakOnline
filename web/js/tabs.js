@@ -10,6 +10,7 @@
 import { h } from './dom.js';
 import { ratingChart } from './chart.js';
 import { rankedRequest, currentUserId } from './accounts.js';
+import { shareFriends, presenceOf, onPresence, PRESENCE_TEXT } from './presence.js';
 
 // the same rules as on Durak Ranked (src/ui.tsx)
 const MIN_RANKED_GAMES = 5;  // games in a mode before a player shows up in the rankings
@@ -320,6 +321,27 @@ export function friendsTab({ toast }) {
     return standings(rows, await usernames(rows.map((r) => r.user_id)), me, MIN_RANKED_GAMES, { toast, onChange: load });
   });
 
+  // a friend's status (online, in a room, playing), updated in place when it changes
+  function statusOf(id) {
+    return h('span', { class: 'friend-status', 'data-user': id });
+  }
+  function showStatuses() {
+    for (const el of lists.querySelectorAll('.friend-status')) {
+      const status = presenceOf(el.dataset.user);
+      el.className = `friend-status${status ? ` presence presence-${status}` : ''}`;
+      el.replaceChildren(...(status
+        ? [h('span', { class: 'presence-dot', 'aria-hidden': 'true' }), PRESENCE_TEXT[status]]
+        : ['friend']));
+      // online friends first
+      const row = el.closest('li');
+      if (row) row.classList.toggle('friend-online', Boolean(status));
+    }
+  }
+  const stopStatuses = onPresence(() => {
+    if (!page.isConnected) { stopStatuses(); return; }
+    showStatuses();
+  });
+
   function personRow(id, name, detail, ...buttons) {
     return h('li', { class: 'player-row' },
       h('span', { class: 'friend-text' }, h('strong', {}, playerName(id, name, { toast, onChange: load })),
@@ -342,6 +364,7 @@ export function friendsTab({ toast }) {
       const friends = people.filter((p) => p.status === 'accepted')
         .sort((a, b) => name(a.id).localeCompare(name(b.id)));
       friendIds = friends.map((p) => p.id);
+      shareFriends(friendIds); // a new or removed friend: the server learns it right away
 
       const button = (label, cls, onclick) => h('button', { type: 'button', class: `btn btn-small ${cls}`, onclick }, label);
       lists.replaceChildren(...[
@@ -352,7 +375,7 @@ export function friendsTab({ toast }) {
           button('Decline', 'btn-ghost', () => act(() => rpc('respond_friend_request', { p_user: p.id, p_accept: false })))))) : null,
         h('h3', { class: 'tab-subtitle' }, 'Your friends'),
         friends.length
-          ? h('ul', { class: 'player-list' }, friends.map((p) => personRow(p.id, name(p.id), 'friend',
+          ? h('ul', { class: 'player-list friend-list' }, friends.map((p) => personRow(p.id, name(p.id), statusOf(p.id),
             button('Remove', 'btn-ghost', () => {
               if (confirm(`Remove ${name(p.id)} from your friends?`)) act(() => rpc('remove_friend', { p_user: p.id }));
             }))))
@@ -365,6 +388,7 @@ export function friendsTab({ toast }) {
       lists.replaceChildren(errorNote(error));
     }
     for (const b of page.querySelectorAll('button')) b.disabled = false;
+    showStatuses();
     loadStandings();
   }
 

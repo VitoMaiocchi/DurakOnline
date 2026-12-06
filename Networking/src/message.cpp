@@ -17,6 +17,7 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT:
         case MESSAGETYPE_CLIENT_BOT_DELETE_EVENT:
         case MESSAGETYPE_CLIENT_BOT_LIST_REQUEST:
+        case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
             return true;
         default:
             return false;
@@ -139,6 +140,12 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_BOT_LIST_UPDATE:
             message = std::make_unique<BotListUpdate>();
+        break;
+        case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
+            message = std::make_unique<ClientPresenceEvent>();
+        break;
+        case MESSAGETYPE_PRESENCE_UPDATE:
+            message = std::make_unique<PresenceUpdate>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -709,4 +716,51 @@ void BotListUpdate::fromJson(const rapidjson::Value& obj) {
         bots.push_back(Entry{item["name"].GetString(), item["uploaded_at"].GetString(), item["report"].GetString()});
     }
     max_bots = obj["max_bots"].GetUint();
+}
+
+namespace {
+    // a Durak Ranked user id: a UUID (8-4-4-4-12 hex digits), in lowercase like Supabase writes them
+    std::string userIdOrThrow(const rapidjson::Value& value) {
+        if(!value.IsString() || value.GetStringLength() != 36) throw std::runtime_error("invalid user id");
+        std::string id(value.GetString(), value.GetStringLength());
+        for(std::size_t i = 0; i < id.size(); ++i) {
+            const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+            const unsigned char c = id[i];
+            if(dash ? c != '-' : !std::isxdigit(c)) throw std::runtime_error("invalid user id");
+            id[i] = static_cast<char>(std::tolower(c));
+        }
+        return id;
+    }
+}
+
+ClientPresenceEvent::ClientPresenceEvent() {messageType = MESSAGETYPE_CLIENT_PRESENCE_EVENT;}
+void ClientPresenceEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    rapidjson::Value list(rapidjson::kArrayType);
+    for(const std::string& id : friends) list.PushBack(rapidjson::Value(id.c_str(), allocator), allocator);
+    content.AddMember("friends", list, allocator);
+}
+void ClientPresenceEvent::fromJson(const rapidjson::Value& obj) {
+    if(!obj.HasMember("friends") || !obj["friends"].IsArray()) throw std::runtime_error("'friends' missing or not an array");
+    const auto list = obj["friends"].GetArray();
+    if(list.Size() > MAX_PRESENCE_FRIENDS) throw std::runtime_error("too many friends");
+    friends.clear();
+    for(const auto& id : list) friends.push_back(userIdOrThrow(id));
+}
+
+PresenceUpdate::PresenceUpdate() {messageType = MESSAGETYPE_PRESENCE_UPDATE;}
+void PresenceUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    rapidjson::Value list(rapidjson::kArrayType);
+    for(const Entry& entry : friends) {
+        rapidjson::Value item(rapidjson::kObjectType);
+        item.AddMember("user_id", rapidjson::Value(entry.user_id.c_str(), allocator), allocator);
+        item.AddMember("status", rapidjson::Value(entry.status.c_str(), allocator), allocator);
+        list.PushBack(item, allocator);
+    }
+    content.AddMember("friends", list, allocator);
+}
+void PresenceUpdate::fromJson(const rapidjson::Value& obj) {
+    friends.clear();
+    for(const auto& item : obj["friends"].GetArray()) {
+        friends.push_back(Entry{item["user_id"].GetString(), item["status"].GetString()});
+    }
 }

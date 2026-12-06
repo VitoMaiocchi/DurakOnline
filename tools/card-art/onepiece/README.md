@@ -64,7 +64,7 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
 
 ## The wanted-poster deck
 
-A second card set: every face card is a whole wanted poster. Players switch under **Settings → Card faces**.
+A second card set: every face card is a whole wanted poster. Players switch under **Settings → Cards** ("One Piece: Wanted posters", with the One Piece back).
 
 1. Put the posters in `tools/card-art/onepiece/pictures/wanted/` (git-ignored).
 2. Say which poster goes on which card in `tools/card-art/onepiece/wanted.json`, e.g. `"king_of_hearts": "wanted/luffy.jpg"`.

@@ -155,7 +155,7 @@ Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`]
     jacks ♥ Law, ♦ Ace, ♠ Zorro, ♣ Sanji. Cut out with rembg, one shared background; kings and queens placed by
     face boxes, jacks show their whole figure (`"whole": true`).
   - Wanted-poster deck: kings Luffy, Shanks, Roger, Whitebeard; queens Hancock, Bonney, Robin, Big Mom; jacks Law,
-    Doflamingo, Zorro, Usopp. Paper tinted to one colour. Players switch under Design → Cards; portraits are the default.
+    Doflamingo, Zorro, Usopp. Paper tinted to one colour. Players switch under Settings → Cards; portraits are the default.
   - Pictures and built cards kept out of git; a server without them shows the default cards.
 - **Tools and docs:**
   - `tools/README.md`: the guide for new designs and how this design was made

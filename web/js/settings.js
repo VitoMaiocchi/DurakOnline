@@ -1,12 +1,11 @@
-// Settings: the gear button at the top right of every screen opens a sheet with the design, the card faces
-// (when the design has several card sets) and the card back. Everything is stored per device (web/js/theme.js).
+// Settings: the gear button at the top right of every screen opens a sheet with the design and the cards (a deck:
+// card faces and card back together, any deck with any design). Everything is stored per device (web/js/theme.js).
 // The fixed button lives outside #app, so it stays when a screen is rebuilt; the game screen has its own one in
 // its top row, next to Leave (a fixed one would cover it on phones).
 
 import { h, svg } from './dom.js';
 import {
-  themes, readTheme, saveTheme, onThemeChange, cardSets, readCardSet, saveCardSet,
-  cardBacks, readCardBack, saveCardBack,
+  themes, readTheme, saveTheme, onThemeChange, cardDecks, readDeck, saveDeck,
 } from './theme.js';
 
 export function installSettingsButton() {
@@ -42,10 +41,10 @@ export function openSettings() {
     h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, 'Settings'), closeButton),
     body);
 
-  const fill = () => body.replaceChildren(...[designSection(), cardSetSection(), backSection(),
-    h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.')].filter(Boolean));
+  const fill = () => body.replaceChildren(designSection(), deckSection(),
+    h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'));
   fill();
-  // the card sets are known once the design is loaded; picking a design also picks its card back
+  // the decks are known once the designs are loaded; picking a design also picks its deck
   const stop = onThemeChange(fill);
 
   closeButton.addEventListener('click', () => dialog.close());
@@ -83,24 +82,15 @@ function designSection() {
   return section('Design', group);
 }
 
-function cardSetSection() {
-  const sets = cardSets();
-  if (sets.length < 2) return null;
-  const { group } = radioGroup('chip', 'Card faces', sets, readCardSet(), saveCardSet, (set) => set.name);
-  group.className = 'chips';
-  // the chips are styled by aria-pressed
-  for (const chip of group.children) chip.setAttribute('aria-pressed', chip.getAttribute('aria-checked'));
-  group.addEventListener('click', () => {
-    for (const chip of group.children) chip.setAttribute('aria-pressed', chip.getAttribute('aria-checked'));
-  });
-  return section('Card faces', group);
-}
-
-function backSection() {
-  const { group } = radioGroup('back-option', 'Card back', cardBacks(), readCardBack(), saveCardBack,
-    (back) => [h('span', { class: 'card-back', 'data-back': back.id, 'aria-hidden': 'true' }), back.name]);
-  group.className = 'back-options';
-  return section('Card back', group);
+// the decks: card back and one face card side by side
+function deckSection() {
+  const { group } = radioGroup('deck-option', 'Cards', cardDecks(), readDeck(), saveDeck, (d) => [
+    h('span', { class: 'deck-preview', 'aria-hidden': 'true' },
+      h('span', { class: 'card-back', 'data-back': d.back }),
+      h('img', { class: 'deck-face', src: d.preview, alt: '' })),
+    d.name]);
+  group.className = 'deck-options';
+  return section('Cards', group);
 }
 
 function swatch(theme) {

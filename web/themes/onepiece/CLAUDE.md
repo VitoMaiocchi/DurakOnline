@@ -89,7 +89,9 @@ script, preview), `tools/screenshots/` (mock server + screenshots).
 - **Cast by role:** the four women are the queens.
 - **Each poster** fills the card. Its paper is tinted to one colour and the photo keeps its colours. Rank and suit sit on a parchment tab in the corner.
 - **Number cards, aces and trump cards** are the same as in the portrait deck.
-- **Switching:** players pick the deck under **Settings → Card faces** (the ⚙ button) (`cardSets` in `theme.json`). A server without `cards-wanted/` hides the choice.
+- **Switching:** players pick the deck under **Settings → Cards** (the ⚙ button): "One Piece: Portraits" and "One Piece:
+  Wanted posters", both with the One Piece back, usable with any design (`cardSets` in `theme.json`). A server without
+  `cards-wanted/` leaves the wanted deck out.
 
 ## Commands
 

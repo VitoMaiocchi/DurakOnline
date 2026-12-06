@@ -1,6 +1,6 @@
 /* =====================================================================
    Settings (web/js/settings.js): the gear button on every screen, the settings sheet
-   (design, card faces, card back) and the built-in card backs.
+   (design, cards) and the built-in card backs.
    ===================================================================== */
 
 /* ---------- card backs (sleeves) ----------
@@ -46,12 +46,12 @@ body[data-screen='lobby'] .lobby-head { padding-right: 48px; }
 .settings-section legend { font-size: 0.875rem; color: var(--muted); margin-bottom: 6px; padding: 0; font-weight: 700; }
 .settings-section[hidden] { display: none; }
 .settings-section .theme-options { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-.back-options { display: flex; gap: 10px; flex-wrap: wrap; }
-.back-option {
+.deck-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.deck-option {
   display: grid;
   justify-items: center;
+  align-content: start;
   gap: 6px;
-  width: 92px;
   padding: 8px 6px;
   border: 1.5px solid var(--line);
   border-radius: var(--radius-sm);
@@ -59,12 +59,20 @@ body[data-screen='lobby'] .lobby-head { padding-right: 48px; }
   color: var(--text);
   font-size: 0.8rem;
   font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
   cursor: pointer;
 }
-.back-option[aria-checked='true'] { border-color: var(--accent); background: var(--accent-tint); }
+.deck-option[aria-checked='true'] { border-color: var(--accent); background: var(--accent-tint); }
+/* the back and one face card, a little fanned out */
+.deck-preview { display: flex; align-items: center; justify-content: center; padding: 2px 0; }
 /* a small card back: the rules of the real one, without its place on the table */
-.back-option .card-back { position: static; transform: none; width: 52px; font-size: 0; }
+.deck-preview .card-back { position: static; transform: rotate(-6deg); width: 46px; font-size: 0; border-width: 2px; }
+.deck-face {
+  width: 46px; aspect-ratio: 500 / 726; margin-left: -12px; transform: rotate(6deg);
+  border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); background: #fff;
+}
 .settings-note { margin: 0; font-size: 0.8rem; color: var(--muted); }
 [data-theme='classic'] .settings-section legend { color: var(--text); }
-[data-theme='classic'] .back-option { background: rgba(0, 0, 0, 0.08); border-color: transparent; }
-[data-theme='classic'] .back-option[aria-checked='true'] { background: rgba(0, 0, 0, 0.18); border-color: #000; }
+[data-theme='classic'] .deck-option { background: rgba(0, 0, 0, 0.08); border-color: transparent; }
+[data-theme='classic'] .deck-option[aria-checked='true'] { background: rgba(0, 0, 0, 0.18); border-color: #000; }

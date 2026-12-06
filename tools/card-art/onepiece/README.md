@@ -48,8 +48,12 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
    Then build with `tools/card-art/.venv/bin/python tools/card-art/build_cards.py onepiece`.
    The first run downloads the model (170 MB); each picture is cut out once and cached in `pictures/.cutouts/`.
    The script lists every face card that still has a placeholder.
-5. **Check:** open `tools/card-art/preview.html` in a browser and pick `web/themes/onepiece/cards/`.
-   Look at the 32 px hand and the beaten cards on the table.
+5. **Check:**
+   - At a glance: the build also writes **`tools/card-art/onepiece/overview.jpg`** (and `overview-wanted.jpg`) with all
+     12 face cards in a grid (git-ignored). Open it in any picture viewer.
+   - As in the game: open `tools/card-art/preview.html` in a browser (on Windows: `\\wsl.localhost\<distro>\home\…\tools\card-art\preview.html`)
+     and click **One Piece: Portraits** or **One Piece: Wanted posters**. Look at the 32 px hand and the beaten cards on the table.
+   - Or browse the card folders in Windows Explorer with **View → Extra large icons**.
 6. **Try it in the game:** restart the server (it reads files only when it starts), then press Ctrl + Shift + R.
 
 ## The wanted-poster deck

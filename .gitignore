@@ -15,6 +15,7 @@ deploy/.env
 
 # card art collected from the web: never in the public repo (tools/card-art/SPEC.md, "Copyright")
 tools/card-art/*/pictures/
+tools/card-art/*/overview*.jpg
 web/themes/*/cards*/
 
 # rembg for cutting out card pictures (tools/card-art/build_cards.py), local only

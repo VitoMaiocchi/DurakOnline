@@ -7,6 +7,7 @@
 Reads   tools/card-art/<design>/faces.json   (or <set>.json)  which picture goes on which card (committed)
         tools/card-art/<design>/pictures/    the pictures themselves (git-ignored)
 Writes  web/themes/<design>/cards/           (or cards-<set>/) {rank}_of_{suit}.jpg, trump_of_{suit}.jpg (git-ignored)
+        tools/card-art/<design>/overview.jpg (or overview-<set>.jpg)  all 12 face cards at a glance (git-ignored)
 
 Every card is drawn the same way, so the corner index is always in the safe box of SPEC.md:
   * corner index (rank + suit) top left, in x 8-80, y 8-230
@@ -431,6 +432,17 @@ def load_faces(design_dir, config='faces.json'):
     return settings, faces
 
 
+def overview(out_dir, path):
+    """One picture with the 12 face cards: kings, queens, jacks in rows; hearts, diamonds, spades, clubs in columns."""
+    w, h, gap = 250, 363, 12
+    sheet = Image.new('RGB', (4 * w + 5 * gap, 3 * h + 4 * gap), (60, 60, 60))
+    for row, rank in enumerate(('king', 'queen', 'jack')):
+        for col, suit in enumerate(('hearts', 'diamonds', 'spades', 'clubs')):
+            card = Image.open(out_dir / f'{rank}_of_{suit}.jpg').resize((w, h), Image.LANCZOS)
+            sheet.paste(card, (gap + col * (w + gap), gap + row * (h + gap)))
+    sheet.save(path, 'JPEG', quality=85)
+
+
 def save(card, path):
     final = card.resize((W, H), Image.LANCZOS).convert('RGB')
     final.save(path, 'JPEG', quality=QUALITY, optimize=True, progressive=True)
@@ -477,6 +489,9 @@ def main():
         total += save(ace_card('ace', suit, colour, big=300, index=False), out_dir / f'trump_of_{suit}.jpg')
 
     print(f'56 cards written to {out_dir.relative_to(ROOT)} ({total / 1024 / 1024:.1f} MB)')
+    sheet = design_dir / (f'overview-{card_set}.jpg' if card_set else 'overview.jpg')
+    overview(out_dir, sheet)
+    print(f'Overview of the face cards: {sheet.relative_to(ROOT)}')
     if placeholders:
         print(f'{len(placeholders)} cards still have a placeholder instead of a picture: {", ".join(placeholders)}')
     print('Check them: open tools/card-art/preview.html and pick that folder.')

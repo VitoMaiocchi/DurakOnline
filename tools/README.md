@@ -11,8 +11,8 @@ This guide has two parts:
 | Tool | What it is for |
 |---|---|
 | [`card-art/SPEC.md`](card-art/SPEC.md) | the rules for card images (sizes, the corner index, budget) |
-| [`card-art/preview.html`](card-art/preview.html) | checks a folder of card images and shows them overlapped as in the game, at phone and laptop size |
-| [`card-art/build_cards.py`](card-art/build_cards.py) | builds all 56 card faces from parts (frame, index, suit symbols, character pictures) |
+| [`card-art/preview.html`](card-art/preview.html) | checks a folder of card images and shows them overlapped as in the game, at phone and laptop size; one-click buttons for the card sets in this repository (add new ones to `DECKS` in the file) |
+| [`card-art/build_cards.py`](card-art/build_cards.py) | builds all 56 card faces from parts (frame, index, suit symbols, character pictures), plus an `overview.jpg` of the 12 face cards |
 | [`card-art/onepiece/`](card-art/onepiece/) | the One Piece settings for that script (`faces.json`) and its how-to (`README.md`) |
 | [`screenshots/shoot.sh`](screenshots/shoot.sh) + [`mock_server.py`](screenshots/mock_server.py) | screenshots of every screen of a design at laptop and phone size, without three players |
 
@@ -137,8 +137,10 @@ A design can offer **several decks** (`cardSets` in `theme.json`): build each in
 (`build_cards.py <id> <set>` reads `tools/card-art/<id>/<set>.json` and writes `web/themes/<id>/cards-<set>/`).
 
 Either way: **check them in [`card-art/preview.html`](card-art/preview.html)**. Open it in a browser (no server needed),
-pick the folder, look at the 32 px hand and the beaten cards on the table.
-`preview.html#default-cards` shows the default cards for comparison.
+click a card set (or pick a folder), look at the 32 px hand and the beaten cards on the table.
+A link like `preview.html#onepiece-wanted` opens a set directly; `#default-cards` shows the default cards for comparison.
+For a new design, add its folders to the `DECKS` list near the end of `preview.html`. `build_cards.py` also writes
+`tools/card-art/<id>/overview.jpg` with the 12 face cards side by side, for a quick look after each build.
 
 ### 6. Tools for images
 

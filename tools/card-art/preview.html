@@ -6,7 +6,8 @@
 <title>Card art preview</title>
 <!--
   Card art preview and check (see SPEC.md next to this file).
-  Open this file in a browser (no server needed) and pick the folder with the card images.
+  Open this file in a browser (no server needed) and pick the folder with the card images,
+  or click one of the card sets of this repository (DECKS below).
   It checks names, sizes and file sizes, and shows the cards the way the game overlaps them,
   at phone and laptop sizes. Nothing is uploaded anywhere: the images stay on your computer.
 -->
@@ -78,12 +79,12 @@
 <body>
 <main>
   <h1>Card art preview</h1>
-  <p class="muted">Pick the folder with your card images (see <code>SPEC.md</code>). Nothing is uploaded: the images stay on your computer.</p>
+  <p class="muted">Click a card set of this repository, or pick a folder with card images (see <code>SPEC.md</code>). Nothing is uploaded: the images stay on your computer.</p>
 
   <section>
     <div class="controls">
       <label class="inline">Card folder <input id="folder" type="file" webkitdirectory multiple></label>
-      <button id="defaults" type="button">Show the default cards</button>
+      <span id="decks" class="controls" style="gap: 8px"></span>
       <label class="inline">Table
         <select id="felt">
           <option value="">Wood (One Piece)</option>
@@ -254,13 +255,33 @@
     check(unknown);
   });
 
-  $('defaults').addEventListener('click', () => {
-    // the default cards of the repository, next to this file: tools/card-art -> Client/resources/cards
-    cards = new Map([...FACES, ...TRUMPS].map((n) => [n, { url: `../../Client/resources/cards/${n}.png`, bytes: null, ext: 'png' }]));
+  // card sets in this repository, one click each (paths from tools/card-art/ to the folders; add new designs here).
+  // preview.html#<id> opens with that set, e.g. preview.html#onepiece-wanted
+  const DECKS = [
+    { id: 'default-cards', name: 'Default cards', path: '../../Client/resources/cards/', ext: 'png' },
+    { id: 'onepiece', name: 'One Piece: Portraits', path: '../../web/themes/onepiece/cards/', ext: 'jpg', felt: '' },
+    { id: 'onepiece-wanted', name: 'One Piece: Wanted posters', path: '../../web/themes/onepiece/cards-wanted/', ext: 'jpg', felt: '' },
+  ];
+
+  function showDeck(deck) {
+    cards = new Map([...FACES, ...TRUMPS].map((n) => [n, { url: `${deck.path}${n}.${deck.ext}`, bytes: null, ext: deck.ext }]));
     back = null;
+    if (deck.felt !== undefined) {
+      $('felt').value = deck.felt;
+      $('felt').dispatchEvent(new Event('change'));
+    }
     render();
     check([]);
-  });
+  }
+
+  $('decks').replaceChildren(...DECKS.map((deck) => {
+    const button = el('button', { type: 'button', title: `${deck.path} (not built yet? then the check below says so)` }, deck.name);
+    button.addEventListener('click', () => {
+      history.replaceState(null, '', `#${deck.id}`);
+      showDeck(deck);
+    });
+    return button;
+  }));
 
   $('felt').addEventListener('change', (event) => {
     for (const felt of document.querySelectorAll('[data-felt]')) felt.className = `felt ${event.target.value}`;
@@ -272,7 +293,8 @@
   });
 
   render();
-  if (location.hash === '#default-cards') $('defaults').click(); // preview.html#default-cards opens with the default cards
+  const fromLink = DECKS.find((deck) => `#${deck.id}` === location.hash);
+  if (fromLink) showDeck(fromLink);
 </script>
 </body>
 </html>

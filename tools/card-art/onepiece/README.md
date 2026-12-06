@@ -27,7 +27,9 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
    - No text or logos in the picture: they are unreadable on a card.
 3. **Write the file names into `faces.json`**, e.g. `"king_of_hearts": "law.png"`.
    The design cuts every character out of its picture (`"_settings": { "cutout": true }`) and puts them all on the
-   same sky-and-sea background, with the top of the head at the same height. Fine-tuning per card:
+   same sky-and-sea background, with the top of the head at the same height. Two more settings change that
+   background: `"rank_moods": true` gives each rank its own colours (kings gold sunset, queens rose dusk, jacks blue
+   night; `MOODS` in `build_cards.py`), `"rays": true` adds manga sun rays in the sky. Fine-tuning per card:
 
    | Option | What it does | Default |
    |---|---|---|

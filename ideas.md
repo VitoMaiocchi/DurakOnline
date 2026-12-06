@@ -37,9 +37,9 @@ Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on 
 ### Card polish (main theme, portrait deck)
 - [x] **Jacks show their whole figure** (2026-12-06): `"whole": true` in `faces.json` fits the whole cut-out into the
   card window instead of placing it by the face, so Law's sword, Ace's necklace and Zorro's swords are on the card.
-- [ ] **One background per rank:** a different uniform background for each rank, one for all jacks, one for all
-  queens, one for all kings (today all 12 share the same sky and sea). Drawn by `build_cards.py` (`scene()`),
-  chosen per rank.
+- [x] **One background per rank** (2026-12-06): kings on a gold sunset, queens on a rose dusk, jacks on a blue night,
+  each with manga sun rays in the sky ("A + B" of a sample sheet with five options). `"rank_moods": true` and
+  `"rays": true` in `_settings` of `faces.json`; colours in `MOODS` in `build_cards.py`.
 - [x] **New pictures from `Backups`** (2026-12-06): Hancock, Robin, Whitebeard, Shanks, Ace.
   - Hancock and Shanks were cropped out of bigger scenes before the cut-out
   - Robin's light shirt came out see-through: fixed with the new `keep` option, buildings removed with `erase`
@@ -123,6 +123,11 @@ Recommended next big step: it makes the game feel alive in every design.
 - **`.webp` support:** one line in `mimeType()`; card files 30–50% smaller.
 
 ### Pictures
+- **Card backgrounds, maybe change later.** Today: a colour mood per rank plus sun rays (picked "for now"). Other
+  options from the sample sheet: only the rank colours without rays, only rays on the blue sky, or an illustrated scene
+  (cartoon clouds, an island, waves with foam; mostly hidden behind the figures, needs more work). Also possible: a
+  faint crew Jolly Roger behind each character (more logos to redraw), or one painted background picture (not in git).
+  Tuning is cheap: colours in `MOODS`, ray count and strength in `sun_rays()` in `build_cards.py`, then rebuild.
 - **AI-generated pictures** for the face cards, in one consistent style, instead of pictures from the web.
   Still possible with the existing script (cut-out + face box), and the result could go into the public repo if
   the pictures are your own.

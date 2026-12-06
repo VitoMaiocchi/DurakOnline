@@ -1,7 +1,7 @@
 {
   "_how": "Which picture goes on which card, see README.md next to this file. Pictures: tools/card-art/onepiece/pictures/ (git-ignored). Empty = placeholder. face = where the face is in the picture [x0, y0, x1, y1] as fractions (forehead to chin, cheek to cheek): every face then gets the same size and height. whole: true = show the whole cut-out figure instead. Build: tools/card-art/.venv/bin/python tools/card-art/build_cards.py onepiece",
 
-  "_settings": { "cutout": true, "model": "isnet-anime", "face_width": 0.5, "face_top": 0.22 },
+  "_settings": { "cutout": true, "model": "isnet-anime", "face_width": 0.5, "face_top": 0.22, "rank_moods": true, "rays": true },
 
   "jack_of_clubs": { "file": "sanji.jpg", "whole": true },
   "queen_of_clubs": { "file": "bigmom.jpg", "face": [0.40, 0.17, 0.62, 0.29], "erase": [[0, 0, 0.31, 0.42]] },

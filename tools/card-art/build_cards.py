@@ -211,7 +211,7 @@ def picture_card(rank, suit, colour, face, cutout=None, settings=None):
     x0, y0, x1, y1 = inner
     size = (x1 - x0, y1 - y0)
     if cutout is not None:
-        img = place_cutout(cutout, size, face, settings or {})
+        img = place_cutout(cutout, size, face, settings or {}, rank)
     elif face and face['picture']:
         img = ImageOps.exif_transpose(Image.open(face['picture'])).convert('RGBA')
         focus, zoom = face['focus'], face['zoom']
@@ -233,14 +233,43 @@ def picture_card(rank, suit, colour, face, cutout=None, settings=None):
 
 # ---------- cut-out characters on one shared background ("cutout": true in faces.json) ----------
 
-def scene(size):
-    """The shared background of all face cards: sky over the sea, light behind the head."""
+# Backgrounds per rank ("rank_moods": true in _settings): sky top/bottom, sea top/bottom, light behind the head
+MOODS = {
+    'default': {'sky': ((88, 160, 214), (196, 228, 246)), 'sea': ((47, 119, 173), (13, 59, 102)), 'glow': (255, 248, 226)},
+    'king':    {'sky': ((206, 104, 40), (255, 214, 140)), 'sea': ((150, 84, 62), (48, 30, 52)), 'glow': (255, 236, 180)},   # gold sunset
+    'queen':   {'sky': ((168, 78, 132), (250, 190, 196)), 'sea': ((112, 70, 128), (36, 28, 70)), 'glow': (255, 228, 236)},  # rose dusk
+    'jack':    {'sky': ((22, 44, 92), (92, 146, 186)), 'sea': ((26, 66, 104), (6, 20, 42)), 'glow': (214, 236, 255)},      # blue night
+}
+
+
+def sun_rays(img, horizon, count=28, strength=60):
+    """Manga sunburst from behind the head, in the sky only, calm around the head."""
+    w, h = img.size
+    cx, cy, r = w * 0.5, h * 0.3, math.hypot(w, h)
+    rays = Image.new('L', img.size, 0)
+    draw = ImageDraw.Draw(rays)
+    for i in range(count):
+        a0 = 2 * math.pi * i / count
+        a1 = a0 + math.pi / count
+        draw.polygon([(cx, cy), (cx + r * math.cos(a0), cy + r * math.sin(a0)), (cx + r * math.cos(a1), cy + r * math.sin(a1))],
+                     fill=strength)
+    calm = Image.new('L', img.size, 0)
+    ImageDraw.Draw(calm).ellipse((cx - w * 0.28, cy - w * 0.28, cx + w * 0.28, cy + w * 0.28), fill=255)
+    rays.paste(0, (0, 0), calm.filter(ImageFilter.GaussianBlur(w * 0.1)))
+    rays.paste(0, (0, horizon, w, h))
+    img.paste((255, 255, 255, 255), (0, 0), rays)
+
+
+def scene(size, rank=None, settings=None):
+    """The shared background of all face cards: sky over the sea, light behind the head.
+    _settings: "rank_moods": true = one colour mood per rank (MOODS), "rays": true = manga sunburst in the sky."""
+    settings = settings or {}
+    mood = MOODS.get(rank, MOODS['default']) if settings.get('rank_moods') else MOODS['default']
     w, h = size
     img = Image.new('RGBA', size)
     draw = ImageDraw.Draw(img)
     horizon = int(h * 0.62)
-    sky_top, sky_low = (88, 160, 214), (196, 228, 246)
-    sea_top, sea_low = (47, 119, 173), (13, 59, 102)
+    (sky_top, sky_low), (sea_top, sea_low) = mood['sky'], mood['sea']
     for y in range(h):
         if y < horizon:
             t = y / horizon
@@ -249,10 +278,12 @@ def scene(size):
             t = (y - horizon) / (h - horizon)
             c = tuple(round(a + (b - a) * t) for a, b in zip(sea_top, sea_low))
         draw.line((0, y, w, y), fill=c + (255,))
+    if settings.get('rays'):
+        sun_rays(img, horizon)
     glow = Image.new('L', size, 0)
     ImageDraw.Draw(glow).ellipse((w * 0.1, h * 0.05, w * 0.9, h * 0.55), fill=150)
     glow = glow.filter(ImageFilter.GaussianBlur(w * 0.12))
-    img.paste(Image.new('RGBA', size, (255, 248, 226, 255)), (0, 0), glow)
+    img.paste(Image.new('RGBA', size, mood['glow'] + (255,)), (0, 0), glow)
     return img
 
 
@@ -337,7 +368,7 @@ def fade_cut_edges(img, bottom=True):
     return img
 
 
-def place_cutout(cutout, size, face, settings):
+def place_cutout(cutout, size, face, settings, rank=None):
     """Puts the character into the window like a portrait.
     With "face": [x0, y0, x1, y1] (where the face is in the picture, fractions from forehead to chin and cheek to
     cheek) every face gets the same width and the same height on the card: settings "face_width" (share of the
@@ -366,7 +397,7 @@ def place_cutout(cutout, size, face, settings):
         left = round(w * face['x'] - width / 2)
         top = round(h * face['y'])
     img = img.resize((width, height), Image.LANCZOS)
-    out = scene(size)
+    out = scene(size, rank, settings)
     shadow = Image.new('RGBA', size, (0, 0, 0, 0))
     shadow.paste(Image.new('RGBA', img.size, (10, 25, 40, 150)), (left, top), img.getchannel('A'))
     out.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(s(6))))

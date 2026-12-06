@@ -56,7 +56,7 @@ script, preview), `tools/screenshots/` (mock server + screenshots).
 
 ## The decks
 
-**Portraits** (default; `faces.json`, `"_settings": { "cutout": true, "model": "isnet-anime", "face_width": 0.5, "face_top": 0.22 }`)
+**Portraits** (default; `faces.json`, `"_settings": { "cutout": true, "model": "isnet-anime", "face_width": 0.5, "face_top": 0.22, "rank_moods": true, "rays": true }`)
 
 | | ♥ | ♦ | ♠ | ♣ |
 |---|---|---|---|---|
@@ -64,7 +64,9 @@ script, preview), `tools/screenshots/` (mock server + screenshots).
 | Queen | Hancock | Nami | Robin | Big Mom |
 | Jack | Law | Ace | Zorro | Sanji |
 
-- **All characters** are cut out with rembg and placed on one shared sky-and-sea background (`scene()` in the script).
+- **All characters** are cut out with rembg and placed on a sky-and-sea background drawn by the script (`scene()`):
+  one colour mood per rank (kings gold sunset, queens rose dusk, jacks blue night) with manga sun rays. The user
+  picked this "for now"; other options are listed in `ideas.md` (Ideas, Pictures).
 - **Kings and queens** are placed by a **face box** (`"face": [x0, y0, x1, y1]`, measured on a grid), so every face has the same size and height.
 - **Close-ups** get a `scale` (Luffy 1.25, Shanks 1.1, Whitebeard 1.2, Robin 1.15; Hancock 0.7 to match Nami).
 - **Jacks** show their **whole figure** (`"whole": true`), except **Ace**: his picture is a close-up, so he is placed by
@@ -128,7 +130,6 @@ cd build && env -u DURAK_SUPABASE_URL -u DURAK_SUPABASE_KEY -u DURAK_RANKED_RESU
 1. **Get it to the friends:** rebase, push (the user), PR with screenshots, send the two card folders.
 2. **A real phone test**, ideally also an older Android phone.
 3. **Card polish (portraits):**
-   - one uniform background per rank (J, Q, K each its own)
    - Law: a picture with his whole figure (today cropped at the sides, it fades out there)
    - Big Mom: a calmer picture; Hancock: maybe a sharper one
 4. **Performance:**

@@ -1,0 +1,14 @@
+/* One Piece card back (sleeve): the Straw Hat Jolly Roger on a sea chart.
+   Loaded for every design (web/themes/index.json → "back"), so players can combine it with any design.
+   Selectors: the first matches the back in the game (the chosen back is data-back on <html>), the second a
+   preview in Settings (a .card-back that names its own back). url() is relative to this folder. */
+:root[data-back='onepiece'] .card-back:not([data-back]),
+.card-back[data-back='onepiece'] {
+  background:
+    url('img/straw-hat-jolly-roger.svg') center 18% / 52% auto no-repeat,
+    url('img/card-back.svg') center / 100% 100% no-repeat,
+    #0d3b66;
+  border-color: #f4e4bc;
+  color: #fdf6e3;
+  text-shadow: 0 0 4px #000, 0 0 2px #000;
+}

@@ -493,7 +493,10 @@ void Battle::defenderCardEvent(std::unordered_set<Card> &cards, ClientID clientI
         return;
     }
     
-    passOn(cards, clientID, slot);
+    if(!passOn(cards, clientID, slot)) {
+        sendPopup("Can not pass on.", clientID);
+        return;
+    }
     // inform all clients except the one passing on, that said player has done so
     for(ClientID c : audience()) {
         if(c == clientID){
@@ -800,13 +803,17 @@ bool Battle::passOn(std::unordered_set<Card>& cards, ClientID player_id, CardSlo
 
     // check if valid move
     // this should happen before the player roles are moved
-    if(!isValidMove(*cards.begin(), player_id, slot) || curr_attacks_ == max_attacks_){
+    // max_attacks_ still belongs to the passing player here (their own hand size), so it must not
+    // limit the pass on: with a single card left it equals curr_attacks_ and blocked the last card.
+    // The next defender's hand is checked by nextDefenderCanTake, here only the 6 slots are checked.
+    if(curr_attacks_ + cards.size() > 6) return false;
+    if(!isValidMove(*cards.begin(), player_id, slot)){
         // PopupNotify popup;
         // popup.message = "Illegal Move: "
         return false; //if the move is not valid
     }
     if(cards.size() == 1){
-        if(!isValidMove(*cards.begin(), player_id, slot) || curr_attacks_ == max_attacks_){
+        if(!isValidMove(*cards.begin(), player_id, slot)){
             // PopupNotify popup;
             // popup.message = "Illegal Move: "
             return false; //if the move is not valid
@@ -814,7 +821,7 @@ bool Battle::passOn(std::unordered_set<Card>& cards, ClientID player_id, CardSlo
     }
     if(cards.size() > 1){
         for(auto c : cards){
-            if(!isValidMove(c, player_id, slot) || curr_attacks_ + cards.size() == max_attacks_){
+            if(!isValidMove(c, player_id, slot)){
                 return false;
             }
         }
@@ -837,7 +844,8 @@ bool Battle::passOn(std::unordered_set<Card>& cards, ClientID player_id, CardSlo
         // check if everything worked
         std::vector<std::pair<std::optional<Card>, std::optional<Card>>> middle = card_manager_ptr_->getMiddle();
         for(auto slotM : middle){
-            if(slotM.first == *cards.begin() && players_bs_[player_id] == ATTACKER){
+            // FINISHED: the last card was passed on and that ended the game
+            if(slotM.first == *cards.begin() && (players_bs_[player_id] == ATTACKER || players_bs_[player_id] == FINISHED)){
                 return true;
             }
         }

@@ -5,8 +5,9 @@ import {
   outgoing, numberKeyedMap,
 } from './protocol.js';
 import {
-  themes, readTheme, applyTheme, saveTheme, loadThemes, onThemeChange, themeAsset, t, cardSets, readCardSet, saveCardSet,
+  readTheme, applyTheme, loadThemes, onThemeChange, themeAsset, t,
 } from './theme.js';
+import { installSettingsButton, settingsButton } from './settings.js';
 import { markScreen } from './screen-marks.js';
 import { h } from './dom.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId } from './replay.js';
@@ -527,57 +528,6 @@ function toast(text) {
   while (box.children.length > (PHONE.matches ? 2 : 4)) box.firstChild.remove();
   setTimeout(() => item.classList.add('toast-out'), 3200);
   setTimeout(() => item.remove(), 3600);
-}
-
-// theme picker (per device). Buttons with role=radio, so it works with the keyboard and screen readers.
-function themePicker() {
-  const current = readTheme();
-  const options = themes().map((theme) => h('button', {
-    type: 'button',
-    role: 'radio',
-    class: 'theme-option',
-    'aria-checked': theme.id === current ? 'true' : 'false',
-    title: theme.description,
-    'data-theme-id': theme.id,
-    onclick: () => {
-      saveTheme(theme.id);
-      for (const option of options) {
-        option.setAttribute('aria-checked', option.dataset.themeId === theme.id ? 'true' : 'false');
-      }
-    },
-  }, swatch(theme), theme.name));
-  return h('fieldset', { class: 'theme-picker' },
-    h('legend', {}, 'Design'),
-    h('div', { class: 'theme-options', role: 'radiogroup', 'aria-label': 'Design' }, options),
-    fillCardSets(h('div', { class: 'card-set-picker' })));
-}
-
-// "Cards: Portraits / Wanted posters" for a design with several card sets (web/js/theme.js)
-function fillCardSets(row) {
-  const sets = cardSets();
-  row.hidden = sets.length < 2;
-  if (row.hidden) {
-    row.replaceChildren();
-    return row;
-  }
-  const current = readCardSet();
-  row.replaceChildren(
-    h('span', { class: 'card-set-label', id: 'card-set-label' }, 'Cards'),
-    h('div', { class: 'chips', role: 'radiogroup', 'aria-labelledby': 'card-set-label' }, sets.map((set) => h('button', {
-      type: 'button',
-      role: 'radio',
-      class: 'chip',
-      'aria-pressed': set.id === current ? 'true' : 'false',
-      'aria-checked': set.id === current ? 'true' : 'false',
-      onclick: () => saveCardSet(set.id),
-    }, set.name))));
-  return row;
-}
-
-function swatch(theme) {
-  const el = h('span', { class: `swatch swatch-${theme.id}`, 'aria-hidden': 'true' });
-  if (theme.swatch) el.style.setProperty('--swatch', `linear-gradient(135deg, ${theme.swatch[0]} 50%, ${theme.swatch[1]} 50%)`);
-  return el;
 }
 
 function logo() {
@@ -1140,8 +1090,7 @@ function buildLogin() {
           h('li', {}, 'Select cards in your hand, then click a spot on the table to play them.'),
           h('li', {}, 'Defend by clicking the attacking card you want to beat.'),
           h('li', {}, 'There is no winner, only one loser: the Durak.'),
-          h('li', {}, 'Ranked rooms are for Durak Ranked accounts. Guests can always play casual rooms.'))),
-      themePicker());
+          h('li', {}, 'Ranked rooms are for Durak Ranked accounts. Guests can always play casual rooms.'))));
 
   return {
     root,
@@ -1354,8 +1303,7 @@ function buildLobby() {
         class: 'btn btn-primary btn-large',
         disabled: iAmReady,
         onclick: () => send(outgoing.action(ClientAction.READY)),
-      }, iAmReady ? t('readyDone', 'Ready ✓') : t('ready', "I'm ready")),
-      themePicker()));
+      }, iAmReady ? t('readyDone', 'Ready ✓') : t('ready', "I'm ready"))));
 }
 
 function roleOf(id) {
@@ -1515,6 +1463,7 @@ function buildGame() {
     h('header', { class: 'topbar' },
       h('span', { class: 'muted small' }, `Room ${state.room}`),
       h('span', { class: 'status-text' }, myStatusText()),
+      settingsButton(),
       leaveButton()),
     // the whole table in turn order. We play counter-clockwise: the player after me sits to my right,
     // so I am on the far right and play goes right to left, then wraps around to me
@@ -1539,7 +1488,8 @@ function buildGame() {
             storage.set(SORT_KEY, state.sortByRank ? '1' : '0');
             render();
           },
-        }, state.sortByRank ? 'Sort: rank' : 'Sort: suit')),
+        }, state.sortByRank ? 'Sort: rank' : 'Sort: suit'),
+        settingsButton('settings-phone')), // phones: here instead of the top row (web/css/settings.css)
       chatBox(),
       actions),
     h('p', { class: 'hint muted small' },
@@ -1569,8 +1519,7 @@ function buildGameOver() {
         state.lastReplay ? h('button', {
           type: 'button', class: 'btn btn-secondary btn-large', onclick: () => openReplay(state.lastReplay, state.myId),
         }, 'Watch replay') : null,
-        leaveButton()),
-      themePicker()));
+        leaveButton())));
 }
 
 /////////////////////////
@@ -1579,8 +1528,8 @@ function buildGameOver() {
 
 applyTheme(readTheme());
 // a design brings its own images and labels: show them (the home screen has none, and keeps typed text)
+installSettingsButton(); // the design, card faces and card back (web/js/settings.js)
 onThemeChange(() => {
-  for (const row of document.querySelectorAll('.card-set-picker')) fillCardSets(row);
   if (state.screen !== 'login') render();
 });
 const rankedSignInReturn = takeRankedSignInCode(); // before the first render: it restores ?room=…
@@ -1595,7 +1544,7 @@ Promise.all([loadAccountConfig(), loadThemes()]).then(() => {
   state.account.available = accountsAvailable();
   if (rankedSignInReturn) finishRankedSignIn(rankedSignInReturn);
   else autoSignInFromRanked();
-  if (homeView) { // the sign-in form needs the sign-up link from the config, the design picker the theme list
+  if (homeView) { // the sign-in form needs the sign-up link from the config
     loginView = null;
     homeView = null;
     render();

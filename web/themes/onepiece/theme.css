@@ -58,14 +58,7 @@
   /* the rim is a shadow, not a border: the phone layout keeps its exact size */
   box-shadow: inset 0 0 0 4px #3a220e, inset 0 0 0 7px #b88a4a, inset 0 0 40px rgba(0, 0, 0, 0.45);
 }
-:root[data-theme='onepiece'] .card-back {
-  background:
-    url('img/straw-hat-jolly-roger.svg') center 18% / 52% auto no-repeat,
-    url('img/card-back.svg') center / 100% 100% no-repeat,
-    var(--back-a);
-  color: #fdf6e3;
-  text-shadow: 0 0 4px #000, 0 0 2px #000;
-}
+/* the card back is in back.css: it can be chosen with any design (Settings → Card back) */
 
 /* ---------- game over: a wanted poster ---------- */
 

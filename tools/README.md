@@ -44,15 +44,17 @@ This guide has two parts:
    ```json
    [ { "id": "pirates", "name": "Pirates", "description": "Shown as a tooltip", "color": "#0d3b66", "swatch": ["#0d3b66", "#b3202a"] } ]
    ```
-   `color` is the browser's theme colour (address bar on phones), `swatch` the two halves of the circle in the picker.
-4. Restart the server, open the home screen and pick **Pirates**.
+   `color` is the browser's theme colour (address bar on phones), `swatch` the two halves of the circle in the picker,
+   `"back": "back.css"` (optional) the design's card back (see section 3).
+4. Restart the server, open **Settings** (the ⚙ button at the top right) and pick **Pirates**.
 
 ### 3. Everything a design can contain
 
 ```
 web/themes/<id>/
   theme.json     colours, fonts, images the client uses, labels         (required)
-  theme.css      anything else: backgrounds, the card back, the lobby…  (optional, "css": "theme.css" in theme.json)
+  theme.css      anything else: backgrounds, the lobby…                 (optional, "css": "theme.css" in theme.json)
+  back.css       the card back                                          (optional, "back": "back.css" in index.json)
   img/           pictures and SVGs for theme.css and theme.json
   cards/         card faces (optional, often kept out of git, see section 7)
 ```
@@ -68,7 +70,7 @@ web/themes/<id>/
 | `assets.end` | game over pictures | `{ "durak": "img/wanted.svg", "king": "img/king.svg" }` |
 | `assets.icons` | role icons on the seats | `{ "attack": …, "defend": …, "watch": … }` |
 | `assets.avatars` | `default`: picture of players without their own avatar; or one per lowercase player name | `{ "default": "img/avatar.svg" }` |
-| `cardSets` | several card decks to choose from: `[{ "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg", "trump": "cards/trump_of_{key}.jpg" }, …]`. The first is the default. Players choose under **Design → Cards**, saved per device. A set whose cards are not on the server is left out (with one set left, the choice is hidden). Use it instead of `assets.cards` / `assets.trump`. | see the One Piece `theme.json` |
+| `cardSets` | several card decks to choose from: `[{ "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg", "trump": "cards/trump_of_{key}.jpg" }, …]`. The first is the default. Players choose under **Settings → Card faces**, saved per device. A set whose cards are not on the server is left out (with one set left, the choice is hidden). Use it instead of `assets.cards` / `assets.trump`. | see the One Piece `theme.json` |
 | `strings` | labels. Keys: `ready`, `readyDone`, `done`, `pickUp`, `reflect`, `youDurak`, `otherDurak` (with `{name}`), `draw`. Texts sent by the server are never changed. | `{ "ready": "ROOM!" }` |
 
 **`theme.css`** rules:
@@ -77,8 +79,12 @@ web/themes/<id>/
   and makes its rules win over `style.css`.
 - `url()` paths are relative to the design folder: `url('img/waves.svg')`.
 - Fonts: add your own `@font-face` with a file in `web/fonts/` (see section 6).
-- The card back is the element `.card-back`: give it a `background`. It shows the number of cards left in white in
-  the middle, so keep the centre calm.
+- The card back is the element `.card-back`, but it goes in **`back.css`**, not `theme.css`: players can choose any
+  card back with any design (Settings → Card back), so `back.css` is loaded for every design. Picking a design picks
+  its back. Use the two selectors of `web/themes/onepiece/back.css` (`:root[data-back='<id>'] .card-back:not([data-back])`
+  for the game, `.card-back[data-back='<id>']` for the preview in Settings) and set `background`, `border-color`,
+  `color`. It shows the number of cards left in the middle, so keep the centre calm. A design without `back.css` keeps
+  the striped back in its `--back-a` / `--back-b` / `--back-border` colours, but it isn't offered as a choice.
 - The table is `.table`, the lobby `.screen.lobby`, the game `.screen.game`, the seats `.seat`, the panels `.panel`.
 - Ready-made marks for animations that don't restart when the screen updates (`web/js/screen-marks.js`):
   `.screen-enter` + `var(--since)` on the first moments of a screen, `.row-joined` / `.row-ready` + `var(--join-since)` /
@@ -378,7 +384,7 @@ background would fix each.
 ### Step 7: A second deck: wanted posters
 
 Twelve finished wanted posters (Windows folder `Pictures\Durak_Online_Theme\OnePiece\Wanted`) became a second card
-set that players can switch to under **Design → Cards**. Portraits stay the default.
+set that players can switch to under **Settings → Card faces**. Portraits stay the default.
 
 | Card | ♥ | ♦ | ♠ | ♣ |
 |---|---|---|---|---|

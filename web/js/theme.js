@@ -17,6 +17,10 @@
 //                                 several card decks to choose from (the first is the default; a set whose
 //                                 cards are not on the server is left out). Without cardSets: assets.cards/trump.
 //                 Any path may end in a version tag, "cards/{key}.jpg?v=2": raise it whenever the pictures change.
+// Card backs (sleeves) are chosen separately from the design (Settings → Card back). Picking a design picks its back,
+// the player can then switch to any other. The built-in backs are in web/css/settings.css; a folder theme brings one
+// with "back": "back.css" in web/themes/index.json (selectors: see web/themes/onepiece/back.css). Those stylesheets
+// are loaded for every design, so any back can be combined with any design.
 // Everything is optional: whatever a theme leaves out falls back to the default look and images,
 // and a theme image that fails to load is replaced by its default (a half-finished theme never breaks).
 //
@@ -32,6 +36,8 @@ export const THEMES = [
 const KEY = 'durak.theme';
 const CACHE_KEY = 'durak.themeCache'; // { id, color, vars, css } of the last folder theme, for theme-init.js
 const CARD_SET_KEY = 'durak.cardSet.'; // + theme id: the card set chosen for that design
+const BACK_KEY = 'durak.cardBack'; // the chosen card back (a theme id); missing: the back of the design
+const BACK_CSS_KEY = 'durak.cardBackCss'; // { id, css } of the chosen folder back, for theme-init.js
 const ID = /^[a-z0-9-]{1,32}$/;
 const VAR_NAME = /^--[a-z0-9-]{1,40}$/;
 // a relative path, optionally with a version tag ("cards/{key}.jpg?v=2"): browsers keep images for a day, a new
@@ -52,6 +58,7 @@ function emptyTheme(id) {
 const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* not persisted */ } },
+  remove(key) { try { localStorage.removeItem(key); } catch { /* not persisted */ } },
 };
 
 /** All themes for the picker: the built-in ones, then the folder themes once loadThemes() is done. */
@@ -72,12 +79,54 @@ export async function loadThemes() {
         description: typeof t.description === 'string' ? t.description.slice(0, 80) : '',
         color: COLOR.test(t.color) ? t.color : '#888888',
         swatch: Array.isArray(t.swatch) && t.swatch.length === 2 && t.swatch.every((c) => COLOR.test(c)) ? t.swatch : null,
+        back: typeof t.back === 'string' && SAFE_PATH.test(t.back) && !t.back.includes('..') ? `/themes/${t.id}/${t.back}` : '',
       }));
     list = [...THEMES, ...folder];
   } catch {
     list = THEMES.slice();
   }
+  for (const theme of list) if (theme.back) loadBackCss(theme.back);
+  applyCardBack();
   return list;
+}
+
+function loadBackCss(href) {
+  if ([...document.querySelectorAll('link.back-css')].some((link) => link.getAttribute('href') === href)) return;
+  // before the design's own stylesheet (theme.css), so a design could still restyle every back
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.className = 'back-css';
+  link.href = href;
+  const themeCss = document.getElementById('theme-css');
+  if (themeCss) themeCss.before(link);
+  else document.head.append(link);
+}
+
+/** The card backs to choose from: [{ id, name }] (the built-in designs, and folder designs that bring a back). */
+export function cardBacks() {
+  return list.filter((theme) => THEMES.includes(theme) || theme.back)
+    .map(({ id, name }) => ({ id, name }));
+}
+
+/** The card back in use: the chosen one if it still exists, otherwise the one of the design. */
+export function readCardBack() {
+  const saved = storage.get(BACK_KEY);
+  if (saved && cardBacks().some((back) => back.id === saved)) return saved;
+  return readTheme();
+}
+
+export function saveCardBack(id) {
+  if (!cardBacks().some((back) => back.id === id)) return;
+  storage.set(BACK_KEY, id);
+  applyCardBack();
+}
+
+function applyCardBack() {
+  const id = readCardBack();
+  document.documentElement.dataset.back = id;
+  const back = list.find((theme) => theme.id === id)?.back;
+  if (back) storage.set(BACK_CSS_KEY, JSON.stringify({ id, css: back }));
+  else storage.remove(BACK_CSS_KEY);
 }
 
 export function readTheme() {
@@ -88,6 +137,7 @@ export function readTheme() {
 /** Called after a theme was applied (its images and labels may have changed). */
 export function onThemeChange(callback) {
   listeners.add(callback);
+  return () => listeners.delete(callback);
 }
 
 export async function applyTheme(id) {
@@ -127,8 +177,11 @@ export async function applyTheme(id) {
   }
 }
 
+// picking a design also picks its card back (Settings → Card back can change it again)
 export function saveTheme(id) {
   storage.set(KEY, id);
+  storage.remove(BACK_KEY);
+  applyCardBack();
   return applyTheme(id);
 }
 

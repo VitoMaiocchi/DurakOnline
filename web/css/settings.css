@@ -1,0 +1,70 @@
+/* =====================================================================
+   Settings (web/js/settings.js): the gear button on every screen, the settings sheet
+   (design, card faces, card back) and the built-in card backs.
+   ===================================================================== */
+
+/* ---------- card backs (sleeves) ----------
+   The chosen back is data-back on <html> (web/js/theme.js); a preview in the sheet is a .card-back with its own
+   data-back. The built-in backs are the stripes of the three built-in designs, with their colours; folder designs
+   bring their back in their own stylesheet (web/themes/onepiece/back.css). */
+:root[data-back='classic'] .card-back:not([data-back]),
+.card-back[data-back='classic'] { --back-a: #8b1e2d; --back-b: #a8293a; --back-border: #fff; }
+:root[data-back='cards'] .card-back:not([data-back]),
+.card-back[data-back='cards'] { --back-a: #1f4232; --back-b: #2a5540; --back-border: #fffdf7; }
+:root[data-back='blue'] .card-back:not([data-back]),
+.card-back[data-back='blue'] { --back-a: #1b4565; --back-b: #23557c; --back-border: #fff; }
+
+/* ---------- the gear button ----------
+   A ghost button like Leave (btn btn-ghost), so every design already styles it. Fixed at the top right on every
+   screen but the game, which has its own one in the top row next to Leave. */
+.settings-button { display: inline-grid; place-items: center; padding: 0; width: 40px; min-width: 40px; flex: none; }
+.settings-button svg { display: block; }
+.settings-fixed {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 40;
+  height: 40px;
+  background: var(--bg);   /* the page colour: readable over whatever scrolls below it */
+}
+.settings-fixed:hover:not(:disabled) { background: var(--bg); border-color: var(--accent); }
+/* the game has its own button; a replay has its own controls on top of everything */
+body[data-screen='game'] .settings-fixed,
+body[data-screen='replay'] .settings-fixed { display: none; }
+/* room for the fixed button: the top row of the lobby ends left of it */
+body[data-screen='lobby'] .lobby-head { padding-right: 48px; }
+/* phones: the gear moves from the crowded top row of the game into my row (role, sort … done) */
+.settings-phone { display: none; }
+@media (max-width: 720px) {
+  .game .topbar .settings-button { display: none; }
+  .game .me .settings-phone { display: inline-grid; width: 34px; min-width: 34px; padding: 0; }
+}
+
+/* ---------- the settings sheet ---------- */
+.settings-body { gap: 18px; }
+.settings-section { border: 0; padding: 0; margin: 0; min-width: 0; }
+.settings-section legend { font-size: 0.875rem; color: var(--muted); margin-bottom: 6px; padding: 0; font-weight: 700; }
+.settings-section[hidden] { display: none; }
+.settings-section .theme-options { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.back-options { display: flex; gap: 10px; flex-wrap: wrap; }
+.back-option {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 92px;
+  padding: 8px 6px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.back-option[aria-checked='true'] { border-color: var(--accent); background: var(--accent-tint); }
+/* a small card back: the rules of the real one, without its place on the table */
+.back-option .card-back { position: static; transform: none; width: 52px; font-size: 0; }
+.settings-note { margin: 0; font-size: 0.8rem; color: var(--muted); }
+[data-theme='classic'] .settings-section legend { color: var(--text); }
+[data-theme='classic'] .back-option { background: rgba(0, 0, 0, 0.08); border-color: transparent; }
+[data-theme='classic'] .back-option[aria-checked='true'] { background: rgba(0, 0, 0, 0.18); border-color: #000; }

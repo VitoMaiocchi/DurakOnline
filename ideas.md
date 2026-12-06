@@ -1,13 +1,18 @@
 # One Piece Theme – Open Ideas
 
-Undecided options for the One Piece theme. Design only: **no changes to game logic**.
+Options and plan for the One Piece theme. Design only: **no changes to game logic**.
 Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on laptop and phone.
+
+**How to make a design, and how this one was made, step by step:** [`tools/README.md`](tools/README.md).
 
 ## Already decided
 
 - **Theme scope:** per device, like the existing Classic / Cards / Light blue themes.
 - **Law room:** inside the One Piece theme, the lobby (called "room" in the app) is themed after Trafalgar Law's Operating Room ("ROOM").
-- **Artwork source:** not decided yet. Start with placeholders (see the art options below).
+- **Artwork source (2026-12-06):** cards built from parts by a script; classic suits with a One Piece look; characters
+  only on the face cards; pictures collected from the web, **kept out of git** (copyright, the repo is public).
+- **Consistent pictures:** characters cut out with rembg and placed on one shared sky-and-sea background, every face the
+  same size and height ("face boxes"). Considered and not chosen: a shared sepia look, only matching pictures, one source.
 
 ## Theme scope: later to-do
 
@@ -24,11 +29,11 @@ How other people could add their own themes:
 - [ ] **Upload in the browser:** players pick images or a zip inside the app. Stored only on their device (IndexedDB), so only they see it. No server changes.
 - [ ] **Both:** repo themes for everyone plus local uploads for personal themes.
 
-## Artwork source
+## Artwork source (decided)
 
-- [ ] **Composited from parts:** a script builds all cards from a frame, suit icons, about 13 character portraits (one per rank) and a card back. Fewest images to make, consistent look.
-- [ ] **Full custom per card:** every card image is made or sourced individually. The system and placeholders come first, at the right sizes (500×726, same as today).
-- [ ] **AI-generated:** exact specs and prompts per asset, then generate.
+- [x] **Composited from parts:** a script builds all cards from a frame, suit icons, character pictures for the face cards. ✅ chosen
+- [ ] ~~Full custom per card~~
+- [ ] ~~AI-generated~~ (still an option for the pictures themselves, not for whole cards)
 
 ## Animations and polish
 
@@ -174,12 +179,21 @@ link button still work.
 
 ### Phase 4 – Card art and assets
 
-**In progress (2026-12-06).** Decided: cards built from parts by `tools/card-art/build_cards.py`; classic suits with a
-One Piece look, characters only on the 12 face cards; pictures collected from the web, so pictures and cards stay out of git
-(`tools/card-art/onepiece/README.md`). The full deck is built and in the game with placeholders on the face cards.
-**Next:** pick the 12 characters, collect the pictures, fill in `tools/card-art/onepiece/faces.json`, build.
+**In progress.** How it works and how it was done: [`tools/README.md`](tools/README.md), Part 2, steps 5 and 6;
+the how-to for the pictures: [`tools/card-art/onepiece/README.md`](tools/card-art/onepiece/README.md).
 
-**Needs a decision from the section above, "Artwork source".**
+- [x] Spec sheet and preview page (`tools/card-art/SPEC.md`, `preview.html`).
+- [x] Build script `tools/card-art/build_cards.py`: all 56 faces from parts, number cards, aces and trump cards finished.
+- [x] Pictures and built cards kept out of git; the theme falls back to the default faces when the cards are missing on a server.
+- [x] Cut-outs with rembg (`isnet-anime`) on one shared background, faces placed by face boxes (`faces.json`).
+- [x] Kings: ♥ Luffy, ♦ Shanks, ♠ Roger, ♣ Whitebeard. Jacks: ♥ Law, ♦ Ace, ♠ Zorro, ♣ Sanji.
+- [x] Queens: ♥ Hancock, ♦ Nami, ♠ Robin, ♣ Big Mom. All 12 face cards done (2026-12-06).
+- [ ] Maybe better pictures for **Whitebeard** (chest up; his close-up ends at two thirds of the window) and
+  **Big Mom** (plain background; her splash art keeps glow and lightning around her).
+- [ ] Check every card in `preview.html` at 32 px, and on a real phone.
+- [ ] Send the `web/themes/onepiece/cards/` folder to whoever runs the server (`tools/README.md`, Part 1, section 7).
+
+Original plan:
 
 - **Spec sheet** ✅ written 2026-12-06: [`tools/card-art/SPEC.md`](tools/card-art/SPEC.md), with a check and preview page
   [`tools/card-art/preview.html`](tools/card-art/preview.html) (open it in a browser, pick the card folder). Summary:
@@ -242,6 +256,9 @@ everything off.
 - Everything respects the effects switch and reduced motion.
 
 ### Phase 7 – Theme template for everyone
+
+**Partly done:** the guide exists ([`tools/README.md`](tools/README.md), Part 1), and so do the screenshot tools
+(`tools/screenshots/`) and the card tools (`tools/card-art/`). Still open: a `web/themes/_template/` folder and a checker for `theme.json`.
 
 **Needs a decision from the section above, "Making your own theme".** The plan below covers the recommended repo-folder option.
 

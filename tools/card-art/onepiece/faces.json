@@ -1,19 +1,22 @@
 {
-  "_how": "Which picture goes on which card. Put the pictures in tools/card-art/onepiece/pictures/ (git-ignored) and write the file name here. Empty = placeholder. Optional focus: [x, y] from 0 to 1, the point of the picture that stays visible when it is cropped to the card window (default [0.5, 0.35], a face in the upper middle). Optional zoom, e.g. 1.1: crop 10% closer (to lose a watermark at the edge). Aces show a big suit symbol unless you add them here too, e.g. \"ace_of_hearts\": \"law.png\". Then run: python3 tools/card-art/build_cards.py onepiece",
+  "_how": "Which picture goes on which card, see README.md next to this file. Pictures: tools/card-art/onepiece/pictures/ (git-ignored). Empty = placeholder. face = where the face is in the picture [x0, y0, x1, y1] as fractions (forehead to chin, cheek to cheek): every face then gets the same size and height. Build: tools/card-art/.venv/bin/python tools/card-art/build_cards.py onepiece",
 
-  "jack_of_clubs": "",
-  "queen_of_clubs": "",
-  "king_of_clubs": { "file": "whitebeard.jpg", "focus": [0.55, 0.3], "zoom": 1.12 },
+  "_settings": { "cutout": true, "model": "isnet-anime", "face_width": 0.5, "face_top": 0.22 },
 
-  "jack_of_spades": "",
-  "queen_of_spades": "",
-  "king_of_spades": "roger.jpg",
+  "jack_of_clubs": { "file": "sanji.jpg", "face": [0.34, 0.09, 0.60, 0.30] },
+  "queen_of_clubs": { "file": "bigmom.jpg", "face": [0.40, 0.17, 0.62, 0.29], "erase": [[0, 0, 0.31, 0.42]] },
+  "king_of_clubs": { "file": "whitebeard.jpg", "face": [0.30, 0.30, 0.82, 0.85], "scale": 1.45, "erase": [[0, 0.93, 0.42, 1]] },
 
-  "jack_of_diamonds": "",
-  "queen_of_diamonds": "",
-  "king_of_diamonds": { "file": "shanks.jpg", "focus": [0.55, 0.5] },
+  "jack_of_spades": { "file": "zorro.jpg", "face": [0.40, 0.27, 0.60, 0.41] },
+  "queen_of_spades": { "file": "robin.jpg", "face": [0.405, 0.07, 0.48, 0.30], "scale": 0.9 },
+  "king_of_spades": { "file": "roger.jpg", "face": [0.32, 0.31, 0.70, 0.62],
+    "erase_colour": { "colour": [192, 21, 57], "tolerance": 30, "box": [0.24, 0, 0.76, 0.16] } },
 
-  "jack_of_hearts": "",
-  "queen_of_hearts": "",
-  "king_of_hearts": "luffy.jpg"
+  "jack_of_diamonds": { "file": "ace.jpg", "face": [0.36, 0.15, 0.62, 0.37] },
+  "queen_of_diamonds": { "file": "nami.jpg", "face": [0.36, 0.06, 0.57, 0.19] },
+  "king_of_diamonds": { "file": "shanks.jpg", "face": [0.37, 0.18, 0.73, 0.68], "scale": 1.1 },
+
+  "jack_of_hearts": { "file": "law.jpg", "face": [0.36, 0.20, 0.60, 0.31] },
+  "queen_of_hearts": { "file": "hancock.jpg", "face": [0.47, 0.08, 0.56, 0.15], "scale": 0.85 },
+  "king_of_hearts": { "file": "luffy.jpg", "face": [0.22, 0.33, 0.82, 0.64], "scale": 1.25 }
 }

@@ -20,18 +20,33 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
 1. **Pick 12 characters**, one each for jack, queen and king of the four suits.
    Which character goes where is up to you; the suits are the classic ♥♠♦♣, there is no grouping by crew.
 2. **Collect one picture per character** and put them in `tools/card-art/onepiece/pictures/`:
-   - **Portrait (upright)**, at least **400 × 730 px**. The window on the card is about 360 × 660 px, ratio 0.55.
-   - The character's **face in the upper third**, nothing important at the far left or right
-     (the picture is cropped to fill the window).
+   - At least **400 px wide**; head and shoulders work best. Square pictures are fine.
+   - A **plain or simple background** cuts out most cleanly.
    - PNG or JPG, any file name without spaces, e.g. `law.png`.
    - No text or logos in the picture: they are unreadable on a card.
 3. **Write the file names into `faces.json`**, e.g. `"king_of_hearts": "law.png"`.
-   If the crop cuts off the face, add a focus point: `"king_of_hearts": { "file": "law.png", "focus": [0.5, 0.2] }`
-   ([x, y] from 0 to 1; smaller y keeps more of the top of the picture).
-   A watermark or signature at the edge: add `"zoom": 1.1` to crop 10% closer.
+   The design cuts every character out of its picture (`"_settings": { "cutout": true }`) and puts them all on the
+   same sky-and-sea background, with the top of the head at the same height. Fine-tuning per card:
+
+   | Option | What it does | Default |
+   |---|---|---|
+   | `"face": [0.36, 0.20, 0.60, 0.31]` | **where the face is in the picture** (x0, y0, x1, y1 as fractions: cheek to cheek, forehead to chin). Every face then gets the same size and height on the card (`face_width` and `face_top` in `_settings`). Measure it once per picture; this is what makes the cards match. | – |
+   | `"scale": 1.2` | with `face`: make this character a bit bigger (e.g. a close-up picture that would end too high); without `face`: the character's width as a share of the window | `1.0` |
+   | `"y": 0.05` / `"x": 0.45` | move the character (share of the window; without `face`: top of the head / horizontal centre) | `0.08` / `0.5` |
+   | `"erase": [[0, 0.9, 0.4, 1]]` | blank out boxes the cut-out kept by mistake (fractions of the picture: x0, y0, x1, y1), e.g. a watermark | – |
+   | `"erase_colour": { "colour": [192, 21, 57], "tolerance": 30, "box": [0.24, 0, 0.76, 0.16] }` | blank out one leftover background colour inside a box | – |
+
+   Example: `"jack_of_hearts": { "file": "law.jpg", "face": [0.36, 0.20, 0.60, 0.31] }`.
    Aces show a big suit symbol; to give an ace a picture too, add it the same way (`"ace_of_spades": "…"`).
-4. **Build:** `python3 tools/card-art/build_cards.py onepiece` (needs Pillow: `pip install pillow`).
-   It lists every face card that still has a placeholder.
+
+   **Pictures that work best:** head and chest (not a close-up of the face), a plain or simple background.
+4. **Build:** the cut-outs need rembg (an AI model that removes backgrounds, runs offline). Set it up once (about 1 GB):
+   ```
+   python3 -m venv tools/card-art/.venv && tools/card-art/.venv/bin/pip install "rembg[cpu]" pillow
+   ```
+   Then build with `tools/card-art/.venv/bin/python tools/card-art/build_cards.py onepiece`.
+   The first run downloads the model (170 MB); each picture is cut out once and cached in `pictures/.cutouts/`.
+   The script lists every face card that still has a placeholder.
 5. **Check:** open `tools/card-art/preview.html` in a browser and pick `web/themes/onepiece/cards/`.
    Look at the 32 px hand and the beaten cards on the table.
 6. **Try it in the game:** restart the server (it reads files only when it starts), then press Ctrl + Shift + R.

@@ -18,7 +18,7 @@ import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 ROOT = Path(__file__).resolve().parents[2]
 FONT = ROOT / 'Client/resources/fonts/OpenSans-ExtraBold.ttf'
@@ -200,13 +200,17 @@ def ace_card(rank, suit, colour, big=230, index=True):
     return card
 
 
-def picture_card(rank, suit, colour, picture, focus, zoom=1.0):
+def picture_card(rank, suit, colour, face, cutout=None, settings=None):
+    """A face card. face: one entry of faces.json (see load_faces); cutout: that picture without its background."""
     card = paper()
     inner = window_frame(card, fill=STYLE['placeholder'])
     x0, y0, x1, y1 = inner
     size = (x1 - x0, y1 - y0)
-    if picture:
-        img = ImageOps.exif_transpose(Image.open(picture)).convert('RGBA')
+    if cutout is not None:
+        img = place_cutout(cutout, size, face, settings or {})
+    elif face and face['picture']:
+        img = ImageOps.exif_transpose(Image.open(face['picture'])).convert('RGBA')
+        focus, zoom = face['focus'], face['zoom']
         if zoom > 1:  # crop closer first, e.g. to lose a watermark at the edge
             w, h = img.size
             cw, ch = w / zoom, h / zoom
@@ -223,23 +227,157 @@ def picture_card(rank, suit, colour, picture, focus, zoom=1.0):
     return card
 
 
+# ---------- cut-out characters on one shared background ("cutout": true in faces.json) ----------
+
+def scene(size):
+    """The shared background of all face cards: sky over the sea, light behind the head."""
+    w, h = size
+    img = Image.new('RGBA', size)
+    draw = ImageDraw.Draw(img)
+    horizon = int(h * 0.62)
+    sky_top, sky_low = (88, 160, 214), (196, 228, 246)
+    sea_top, sea_low = (47, 119, 173), (13, 59, 102)
+    for y in range(h):
+        if y < horizon:
+            t = y / horizon
+            c = tuple(round(a + (b - a) * t) for a, b in zip(sky_top, sky_low))
+        else:
+            t = (y - horizon) / (h - horizon)
+            c = tuple(round(a + (b - a) * t) for a, b in zip(sea_top, sea_low))
+        draw.line((0, y, w, y), fill=c + (255,))
+    glow = Image.new('L', size, 0)
+    ImageDraw.Draw(glow).ellipse((w * 0.1, h * 0.05, w * 0.9, h * 0.55), fill=150)
+    glow = glow.filter(ImageFilter.GaussianBlur(w * 0.12))
+    img.paste(Image.new('RGBA', size, (255, 248, 226, 255)), (0, 0), glow)
+    return img
+
+
+def cut_out(picture, model, erase, erase_colour=None):
+    """The picture without its background (rembg), cached in pictures/.cutouts/. Cleaned up: half see-through
+    pixels become solid, `erase` boxes (fractions of the picture) become empty, and so does one colour inside a box:
+    erase_colour = { "colour": [r, g, b], "tolerance": 40, "box": [x0, y0, x1, y1] } (background left over by rembg)."""
+    cache = picture.parent / '.cutouts' / f'{picture.stem}-{model}.png'
+    if not cache.exists() or cache.stat().st_mtime < picture.stat().st_mtime:
+        try:
+            from rembg import new_session, remove
+        except ImportError:
+            sys.exit('rembg is needed for "cutout": true. Set it up once with\n'
+                     '  python3 -m venv tools/card-art/.venv && tools/card-art/.venv/bin/pip install "rembg[cpu]" pillow\n'
+                     'and run this script with tools/card-art/.venv/bin/python')
+        global _SESSION
+        if _SESSION is None or _SESSION[0] != model:
+            _SESSION = (model, new_session(model))
+        cache.parent.mkdir(exist_ok=True)
+        remove(ImageOps.exif_transpose(Image.open(picture)), session=_SESSION[1]).save(cache)
+    img = Image.open(cache).convert('RGBA')
+    alpha = img.getchannel('A').point(lambda a: max(0, min(255, round((a - 40) * 255 / 150))))
+    w, h = img.size
+    if erase:
+        draw = ImageDraw.Draw(alpha)
+        for x0, y0, x1, y1 in erase:
+            draw.rectangle((x0 * w, y0 * h, x1 * w, y1 * h), fill=0)
+    if erase_colour:
+        target, tolerance = erase_colour['colour'], erase_colour.get('tolerance', 40)
+        x0, y0, x1, y1 = (round(v * d) for v, d in zip(erase_colour.get('box', (0, 0, 1, 1)), (w, h, w, h)))
+        rgb, a = img.convert('RGB').load(), alpha.load()
+        for y in range(y0, min(y1, h)):
+            for x in range(x0, min(x1, w)):
+                if sum(abs(c - t) for c, t in zip(rgb[x, y], target)) <= tolerance * 3:
+                    a[x, y] = 0
+        alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))  # no single stray pixels
+    img.putalpha(alpha)
+    return img
+
+
+_SESSION = None
+
+
+def fade_cut_edges(img):
+    """Where the character is cut off by an edge of the picture, let it fade out softly."""
+    alpha = img.getchannel('A')
+    w, h = img.size
+    px = alpha.load()
+    def touches(points):
+        return sum(1 for x, y in points if px[x, y] > 128) > 0.25 * len(points)
+    ramp = Image.new('L', (w, h), 255)
+    rd = ImageDraw.Draw(ramp)
+    fw, fh = int(w * 0.12), int(h * 0.08)
+    if touches([(0, y) for y in range(h)]):
+        for x in range(fw):
+            rd.line((x, 0, x, h), fill=round(255 * x / fw))
+    if touches([(w - 1, y) for y in range(h)]):
+        for x in range(fw):
+            rd.line((w - 1 - x, 0, w - 1 - x, h), fill=round(255 * x / fw))
+    if touches([(x, 0) for x in range(w)]):
+        for y in range(fh):
+            rd.line((0, y, w, y), fill=round(255 * y / fh))
+    if touches([(x, h - 1) for x in range(w)]):
+        for y in range(fh):
+            rd.line((0, h - 1 - y, w, h - 1 - y), fill=min(255, round(255 * y / fh)), width=1)
+    img.putalpha(ImageChops.multiply(alpha, ramp))
+    return img
+
+
+def place_cutout(cutout, size, face, settings):
+    """Puts the character into the window like a portrait.
+    With "face": [x0, y0, x1, y1] (where the face is in the picture, fractions from forehead to chin and cheek to
+    cheek) every face gets the same width and the same height on the card: settings "face_width" (share of the
+    window width, default 0.45) and "face_top" (share of the window height, default 0.22).
+    Without it: scale = the character's width as a share of the window, x = its centre, y = top of the head.
+    A bust that ends above the bottom of the window fades out."""
+    w, h = size
+    box = cutout.getchannel('A').point(lambda a: 255 if a > 20 else 0).getbbox() or (0, 0, *cutout.size)
+    img = fade_cut_edges(cutout.crop(box))
+    if face['face']:
+        fx0, fy0, fx1, fy1 = face['face']
+        pw, ph = cutout.size
+        k = w * settings.get('face_width', 0.45) * face['scale'] / ((fx1 - fx0) * pw)
+        width, height = round(img.width * k), round(img.height * k)
+        left = round(w / 2 - ((fx0 + fx1) / 2 * pw - box[0]) * k + w * (face['x'] - 0.5))
+        top = round(h * settings.get('face_top', 0.22) - (fy0 * ph - box[1]) * k + h * (face['y'] - 0.08))
+    else:
+        width = round(w * face['scale'])
+        height = round(img.height * width / img.width)
+        left = round(w * face['x'] - width / 2)
+        top = round(h * face['y'])
+    img = img.resize((width, height), Image.LANCZOS)
+    out = scene(size)
+    shadow = Image.new('RGBA', size, (0, 0, 0, 0))
+    shadow.paste(Image.new('RGBA', img.size, (10, 25, 40, 150)), (left, top), img.getchannel('A'))
+    out.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(s(6))))
+    out.paste(img, (left, top), img)
+    return out
+
+
 # ---------- the whole set ----------
 
 def load_faces(design_dir):
-    """faces.json: { "king_of_hearts": "law.png" or { "file": "law.png", "focus": [0.5, 0.3], "zoom": 1.1 }, … }"""
+    """faces.json: { "_settings": { "cutout": true },
+                     "king_of_hearts": "law.png" or { "file": "law.png", …options… }, … }
+    Options without cutout: focus [x, y], zoom. With cutout: face [x0, y0, x1, y1] (or scale, x, y),
+    erase [[x0, y0, x1, y1], …], erase_colour. With face, scale/x/y fine-tune (1.0 / 0.5 / 0.08 = no change)."""
     path = design_dir / 'faces.json'
-    faces = json.loads(path.read_text()) if path.exists() else {}
-    out = {}
-    for key, entry in faces.items():
+    data = json.loads(path.read_text()) if path.exists() else {}
+    settings = data.get('_settings', {})
+    faces = {}
+    for key, entry in data.items():
         if key.startswith('_'):
-            continue  # comments
+            continue  # comments and settings
         if isinstance(entry, str):
             entry = {'file': entry}
         file = entry.get('file') or ''
-        focus = tuple(entry.get('focus', (0.5, 0.35)))
-        zoom = max(1.0, float(entry.get('zoom', 1.0)))
-        out[key] = (design_dir / 'pictures' / file if file else None, focus, zoom)
-    return out
+        faces[key] = {
+            'picture': design_dir / 'pictures' / file if file else None,
+            'focus': tuple(entry.get('focus', (0.5, 0.35))),
+            'zoom': max(1.0, float(entry.get('zoom', 1.0))),
+            'scale': float(entry.get('scale', 1.0)),
+            'x': float(entry.get('x', 0.5)),
+            'y': float(entry.get('y', 0.08)),
+            'erase': entry.get('erase', []),
+            'erase_colour': entry.get('erase_colour'),
+            'face': entry.get('face'),
+        }
+    return settings, faces
 
 
 def save(card, path):
@@ -255,9 +393,11 @@ def main():
     design_dir = ROOT / 'tools/card-art' / design
     out_dir = ROOT / 'web/themes' / design / 'cards'
     out_dir.mkdir(parents=True, exist_ok=True)
-    faces = load_faces(design_dir)
+    settings, faces = load_faces(design_dir)
+    use_cutout = bool(settings.get('cutout'))
+    model = settings.get('model', 'isnet-anime')
 
-    missing = [str(p) for p, _, _ in faces.values() if p and not p.exists()]
+    missing = [str(f['picture']) for f in faces.values() if f['picture'] and not f['picture'].exists()]
     if missing:
         sys.exit('Pictures not found (put them in tools/card-art/%s/pictures/):\n  %s' % (design, '\n  '.join(missing)))
 
@@ -266,16 +406,16 @@ def main():
         colour = STYLE['red'] if suit in RED else STYLE['black']
         for rank in RANKS:
             key = f'{rank}_of_{suit}'
-            if key in faces:
-                picture, focus, zoom = faces[key]
-                if not picture:
+            face = faces.get(key)
+            if face is not None or (rank in LETTER and rank != 'ace'):
+                if not face or not face['picture']:
                     placeholders.append(key)
-                card = picture_card(rank, suit, colour, picture, focus, zoom)
+                    card = picture_card(rank, suit, colour, None)
+                else:
+                    cutout = cut_out(face['picture'], model, face['erase'], face['erase_colour']) if use_cutout else None
+                    card = picture_card(rank, suit, colour, face, cutout, settings)
             elif rank == 'ace':
                 card = ace_card(rank, suit, colour)
-            elif rank in LETTER:      # a face card that faces.json does not list
-                placeholders.append(key)
-                card = picture_card(rank, suit, colour, None, (0.5, 0.5))
             else:
                 card = number_card(rank, suit, colour)
             total += save(card, out_dir / f'{key}.jpg')

@@ -73,7 +73,7 @@ Without a domain (quick test only, unencrypted): `docker build -t durak-online .
   site can be added to a phone's home screen like an app.
 - **Designs**: three themes, chosen per device: Classic (the red look of the original desktop client) and the
   two Durak Ranked themes, Cards and Light blue (`web/js/theme.js`, `web/css/style.css`). More designs are folders in
-  `web/themes/` (listed in `web/themes/index.json`), e.g. One Piece; see the comment at the top of `web/js/theme.js`.
+  `web/themes/` (listed in `web/themes/index.json`), e.g. One Piece. How to make one: [`tools/README.md`](tools/README.md).
 - **Accounts**: players can sign in with their Durak Ranked account. Guests play casual rooms; ranked rooms are
   for signed-in accounts only. Setup: [`deploy/ACCOUNTS.md`](deploy/ACCOUNTS.md).
 - The old OpenGL desktop client (`Client/`) used raw TCP and cannot talk to the new server.

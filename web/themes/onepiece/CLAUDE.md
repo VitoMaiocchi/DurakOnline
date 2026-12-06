@@ -106,7 +106,8 @@ CARD_SET=wanted SCENES="game" tools/screenshots/shoot.sh /tmp/shots onepiece
 cd build && env -u DURAK_SUPABASE_URL -u DURAK_SUPABASE_KEY -u DURAK_RANKED_RESULT_SECRET ./Server/DurakServer
 ```
 
-- **After rebuilding cards, raise the version tag** in `theme.json` → `cardSets` (`?v=2` → `?v=3`) and commit it;
+- **After rebuilding cards, raise the version tag** in `theme.json` → `cardSets` (`?v=2` → `?v=3`) and commit it
+  (the rule in [`tools/card-art/CLAUDE.md`](../../../tools/card-art/CLAUDE.md); the build script reminds you);
   without it, browsers show the old cards for up to a day (Hancock showed her old placeholder in a test run).
 - **Restart the server** after rebuilding cards; it reads files only at start.
 - **The phone test** under WSL needs a Windows port proxy (commands in `tools/README.md`, Part 1, section 8).

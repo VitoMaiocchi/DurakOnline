@@ -542,6 +542,23 @@ def main():
     if placeholders:
         print(f'{len(placeholders)} cards still have a placeholder instead of a picture: {", ".join(placeholders)}')
     print('Check them: open tools/card-art/preview.html and pick that folder.')
+    version_reminder(design, out_dir.name)
+
+
+def version_reminder(design, folder):
+    """Browsers keep card pictures for a day: the version tag in theme.json must change with every rebuild."""
+    theme = ROOT / 'web/themes' / design / 'theme.json'
+    try:
+        sets = json.loads(theme.read_text()).get('cardSets', [])
+    except (OSError, ValueError):
+        return
+    for card_set in sets:
+        cards = card_set.get('cards', '')
+        if cards.startswith(folder + '/'):
+            tag = cards.split('?v=')[1] if '?v=' in cards else None
+            print(f'\nIMPORTANT: raise the version tag of "{card_set.get("id")}" in {theme.relative_to(ROOT)} '
+                  f'(now {"?v=" + tag if tag else "none"}, e.g. ?v=3 on "cards" and "trump") and commit it.\n'
+                  'Otherwise browsers keep showing the old cards for up to a day.')
 
 
 if __name__ == '__main__':

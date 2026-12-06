@@ -27,6 +27,7 @@ table, card faces, card back, lobby, pictures, labels. For a specific design, al
 | [`onepiece/theme.json`](onepiece/theme.json), [`onepiece/theme.css`](onepiece/theme.css) | A complete design to copy patterns from (parchment panels on a dark page, lobby animations, card back). |
 | [`web/css/style.css`](../css/style.css) (variables at the top, phone rules `@media (max-width: 720px)`) | Every CSS variable a design can set, and the phone layout that must not get taller. |
 | [`web/js/screen-marks.js`](../js/screen-marks.js) | Animation marks that survive the screen being rebuilt on every server message. |
+| [`tools/card-art/CLAUDE.md`](../../tools/card-art/CLAUDE.md) | **The version-tag rule:** after any change to card pictures, raise `?v=` in `theme.json`. |
 | [`tools/card-art/SPEC.md`](../../tools/card-art/SPEC.md) | Rules for card images: 500 × 726, corner index in x 8–80 / y 8–230, readable at 32 px, budget. |
 | [`tools/card-art/build_cards.py`](../../tools/card-art/build_cards.py) (docstring) | Builds whole decks from parts: frame, index, suit symbols, pictures (cut-out, face box, whole figure, poster mode). |
 | [`tools/card-art/onepiece/README.md`](../../tools/card-art/onepiece/README.md) | Step-by-step how-to for the pictures of a deck; every `faces.json` option. |

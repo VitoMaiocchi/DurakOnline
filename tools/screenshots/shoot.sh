@@ -1,12 +1,13 @@
 #!/bin/bash
 # Screenshots of every screen in one or more designs, at laptop and phone size (tools/README.md).
 #   tools/screenshots/shoot.sh <out_dir> <design ids...>      e.g. tools/screenshots/shoot.sh /tmp/shots classic onepiece
-# Options (environment):  SCENES="lobby game"  SIZES="1280,900 390,844 844,390"  CHROME=/path/to/chrome  REPO=/other/checkout
+# Options (environment):  SCENES="lobby game"  SIZES="1280,900 390,844 844,390"  CARD_SET=wanted
+#                         CHROME=/path/to/chrome  REPO=/other/checkout
 # Uses tools/screenshots/mock_server.py instead of the real server, and headless Chrome / Chromium.
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=${REPO:-$(cd "$HERE/../.." && pwd)}
 OUT=$1; shift
-if [ -z "$OUT" ] || [ $# -eq 0 ]; then sed -n 2,5p "$0"; exit 1; fi
+if [ -z "$OUT" ] || [ $# -eq 0 ]; then sed -n 2,6p "$0"; exit 1; fi
 if [ -z "$CHROME" ]; then
   CHROME=$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | tail -1)
   [ -z "$CHROME" ] && CHROME=$(command -v chromium || command -v chromium-browser || command -v google-chrome)
@@ -24,8 +25,9 @@ for scene in ${SCENES:-login lobby game game_defend durak gameover}; do
       profile=$(mktemp -d)
       # store the design in this fresh browser profile, then open the app
       run --user-data-dir="$profile" --virtual-time-budget=2000 --dump-dom "http://127.0.0.1:$port/set-theme/$theme"
+      [ -n "$CARD_SET" ] && run --user-data-dir="$profile" --virtual-time-budget=2000 --dump-dom "http://127.0.0.1:$port/set-card-set/$theme/$CARD_SET"
       run --user-data-dir="$profile" --hide-scrollbars --window-size=$size --virtual-time-budget=6000 \
-        --screenshot="$OUT/$scene-$theme-${size%%,*}.png" "http://127.0.0.1:$port/"
+        --screenshot="$OUT/$scene-$theme${CARD_SET:+-$CARD_SET}-${size%%,*}.png" "http://127.0.0.1:$port/"
       rm -rf "$profile"
     done
   done

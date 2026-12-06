@@ -3,7 +3,8 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>    scene: login | lobby | game | game_defend | durak | gameover
-Extra route: /set-theme/<id> stores a design in the browser (used by shoot.sh).
+Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
+/set-card-set/<design>/<set> the card set chosen for a design.
 """
 import asyncio, base64, hashlib, json, mimetypes, os, sys
 
@@ -89,6 +90,10 @@ async def handle(reader, writer):
         theme = path.rsplit('/', 1)[1]
         body = f'<script>localStorage.setItem("durak.theme", {json.dumps(theme)})</script>'.encode()
         mime = 'text/html'
+    elif path.startswith('/set-card-set/'):
+        _, _, theme, card_set = path.split('/', 3)
+        body = f'<script>localStorage.setItem({json.dumps("durak.cardSet." + theme)}, {json.dumps(card_set)})</script>'.encode()
+        mime = 'text/html'
     else:
         if path == '/': path = '/index.html'
         root, rel = (ASSETS, path[len('/assets/'):]) if path.startswith('/assets/') else (WEB, path[1:])
@@ -99,7 +104,7 @@ async def handle(reader, writer):
         body = open(full, 'rb').read()
         mime = mimetypes.guess_type(full)[0] or 'application/octet-stream'
         if full.endswith('.js'): mime = 'text/javascript'
-    csp = '' if path.startswith('/set-theme/') else CSP
+    csp = '' if path.startswith(('/set-theme/', '/set-card-set/')) else CSP
     writer.write(f'HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\n{csp}Content-Length: {len(body)}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n'.encode() + body)
     await writer.drain(); writer.close()
 

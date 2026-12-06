@@ -109,6 +109,9 @@ class CardManager {
     this.middle = Array.from({ length: 6 }, () => [EMPTY, EMPTY]);
     this.trump = 0;
     this.trumpCard = 0;
+    // recordings before version 2: with 3 players a pass on kept the attack limit of the player who
+    // passed (a server bug, fixed in version 2); kept so that old games can still be replayed
+    this.oldPassOnLimit = false;
   }
 
   clone() {
@@ -119,6 +122,7 @@ class CardManager {
     copy.middle = this.middle.map((slot) => [...slot]);
     copy.trump = this.trump;
     copy.trumpCard = this.trumpCard;
+    copy.oldPassOnLimit = this.oldPassOnLimit;
     return copy;
   }
 
@@ -555,8 +559,8 @@ class Battle {
       r.roles[a] = CO_ATTACKER;
       r.roles[c] = DEFENDER;
       r.roles[d] = ATTACKER;
-      // (the server takes the card count of the old defender here, who is now the attacker)
-      this.maxAttacks = Math.min(this.cm.handSize(r.ids[d]), 6);
+      // the new defender's cards limit the attack (before version 2: the old defender's, see CardManager)
+      this.maxAttacks = Math.min(this.cm.handSize(r.ids[this.cm.oldPassOnLimit ? d : c]), 6);
       return;
     }
     if (r.size) {
@@ -645,6 +649,7 @@ export class Game {
     if (cm.deck.length) cm.deck[cm.deck.length - 1] = replay.trump_card;
     cm.trumpCard = replay.trump_card;
     cm.trump = replay.trump_suit;
+    cm.oldPassOnLimit = !(replay.version >= 2);
     game.roles = RoleMap.from(start.roles);
     game.battle = new Battle(TYPE_FIRST, game.roles, cm);
     return game;

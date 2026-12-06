@@ -110,6 +110,28 @@ TEST(BugFixes, PassOnNeedsEnoughCardsAtTheNextPlayer) {
     EXPECT_EQ(battle.getPlayerRolesMap().at(2), DEFENDER);
 }
 
+// with 3 players, after a pass on the attack limit came from the player who passed (the old defender)
+// instead of the new defender: someone with 2 cards could be attacked with 3
+TEST(BugFixes, PassOnLimitsTheAttackToTheNewDefendersCards) {
+    CardManager cm({1, 2, 3});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_CLUBS)}},
+                  {2, {Card(RANK_SEVEN, SUIT_SPADES), Card(RANK_SEVEN, SUIT_HEARTS), Card(RANK_NINE, SUIT_DIAMONDS),
+                       Card(RANK_TEN, SUIT_DIAMONDS), Card(RANK_JACK, SUIT_DIAMONDS), Card(RANK_QUEEN, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_FIVE, SUIT_DIAMONDS), Card(RANK_SIX, SUIT_DIAMONDS)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    auto pass = one(RANK_SEVEN, SUIT_SPADES);
+    battle.handleCardEvent(pass, 2, CARDSLOT_2);
+    ASSERT_EQ(battle.getPlayerRolesMap().at(3), DEFENDER); // passed on to player 3, who holds 2 cards
+    ASSERT_EQ(battle.getPlayerRolesMap().at(2), ATTACKER);
+
+    auto third = one(RANK_SEVEN, SUIT_HEARTS);
+    battle.handleCardEvent(third, 2, CARDSLOT_3);
+    EXPECT_FALSE(cm.getMiddleSlot(2).has_value());
+    EXPECT_EQ(cm.getNumberOfCardsInHand(2), 5u);
+}
+
 // a co-attacker who played their last card crashed the server when the battle ended (use after free)
 TEST(BugFixes, CoAttackerRunningOutOfCards) {
     CardManager cm({1, 2, 3});

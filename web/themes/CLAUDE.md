@@ -80,7 +80,8 @@ separate commits per change?
 - **Cards must read at 32 px wide.** Rank + suit inside the index box. Check with `tools/card-art/preview.html`.
 - **An SVG used as a CSS background can't load other files**; layer images in CSS instead.
 - **Restart the server** after adding/changing files (it reads them only at start). Browsers keep images for a day:
-  after changing a picture, give it a **new file name** (or tell the user to press Ctrl + Shift + R).
+  after changing a picture, raise its **version tag** in `theme.json` (`"cards/{key}.jpg?v=3"`) or give it a **new file
+  name**; Ctrl + Shift + R only fixes your own browser.
 - **Copyright:** pictures from the web, screenshots, fan art, posters never go into the public repo. Use the
   git-ignored folders (`tools/card-art/*/pictures/`, `web/themes/*/cards*/`, `tools/card-art/*/overview*.jpg`).
   Run `git status` before every commit and make sure no such file is staged. A file once pushed stays in the history.

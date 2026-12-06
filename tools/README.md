@@ -109,8 +109,9 @@ web/themes/<id>/
 - Only `.png .jpg .jpeg .svg .woff2 .ttf .json .css .js` are served. **No `.webp`, no audio.**
   The Content-Security-Policy allows only files from the server itself: no Google Fonts, no images from other websites.
 - All files of all designs together must stay well under **64 MB** (the server stops loading there; about 10 MB are used).
-- Browsers keep pictures for a day. After changing a picture press **Ctrl + Shift + R**. If players might still see the
-  old one, give the file a new name (the stylesheet itself is never cached).
+- Browsers keep pictures for a day. After changing a picture press **Ctrl + Shift + R**. So players see it too, give
+  the path a **version tag** in `theme.json` and raise it on every change (`"cards/{key}.jpg?v=3"`; any path may have
+  one), or give the file a new name. The stylesheet itself is never cached.
 
 **Copyright**
 - Pictures, logos and fonts belong to someone. Official art, screenshots and fan art can be fine in a private game,

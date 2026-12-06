@@ -106,7 +106,9 @@ CARD_SET=wanted SCENES="game" tools/screenshots/shoot.sh /tmp/shots onepiece
 cd build && env -u DURAK_SUPABASE_URL -u DURAK_SUPABASE_KEY -u DURAK_RANKED_RESULT_SECRET ./Server/DurakServer
 ```
 
-- **Restart the server** after rebuilding cards; it reads files only at start. Tell the user to press Ctrl + Shift + R.
+- **After rebuilding cards, raise the version tag** in `theme.json` → `cardSets` (`?v=2` → `?v=3`) and commit it;
+  without it, browsers show the old cards for up to a day (Hancock showed her old placeholder in a test run).
+- **Restart the server** after rebuilding cards; it reads files only at start.
 - **The phone test** under WSL needs a Windows port proxy (commands in `tools/README.md`, Part 1, section 8).
 - **rapidjson** is already cloned in `Networking/rapidjson` at the pinned commit (`24b5e7a8…`). The first time,
   the clone was blocked by the permission check, and the user approved it later.
@@ -134,7 +136,6 @@ cd build && env -u DURAK_SUPABASE_URL -u DURAK_SUPABASE_KEY -u DURAK_RANKED_RESU
    - Big Mom: a calmer picture; Hancock: maybe a sharper one
 4. **Performance:**
    - build cards at **300 × 436** (64% less memory on phones)
-   - **versioned card folders** (`cards-v2/`) against the one-day browser cache
    - stop the endless lobby animation after a while
    - the sea background on its own layer
    - a warning when the card folders are missing on a server

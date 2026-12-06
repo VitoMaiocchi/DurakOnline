@@ -58,7 +58,9 @@ Without the `cards/` folder the One Piece design simply uses the default card fa
    - As in the game: open `tools/card-art/preview.html` in a browser (on Windows: `\\wsl.localhost\<distro>\home\…\tools\card-art\preview.html`)
      and click **One Piece: Portraits** or **One Piece: Wanted posters**. Look at the 32 px hand and the beaten cards on the table.
    - Or browse the card folders in Windows Explorer with **View → Extra large icons**.
-6. **Try it in the game:** restart the server (it reads files only when it starts), then press Ctrl + Shift + R.
+6. **Raise the version tag** in `web/themes/onepiece/theme.json` (`cardSets`: `?v=2` → `?v=3`, for the deck you
+   rebuilt). Browsers keep card pictures for a day; a new tag makes them load the new ones at once.
+7. **Try it in the game:** restart the server (it reads files only when it starts).
 
 ## The wanted-poster deck
 

@@ -67,8 +67,10 @@ server memory ~16 of 64 MB. Fine overall; these are the improvements worth makin
   memory each, up to ~80 MB for a whole deck) although a card is never shown wider than 96 px (≈ 288 real pixels
   on a sharp phone screen). At 300 × 436: about 64% less memory and roughly half the file size, no visible difference.
   Change `W`/`H` in `build_cards.py`, the size check in `preview.html` and `SPEC.md` (the ratio stays the same).
-- [ ] **Versioned card folders** (e.g. `cards-v2/`, set in `theme.json` → `cardSets`). Browsers keep card images for a
-  day: after rebuilding a card with the same name, players can see the old one for up to 24 hours.
+- [x] **Version tag on the card pictures** (2026-12-06): `theme.json` → `cardSets` now uses `cards/{key}.jpg?v=2`.
+  Browsers keep card images for a day; a test run showed Hancock's old placeholder until three refreshes. **After
+  every card rebuild, raise `v=`** (2 → 3) in `theme.json` and commit it, so every browser loads the new cards at once.
+  The server ignores everything after `?`; `theme.js` accepts only `?v=<letters, digits, dots, dashes>`.
 - [ ] **Lobby animation stops after a while:** the ROOM sphere "breathes" endlessly while someone waits in the lobby.
   Cheap (graphics chip only), but it never stops; e.g. stop after a few breaths.
 - [ ] **Sea background on its own layer:** `background-attachment: fixed` on the page makes desktop browsers redraw

@@ -16,6 +16,7 @@
 //                                 "trump": "cards/trump_of_{key}.jpg" }, … ] }
 //                                 several card decks to choose from (the first is the default; a set whose
 //                                 cards are not on the server is left out). Without cardSets: assets.cards/trump.
+//                 Any path may end in a version tag, "cards/{key}.jpg?v=2": raise it whenever the pictures change.
 // Everything is optional: whatever a theme leaves out falls back to the default look and images,
 // and a theme image that fails to load is replaced by its default (a half-finished theme never breaks).
 //
@@ -33,7 +34,9 @@ const CACHE_KEY = 'durak.themeCache'; // { id, color, vars, css } of the last fo
 const CARD_SET_KEY = 'durak.cardSet.'; // + theme id: the card set chosen for that design
 const ID = /^[a-z0-9-]{1,32}$/;
 const VAR_NAME = /^--[a-z0-9-]{1,40}$/;
-const SAFE_PATH = /^[A-Za-z0-9_-][A-Za-z0-9_./{}-]{0,120}$/;
+// a relative path, optionally with a version tag ("cards/{key}.jpg?v=2"): browsers keep images for a day, a new
+// tag makes them load changed pictures at once (the server ignores everything after "?")
+const SAFE_PATH = /^[A-Za-z0-9_-][A-Za-z0-9_./{}-]{0,120}(\?v=[A-Za-z0-9.-]{1,20})?$/;
 const COLOR = /^#[0-9a-fA-F]{3,8}$/;
 
 let list = THEMES.slice();

@@ -1600,6 +1600,11 @@ function buildGame() {
   const myIndex = ids.indexOf(me);
   const others = myIndex < 0 ? ids : [...ids.slice(myIndex + 1), ...ids.slice(0, myIndex)];
 
+  const hasSelection = state.selected.size > 0;
+  // the round just ended: its cards stay a moment (faded) until the next attack
+  const lingering = state.middle.size === 0 && state.lastTable ? state.lastTable : null;
+  const table = lingering ? lingering.middle : state.middle;
+
   const deck = h('div', { class: 'deck' },
     state.drawPile > 0
       ? h('div', { class: 'deck-stack' },
@@ -1610,10 +1615,6 @@ function buildGame() {
     h('p', { class: 'muted small' }, `${state.drawPile} card${state.drawPile === 1 ? '' : 's'} left`),
     lingering ? h('p', { class: 'small table-note', 'aria-live': 'polite' }, lingering.beaten ? 'Beaten: these cards are out' : 'Picked up') : null);
 
-  const hasSelection = state.selected.size > 0;
-  // the round just ended: its cards stay a moment (faded) until the next attack
-  const lingering = state.middle.size === 0 && state.lastTable ? state.lastTable : null;
-  const table = lingering ? lingering.middle : state.middle;
   const slots = h('div', { class: `slots${hasSelection ? ' slots-active' : ''}${lingering ? ' slots-leaving' : ''}` },
     Array.from({ length: SLOT_COUNT }, (_, slot) => {
       const bottom = table.get(slot);

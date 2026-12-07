@@ -37,7 +37,7 @@ servers without the pictures keep the old ROOM. Reduced motion: no movement.
   - the script that makes them: `Pictures\Durak_Online_Theme\OnePiece\Law_Room_v2\make_layers.py`
   - reference pictures: `Pictures\Durak_Online_Theme\OnePiece\References\`
 
-**Try it:** start the server, press Ctrl+Shift+R (browsers keep CSS and JS for a day), Design → One Piece, then open a
+**Try it:** start the server, press Ctrl+Shift+R (browsers keep CSS and JS for a day), Settings → Design → One Piece, then open a
 new room or a new tab. Frames without players: `tools/screenshots/frames.mjs` (see `tools/README.md`, section 8).
 
 **Saved versions** (annotated git tags plus a picture folder in `Pictures\Durak_Online_Theme\OnePiece\`):
@@ -177,7 +177,7 @@ Recommended next big step: it makes the game feel alive in every design.
 3. **Event detector:** compares the state before and after each `CARD_UPDATE` / `BATTLE_STATE_UPDATE`:
    card played, attack beaten, defender picked up, cards discarded, cards drawn, trump revealed, game over.
    Only in the client, no protocol change. Designs hook their effects onto these events.
-4. **Settings:** always follow `prefers-reduced-motion`; an "Effects: on / reduced / off" switch next to the design picker.
+4. **Settings:** always follow `prefers-reduced-motion`; an "Effects: on / reduced / off" switch in Settings, next to Design.
 5. **Performance:** animate only `transform` and `opacity`, no animated full-screen blur, 60 fps on a mid-range phone.
 
 ### One Piece effects (old Phase 6), needs the animations first
@@ -186,6 +186,26 @@ Recommended next big step: it makes the game feel alive in every design.
   when the defender picks up, a trump reveal at the start.
 - **Game over:** a wanted-poster moment for the Durak after the 4-second "Game over" pause; a crown or straw hat for
   everyone else.
+
+### Screen changes
+- **Change the Durak end screen.** Today it shows the wanted poster and crown (`.gameover-panel`, `.gameover-img` in
+  `theme.css`). What to change is still open; decide the new look first, then check it at laptop and phone size.
+- **Change the layout of the players.** How the players are placed around the table in the game. Check it with 2 to 6
+  players, at laptop and phone size.
+  - **Spectator view: players in a circle around the boat.** When spectating (joined late or finished early), the
+    players are shown in a line along the top today. Instead, place them in a circle around the boat, in playing
+    order, so the circle shows who comes after whom.
+  - **Later: a spectators' island** next to the boat, with everyone who is watching.
+  - Some of this may only fit on laptop; on phones the table fills almost the whole screen.
+- **Make trump cards stand out in your own hand** (One Piece only). Today they only get a thin yellow outline.
+  Tried on 2026-12-07 and rejected: a small Gomu Gomu no Mi (`Pictures\...\OnePiece\Logos\gomugomunomi.jpg`) on each
+  trump, at the picture's center, lower center, top edge, or the center of the visible part. Keep in mind:
+  - on phones the cards overlap, so only the left strip with rank and suit is visible on most cards
+  - anything on the picture covers the characters' faces
+- **Rating changes as a Big News Morgans newspaper.** After a ranked game, show the changes in rating and in the
+  rankings as a front page of the World Economy News Paper (Big News Morgans' paper): a headline about the Durak,
+  everyone's rating change (+/−), and who moved up or down in the rankings. Needs the ratings after the game from
+  Durak Ranked (like the bounty on the wanted poster, `web/js/end-poster.js`), so only for signed-in players.
 
 ### Sound and music (old Phase 8)
 - Needs a small server change (file serving only, not game logic): `.mp3` / `.ogg` in `mimeType()` in

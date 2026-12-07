@@ -26,7 +26,7 @@ This guide has two parts:
 
 ### 1. How designs work
 
-- Every player picks a design for their own device on the home screen, under **Design**. It is saved in the browser.
+- Every player picks a design for their own device under **Settings → Design**. It is saved in the browser.
 - The three built-in designs (Classic, Cards, Light blue) live in `web/css/style.css` and `web/js/theme.js`.
 - **Every other design is a folder** `web/themes/<id>/`, listed in `web/themes/index.json`. The client code that loads
   it is `web/js/theme.js`, which also explains the format at the top.

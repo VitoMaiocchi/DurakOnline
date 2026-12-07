@@ -24,7 +24,7 @@ as it passes (about 2 s). After that Law and the ROOM keep breathing: chest, hea
 later than the one before. Coming back from a game or reloading skips the intro. Phones (under 1000 × 600 px) and
 servers without the pictures keep the old ROOM. Reduced motion: no movement.
 
-**Where it is** (committed locally on 2026-12-07, **not pushed**):
+**Where it is** (merged upstream with PR #4):
 - Engine, usable by any design:
   - `theme.json` → `"decor"`, checked in `web/js/theme.js` (`cleanDecor`, `checkDecor`, `themeDecor`)
   - `web/js/screen-marks.js` → `.theme-decor > i.decor-<name>`, `.has-decor`, `.room-first` + `--first-since`
@@ -47,23 +47,20 @@ new room or a new tab. Frames without players: `tools/screenshots/frames.mjs` (s
 | `law-room-v1` | first version, placeholder layers | `Law_Room_v1` |
 | `law-room-v2` | fingertips painted, hole in the palm filled, canvas 1230 × 721 | `Law_Room_v2` |
 | `law-room-v3` | + falls back to the old ROOM when the pictures are missing (= the commit) | `Law_Room_v3` |
+| `law-room-v4` | + the intro starts from the beginning when the design loads late (invite links) | `Law_Room_v4` (same as v3) |
 
-Compare: `git diff law-room-v2 law-room-v3 -- web/`, or frames of two versions on one sheet (`tools/screenshots/sheet.py`).
+Compare: `git diff law-room-v3 law-room-v4 -- web/`, or frames of two versions on one sheet (`tools/screenshots/sheet.py`).
 Restore: `git checkout law-room-v1 -- web/`, then copy that version's pictures to `web/themes/onepiece/img/law/`.
 
 **Next steps, in order:**
-1. [ ] **Hardening (do this before any push):**
-   - [ ] **Stale cached JS could break the app.** `.js` files are cached for a day, and `screen-marks.js` now imports
-     `themeDecor` from `theme.js`. A browser with an old `theme.js` and a new `screen-marks.js` fails to load the
-     app. Fix: no new import. `theme.js` writes the decor list to `<html data-decor-<screen>="…">`, and
-     `screen-marks.js` reads it from there. Any old/new mix then simply shows no decor.
-   - [ ] **Late theme load.** On a direct invite link the lobby can render before `theme.json` and the picture check
-     are done; the intro then starts as the old ROOM and switches to Law halfway. Fix: start the `room-first` window
-     when the decor first appears (if that is within about 1 s of entering the room).
-   - [ ] **`theme.css` is cached for a day too.** Use `"css": "theme.css?v=2"` in `theme.json` (`SAFE_PATH` allows it).
-     Add the rule "raise it whenever theme.css changes" next to the card rule (`tools/card-art/CLAUDE.md`,
-     `web/themes/CLAUDE.md`, memory).
-   - then save `law-room-v4`
+1. [x] **Hardening** (2026-12-07, saved as `law-room-v4`):
+   - [x] **Late theme load.** On a direct invite link the lobby can show before `theme.json` and the picture check
+     are done; the intro then started as the old ROOM and switched to Law halfway. Now the intro starts again from
+     the beginning when the decor appears within 1 s of entering the room (`web/js/screen-marks.js`,
+     `LATE_DECOR_MS`); later than that it just continues.
+   - [x] ~~Stale cached JS~~ and ~~a version tag for `theme.css`~~: **not needed.** The server sends `.js`, `.css`
+     and `.json` with `Cache-Control: no-cache` (`Networking/src/network_server.cpp`, `mimeType`), so browsers
+     always load them fresh. Only pictures and fonts are kept for a day (hence the `?v=` tags for cards).
 2. [ ] **Your own Law** (replaces the placeholders):
    - **Layers:** transparent PNGs, **all on the same canvas**, about 2× the size shown (the placeholder canvas is
      1230 × 721, Law about 420–800 px wide on screen):

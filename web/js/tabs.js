@@ -223,13 +223,7 @@ function resultText(game, me) {
 // recording of a ranked game under its game_ref
 function historyItem(game, me, openReplay) {
   const counted = game.state === 'confirmed' || game.state === 'tied';
-  const replay = game.mode === 'online' && /^[0-9a-f]{32}$/.test(game.game_ref ?? '')
-    ? h('button', {
-      type: 'button', class: 'btn btn-secondary btn-small history-watch',
-      title: 'Watch the replay, with the game review', onclick: () => openReplay(game.game_ref),
-    }, 'Watch')
-    : null;
-  return h('li', { class: 'history-row' },
+  const row = h('li', { class: 'history-row' },
     h('span', { class: 'history-main' },
       h('strong', {}, resultText(game, me)),
       h('small', { class: 'muted' },
@@ -238,8 +232,20 @@ function historyItem(game, me, openReplay) {
       ? h('span', { class: 'history-elo' },
         h('strong', { class: deltaClass(game.delta) }, signed(game.delta)),
         h('small', { class: 'muted' }, formatRating(game.rating_after)))
-      : h('span', { class: 'history-elo muted small' }, 'not rated'),
-    replay);
+      : h('span', { class: 'history-elo muted small' }, 'not rated'));
+  // the button only when the recording is there (games from before the recordings were linked, or
+  // older than the replays are kept, have none)
+  const ref = game.game_ref ?? '';
+  if (game.mode === 'online' && /^[0-9a-f]{32}$/.test(ref)) {
+    fetch(`/replays/${ref}.json`, { method: 'HEAD' }).then((response) => {
+      if (!response.ok) return;
+      row.append(h('button', {
+        type: 'button', class: 'btn btn-secondary btn-small history-watch',
+        title: 'Watch the replay, with the game review', onclick: () => openReplay(ref),
+      }, 'Watch'));
+    }).catch(() => {});
+  }
+  return row;
 }
 
 export function historyTab({ openReplay }) {

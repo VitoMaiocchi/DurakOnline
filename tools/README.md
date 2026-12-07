@@ -18,6 +18,7 @@ This guide has two parts:
 | [`card-art/build_cards.py`](card-art/build_cards.py) | builds all 56 card faces from parts (frame, index, suit symbols, character pictures), plus an `overview.jpg` of the 12 face cards |
 | [`card-art/onepiece/`](card-art/onepiece/) | the One Piece settings for that script (`faces.json`) and its how-to (`README.md`) |
 | [`screenshots/shoot.sh`](screenshots/shoot.sh) + [`mock_server.py`](screenshots/mock_server.py) | screenshots of every screen of a design at laptop and phone size, without three players |
+| [`screenshots/frames.mjs`](screenshots/frames.mjs), [`inspect.mjs`](screenshots/inspect.mjs), [`sheet.py`](screenshots/sheet.py) | animations: frames at given milliseconds, computed styles of the running app, frames side by side (e.g. two versions) |
 
 ---
 
@@ -69,6 +70,7 @@ web/themes/<id>/
 | `assets.icons` | role icons on the seats | `{ "attack": …, "defend": …, "watch": … }` |
 | `assets.avatars` | `default`: picture of players without their own avatar; or one per lowercase player name | `{ "default": "img/avatar.svg" }` |
 | `cardSets` | several card decks to choose from: `[{ "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg", "trump": "cards/trump_of_{key}.jpg" }, …]`. The first is the default. Players choose under **Design → Cards**, saved per device. A set whose cards are not on the server is left out (with one set left, the choice is hidden). Use it instead of `assets.cards` / `assets.trump`. | see the One Piece `theme.json` |
+| `decor` | empty elements for `theme.css` to draw on, per screen: `{ "lobby": { "parts": ["law-body", …], "needs": ["img/law/body.png", …] } }` → `.theme-decor > i.decor-law-body` inside the screen, plus `.has-decor` on the screen. If a file in `needs` is missing on the server, the screen gets no decor (write the CSS so the plain look still works). They never take clicks. | see the One Piece `theme.json` |
 | `strings` | labels. Keys: `ready`, `readyDone`, `done`, `pickUp`, `reflect`, `youDurak`, `otherDurak` (with `{name}`), `draw`. Texts sent by the server are never changed. | `{ "ready": "ROOM!" }` |
 
 **`theme.css`** rules:
@@ -83,7 +85,8 @@ web/themes/<id>/
 - Ready-made marks for animations that don't restart when the screen updates (`web/js/screen-marks.js`):
   `.screen-enter` + `var(--since)` on the first moments of a screen, `.row-joined` / `.row-ready` + `var(--join-since)` /
   `var(--ready-since)` on lobby rows. Use them as `animation-delay`.
-  `var(--clock)` keeps endless animations in step.
+  `var(--clock)` keeps endless animations in step. `.room-first` + `var(--first-since)` on the lobby the first time
+  this browser tab is in a room (not again after a game or a reload), for intros.
 - Wrap every animation in `@media (prefers-reduced-motion: reduce)` so it can be switched off.
 
 ### 4. What to look out for
@@ -214,6 +217,19 @@ CARD_SET=wanted SCENES="game" tools/screenshots/shoot.sh /tmp/shots <id>        
 It runs [`screenshots/mock_server.py`](screenshots/mock_server.py), a stand-in for the game server with the real
 security rules. It sends scripted messages for the scenes `login`, `lobby`, `game`, `game_defend`, `durak` and
 `gameover`. Take screenshots of the built-in designs before and after your change: they must not change.
+
+**Animations, frame by frame** (Node 22, no npm packages). With the mock server running
+(`python3 tools/screenshots/mock_server.py . 18100 lobby`):
+
+```
+node tools/screenshots/frames.mjs http://127.0.0.1:18100 <id> .screen.lobby /tmp/f1 100,600,1200,4000          # first visit
+node tools/screenshots/frames.mjs http://127.0.0.1:18100 <id> .screen.lobby /tmp/f2 100,600,1200,4000 --twice  # second visit
+python3 tools/screenshots/sheet.py /tmp/compare.jpg /tmp/f1 /tmp/f2      # one row per folder
+node tools/screenshots/inspect.mjs http://127.0.0.1:18100 <id> 'document.querySelector(".screen").className'
+```
+
+The times count from the moment the selector appears. Two versions of a design compare well this way: take frames
+of each (for example after `git stash` or `git checkout <tag> -- web/`) and put both folders on one sheet.
 
 **Checklist**
 - [ ] Every screen at laptop (1280 px), phone (390 px) and phone sideways (844 × 390) width.

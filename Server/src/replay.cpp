@@ -144,18 +144,22 @@ void Recorder::discard() {
     steps_.clear();
 }
 
-std::string Recorder::finish(ClientID durak) {
+std::string Recorder::finish(ClientID durak, const std::string& wanted_id) {
     if(!active_ || !enabled()) {
         discard();
         return "";
     }
     active_ = false;
-    const std::string id = SecureRandom::hex(16);
+    // the id is the file name: only 32 lowercase hex characters are taken
+    const bool valid = wanted_id.size() == 32 && std::all_of(wanted_id.begin(), wanted_id.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
+    const std::string id = valid ? wanted_id : SecureRandom::hex(16);
 
     rapidjson::StringBuffer buffer;
     rapidjson::Writer<rapidjson::StringBuffer> w(buffer);
     w.StartObject();
-    w.Key("version"); w.Uint(1);
+    w.Key("version"); w.Uint(3); // 2: the attack limit after a pass on with 3 players is right; 3: a round that can not get more cards ends without Done, Done only counts when the button is shown (battle.cpp)
     w.Key("id"); w.String(id.c_str());
     w.Key("started_at"); w.String(started_at_.c_str());
     w.Key("ended_at"); w.String(utcNow().c_str());

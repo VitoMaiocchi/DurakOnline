@@ -1,6 +1,7 @@
 #include "../include/server.hpp"
 #include "../include/room.hpp"
 #include "../include/accounts.hpp"
+#include "../include/bots.hpp"
 
 #include <Networking/secure_random.hpp>
 
@@ -27,6 +28,16 @@ All other rooms stay unlisted: only the invite code gets you in.
 Chat: players in a room can send short messages (ClientChatEvent) that everyone in the room sees as
 speech bubbles. The text is checked like names (valid UTF-8, no control or text direction characters,
 1..MAX_CHAT_CHARS characters), the number of messages per session is limited, and chat is never logged.
+
+Bot arena: signed-in players upload their own bots (ClientBotUploadEvent, at most a few per account)
+and get the list of their own bots with the arena's reports (BotListUpdate). The bots are only
+stored here (bots.cpp); the arena service runs them. Nobody can download the code of a bot.
+
+Friends online: a signed-in web client sends the user ids of its Durak Ranked friends
+(ClientPresenceEvent, from its own friend list). Player A sees whether B is online, waiting in a
+room or playing (PresenceUpdate) only if A lists B and B's own client lists A: the server does not
+know who is friends with whom, but B's client only lists B's real friends, so a stranger can not
+find out whether B is online. Updates are sent when something changes (checked every few seconds).
 
 Accounts: a session can sign in with a Durak Ranked account (ClientAuthEvent). The token
 is checked in the background (accounts.cpp); once the AuthResultEvent comes back the
@@ -71,6 +82,25 @@ namespace {
     constexpr int CHATS = 5;
     constexpr std::chrono::seconds CHAT_WINDOW{10};
     std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> chat_attempts;
+
+    // bot arena: uploads (and deletes) and list requests per session
+    constexpr int BOT_UPLOADS = 10;
+    constexpr std::chrono::seconds BOT_UPLOAD_WINDOW{600};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> bot_upload_attempts;
+    constexpr int BOT_LISTS = 30;
+    constexpr std::chrono::seconds BOT_LIST_WINDOW{60};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> bot_list_attempts;
+
+    // friends online (see the top): the friends each signed-in session listed, the sessions that lost
+    // their connection (they count as offline), and the last update sent to each session
+    std::map<ClientID, std::set<std::string>> presence_friends;
+    std::set<ClientID> connection_lost;
+    std::map<ClientID, std::string> presence_sent;
+    constexpr int PRESENCE_EVENTS = 10;
+    constexpr std::chrono::seconds PRESENCE_WINDOW{60};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> presence_attempts;
+    constexpr int PRESENCE_EVERY_TICKS = 3; // timer ticks (seconds) between checks for changes
+    int presence_ticks = 0;
 
     void popup(ClientID client, const std::string& text) {
         PopupNotify message;
@@ -151,6 +181,12 @@ namespace {
         invite_attempts.erase(client);
         room_list_attempts.erase(client);
         chat_attempts.erase(client);
+        bot_upload_attempts.erase(client);
+        bot_list_attempts.erase(client);
+        presence_friends.erase(client);
+        connection_lost.erase(client);
+        presence_sent.erase(client);
+        presence_attempts.erase(client);
     }
 
     void handleConnect(ClientID client, const ClientConnectEvent& event) {
@@ -194,10 +230,7 @@ namespace {
             room = it->second.get();
             // not counted as failed joins: the code was right (and from the open room list a room
             // can easily fill up or start between seeing it and clicking it)
-            if(room->gameRunning()) {
-                popup(client, "This room is in the middle of a game. Try again when it is over.");
-                return;
-            }
+            // during a game a new player watches it and plays from the next game on (Room::join)
             if(room->isFull()) {
                 popup(client, "This room is full.");
                 return;
@@ -208,13 +241,17 @@ namespace {
             }
             if(signed_in && room->hasAccount(user_id)) {
                 const ClientID old = room->clientOfAccount(user_id);
+                if(room->gameRunning()) { // replacing a player in the game would make them leave it
+                    popup(client, "Your account is in this game already (another tab or device).");
+                    return;
+                }
                 if(!room->isOffline(old)) {
                     popup(client, "Your account is already in this room (another tab or device).");
                     return;
                 }
                 // the old session lost its connection (closed tab, phone asleep, Leave while offline):
                 // it would block the seat for the whole reconnect grace period, so this session takes over.
-                // Only in the lobby: a running game was refused above.
+                // Only in the lobby, see above.
                 std::cout << "room " << code << ": client " << client << " replaces offline client " << old << std::endl;
                 client_room.erase(old);
                 room->leave(old);
@@ -302,6 +339,118 @@ namespace {
         room->chat(client, text);
     }
 
+    // the bot arena (Server/include/bots.hpp): only for signed-in players, each sees only their own bots
+    const Account* arenaAccount(ClientID client) {
+        if(!Bots::enabled()) {
+            popup(client, "The bot arena is not available on this server.");
+            return nullptr;
+        }
+        const auto account = accounts.find(client);
+        if(account == accounts.end()) {
+            popup(client, "Sign in with your Durak Ranked account to use the bot arena.");
+            return nullptr;
+        }
+        return &account->second;
+    }
+
+    void sendBotList(ClientID client, const std::string& user_id) {
+        BotListUpdate update;
+        update.max_bots = Bots::MAX_BOTS_PER_OWNER;
+        for(const Bots::Bot& bot : Bots::ofOwner(user_id)) {
+            update.bots.push_back(BotListUpdate::Entry{bot.name, bot.uploaded_at, Bots::report(bot.id)});
+        }
+        Network::sendMessage(std::make_unique<BotListUpdate>(update), client);
+    }
+
+    void handleBotUpload(ClientID client, const ClientBotUploadEvent& event) {
+        const Account* account = arenaAccount(client);
+        if(!account) return;
+        if(!allowAttempt(bot_upload_attempts, client, BOT_UPLOADS, BOT_UPLOAD_WINDOW)) {
+            popup(client, "Too many uploads. Please wait a few minutes.");
+            return;
+        }
+        std::string error;
+        if(!Bots::upload(account->user_id, account->username, event.name, event.code, error)) {
+            popup(client, error);
+            return;
+        }
+        popup(client, "Bot uploaded. Its games start in a moment.");
+        sendBotList(client, account->user_id);
+    }
+
+    void handleBotDelete(ClientID client, const ClientBotDeleteEvent& event) {
+        const Account* account = arenaAccount(client);
+        if(!account) return;
+        if(!allowAttempt(bot_upload_attempts, client, BOT_UPLOADS, BOT_UPLOAD_WINDOW)) {
+            popup(client, "Too many changes. Please wait a few minutes.");
+            return;
+        }
+        if(Bots::remove(account->user_id, event.name)) popup(client, "Bot deleted.");
+        sendBotList(client, account->user_id);
+    }
+
+    void handleBotListRequest(ClientID client) {
+        const Account* account = arenaAccount(client);
+        if(!account) return;
+        if(!allowAttempt(bot_list_attempts, client, BOT_LISTS, BOT_LIST_WINDOW)) return;
+        sendBotList(client, account->user_id);
+    }
+
+    /////////////////////////
+    // friends online
+    /////////////////////////
+
+    // what a session is doing, for its friends: "playing", "watching", "room" or "online"
+    std::string sessionStatus(ClientID client) {
+        const auto room = client_room.find(client);
+        if(room == client_room.end()) return "online";
+        if(!room->second->gameRunning()) return "room";
+        return room->second->isWatching(client) ? "watching" : "playing";
+    }
+
+    // the friends of this session that are online and list this session's account too
+    PresenceUpdate presenceFor(ClientID client) {
+        PresenceUpdate update;
+        const auto me = accounts.find(client);
+        const auto mine = presence_friends.find(client);
+        if(me == accounts.end() || mine == presence_friends.end()) return update;
+        static const std::map<std::string, int> rank = {{"online", 1}, {"room", 2}, {"watching", 3}, {"playing", 4}};
+        std::map<std::string, std::string> status; // friend's user id -> status (of their busiest session)
+        for(const auto& [other, account] : accounts) {
+            if(other == client || connection_lost.count(other) || !mine->second.count(account.user_id)) continue;
+            const auto theirs = presence_friends.find(other);
+            if(theirs == presence_friends.end() || !theirs->second.count(me->second.user_id)) continue; // not mutual
+            const std::string now = sessionStatus(other);
+            auto& known = status[account.user_id];
+            if(known.empty() || rank.at(now) > rank.at(known)) known = now;
+        }
+        for(const auto& [user_id, now] : status) update.friends.push_back(PresenceUpdate::Entry{user_id, now});
+        return update;
+    }
+
+    // sends the update if it changed since the last one (or always, when forced)
+    void sendPresence(ClientID client, bool force = false) {
+        if(connection_lost.count(client)) return;
+        const PresenceUpdate update = presenceFor(client);
+        const std::string text = update.toJson();
+        auto& sent = presence_sent[client];
+        if(!force && text == sent) return;
+        sent = text;
+        Network::sendMessage(std::make_unique<PresenceUpdate>(update), client);
+    }
+
+    void sendAllPresence() {
+        for(const auto& [client, friends] : presence_friends) sendPresence(client);
+    }
+
+    void handlePresence(ClientID client, const ClientPresenceEvent& event) {
+        if(!accounts.count(client)) return; // only signed-in players have friends
+        if(!allowAttempt(presence_attempts, client, PRESENCE_EVENTS, PRESENCE_WINDOW)) return;
+        presence_friends[client] = std::set<std::string>(event.friends.begin(), event.friends.end());
+        sendPresence(client, true);
+        sendAllPresence(); // the friends who list this player see them right away
+    }
+
     void handleRoomListRequest(ClientID client) {
         if(roomOf(client)) return; // the list is for the home screen only
         if(!allowAttempt(room_list_attempts, client, ROOM_LISTS, ROOM_LIST_WINDOW)) return;
@@ -311,10 +460,12 @@ namespace {
         for(const auto& [code, room] : rooms) {
             if(update.rooms.size() >= MAX_LISTED_ROOMS) break;
             // a room whose players all lost the connection is not worth joining (they may never come back)
-            if(!room->open() || room->gameRunning() || room->isFull() || room->isEmpty() || room->everyoneOffline()) continue;
+            // a room with a running game is listed too: whoever joins watches it first (Room::join)
+            if(!room->open() || room->isFull() || room->isEmpty() || room->everyoneOffline()) continue;
             RoomListUpdate::Entry entry;
             entry.code = code;
             entry.ranked = room->ranked();
+            entry.playing = room->gameRunning();
             entry.players = room->playerNames();
             update.rooms.push_back(entry);
         }
@@ -328,6 +479,8 @@ namespace {
         if(event.access_token.empty()) { // sign out: play as a guest again
             accounts.erase(client);
             auth_pending.erase(client);
+            presence_friends.erase(client);
+            presence_sent.erase(client);
             return sendAuthUpdate(client);
         }
         if(auth_pending.count(client)) return; // one check at a time, the result is on its way
@@ -373,10 +526,13 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             break;
 
         case MESSAGETYPE_CLIENT_CONNECTION_LOST_EVENT:
+            connection_lost.insert(client);
             if(room) room->connectionLost(client);
             break;
 
         case MESSAGETYPE_CLIENT_RECONNECT_EVENT:
+            connection_lost.erase(client);
+            presence_sent.erase(client); // the page may have been reloaded: it needs the whole list again
             if(Accounts::enabled()) sendAuthUpdate(client); // a reloaded page needs to know it is still signed in
             if(room) room->reconnected(client);
             break;
@@ -395,6 +551,26 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
 
         case MESSAGETYPE_CLIENT_CHAT_EVENT:
             handleChat(client, *dynamic_cast<ClientChatEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT:
+            handleBotUpload(client, *dynamic_cast<ClientBotUploadEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_CLIENT_BOT_DELETE_EVENT:
+            handleBotDelete(client, *dynamic_cast<ClientBotDeleteEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_CLIENT_BOT_LIST_REQUEST:
+            handleBotListRequest(client);
+            break;
+
+        case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
+            if(room) room->edit(client, *dynamic_cast<ClientRoomEditEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
+            handlePresence(client, *dynamic_cast<ClientPresenceEvent*>(msg_r.get()));
             break;
 
         case MESSAGETYPE_AUTH_RESULT_EVENT:
@@ -416,6 +592,10 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             const auto now = std::chrono::steady_clock::now();
             for(auto& entry : rooms) {
                 entry.second->tick(now);
+            }
+            if(++presence_ticks >= PRESENCE_EVERY_TICKS) {
+                presence_ticks = 0;
+                sendAllPresence();
             }
             break;
         }

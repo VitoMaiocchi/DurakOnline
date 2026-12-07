@@ -32,7 +32,7 @@ namespace DurakServer{
     // length of a chat message in characters
     constexpr size_t MAX_CHAT_CHARS = 120;
     // seconds a player who lost the connection has to come back to a ranked game before they lose it
-    constexpr int RANKED_RECONNECT_SECONDS = 15;
+    constexpr int RANKED_RECONNECT_SECONDS = 30;
 }
 
 // entry point for every message coming from the networking layer (msg_handler.cpp)

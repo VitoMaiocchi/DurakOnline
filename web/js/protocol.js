@@ -28,6 +28,13 @@ export const MessageType = Object.freeze({
   ROOM_LIST_UPDATE: 23,
   CLIENT_CHAT_EVENT: 24,
   CHAT_NOTIFY: 25,
+  CLIENT_BOT_UPLOAD_EVENT: 26,
+  CLIENT_BOT_DELETE_EVENT: 27,
+  CLIENT_BOT_LIST_REQUEST: 28,
+  BOT_LIST_UPDATE: 29,
+  CLIENT_PRESENCE_EVENT: 30,
+  PRESENCE_UPDATE: 31,
+  CLIENT_ROOM_EDIT_EVENT: 32,
 });
 
 export const GameState = Object.freeze({
@@ -37,6 +44,9 @@ export const GameState = Object.freeze({
   GAME_OVER: 3,
   DURAK_SCREEN: 4,
 });
+
+// changes to the room in the lobby (ClientRoomEditEvent)
+export const RoomEdit = Object.freeze({ ADD_BOT: 0, REMOVE_BOT: 1, CASUAL: 2, RANKED: 3, SHOW_CARDS: 4, HIDE_CARDS: 5 });
 
 export const ClientAction = Object.freeze({
   OK: 0,
@@ -85,6 +95,11 @@ export const outgoing = {
   connect: (username, room, ranked = false, open = false) => encode(MessageType.CLIENT_CONNECT_EVENT, { username, room, ranked, open }),
   roomList: () => encode(MessageType.CLIENT_ROOM_LIST_REQUEST, {}),
   chat: (text) => encode(MessageType.CLIENT_CHAT_EVENT, { text }),
+  botUpload: (name, code) => encode(MessageType.CLIENT_BOT_UPLOAD_EVENT, { name, code }),
+  botDelete: (name) => encode(MessageType.CLIENT_BOT_DELETE_EVENT, { name }),
+  botList: () => encode(MessageType.CLIENT_BOT_LIST_REQUEST, {}),
+  presence: (friends) => encode(MessageType.CLIENT_PRESENCE_EVENT, { friends }),
+  roomEdit: (edit, player = 0) => encode(MessageType.CLIENT_ROOM_EDIT_EVENT, { edit, player }),
   auth: (accessToken) => encode(MessageType.CLIENT_AUTH_EVENT, { access_token: accessToken }),
   invite: (userId) => encode(MessageType.CLIENT_INVITE_EVENT, { user_id: userId }),
   action: (action) => encode(MessageType.CLIENT_ACTION_EVENT, { action }),

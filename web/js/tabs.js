@@ -10,6 +10,7 @@
 import { h } from './dom.js';
 import { ratingChart } from './chart.js';
 import { rankedRequest, currentUserId } from './accounts.js';
+import { shareFriends, presenceOf, onPresence, PRESENCE_TEXT } from './presence.js';
 
 // the same rules as on Durak Ranked (src/ui.tsx)
 const MIN_RANKED_GAMES = 5;  // games in a mode before a player shows up in the rankings
@@ -218,9 +219,11 @@ function resultText(game, me) {
   }
 }
 
-function historyItem(game, me) {
+// openReplay(id): opens the replay of an online game (from app.js); the game server saves the
+// recording of a ranked game under its game_ref
+function historyItem(game, me, openReplay) {
   const counted = game.state === 'confirmed' || game.state === 'tied';
-  return h('li', { class: 'history-row' },
+  const row = h('li', { class: 'history-row' },
     h('span', { class: 'history-main' },
       h('strong', {}, resultText(game, me)),
       h('small', { class: 'muted' },
@@ -230,9 +233,22 @@ function historyItem(game, me) {
         h('strong', { class: deltaClass(game.delta) }, signed(game.delta)),
         h('small', { class: 'muted' }, formatRating(game.rating_after)))
       : h('span', { class: 'history-elo muted small' }, 'not rated'));
+  // the button only when the recording is there (games from before the recordings were linked, or
+  // older than the replays are kept, have none)
+  const ref = game.game_ref ?? '';
+  if (game.mode === 'online' && /^[0-9a-f]{32}$/.test(ref)) {
+    fetch(`/replays/${ref}.json`, { method: 'HEAD' }).then((response) => {
+      if (!response.ok) return;
+      row.append(h('button', {
+        type: 'button', class: 'btn btn-secondary btn-small history-watch',
+        title: 'Watch the replay, with the game review', onclick: () => openReplay(ref),
+      }, 'Watch'));
+    }).catch(() => {});
+  }
+  return row;
 }
 
-export function historyTab() {
+export function historyTab({ openReplay }) {
   const me = currentUserId();
   const list = h('ol', { class: 'history-list' });
   const status = h('div', {}, loadingNote());
@@ -243,7 +259,7 @@ export function historyTab() {
     moreButton.disabled = true;
     try {
       const rows = await rpc('my_game_history', { p_before: lastId, p_limit: HISTORY_PAGE }) ?? [];
-      list.append(...rows.map((g) => historyItem(g, me)));
+      list.append(...rows.map((g) => historyItem(g, me, openReplay)));
       if (rows.length) lastId = rows[rows.length - 1].game_id;
       moreButton.hidden = rows.length < HISTORY_PAGE;
       status.replaceChildren(list.children.length ? '' : note('No games yet. Play a ranked room to get your first one.'));
@@ -320,6 +336,27 @@ export function friendsTab({ toast }) {
     return standings(rows, await usernames(rows.map((r) => r.user_id)), me, MIN_RANKED_GAMES, { toast, onChange: load });
   });
 
+  // a friend's status (online, in a room, playing), updated in place when it changes
+  function statusOf(id) {
+    return h('span', { class: 'friend-status', 'data-user': id });
+  }
+  function showStatuses() {
+    for (const el of lists.querySelectorAll('.friend-status')) {
+      const status = presenceOf(el.dataset.user);
+      el.className = `friend-status${status ? ` presence presence-${status}` : ''}`;
+      el.replaceChildren(...(status
+        ? [h('span', { class: 'presence-dot', 'aria-hidden': 'true' }), PRESENCE_TEXT[status]]
+        : ['friend']));
+      // online friends first
+      const row = el.closest('li');
+      if (row) row.classList.toggle('friend-online', Boolean(status));
+    }
+  }
+  const stopStatuses = onPresence(() => {
+    if (!page.isConnected) { stopStatuses(); return; }
+    showStatuses();
+  });
+
   function personRow(id, name, detail, ...buttons) {
     return h('li', { class: 'player-row' },
       h('span', { class: 'friend-text' }, h('strong', {}, playerName(id, name, { toast, onChange: load })),
@@ -342,6 +379,7 @@ export function friendsTab({ toast }) {
       const friends = people.filter((p) => p.status === 'accepted')
         .sort((a, b) => name(a.id).localeCompare(name(b.id)));
       friendIds = friends.map((p) => p.id);
+      shareFriends(friendIds); // a new or removed friend: the server learns it right away
 
       const button = (label, cls, onclick) => h('button', { type: 'button', class: `btn btn-small ${cls}`, onclick }, label);
       lists.replaceChildren(...[
@@ -352,7 +390,7 @@ export function friendsTab({ toast }) {
           button('Decline', 'btn-ghost', () => act(() => rpc('respond_friend_request', { p_user: p.id, p_accept: false })))))) : null,
         h('h3', { class: 'tab-subtitle' }, 'Your friends'),
         friends.length
-          ? h('ul', { class: 'player-list' }, friends.map((p) => personRow(p.id, name(p.id), 'friend',
+          ? h('ul', { class: 'player-list friend-list' }, friends.map((p) => personRow(p.id, name(p.id), statusOf(p.id),
             button('Remove', 'btn-ghost', () => {
               if (confirm(`Remove ${name(p.id)} from your friends?`)) act(() => rpc('remove_friend', { p_user: p.id }));
             }))))
@@ -365,6 +403,7 @@ export function friendsTab({ toast }) {
       lists.replaceChildren(errorNote(error));
     }
     for (const b of page.querySelectorAll('button')) b.disabled = false;
+    showStatuses();
     loadStandings();
   }
 

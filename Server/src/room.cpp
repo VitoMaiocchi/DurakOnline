@@ -3,14 +3,21 @@
 
 #include <Networking/secure_random.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <ctime>
+#include <optional>
 #include <vector>
 
 namespace {
     // accounts that left a ranked game and have not seen the warning yet (kept until the server restarts)
     std::set<std::string> leave_warnings;
     constexpr std::size_t MAX_LEAVE_WARNINGS = 10000;
+
+    // bots get ids far above the ones of real sessions (those count up from 1), so they sit after the
+    // players who were there first; the names are picked in this order (the first one not in the room)
+    ClientID next_bot_id = 3000000000u;
+    const char* const BOT_NAMES[] = {"Bot Ivan", "Bot Olga", "Bot Pavel", "Bot Masha", "Bot Dima", "Bot Katya", "Bot Sasha", "Bot Yuri"};
 
     // the current time as ISO 8601 in UTC, e.g. 2026-12-05T18:30:00Z
     std::string utcNow() {
@@ -83,6 +90,9 @@ void Room::broadcastPlayerUpdate() {
         update.player_names[id] = player.name;
         if(!player.user_id.empty()) update.accounts.insert(id);
     }
+    update.bots = bots_;
+    update.watchers = watchers_;
+    update.shown_hands = show_cards_;
     update.player_count = players_.size();
     update.durak = last_durak_;
     update.durak_name = last_durak_name_;
@@ -107,16 +117,22 @@ void Room::broadcastConnectionUpdate() {
 
 void Room::join(ClientID client, const std::string& name, const std::string& user_id) {
     players_[client] = Player{name, client, false, user_id};
-    std::cout << "room " << code_ << ": client " << client << " joined" << std::endl;
+    std::cout << "room " << code_ << ": client " << client << " joined" << (game_ ? " (watching)" : "") << std::endl;
 
     sendRoomUpdate(client);
-    GameStateUpdate lobby;
-    lobby.state = GAMESTATE_LOBBY;
-    sendTo(client, lobby);
+    GameStateUpdate state;
+    state.state = game_ ? GAMESTATE_GAME : GAMESTATE_LOBBY;
+    sendTo(client, state);
 
+    if(game_) { // a game is running: watch it, play from the next one on
+        watchers_.insert(client);
+        syncWatchers();
+        broadcastPopup(name + " joined and watches the game. They can play in the next one.");
+    }
     broadcastPlayerUpdate();
     broadcastReadyUpdate();
     broadcastConnectionUpdate();
+    if(game_) game_->resync(); // the table for the new watcher
 }
 
 void Room::leave(ClientID client) {
@@ -128,11 +144,16 @@ void Room::leave(ClientID client) {
 
     players_.erase(it);
     ready_.erase(client);
+    show_cards_.erase(client);
+    if(watchers_.erase(client)) syncWatchers();
     offline_.erase(client);
     return_deadline_.erase(client);
     std::cout << "room " << code_ << ": client " << client << " left" << std::endl;
 
-    if(players_.empty()) {
+    if(players_.size() == bots_.size()) { // only bots are left: they leave too, the room closes
+        players_.clear();
+        bots_.clear();
+        ready_.clear();
         game_.reset();
         return;
     }
@@ -145,7 +166,7 @@ void Room::leave(ClientID client) {
         return;
     }
 
-    if(game_ && players_.size() < DurakServer::MIN_PLAYERS) {
+    if(game_ && players_.size() - watchers_.size() < DurakServer::MIN_PLAYERS) {
         broadcastPopup(name + " left. Not enough players to continue.");
         backToLobby();
         return;
@@ -211,6 +232,7 @@ void Room::reconnected(ClientID client) {
 }
 
 void Room::tick(std::chrono::steady_clock::time_point now) {
+    playBots();
     for(auto it = return_deadline_.begin(); it != return_deadline_.end(); ++it) {
         if(now < it->second) {
             continue;
@@ -263,6 +285,7 @@ void Room::tryStartGame() {
     broadcast(update);
     game_ = std::make_unique<Game>(player_ids, names, first_attacker);
     recorder_.start(*game_, names, ranked_);
+    syncWatchers(); // whose hands may be shown (see room.hpp)
 }
 
 // Seating follows the player ids (turn order), so the same set of players means the same seating.
@@ -288,16 +311,29 @@ void Room::endGame(ClientID durak) {
     if(ranked_) {
         recordRankedResult(durak);
     }
+    // the watchers go to the lobby, ready to play the next game
+    const std::set<ClientID> watchers = watchers_;
+    watchers_.clear();
+    syncWatchers();
     broadcastPlayerUpdate();
 
-    const std::string replay = recorder_.finish(durak);
+    const std::string replay = recorder_.finish(durak, ranked_ ? game_ref_ : ""); // ranked: under its game_ref (Durak Ranked history)
     for(const auto& entry : players_) {
+        if(watchers.count(entry.first)) {
+            GameStateUpdate lobby;
+            lobby.state = GAMESTATE_LOBBY;
+            sendTo(entry.first, lobby);
+            popup(entry.first, last_durak_name_.empty() ? "The game is over: nobody is the Durak. You can play the next one."
+                                                        : "The game is over: " + last_durak_name_ + " is the Durak. You can play the next one.");
+            continue;
+        }
         GameStateUpdate update;
         update.state = entry.first == durak ? GAMESTATE_DURAK_SCREEN : GAMESTATE_GAME_OVER;
         update.replay = replay;
         sendTo(entry.first, update);
     }
-    ready_.clear(); // everyone has to press ready again for the next game
+    ready_.clear(); // everyone has to press ready again for the next game (the bots are always ready)
+    readyBots();
     broadcastReadyUpdate();
     game_.reset();
     return_deadline_.clear();
@@ -367,9 +403,11 @@ void Room::recordRankedResult(ClientID durak) {
 void Room::backToLobby() {
     rematch_durak_ = 0; // a cancelled game: the next one starts with the lowest trump again
     recorder_.discard(); // a cancelled game (not enough players) is not kept
+    watchers_.clear();
     game_.reset();
     return_deadline_.clear();
     ready_.clear();
+    readyBots();
     GameStateUpdate lobby;
     lobby.state = GAMESTATE_LOBBY;
     broadcast(lobby);
@@ -459,4 +497,259 @@ void Room::chat(ClientID client, const std::string& text) {
     message.player = client;
     message.text = text;
     broadcast(message);
+}
+
+////////////////////
+// bots and room settings
+////////////////////
+
+void Room::edit(ClientID client, const ClientRoomEditEvent& event) {
+    if(!players_.count(client) || bots_.count(client)) return;
+    if(event.edit == ROOMEDIT_SHOW_CARDS || event.edit == ROOMEDIT_HIDE_CARDS) { // also during a game
+        setShowCards(client, event.edit == ROOMEDIT_SHOW_CARDS);
+        return;
+    }
+    if(game_) {
+        popup(client, "This can only be changed in the lobby, between games.");
+        return;
+    }
+    switch(event.edit) {
+        case ROOMEDIT_ADD_BOT: addBot(client); return;
+        case ROOMEDIT_REMOVE_BOT: removeBot(client, event.player); return;
+        case ROOMEDIT_CASUAL: setRanked(client, false); return;
+        case ROOMEDIT_RANKED: setRanked(client, true); return;
+        case ROOMEDIT_SHOW_CARDS:
+        case ROOMEDIT_HIDE_CARDS:
+        case ROOMEDIT_count: return;
+    }
+}
+
+void Room::syncWatchers() {
+    if(!game_) return;
+    CardManager* cards = game_->getCardManager();
+    cards->setWatchers(watchers_);
+    cards->setShownHands(ranked_ ? show_cards_ : cards->getPlayers());
+}
+
+void Room::setShowCards(ClientID client, bool show) {
+    if(show == (show_cards_.count(client) > 0)) return;
+    if(show) show_cards_.insert(client);
+    else show_cards_.erase(client);
+    broadcastPlayerUpdate();
+    if(game_) {
+        syncWatchers();
+        game_->getCardManager()->cardUpdate(); // the watchers see (or stop seeing) the hand right away
+    }
+}
+
+void Room::addBot(ClientID by) {
+    if(ranked_) {
+        popup(by, "Bots can only play in casual rooms. Switch the room to casual first.");
+        return;
+    }
+    if(isFull()) {
+        popup(by, "The room is full.");
+        return;
+    }
+    std::string name = "Bot";
+    for(const char* candidate : BOT_NAMES) {
+        bool taken = false;
+        for(const auto& entry : players_) taken = taken || entry.second.name == candidate;
+        if(!taken) { name = candidate; break; }
+    }
+    const ClientID bot = next_bot_id++;
+    players_[bot] = Player{name, bot, false, ""};
+    bots_.insert(bot);
+    ready_.insert(bot);
+    std::cout << "room " << code_ << ": bot " << bot << " added" << std::endl;
+    broadcastPlayerUpdate();
+    broadcastReadyUpdate();
+    broadcastConnectionUpdate();
+    tryStartGame(); // everybody else might already be ready
+}
+
+void Room::removeBot(ClientID by, ClientID bot) {
+    if(!bots_.count(bot)) return;
+    (void)by;
+    players_.erase(bot);
+    bots_.erase(bot);
+    ready_.erase(bot);
+    std::cout << "room " << code_ << ": bot " << bot << " removed" << std::endl;
+    broadcastPlayerUpdate();
+    broadcastReadyUpdate();
+    tryStartGame();
+}
+
+void Room::setRanked(ClientID by, bool ranked) {
+    if(ranked == ranked_) return;
+    if(ranked) {
+        if(!bots_.empty()) {
+            popup(by, "Remove the bots first: they can not play ranked games.");
+            return;
+        }
+        for(const auto& entry : players_) {
+            if(entry.second.user_id.empty()) {
+                popup(by, "Everyone has to be signed in with Durak Ranked for a ranked room.");
+                return;
+            }
+        }
+    }
+    ranked_ = ranked;
+    // nobody should start a game in a mode they did not agree to
+    ready_.clear();
+    readyBots();
+    std::cout << "room " << code_ << ": now " << (ranked_ ? "ranked" : "casual") << std::endl;
+    const auto who = players_.find(by);
+    broadcastPopup((who != players_.end() ? who->second.name : std::string("Someone")) +
+                   (ranked_ ? " made the room ranked: the games count for the Durak Ranked rating."
+                            : " made the room casual: the games do not count for the rating, guests and bots can join."));
+    for(const auto& entry : players_) sendRoomUpdate(entry.first);
+    broadcastPlayerUpdate();
+    broadcastReadyUpdate();
+}
+
+// everything a move can change: the hands, the table, the deck, the roles and the Done / pick up flags
+std::string Room::gameFingerprint() {
+    CardManager* cards = game_->getCardManager();
+    std::string text;
+    for(ClientID id : cards->getPlayers()) {
+        text += std::to_string(id) + ':';
+        for(const Card& card : cards->getPlayerHand(id)) text += std::to_string(card.toInt()) + ',';
+        text += ';';
+    }
+    for(const auto& [attack, defense] : cards->getMiddle()) {
+        text += (attack ? std::to_string(attack->toInt()) : "-") + '/' + (defense ? std::to_string(defense->toInt()) : "-") + ' ';
+    }
+    text += std::to_string(cards->getNumberOfCardsOnDeck());
+    if(Battle* battle = game_->getCurrentBattle()) {
+        text += battle->pickedUp() ? 'P' : 'p';
+        text += battle->donePressed(ATTACKER) ? 'A' : 'a';
+        text += battle->donePressed(CO_ATTACKER) ? 'C' : 'c';
+        for(const auto& [id, role] : battle->getPlayerRolesMap()) text += std::to_string(id) + '=' + std::to_string(role) + ' ';
+    }
+    return text;
+}
+
+// a bot tries a move: it counts (and is recorded) only if the game took it, otherwise nothing is sent
+bool Room::tryBotCard(ClientID bot, const Card& card, CardSlot slot) {
+    if(!game_) return false;
+    const std::string before = gameFingerprint();
+    auto event = std::make_unique<PlayCardEvent>();
+    event->cards.insert(card);
+    event->slot = slot;
+    Network::holdMessages();
+    game_->handleClientCardEvent(std::move(event), bot);
+    const bool moved = gameFingerprint() != before;
+    Network::releaseMessages(moved);
+    if(!moved) return false;
+    Replays::Move move;
+    move.type = "play";
+    move.cards.push_back(card.toInt());
+    move.slot = static_cast<int>(slot);
+    recorder_.record(*game_, bot, move);
+    endGameIfOver();
+    return true;
+}
+
+bool Room::tryBotAction(ClientID bot, ClientAction action) {
+    if(!game_) return false;
+    const std::string before = gameFingerprint();
+    auto event = std::make_unique<ClientActionEvent>();
+    event->action = action;
+    Network::holdMessages();
+    game_->handleClientActionEvent(std::move(event), bot);
+    const bool moved = gameFingerprint() != before;
+    Network::releaseMessages(moved);
+    if(!moved) return false;
+    Replays::Move move;
+    move.type = action == CLIENTACTION_OK ? "ok" : action == CLIENTACTION_PICK_UP ? "pick_up" : "pass_on";
+    recorder_.record(*game_, bot, move);
+    endGameIfOver();
+    return true;
+}
+
+// every bot gets one move per second (if it has one)
+void Room::playBots() {
+    if(!game_ || bots_.empty()) return;
+    const std::set<ClientID> bots = bots_;
+    for(ClientID bot : bots) {
+        if(!game_) return; // the game ended
+        if(game_->getCardManager()->getPlayers().count(bot)) botMove(bot);
+    }
+}
+
+// The rules of thumb of the example bot "Simple" (web/js/arena/bots/simple.js): defend with the
+// cheapest card that beats the attack (pick up rather than waste high trumps early), attack with the
+// cheapest card, throw in cheap cards (any card at the end of the game), then press Done.
+bool Room::botMove(ClientID bot) {
+    // between two rounds there is no battle: the attacker's first card starts the next one (Game creates
+    // it). Waiting for a battle here hung the game whenever a bot had to start the next attack.
+    Battle* battle = game_->getCurrentBattle();
+    CardManager* cards = game_->getCardManager();
+    const auto roles = battle ? battle->getPlayerRolesMap() : game_->getPlayerRoles();
+    const auto role_it = roles.find(bot);
+    if(role_it == roles.end()) return false;
+    const PlayerRole role = role_it->second;
+
+    std::vector<Card> hand = cards->getPlayerHand(bot);
+    if(hand.empty()) return false;
+    const Suit trump = cards->getTrump();
+    auto worth = [trump](const Card& card) { return static_cast<int>(card.rank) + (card.suit == trump ? 13 : 0); };
+    std::sort(hand.begin(), hand.end(), [&worth](const Card& a, const Card& b) { return worth(a) < worth(b); });
+
+    const auto middle = cards->getMiddle();
+    bool table_empty = true;
+    bool open = false; // an attack that is not beaten yet
+    std::set<Rank> ranks_on_table;
+    for(const auto& [attack, defense] : middle) {
+        if(attack) { table_empty = false; ranks_on_table.insert(attack->rank); }
+        if(defense) ranks_on_table.insert(defense->rank);
+        if(attack && !defense) open = true;
+    }
+    const bool late_game = cards->getNumberOfCardsOnDeck() == 0;
+    if(!battle && !table_empty) return false; // can not happen: the table is cleared when a round ends
+
+    if(role == DEFENDER) {
+        if(!open || battle->pickedUp()) return false;
+        if(tryBotAction(bot, CLIENTACTION_PASS_ON)) return true; // reflecting only shows a trump
+        // every open attack needs a card; if one can not be beaten, pick up
+        std::set<int> used;
+        std::optional<std::pair<Card, CardSlot>> first;
+        bool high_trump = false;
+        for(std::size_t slot = 0; slot < middle.size() && slot < 6; slot++) {
+            if(!middle[slot].first || middle[slot].second) continue;
+            std::optional<Card> beat;
+            for(const Card& card : hand) {
+                if(!used.count(card.toInt()) && cards->compareCards(*middle[slot].first, card)) { beat = card; break; }
+            }
+            if(!beat) return tryBotAction(bot, CLIENTACTION_PICK_UP);
+            used.insert(beat->toInt());
+            high_trump = high_trump || (beat->suit == trump && beat->rank >= RANK_JACK);
+            if(!first) first = std::make_pair(*beat, static_cast<CardSlot>(slot));
+        }
+        if(high_trump && cards->getNumberOfCardsOnDeck() > 8 && tryBotAction(bot, CLIENTACTION_PICK_UP)) return true;
+        if(first && tryBotCard(bot, first->first, first->second)) return true;
+        // the rules above did not find a move the game takes: any card on any open attack, else pick up
+        for(std::size_t slot = 0; slot < middle.size() && slot < 6; slot++) {
+            if(!middle[slot].first || middle[slot].second) continue;
+            for(const Card& card : hand) if(tryBotCard(bot, card, static_cast<CardSlot>(slot))) return true;
+        }
+        return tryBotAction(bot, CLIENTACTION_PICK_UP);
+    }
+
+    if(role != ATTACKER && role != CO_ATTACKER) return false;
+    if(table_empty) {
+        if(role != ATTACKER) return false;
+        for(const Card& card : hand) if(tryBotCard(bot, card, CARDSLOT_1)) return true; // the cheapest the game takes
+        return false;
+    }
+    // throw in: cheap cards of a rank on the table (any card at the end of the game)
+    for(const Card& card : hand) {
+        if(!ranks_on_table.count(card.rank)) continue;
+        if(!late_game && (card.suit == trump || card.rank >= RANK_JACK)) continue;
+        if(tryBotCard(bot, card, CARDSLOT_1)) return true;
+    }
+    // nothing more to give: Done, once the defender is finished (or picks up)
+    if((!open || battle->pickedUp()) && !battle->donePressed(role)) return tryBotAction(bot, CLIENTACTION_OK);
+    return false;
 }

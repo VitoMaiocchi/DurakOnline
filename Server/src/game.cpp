@@ -222,6 +222,9 @@ void Game::resync(){
         if(update.defender != 0) Network::sendMessage(std::make_unique<BattleStateUpdate>(update), c);
         Network::sendMessage(std::make_unique<AvailableActionUpdate>(no_actions), c);
     }
+    for(ClientID c : card_manager_.getWatchers()){
+        if(update.defender != 0) Network::sendMessage(std::make_unique<BattleStateUpdate>(update), c);
+    }
 }
 
 

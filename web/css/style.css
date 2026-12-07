@@ -431,6 +431,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .rank-rating { font-family: var(--font-mono); font-weight: 700; font-size: 1.1rem; }
 .history-elo { display: grid; justify-items: end; font-family: var(--font-mono); flex: none; }
+.history-watch { flex: none; }
 .delta-up { color: #1d7a3f; }
 .delta-down { color: #b3261e; }
 
@@ -565,7 +566,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   border-radius: var(--radius-sm);
   background: var(--sunk);
 }
-.player-name { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a row never gets wider than its list: the name shrinks ("…"), the tags and buttons stay whole */
+.player-list > .player-row { min-width: 0; }
+.player-row > .tag, .player-row > .btn, .player-row > .presence { flex: none; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: #fff; flex: none; }
 .avatar-small { width: 32px; height: 32px; }
 
@@ -849,8 +853,19 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .rating-card strong { font-size: 1.15rem; }
   .stat-grid dd { font-size: 1.1rem; }
   .tabs { gap: 2px; padding: 3px; }
-  .tab { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: 0.82rem; }
+  /* natural widths: the text never overlaps; with too many tabs the bar scrolls sideways */
+  .tab { flex: 1 0 auto; padding: 6px 4px; font-size: 0.76rem; }
   [data-theme='classic'] .tab { letter-spacing: 0; }
+}
+/* phones: the six tabs do not fit in one line, two lines of three instead of a bar that scrolls */
+@media (max-width: 480px) {
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tab { min-height: 36px; }
+  /* lobby: name next to the avatar, the tags and buttons in a second line, so the name stays readable */
+  .lobby-players .player-row { flex-wrap: wrap; row-gap: 4px; }
+  .lobby-players .player-name { flex: 1 1 calc(100% - 60px); }
+  .lobby-players .player-name + * { margin-left: 52px; }
+  .lobby-players .player-row > .btn { margin-left: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -953,6 +968,168 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .replay-count { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 .replay .hand-card { cursor: default; }
 
+/* the game review (replay-analysis.js). It has its own light surface in every design, so the chart
+   colours (a validated palette) and the grade colours always read the same.
+   Narrow screens: a row of its own under the move text (meter, graph, coach); the accuracy, the move
+   list and the counts open as a sheet. Wide screens: a column next to the table with everything. */
+.replay.with-analysis { grid-template-rows: auto auto auto auto 1fr auto auto auto; }
+.replay-top-buttons { display: flex; gap: 6px; }
+.analysis {
+  --analysis-ink: #191919; --analysis-muted: #666666; --analysis-line: #e6e6e6;
+  background: #ffffff; color: var(--analysis-ink); border-radius: 10px; padding: 8px 12px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.analysis p { margin: 0; }
+.analysis .muted { color: var(--analysis-muted); }
+.analysis .btn-small { align-self: flex-start; }
+.review-title { margin: 0; font-size: 1.05rem; color: var(--analysis-ink); }
+.review-top { display: flex; align-items: center; gap: 10px; }
+.review-top:not(.review-top-busy) { display: none; }
+.review-title-wide { display: none; }
+
+/* the Durak meter: one bar, a part per player */
+.review-meter { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: #f0f0f0; flex: none; }
+.review-meter-part { background: var(--player); min-width: 2px; flex-basis: 0; transition: flex-grow 0.25s ease; }
+.review-meter-empty { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .review-meter-part { transition: none; } }
+
+.analysis-plot { height: 96px; min-width: 0; touch-action: pan-y; flex: none; }
+.analysis-plot svg { display: block; cursor: pointer; }
+.analysis-grid { stroke: #e3e3e3; stroke-width: 1; shape-rendering: crispEdges; }
+.analysis-tick { font-size: 10px; fill: var(--analysis-muted); font-variant-numeric: tabular-nums; }
+.analysis-line { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; opacity: 0.75; }
+.analysis-line-viewing { stroke-width: 2.5; opacity: 1; }
+.analysis-cursor { stroke: var(--analysis-ink); stroke-width: 1; shape-rendering: crispEdges; }
+.analysis-hover { stroke: #b0b0b0; stroke-width: 1; shape-rendering: crispEdges; }
+.analysis-dot, .analysis-mark { stroke: #ffffff; stroke-width: 2; }
+.analysis-mark-inaccuracy { fill: var(--grade-inaccuracy); }
+.analysis-mark-mistake { fill: var(--grade-mistake); }
+.analysis-mark-blunder { fill: var(--grade-blunder); }
+.analysis-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 0.82rem; }
+.analysis-legend-title { color: var(--analysis-muted); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.analysis-key { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.analysis-key b { font-variant-numeric: tabular-nums; }
+.analysis-key-viewing .analysis-name { font-weight: 700; text-decoration: underline; }
+.analysis-swatch { width: 14px; height: 3px; border-radius: 2px; background: var(--player); }
+
+/* grades: a round icon with the classic annotation sign, always next to the name of the grade */
+.replay {
+  --grade-brilliant: #0f9e9a; --grade-great: #1f84c6; --grade-best: #2b9348; --grade-good: #5d8f3c; --grade-inaccuracy: #efb100;
+  --grade-mistake: #e06a1b; --grade-blunder: #d1342b; --grade-forced: #8a929b;
+}
+.grade-icon {
+  display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%;
+  font: 800 0.72rem/1 var(--font, system-ui); letter-spacing: -0.04em; color: #ffffff; background: var(--grade-best);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+}
+.grade-icon-small { width: 18px; height: 18px; font-size: 0.62rem; vertical-align: -4px; }
+.grade-icon-large { width: 38px; height: 38px; font-size: 1.05rem; }
+.grade-icon.grade-brilliant { background: var(--grade-brilliant); }
+.grade-icon.grade-great { background: var(--grade-great); }
+.grade-icon.grade-best { background: var(--grade-best); }
+.grade-icon.grade-good { background: var(--grade-good); }
+.grade-icon.grade-inaccuracy { background: var(--grade-inaccuracy); color: #2b1f00; }
+.grade-icon.grade-mistake { background: var(--grade-mistake); }
+.grade-icon.grade-blunder { background: var(--grade-blunder); }
+.grade-icon.grade-forced { background: var(--grade-forced); }
+.grade-icon-space { width: 18px; }
+
+/* on the table: the grade of the move on screen, on the top right corner of the card that was
+   played (or of the seat, for moves without a card) */
+.grade-badge {
+  position: absolute; z-index: 3; width: 28px; height: 28px; font-size: 0.8rem; pointer-events: none;
+  border: 2px solid #ffffff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  animation: grade-pop 0.22s ease-out;
+}
+.card-grade { left: calc(4px + var(--card-w) - 16px); top: -8px; }
+.card-grade-top { left: calc(14px + var(--card-w) - 12px); top: 8px; }
+.seat-grade { top: -10px; left: -10px; }
+@keyframes grade-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .grade-badge { animation: none; } }
+
+/* the coach card */
+.review-coach { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: #f6f7f8; flex: none; }
+.review-coach-head { display: flex; align-items: center; gap: 10px; }
+.review-coach-title { line-height: 1.3; }
+.review-coach-title span { color: var(--analysis-muted); }
+.review-coach-chance, .review-coach-better, .review-coach-weights { font-size: 0.86rem; line-height: 1.35; }
+.review-coach-weights { color: var(--muted); }
+.review-coach-chance b { font-variant-numeric: tabular-nums; }
+.review-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+.review-nav .btn { flex: 1 1 0; white-space: nowrap; }
+
+/* the accuracy of every player */
+.review-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; flex: none; }
+.review-player {
+  display: grid; justify-items: center; gap: 0; padding: 6px 4px 5px; min-width: 0; cursor: pointer;
+  font: inherit; color: var(--analysis-ink); background: #f6f7f8; border: 0; border-top: 4px solid var(--player); border-radius: 8px;
+}
+.review-player:hover { background: #eef0f2; }
+.review-player-viewing { box-shadow: inset 0 0 0 2px var(--analysis-ink); }
+.review-player-name { font-size: 0.8rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-accuracy { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.review-player-sub { font-size: 0.68rem; color: var(--analysis-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.review-luck { font-size: 0.72rem; color: var(--analysis-muted); font-variant-numeric: tabular-nums; }
+
+/* the move list */
+/* positioned: the hidden labels (.sr-only) of the rows stay inside the scrolling list */
+.review-moves { position: relative; list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; overscroll-behavior: contain; border-top: 1px solid var(--analysis-line); border-bottom: 1px solid var(--analysis-line); }
+.review-round { padding: 6px 6px 2px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--analysis-muted); }
+.review-move {
+  display: grid; grid-template-columns: 30px 10px minmax(0, 76px) minmax(0, 1fr) 18px; align-items: center; gap: 6px;
+  width: 100%; padding: 3px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--analysis-ink);
+  font: inherit; font-size: 0.84rem; text-align: left; cursor: pointer;
+}
+.review-move:hover { background: #f1f3f5; }
+.review-move-current .review-move { background: #e3edf9; font-weight: 700; }
+.review-move-n { color: var(--analysis-muted); font-variant-numeric: tabular-nums; text-align: right; font-size: 0.75rem; }
+.review-move-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--player); }
+.review-move-who, .review-move-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-move-who { color: var(--analysis-muted); }
+
+/* how many moves of each grade */
+.review-counts table { width: 100%; border-collapse: collapse; font-size: 0.76rem; line-height: 1.2; }
+.review-counts th, .review-counts td { padding: 1px 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.review-counts thead th { font-size: 0.72rem; border-bottom: 3px solid var(--player); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70px; }
+.review-counts tbody th { text-align: left; font-weight: 600; white-space: nowrap; }
+.review-counts .review-counts-viewing { font-weight: 800; }
+.review-counts .review-zero { color: #b8b8b8; }
+
+/* narrow screens: the accuracy, the move list and the counts are a sheet */
+.review-more { display: none; }
+.review-more.review-sheet-open {
+  display: flex; flex-direction: column; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+  height: min(78dvh, 640px); padding: 12px 14px max(12px, env(safe-area-inset-bottom));
+  background: #ffffff; color: var(--analysis-ink); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.3);
+}
+.review-sheet-open .review-moves { flex: 1; }
+.review-sheet-head { display: flex; align-items: center; justify-content: space-between; }
+
+/* wide screens: the review is a column next to the table, as high as the game */
+@media (min-width: 1100px) {
+  .replay.with-analysis {
+    max-width: 1480px; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 18px;
+    grid-template-rows: auto auto auto 1fr auto auto auto;
+  }
+  .replay.with-analysis > * { grid-column: 1; }
+  .replay.with-analysis > .analysis {
+    grid-column: 2; grid-row: 1 / -1; contain: size; min-height: 560px; overflow: hidden; padding: 12px 14px; gap: 8px;
+  }
+  .review-top:not(.review-top-busy) { display: flex; }
+  .review-title-wide { display: block; }
+  .review-open, .review-sheet-head { display: none; }
+  .review-coach-title b { display: block; font-size: 1.05rem; }
+  .review-more, .review-more.review-sheet-open { display: contents; }
+  .analysis > .review-top { order: 0; }
+  .review-players { order: 1; }
+  .review-meter { order: 2; }
+  .analysis-legend { order: 3; }
+  .analysis-plot { order: 4; height: 110px; }
+  .review-coach { order: 5; }
+  .review-moves { order: 6; flex: 1; min-height: 150px; }
+  .review-counts { order: 7; flex: none; }
+}
+
 /* recent games on the Play tab */
 .recent-games { margin-top: 16px; }
 .recent-games summary { cursor: pointer; font-weight: 700; }
@@ -980,12 +1157,17 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .topbar .btn { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; }
 
   /* all seats in one line without scrolling: small avatars, the card count, the role by border and icon */
-  .game .opponents { overflow: visible; gap: 1px; padding: 8px 0 0; }
+  .game .opponents { overflow: visible; gap: 1px; padding: 8px 6px 0 0; align-items: stretch; } /* right: room for the last role icon */
+  .game .opponents > .turn-arrow { align-self: center; }
   .game .opponents > :first-child, .game .opponents > :last-child { margin: 0; }
-  .game .opponents .seat { flex: 1 1 0; min-width: 0; max-width: 88px; padding: 3px 1px; gap: 0; border-width: 1.5px; }
+  .game .opponents .seat { flex: 1 1 0; min-width: 0; max-width: 88px; padding: 3px 1px; gap: 0; border-width: 1.5px; align-content: center; }
   .game .seat-avatar .avatar { width: 26px; height: 26px; }
   .game .role-icon { width: 15px; height: 15px; right: -6px; bottom: -4px; padding: 2px; }
-  .game .seat-name { font-size: 0.72rem; line-height: 1.2; }
+  /* up to two lines, so that "Bot Ivan" in a narrow seat reads "Bot / Ivan" and not "Bo…" */
+  .game .seat-name {
+    font-size: 0.72rem; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; text-align: center;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  }
   .game .seat-info { font-size: 0.72rem; line-height: 1.1; }
   .game .seat-role, .game .seat-cards-word { display: none; }
   .game .seat-cards::before {
@@ -1006,6 +1188,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .slots { gap: 4px 6px; flex: none; align-content: center; }
   .game .slot { width: calc(var(--card-w) + 12px); height: calc(var(--card-w) * 1.45 + 14px); }
   .game .slot .card-top { left: 10px; top: 12px; }
+  .player-row { gap: 8px; padding: 6px 10px; }
+  .player-row > .tag { font-size: 0.66rem; padding: 2px 7px; }
+  .grade-badge { width: 22px; height: 22px; font-size: 0.66rem; }
+  .card-grade { left: calc(4px + var(--card-w) - 13px); top: -7px; }
+  .card-grade-top { left: calc(10px + var(--card-w) - 10px); top: 2px; }
+  .seat-grade { top: -8px; left: -8px; }
 
   /* my row: role, sort and the action buttons in one line, the chat below; my name is in the seat row */
   .game .me { gap: 6px; }
@@ -1020,6 +1208,25 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
   .game .hint { display: none; }
+  /* with the analysis: one row more, and smaller cards so that everything still fits */
+  /* on short screens the review and the table do not both fit: the screen scrolls, the table keeps its size */
+  .replay.with-analysis {
+    grid-template-rows: auto auto auto auto minmax(min-content, 1fr) auto auto;
+    --card-w: clamp(34px, min(15vw, calc((100dvh - 560px) / 5.9)), 64px);
+    overflow-y: auto;
+  }
+  .replay.with-analysis .table { min-height: min-content; }
+  .analysis { padding: 4px 8px; gap: 3px; }
+  .analysis-plot { height: 56px; }
+  .review-meter { height: 6px; }
+  .analysis-legend { font-size: 0.72rem; gap: 0 8px; }
+  .analysis-legend-title { display: none; }
+  .review-coach { padding: 4px 8px; gap: 2px; }
+  .review-coach-head { gap: 6px; }
+  .review-coach-head .grade-icon-large { width: 26px; height: 26px; font-size: 0.78rem; }
+  .review-coach-title { font-size: 0.8rem; }
+  .review-coach-chance, .review-coach-better, .review-coach-weights { font-size: 0.72rem; }
+  .review-nav .btn { min-height: 28px; padding: 2px 6px; font-size: 0.72rem; }
   .game .hand { padding: 14px 4px 0; min-height: calc(var(--card-w) * 1.45 + 14px); }
   .game .hand-card.selected { transform: translateY(-12px); }
 
@@ -1028,4 +1235,87 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .toast { padding: 6px 12px; font-size: 0.85rem; }
   .bubble { max-width: 66vw; font-size: 0.92rem; padding: 4px 10px 5px; border-width: 2px; }
   .bubble-name { display: block; font-size: 0.68rem; font-weight: 700; color: #5a6875; line-height: 1.2; }
+}
+
+/* ---------- bot arena (arena-tab.js) ---------- */
+.arena-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.arena-table th, .arena-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--line); }
+.arena-table th { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
+.arena-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.arena-example td { color: var(--muted); }
+.arena-board > p, .arena-mine > p, .arena-test > p { margin: 4px 0; }
+.arena-bot { display: grid; gap: 2px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); margin-bottom: 6px; }
+.arena-bot p { margin: 0; }
+.arena-bot-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.arena-bot-head .btn { margin-left: auto; }
+.arena-editor { display: grid; gap: 8px; }
+.arena-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.arena-row input { flex: 1 1 160px; }
+.arena-code {
+  width: 100%; min-height: 260px; resize: vertical; box-sizing: border-box;
+  font: 0.82rem/1.45 var(--font-mono); tab-size: 2; white-space: pre; overflow: auto;
+  padding: 8px 10px; border: 1.5px solid var(--input-line); border-radius: var(--radius-sm);
+  background: var(--input-bg); color: var(--text);
+}
+.arena-code:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.arena-pre {
+  margin: 4px 0; padding: 6px 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  font: 0.75rem/1.4 var(--font-mono); background: var(--sunk); border-radius: var(--radius-sm);
+}
+.arena-docs summary, .arena-bot summary { cursor: pointer; font-weight: 700; }
+.arena-docs p { margin: 6px 0; }
+@media (max-width: 720px) {
+  .arena-code { font-size: 16px; } /* iOS zooms into smaller text fields */
+  .arena-table { font-size: 0.8rem; }
+}
+
+/* ---------- friends online (presence.js) ---------- */
+.presence { display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+.presence-dot { width: 9px; height: 9px; border-radius: 50%; background: #2fb35a; box-shadow: 0 0 0 2px var(--surface, #fff); flex: none; }
+.presence-playing .presence-dot { background: #f0a020; }   /* busy: in a game */
+.presence-watching .presence-dot { background: #6aa6e8; }  /* watching a game: free from the next one on */
+.tag-playing { background: #f0a020; color: #1a1a1a; }
+.friend-list { display: flex; flex-direction: column; gap: 8px; }
+.friend-list .friend-online { order: -1; }                  /* online friends first */
+.friends-online { margin: 16px 0 20px; }                    /* above the invite code */
+.friends-online .open-room-text { display: grid; gap: 1px; }
+.friends-online .name-link { font-weight: 700; }
+.friend-invites .presence { margin-left: auto; margin-right: 8px; }
+
+/* ---------- bots and the room mode in the lobby ---------- */
+.room-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 4px; }
+.room-edit:empty { display: none; }
+.tag-bot { background: #2f3640; color: #ffffff; }
+
+/* ---------- watching a game / out of cards: everybody's hand ---------- */
+.open-hands { display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; }
+.open-hand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.open-hand-name { flex: 0 0 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.open-hand-cards { display: flex; flex-wrap: wrap; row-gap: 4px; min-width: 0; padding-left: 16px; }
+.open-hand-cards .card-img { width: 40px; margin-left: -16px; box-shadow: -1px 0 2px rgba(0, 0, 0, 0.25); }
+.watching-note { margin: 0; text-align: center; }
+@media (max-width: 720px) {
+  .open-hands { max-height: 28dvh; }
+  .open-hand-name { flex-basis: 56px; font-size: 0.72rem; }
+  .open-hand-cards { padding-left: 14px; }
+  .open-hand-cards .card-img { width: 30px; margin-left: -14px; }
+}
+.show-cards.is-on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+@media (max-width: 720px) {
+  .me-info .show-cards { font-size: 0.72rem; padding: 4px 8px; }
+}
+
+/* ---------- bot arena: help sheet and the C++ / JavaScript note ---------- */
+.link-button { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.arena-steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; line-height: 1.4; }
+.arena-help h3 { margin: 6px 0 0; font-size: 1.05rem; }
+.arena-help ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.arena-help p { line-height: 1.4; }
+.arena-help code, .arena-js-note code { font-size: 0.85em; }
+.arena-js-note { margin: 0; }
+.arena .tab-head .btn { margin-top: 8px; }
+
+/* very narrow phones with 8 players: smaller avatars, so that all seats fit */
+@media (max-width: 340px) {
+  .game .seat-avatar .avatar { width: 22px; height: 22px; }
 }

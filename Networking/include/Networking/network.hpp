@@ -58,13 +58,14 @@ namespace Network {
         uint reconnect_grace_seconds = 90;          // how long a dropped session can be resumed
         uint max_connections = 512;                 // total simultaneous sockets
         uint max_connections_per_ip = 32;           // simultaneous sockets per ip
-        size_t max_message_bytes = 16 * 1024;       // largest accepted websocket message
+        size_t max_message_bytes = 160 * 1024;      // largest accepted websocket message (a bot upload: 64 KB of code, escaped)
         double messages_per_second = 15;            // sustained message rate per socket
         double message_burst = 40;                  // burst size of the rate limiter
         bool debug_log = false;                     // log every message (never enable in production)
         std::vector<std::string> extra_connect_src; // origins the web client may fetch from (CSP connect-src)
         std::string client_config_json;             // served as /config.json (public settings for the web client)
         std::string replay_dir;                     // game recordings, served as /replays/<32 hex>.json; empty = none
+        std::string arena_dir;                      // bot arena results, leaderboard.json served as /arena/leaderboard.json
     };
 
     void openSocket(const ServerConfig& config);
@@ -73,6 +74,10 @@ namespace Network {
     std::unique_ptr<Message> reciveMessage(ClientID &id); // blocks until a message arrives
     void injectMessage(ClientID id, std::unique_ptr<Message> message); // queue a server internal event (thread safe)
     void closeClient(ClientID id); // ends the session immediately (no RemoteDisconnectEvent is generated)
+    // server bots try moves on the real game: the messages of a try are held back and only sent if it
+    // was a real move (no "illegal move" popups for the players, no updates of a move that did not happen)
+    void holdMessages();                // from now on sendMessage only collects (on this thread)
+    void releaseMessages(bool deliver); // sends what was collected (deliver) or drops it
     #endif
 
     //CLIENT USE (legacy desktop client)

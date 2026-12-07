@@ -52,9 +52,11 @@ namespace Replays {
         /**
          * @brief Writes the recording of the finished game.
          * @param durak the durak, 0 for a draw
+         * @param id the replay id to use (32 hex characters): a ranked game uses its game_ref, so that
+         *           the Durak Ranked game history can link to it; "" for a new random id
          * @return the replay id, or "" if nothing was written
          */
-        std::string finish(ClientID durak);
+        std::string finish(ClientID durak, const std::string& id = "");
 
         /** @brief Forgets the game without writing it (it was cancelled). */
         void discard();

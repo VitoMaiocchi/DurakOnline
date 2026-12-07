@@ -1,16 +1,19 @@
 import { Connection } from './connection.js';
 import {
-  MessageType, GameState, ClientAction, SLOT_COUNT,
+  MessageType, GameState, ClientAction, RoomEdit, SLOT_COUNT,
   cardImage, trumpImage, cardLabel, suitLabel, cardSuit, cardRank,
   outgoing, numberKeyedMap,
 } from './protocol.js';
 import {
-  themes, readTheme, applyTheme, saveTheme, loadThemes, onThemeChange, themeAsset, t, cardSets, readCardSet, saveCardSet,
+  readTheme, applyTheme, loadThemes, onThemeChange, themeAsset, t,
 } from './theme.js';
+import { installSettingsButton, settingsButton } from './settings.js';
 import { markScreen } from './screen-marks.js';
 import { h } from './dom.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId } from './replay.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
+import { arenaTab, receiveBotList } from './arena-tab.js';
+import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
 import {
   loadAccountConfig, accountsAvailable, signupUrl, hasStoredSession,
   signIn, signOut, freshAccessToken, forgetSession,
@@ -48,6 +51,10 @@ const state = {
   doneMarks: new Map(),
   players: new Map(),        // id -> name
   accounts: new Set(),       // ids of players signed in with a Durak Ranked account
+  bots: new Set(),           // ids of players that are bots of the server
+  watchers: new Set(),       // joined during the running game: they watch it and play the next one
+  openHands: new Map(),      // id -> cards: every hand, only sent to watchers and players who are out
+  shownHands: new Set(),     // ranked: players who show their hand to watchers (casual: everybody does)
   ready: new Set(),
   offline: new Set(),
   durak: 0,
@@ -138,11 +145,15 @@ const connection = new Connection({
 function send(text) {
   if (!connection.send(text)) toast('Not connected right now, please wait a moment.');
 }
+initPresence((text) => connection.send(text));
+onPresence(() => render());
+const forgetFriends = () => { state.friends = { list: null, loading: false, error: '', invited: new Map() }; };
+onFriendsChanged(() => { forgetFriends(); render(); }); // loaded again with the new names
 
 function resetToLogin() {
   Object.assign(state, {
     screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, openRoom: false, players: new Map(), ready: new Set(),
-    offline: new Set(), durak: 0, durakName: '', accounts: new Set(), lastReplay: '',
+    offline: new Set(), durak: 0, durakName: '', accounts: new Set(), bots: new Set(), watchers: new Set(), openHands: new Map(), shownHands: new Set(), lastReplay: '',
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
     chatLog: [],
@@ -321,7 +332,14 @@ function handleMessage({ message_type: type, content: c }) {
         if (c.error.includes('no longer valid')) forgetSession();
       }
       if (!state.account.signedIn) autoSignIn();
+      // friends online: tell the server who our friends are (or that nobody is shown any more)
+      if (state.account.signedIn) shareFriends();
+      else { clearPresence(); forgetFriends(); }
       break;
+
+    case MessageType.PRESENCE_UPDATE:
+      receivePresence(c); // listeners redraw (see onPresence below)
+      return;
 
     case MessageType.GAME_STATE_UPDATE: {
       const screens = {
@@ -366,6 +384,9 @@ function handleMessage({ message_type: type, content: c }) {
       state.durak = c.durak ?? 0;
       state.durakName = typeof c.durak_name === 'string' ? c.durak_name : '';
       state.accounts = new Set(Array.isArray(c.accounts) ? c.accounts : []);
+      state.bots = new Set(Array.isArray(c.bots) ? c.bots : []);
+      state.watchers = new Set(Array.isArray(c.watchers) ? c.watchers : []);
+      state.shownHands = new Set(Array.isArray(c.shown_hands) ? c.shown_hands : []);
       break;
 
     case MessageType.READY_UPDATE:
@@ -383,6 +404,9 @@ function handleMessage({ message_type: type, content: c }) {
       state.trumpCard = c.trump_card ?? 0;
       state.trumpSuit = c.trump_suit ?? 0;
       state.cardCounts = numberKeyedMap(c.opponent_cards);
+      state.openHands = new Map(Object.entries(c.hands && typeof c.hands === 'object' ? c.hands : {})
+        .filter(([id, cards]) => /^\d+$/.test(id) && Array.isArray(cards))
+        .map(([id, cards]) => [Number(id), cards.filter((card) => Number.isInteger(card))]));
       // drop selected cards that are no longer in the hand
       state.selected = new Set([...state.selected].filter((card) => state.hand.includes(card)));
       break;
@@ -396,6 +420,10 @@ function handleMessage({ message_type: type, content: c }) {
     case MessageType.INVITE_NOTIFY:
       receiveInvite(c);
       return; // renders itself once the friendship is checked
+
+    case MessageType.BOT_LIST_UPDATE:
+      receiveBotList(c);
+      return; // the Bots tab draws itself
 
     case MessageType.AVAILABLE_ACTION_UPDATE:
       state.actions = { ok: !!c.ok, pick_up: !!c.pick_up, pass_on: !!c.pass_on };
@@ -458,6 +486,13 @@ function inviteCards() {
       }, 'Not now'))));
 }
 
+// a friend's status: a green dot and "online", "in a room", "watching a game" or "playing" (nothing when offline)
+function presenceTag(userId) {
+  const status = presenceOf(userId);
+  if (!status) return null;
+  return h('span', { class: `presence presence-${status}` }, h('span', { class: 'presence-dot', 'aria-hidden': 'true' }), PRESENCE_TEXT[status]);
+}
+
 // lobby: your friends with an Invite button
 const INVITE_AGAIN_MS = 30 * 1000;
 
@@ -487,7 +522,9 @@ function lobbyFriends() {
   } else {
     const inRoom = new Set(state.players.values());
     const now = Date.now();
-    content = h('ul', { class: 'player-list friend-invites' }, friends.list.map((friend) => {
+    const order = { playing: 1, watching: 1, room: 1, online: 0 };
+    const sorted = [...friends.list].sort((a, b) => (order[presenceOf(a.id)] ?? 2) - (order[presenceOf(b.id)] ?? 2));
+    content = h('ul', { class: 'player-list friend-invites' }, sorted.map((friend) => {
       const here = inRoom.has(friend.name); // signed-in players play under their Durak Ranked username
       const invitedAt = friends.invited.get(friend.id) ?? 0;
       const justInvited = now - invitedAt < INVITE_AGAIN_MS;
@@ -496,6 +533,7 @@ function lobbyFriends() {
         h('span', { class: 'player-name' },
           h('button', { type: 'button', class: 'name-link', onclick: () => openPlayerSheet(friend.id, friend.name, { toast }) },
             friend.name)),
+        here ? null : presenceTag(friend.id),
         here
           ? h('span', { class: 'tag tag-ok' }, 'in the room')
           : h('button', {
@@ -527,57 +565,6 @@ function toast(text) {
   while (box.children.length > (PHONE.matches ? 2 : 4)) box.firstChild.remove();
   setTimeout(() => item.classList.add('toast-out'), 3200);
   setTimeout(() => item.remove(), 3600);
-}
-
-// theme picker (per device). Buttons with role=radio, so it works with the keyboard and screen readers.
-function themePicker() {
-  const current = readTheme();
-  const options = themes().map((theme) => h('button', {
-    type: 'button',
-    role: 'radio',
-    class: 'theme-option',
-    'aria-checked': theme.id === current ? 'true' : 'false',
-    title: theme.description,
-    'data-theme-id': theme.id,
-    onclick: () => {
-      saveTheme(theme.id);
-      for (const option of options) {
-        option.setAttribute('aria-checked', option.dataset.themeId === theme.id ? 'true' : 'false');
-      }
-    },
-  }, swatch(theme), theme.name));
-  return h('fieldset', { class: 'theme-picker' },
-    h('legend', {}, 'Design'),
-    h('div', { class: 'theme-options', role: 'radiogroup', 'aria-label': 'Design' }, options),
-    fillCardSets(h('div', { class: 'card-set-picker' })));
-}
-
-// "Cards: Portraits / Wanted posters" for a design with several card sets (web/js/theme.js)
-function fillCardSets(row) {
-  const sets = cardSets();
-  row.hidden = sets.length < 2;
-  if (row.hidden) {
-    row.replaceChildren();
-    return row;
-  }
-  const current = readCardSet();
-  row.replaceChildren(
-    h('span', { class: 'card-set-label', id: 'card-set-label' }, 'Cards'),
-    h('div', { class: 'chips', role: 'radiogroup', 'aria-labelledby': 'card-set-label' }, sets.map((set) => h('button', {
-      type: 'button',
-      role: 'radio',
-      class: 'chip',
-      'aria-pressed': set.id === current ? 'true' : 'false',
-      'aria-checked': set.id === current ? 'true' : 'false',
-      onclick: () => saveCardSet(set.id),
-    }, set.name))));
-  return row;
-}
-
-function swatch(theme) {
-  const el = h('span', { class: `swatch swatch-${theme.id}`, 'aria-hidden': 'true' });
-  if (theme.swatch) el.style.setProperty('--swatch', `linear-gradient(135deg, ${theme.swatch[0]} 50%, ${theme.swatch[1]} 50%)`);
-  return el;
 }
 
 function logo() {
@@ -955,6 +942,39 @@ function buildLogin() {
     openCheckbox,
     h('span', {}, h('strong', {}, 'Open room'), h('span', { class: 'muted small' }, ' anyone can find it below and join')));
 
+  // friends online (signed in only): who has Durak Online open right now
+  const friendsOnlineList = h('div', { class: 'open-rooms-list' });
+  const friendsOnlineSection = h('section', { class: 'open-rooms friends-online', 'aria-label': 'Friends online', hidden: true },
+    h('h2', { class: 'open-rooms-title' }, 'Friends online'),
+    friendsOnlineList);
+  let shownFriendsKey = '';
+  function updateFriendsOnline() {
+    const signedIn = state.account.available && state.account.signedIn;
+    const friends = state.friends;
+    if (signedIn && !friends.list && !friends.loading && !friends.error) loadLobbyFriends();
+    const online = signedIn && friends.list ? friends.list.filter((f) => presenceOf(f.id)) : [];
+    friendsOnlineSection.hidden = !signedIn;
+    const key = JSON.stringify([signedIn, friends.list === null, online.map((f) => [f.id, presenceOf(f.id)])]);
+    if (key === shownFriendsKey) return;
+    shownFriendsKey = key;
+    if (!signedIn) return;
+    if (!friends.list) {
+      friendsOnlineList.replaceChildren(h('p', { class: 'muted small' }, 'Looking for your friends…'));
+      return;
+    }
+    if (!online.length) {
+      friendsOnlineList.replaceChildren(h('p', { class: 'muted small' },
+        friends.list.length ? 'None of your friends is online right now.' : 'No Durak Ranked friends yet. Add them in the Friends tab.'));
+      return;
+    }
+    friendsOnlineList.replaceChildren(...online.map((friend) => h('div', { class: 'open-room' },
+      avatar(friend.name, 'avatar-small'),
+      h('div', { class: 'open-room-text' },
+        h('div', { class: 'open-room-name' },
+          h('button', { type: 'button', class: 'name-link', onclick: () => openPlayerSheet(friend.id, friend.name, { toast }) }, friend.name)),
+        presenceTag(friend.id)))));
+  }
+
   const openRoomsList = h('div', { class: 'open-rooms-list' });
   const openRoomsSection = h('section', { class: 'open-rooms', 'aria-label': 'Open rooms' },
     h('h2', { class: 'open-rooms-title' }, 'Open rooms'),
@@ -985,16 +1005,18 @@ function buildLogin() {
         avatar(host, 'avatar-small'),
         h('div', { class: 'open-room-text' },
           h('div', { class: 'open-room-name' }, `${host}'s room `,
-            h('span', { class: room.ranked ? 'tag tag-ranked' : 'tag' }, room.ranked ? 'Ranked' : 'Casual')),
+            h('span', { class: room.ranked ? 'tag tag-ranked' : 'tag' }, room.ranked ? 'Ranked' : 'Casual'),
+            room.playing === true ? h('span', { class: 'tag tag-playing' }, 'Playing') : null),
           h('div', { class: 'muted small open-room-players' },
             `${room.players.length}/${state.maxPlayers} players · ${room.players.join(', ')}`)),
         h('button', {
           type: 'button',
           class: 'btn btn-secondary btn-small',
           disabled: disabled || guestBlocked,
-          title: guestBlocked ? 'Ranked room: sign in with Durak Ranked to join' : null,
+          title: guestBlocked ? 'Ranked room: sign in with Durak Ranked to join'
+            : room.playing === true ? 'Watch the game, then play the next one' : null,
           onclick: () => submit(room.code),
-        }, guestBlocked ? 'Sign in' : 'Join'));
+        }, guestBlocked ? 'Sign in' : room.playing === true ? 'Watch' : 'Join'));
     }));
   }
 
@@ -1130,6 +1152,7 @@ function buildLogin() {
   const root = h('div', { class: 'tab-play' },
       h('p', { class: 'tagline' }, 'Play Durak with your friends, wherever they are.'),
       accountSection,
+      friendsOnlineSection,
       form,
       openRoomsSection,
       recentGamesSection(),
@@ -1140,8 +1163,7 @@ function buildLogin() {
           h('li', {}, 'Select cards in your hand, then click a spot on the table to play them.'),
           h('li', {}, 'Defend by clicking the attacking card you want to beat.'),
           h('li', {}, 'There is no winner, only one loser: the Durak.'),
-          h('li', {}, 'Ranked rooms are for Durak Ranked accounts. Guests can always play casual rooms.'))),
-      themePicker());
+          h('li', {}, 'Ranked rooms are for Durak Ranked accounts. Guests can always play casual rooms.'))));
 
   return {
     root,
@@ -1176,18 +1198,20 @@ function buildLogin() {
       createButton.textContent = !signedIn ? 'Create new room'
         : (rankedCheckbox.checked ? 'Create ranked room' : 'Create casual room');
       updateOpenRooms();
+      updateFriendsOnline();
     },
   };
 }
 
 // Home screen: Play (create / join a room) and the Durak Ranked tabs. The tabs are only shown when
 // this server has Durak Ranked accounts switched on; their pages need a signed-in player.
-const TABS = [ // the order of Durak Ranked: Home, History, Rankings, Friends, Profile
+const TABS = [ // the order of Durak Ranked: Home, History, Rankings, Friends, Profile; then the bot arena (only here)
   { id: 'play', label: 'Play' },
   { id: 'history', label: 'History', build: historyTab, signedOut: 'your game history' },
   { id: 'rankings', label: 'Rankings', build: rankingsTab, signedOut: 'the rankings' },
   { id: 'friends', label: 'Friends', build: friendsTab, signedOut: 'your friends' },
   { id: 'profile', label: 'Profile', build: profileTab, signedOut: 'your ratings and rating chart' },
+  { id: 'bots', label: 'Bots', build: arenaTab, signedOut: 'the bot arena' },
 ];
 
 function buildHome() {
@@ -1268,8 +1292,13 @@ function buildHome() {
       const signedIn = state.account.signedIn;
       if (state.tab !== shownTab || (state.tab !== 'play' && signedIn !== shownSignedIn)) {
         const tab = TABS.find((t) => t.id === state.tab);
+        // on narrow phones the tab bar scrolls sideways: keep the open tab in view (only the bar moves)
+        const bar = tabBar.getBoundingClientRect();
+        const box = buttons[TABS.indexOf(tab)].getBoundingClientRect();
+        if (box.right > bar.right) tabBar.scrollLeft += box.right - bar.right + 4;
+        else if (box.left < bar.left) tabBar.scrollLeft -= bar.left - box.left + 4;
         if (tab.id === 'play') content.replaceChildren(loginView.root);
-        else content.replaceChildren(signedIn ? tab.build({ toast }) : signedOutPage(tab));
+        else content.replaceChildren(signedIn ? tab.build({ toast, send, openReplay: (id) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0) }) : signedOutPage(tab));
         shownTab = state.tab;
         shownSignedIn = signedIn;
       }
@@ -1316,20 +1345,53 @@ function buildLobby() {
   const count = state.players.size;
   const everyoneReady = count > 0 && [...state.players.keys()].every((id) => state.ready.has(id));
 
-  const list = h('ul', { class: 'player-list' },
+  const list = h('ul', { class: 'player-list lobby-players' },
     [...state.players].map(([id, name]) => h('li', { class: 'player-row', 'data-player': id },
       avatar(name),
       h('span', { class: 'player-name' }, name, id === me ? h('span', { class: 'muted' }, ' (you)') : null),
-      state.account.available
+      state.bots.has(id) ? h('span', { class: 'tag tag-bot', title: 'A bot of the server' }, 'bot')
+        : state.account.available
         ? (state.accounts.has(id)
           ? h('span', { class: 'tag tag-account', title: 'Signed in with a Durak Ranked account' }, '✓ account')
           : h('span', { class: 'tag', title: 'Not signed in' }, 'guest'))
         : null,
       state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null,
-      h('span', { class: state.ready.has(id) ? 'tag tag-ok' : 'tag' }, state.ready.has(id) ? 'ready' : 'not ready'))));
+      h('span', { class: state.ready.has(id) ? 'tag tag-ok' : 'tag' }, state.ready.has(id) ? 'ready' : 'not ready'),
+      state.bots.has(id)
+        ? h('button', {
+          type: 'button', class: 'btn btn-ghost btn-small', title: `Remove ${name} from the room`,
+          onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_BOT, id)),
+        }, 'Remove')
+        : null)));
+
+  // the room: bots (casual only) and switching between casual and ranked
+  const full = count >= state.maxPlayers;
+  const everyoneSignedIn = [...state.players.keys()].every((id) => state.accounts.has(id));
+  const roomButtons = h('div', { class: 'room-edit' },
+    !state.rankedRoom
+      ? h('button', {
+        type: 'button', class: 'btn btn-secondary btn-small', disabled: full,
+        title: full ? 'The room is full' : 'A bot of the server takes a free seat',
+        onclick: () => send(outgoing.roomEdit(RoomEdit.ADD_BOT)),
+      }, '+ Add bot')
+      : null,
+    state.rankedRoom
+      ? h('button', {
+        type: 'button', class: 'btn btn-ghost btn-small',
+        title: 'Casual games do not count for the rating; guests and bots can join',
+        onclick: () => send(outgoing.roomEdit(RoomEdit.CASUAL)),
+      }, 'Switch to casual')
+      : (state.account.available && everyoneSignedIn && state.bots.size === 0
+        ? h('button', {
+          type: 'button', class: 'btn btn-ghost btn-small', title: 'Ranked games count for the Durak Ranked rating',
+          onclick: () => send(outgoing.roomEdit(RoomEdit.RANKED)),
+        }, 'Switch to ranked')
+        : null),
+    showCardsToggle(),
+    state.rankedRoom ? h('span', { class: 'muted small' }, 'Bots can play in casual rooms.') : null);
 
   let hint;
-  if (count < 3) hint = `Waiting for players: ${count} of at least 3.`;
+  if (count < 3) hint = `Waiting for players: ${count} of at least 3.${state.rankedRoom ? '' : ' Or add a bot.'}`;
   else if (!everyoneReady) hint = 'The game starts as soon as everyone is ready.';
   else hint = 'Starting…';
 
@@ -1345,6 +1407,7 @@ function buildLobby() {
           h('button', { type: 'button', class: 'btn btn-secondary', onclick: copyInvite }, 'Copy invite link'),
           leaveButton())),
       list,
+      roomButtons,
       chatBox(),
       h('p', { class: 'muted' }, hint),
       lobbyFriends(),
@@ -1354,8 +1417,7 @@ function buildLobby() {
         class: 'btn btn-primary btn-large',
         disabled: iAmReady,
         onclick: () => send(outgoing.action(ClientAction.READY)),
-      }, iAmReady ? t('readyDone', 'Ready ✓') : t('ready', "I'm ready")),
-      themePicker()));
+      }, iAmReady ? t('readyDone', 'Ready ✓') : t('ready', "I'm ready"))));
 }
 
 function roleOf(id) {
@@ -1370,6 +1432,9 @@ function myStatusText() {
   if (state.gameEnding) {
     if (state.gameEnding === 'durak') return 'Game over: you are the Durak!';
     return state.durakName ? `Game over: ${state.durakName} is the Durak!` : 'Game over: nobody is the Durak!';
+  }
+  if (state.watchers.has(me)) {
+    return `Watching: ${state.attackers.map(nameOf).join(' & ') || '…'} vs ${nameOf(state.defender)}`;
   }
   if (state.hand.length === 0 && state.drawPile === 0) return 'You are out of cards. You are safe!';
   const role = roleOf(me);
@@ -1431,10 +1496,37 @@ function seat(id, name, isMe = false) {
     state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null);
 }
 
-function sortedHand() {
+// ranked: whether watchers (and players who are out) see my cards. Hidden by default, because a
+// watcher could tell a player what the others hold; in casual rooms everybody's cards are shown.
+function showCardsToggle() {
+  if (!state.rankedRoom) return null;
+  const shown = state.shownHands.has(state.myId);
+  return h('button', {
+    type: 'button',
+    class: `btn btn-ghost btn-small show-cards${shown ? ' is-on' : ''}`,
+    'aria-pressed': shown ? 'true' : 'false',
+    title: shown ? 'People watching (and players who are out) see your cards. Click to hide them.'
+      : 'People watching do not see your cards. Click to show them.',
+    onclick: () => send(outgoing.roomEdit(shown ? RoomEdit.HIDE_CARDS : RoomEdit.SHOW_CARDS)),
+  }, shown ? 'My cards: shown' : 'My cards: hidden');
+}
+
+// the cards of everyone still playing: for people watching and for players who are already out
+function openHands(ids) {
+  const rows = ids.filter((id) => (state.openHands.get(id) ?? []).length > 0);
+  if (!rows.length) return null;
+  return h('section', { class: 'open-hands', 'aria-label': 'The hands of the players' },
+    rows.map((id) => h('div', { class: 'open-hand' },
+      h('span', { class: 'open-hand-name small' }, nameOf(id)),
+      h('div', { class: 'open-hand-cards' },
+        sortedHand(state.openHands.get(id)).map((card) =>
+          h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))))));
+}
+
+function sortedHand(cards = state.hand) {
   const trump = state.trumpSuit;
   const isTrump = (card) => (cardSuit(card) === trump ? 1 : 0);
-  return [...state.hand].sort((a, b) => {
+  return [...cards].sort((a, b) => {
     if (state.sortByRank) {
       return isTrump(a) - isTrump(b) || cardRank(a) - cardRank(b) || cardSuit(a) - cardSuit(b);
     }
@@ -1455,8 +1547,9 @@ function playSelected(slot) {
 function buildGame() {
   const me = state.myId;
 
-  // other players, starting with the one after me (turn order is by id)
-  const ids = [...state.players.keys()].sort((a, b) => a - b);
+  // other players, starting with the one after me (turn order is by id); watchers have no seat
+  const watching = state.watchers.has(me);
+  const ids = [...state.players.keys()].filter((id) => !state.watchers.has(id)).sort((a, b) => a - b);
   const myIndex = ids.indexOf(me);
   const others = myIndex < 0 ? ids : [...ids.slice(myIndex + 1), ...ids.slice(0, myIndex)];
 
@@ -1515,18 +1608,24 @@ function buildGame() {
     h('header', { class: 'topbar' },
       h('span', { class: 'muted small' }, `Room ${state.room}`),
       h('span', { class: 'status-text' }, myStatusText()),
+      settingsButton(),
       leaveButton()),
     // the whole table in turn order. We play counter-clockwise: the player after me sits to my right,
     // so I am on the far right and play goes right to left, then wraps around to me
     h('section', { class: 'opponents', 'aria-label': 'Players in turn order, counter-clockwise' },
       h('span', { class: 'turn-arrow turn-wrap', title: 'then back to you', 'aria-hidden': 'true' }, '↻'),
-      [me, ...others].filter((id) => state.players.has(id)).reverse().flatMap((id, i) => [
+      [...(watching ? [] : [me]), ...others].filter((id) => state.players.has(id)).reverse().flatMap((id, i) => [
         i > 0 ? h('span', { class: 'turn-arrow', 'aria-hidden': 'true' }, '‹') : null,
         seat(id, id === me ? 'You' : nameOf(id), id === me),
       ])),
     h('p', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? ''),
     h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
-    h('section', { class: 'me' },
+    openHands(ids),
+    watching ? h('section', { class: 'me' },
+      h('p', { class: 'muted small watching-note' }, 'You are watching this game. You play from the next one on.',
+        state.rankedRoom && !state.openHands.size ? ' The players keep their cards hidden.' : ''),
+      chatBox()) : null,
+    watching ? null : h('section', { class: 'me' },
       h('div', { class: 'me-info' },
         avatar(myName, 'avatar-small'),
         h('span', {}, myName),
@@ -1539,14 +1638,16 @@ function buildGame() {
             storage.set(SORT_KEY, state.sortByRank ? '1' : '0');
             render();
           },
-        }, state.sortByRank ? 'Sort: rank' : 'Sort: suit')),
+        }, state.sortByRank ? 'Sort: rank' : 'Sort: suit'),
+        showCardsToggle(),
+        settingsButton('settings-phone')), // phones: here instead of the top row (web/css/settings.css)
       chatBox(),
       actions),
-    h('p', { class: 'hint muted small' },
+    watching || !handCards.length ? null : h('p', { class: 'hint muted small' },
       hasSelection
         ? `${state.selected.size} selected: click a spot on the table to play`
         : 'Select cards, then click a spot on the table'),
-    hand);
+    watching || !handCards.length ? null : hand);
 }
 
 function buildGameOver() {
@@ -1569,8 +1670,7 @@ function buildGameOver() {
         state.lastReplay ? h('button', {
           type: 'button', class: 'btn btn-secondary btn-large', onclick: () => openReplay(state.lastReplay, state.myId),
         }, 'Watch replay') : null,
-        leaveButton()),
-      themePicker()));
+        leaveButton())));
 }
 
 /////////////////////////
@@ -1579,8 +1679,8 @@ function buildGameOver() {
 
 applyTheme(readTheme());
 // a design brings its own images and labels: show them (the home screen has none, and keeps typed text)
+installSettingsButton(); // the design, card faces and card back (web/js/settings.js)
 onThemeChange(() => {
-  for (const row of document.querySelectorAll('.card-set-picker')) fillCardSets(row);
   if (state.screen !== 'login') render();
 });
 const rankedSignInReturn = takeRankedSignInCode(); // before the first render: it restores ?room=…
@@ -1595,7 +1695,7 @@ Promise.all([loadAccountConfig(), loadThemes()]).then(() => {
   state.account.available = accountsAvailable();
   if (rankedSignInReturn) finishRankedSignIn(rankedSignInReturn);
   else autoSignInFromRanked();
-  if (homeView) { // the sign-in form needs the sign-up link from the config, the design picker the theme list
+  if (homeView) { // the sign-in form needs the sign-up link from the config
     loginView = null;
     homeView = null;
     render();

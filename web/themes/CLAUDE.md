@@ -71,6 +71,8 @@ separate commits per change?
 ## Hard rules (things that break otherwise)
 
 - **CSS:** every selector in `theme.css` starts with `:root[data-theme='<id>']`. `url()` is relative to the design folder.
+  The card back is the exception: it goes in `back.css` with the selectors of `onepiece/back.css`, because players can
+  combine any deck (card faces + back) with any design (Settings → Cards).
 - **`theme.json` → `vars`:** colours, fonts, sizes only. **No `url()`** (it would resolve against the page); images go in `theme.css`.
 - **Security policy (CSP):** only files from the server itself. No Google Fonts links, no images from other websites,
   no inline `<style>` or `<script>`. Fonts: download the file (OFL licence) into `web/fonts/`, licence into `web/fonts/licenses/`.

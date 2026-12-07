@@ -78,3 +78,8 @@ add_executable(test_networking test_networking.cpp ${CMAKE_SOURCE_DIR}/Networkin
 target_include_directories(test_networking PRIVATE ${CMAKE_SOURCE_DIR}/Networking/src)
 target_link_libraries(test_networking gtest_main durak_messages)
 gtest_discover_tests(test_networking)
+
+# bot arena: storing, replacing and deleting uploaded bots (Server/src/bots.cpp)
+add_executable(test_bots test_bots.cpp ${CMAKE_SOURCE_DIR}/Server/src/bots.cpp)
+target_link_libraries(test_bots gtest_main durak_networking)
+gtest_discover_tests(test_bots)

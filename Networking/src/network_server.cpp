@@ -77,6 +77,21 @@ constexpr uint16_t CLOSE_LEAVE = 4000; // sent by our web client when the player
 
 // built once in openSocket(): connect-src may list extra origins (the Durak Ranked / Supabase API)
 std::string security_headers;
+std::string sandbox_security_headers;
+
+// The worker that tests a player's own bot in the bot arena (web/js/arena/test-worker.js) runs code
+// the player pasted. It gets its own policy: it may load that code (blob:) and our scripts, but it
+// can not connect anywhere. The pages themselves never allow blob: scripts.
+const std::string SANDBOX_WORKER_PATH = "/js/arena/test-worker.js";
+
+std::string buildSandboxHeaders() {
+    return
+        "X-Content-Type-Options: nosniff\r\n"
+        "Strict-Transport-Security: max-age=31536000\r\n"
+        "Referrer-Policy: no-referrer\r\n"
+        "Cross-Origin-Opener-Policy: same-origin\r\n"
+        "Content-Security-Policy: default-src 'none'; script-src 'self' blob:; connect-src 'none'; base-uri 'none'\r\n";
+}
 
 std::string buildSecurityHeaders(const std::vector<std::string>& extra_connect_src) {
     std::string connect_src = "'self'";
@@ -343,12 +358,12 @@ std::string header(const HttpRequest& request, const std::string& name) {
 }
 
 void sendHttp(Connection& c, int status, const std::string& reason, const std::string& mime,
-              const std::string& body, bool head_only, bool cacheable) {
+              const std::string& body, bool head_only, bool cacheable, bool sandbox = false) {
     std::string response = "HTTP/1.1 " + std::to_string(status) + " " + reason + "\r\n";
     response += "Content-Type: " + mime + "\r\n";
     response += "Content-Length: " + std::to_string(body.size()) + "\r\n";
     response += cacheable ? "Cache-Control: public, max-age=86400\r\n" : "Cache-Control: no-cache\r\n";
-    response += security_headers;
+    response += sandbox ? sandbox_security_headers : security_headers;
     response += "Connection: close\r\n\r\n";
     if(!head_only) response += body;
     std::lock_guard<std::mutex> lock(c.write_mut);
@@ -384,6 +399,8 @@ std::string mimeType(const std::string& extension, bool& cacheable) {
         {".json", {"application/json", false}},
         {".webmanifest", {"application/manifest+json", false}},
         {".txt", {"text/plain; charset=utf-8", false}},
+        {".cpp", {"text/plain; charset=utf-8", false}}, // the C++ example bots (web/js/arena/bots)
+        {".hpp", {"text/plain; charset=utf-8", false}}, // durak_bot.hpp, for C++ bots
         {".png", {"image/png", true}},
         {".jpg", {"image/jpeg", true}},
         {".jpeg", {"image/jpeg", true}},
@@ -461,6 +478,17 @@ void serveReplay(Connection& c, const std::string& name, bool head) {
     sendHttp(c, 200, "OK", "application/json; charset=utf-8", body, head, true); // a recording never changes
 }
 
+// The leaderboard of the bot arena (written by the arena service): changes all the time, never cached.
+void serveLeaderboard(Connection& c, bool head) {
+    constexpr std::size_t MAX_LEADERBOARD_BYTES = 1024 * 1024;
+    if(cfg.arena_dir.empty()) return sendError(c, 404, "Not Found");
+    std::ifstream file(std::filesystem::path(cfg.arena_dir) / "leaderboard.json", std::ios::binary);
+    if(!file) return sendHttp(c, 200, "OK", "application/json; charset=utf-8", "{\"bots\":[]}", head, false);
+    std::string body((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if(body.size() > MAX_LEADERBOARD_BYTES) return sendError(c, 404, "Not Found");
+    sendHttp(c, 200, "OK", "application/json; charset=utf-8", body, head, false);
+}
+
 void serveStatic(Connection& c, const HttpRequest& request) {
     const bool head = request.method == "HEAD";
     if(request.method != "GET" && !head) return sendError(c, 405, "Method Not Allowed");
@@ -471,10 +499,12 @@ void serveStatic(Connection& c, const HttpRequest& request) {
         return serveReplay(c, request.path.substr(replays.size(), request.path.size() - replays.size() - json.size()), head);
     }
 
+    if(request.path == "/arena/leaderboard.json") return serveLeaderboard(c, head);
+
     const std::string path = request.path == "/" ? "/index.html" : request.path;
     auto it = static_files.find(path);
     if(it == static_files.end()) return sendError(c, 404, "Not Found");
-    sendHttp(c, 200, "OK", it->second.mime, it->second.body, head, it->second.cacheable);
+    sendHttp(c, 200, "OK", it->second.mime, it->second.body, head, it->second.cacheable, path == SANDBOX_WORKER_PATH);
 }
 
 ////////////////////////
@@ -798,6 +828,7 @@ void openSocket(const ServerConfig& config) {
     cfg = config;
     signal(SIGPIPE, SIG_IGN);
     security_headers = buildSecurityHeaders(cfg.extra_connect_src);
+    sandbox_security_headers = buildSandboxHeaders();
     loadStaticFiles(cfg.web_root, "/");
     loadStaticFiles(cfg.asset_root, "/assets/");
     // runtime configuration for the web client (public values only)
@@ -838,7 +869,10 @@ void openSocket(uint port) {
     openSocket(config);
 }
 
-bool sendMessage(std::unique_ptr<Message> message, ClientID id) {
+// messages held back while a server bot tries a move (see holdMessages in network.hpp)
+thread_local std::vector<std::pair<ClientID, std::string>>* held_messages = nullptr;
+
+bool sendJson(ClientID id, const std::string& json) {
     ConnPtr c;
     {
         std::lock_guard<std::mutex> lock(state_mut);
@@ -846,9 +880,28 @@ bool sendMessage(std::unique_ptr<Message> message, ClientID id) {
         if(it == sessions.end() || !it->second.conn) return false;
         c = it->second.conn;
     }
-    const std::string json = message->toJson();
     if(cfg.debug_log) std::cout << "(network debug) SENDING to " << id << ": " << json << std::endl;
     return sendFrame(*c, OP_TEXT, json);
+}
+
+void holdMessages() {
+    if(!held_messages) held_messages = new std::vector<std::pair<ClientID, std::string>>();
+}
+
+void releaseMessages(bool deliver) {
+    std::vector<std::pair<ClientID, std::string>>* held = held_messages;
+    held_messages = nullptr;
+    if(!held) return;
+    if(deliver) for(const auto& [id, json] : *held) sendJson(id, json);
+    delete held;
+}
+
+bool sendMessage(std::unique_ptr<Message> message, ClientID id) {
+    if(held_messages) {
+        held_messages->emplace_back(id, message->toJson());
+        return true;
+    }
+    return sendJson(id, message->toJson());
 }
 
 void injectMessage(ClientID id, std::unique_ptr<Message> message) {

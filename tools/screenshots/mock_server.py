@@ -4,7 +4,7 @@ without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>    scene: login | lobby | game | game_defend | durak | gameover
 Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
-/set-card-set/<design>/<set> the card set chosen for a design.
+/set-card-set/<design>/<set> the deck (Settings → Cards) of that card set.
 """
 import asyncio, base64, hashlib, json, mimetypes, os, sys
 
@@ -92,7 +92,7 @@ async def handle(reader, writer):
         mime = 'text/html'
     elif path.startswith('/set-card-set/'):
         _, _, theme, card_set = path.split('/', 3)
-        body = f'<script>localStorage.setItem({json.dumps("durak.cardSet." + theme)}, {json.dumps(card_set)})</script>'.encode()
+        body = f'<script>localStorage.setItem("durak.deck", {json.dumps(theme + ":" + card_set)})</script>'.encode()
         mime = 'text/html'
     else:
         if path == '/': path = '/index.html'

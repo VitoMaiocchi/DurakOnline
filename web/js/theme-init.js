@@ -46,6 +46,25 @@
     }
   } catch (e) { /* storage blocked or cache broken: theme.js sorts it out */ }
   root.setAttribute('data-theme', theme);
+  // the card back: the one of the chosen deck (Settings → Cards, "<theme id>[:<card set>]"), otherwise the design's
+  // own; a folder back brings a stylesheet
+  var back = theme;
+  try {
+    var deck = localStorage.getItem('durak.deck');
+    if (deck && /^[a-z0-9-]{1,32}(:[a-z0-9-]{1,32})?$/.test(deck)) back = deck.split(':')[0];
+    var backCache = JSON.parse(localStorage.getItem('durak.cardBackCss') || 'null');
+    if (backCache && backCache.id === back && typeof backCache.css === 'string'
+        && backCache.css.indexOf('/themes/' + back + '/') === 0 && backCache.css.indexOf('..') < 0) {
+      var backLink = document.createElement('link');
+      backLink.rel = 'stylesheet';
+      backLink.className = 'back-css';
+      backLink.href = backCache.css;
+      var themeLink = document.getElementById('theme-css');
+      if (themeLink) document.head.insertBefore(backLink, themeLink);
+      else document.head.appendChild(backLink);
+    }
+  } catch (e) { /* theme.js sorts it out */ }
+  root.setAttribute('data-back', back);
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', color);
 })();

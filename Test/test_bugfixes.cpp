@@ -110,6 +110,66 @@ TEST(BugFixes, PassOnNeedsEnoughCardsAtTheNextPlayer) {
     EXPECT_EQ(battle.getPlayerRolesMap().at(2), DEFENDER);
 }
 
+// with 3 players, after a pass on the attack limit came from the player who passed (the old defender)
+// instead of the new defender: someone with 2 cards could be attacked with 3
+TEST(BugFixes, PassOnLimitsTheAttackToTheNewDefendersCards) {
+    CardManager cm({1, 2, 3});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_CLUBS)}},
+                  {2, {Card(RANK_SEVEN, SUIT_SPADES), Card(RANK_SEVEN, SUIT_HEARTS), Card(RANK_NINE, SUIT_DIAMONDS),
+                       Card(RANK_TEN, SUIT_DIAMONDS), Card(RANK_JACK, SUIT_DIAMONDS), Card(RANK_QUEEN, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_FIVE, SUIT_DIAMONDS), Card(RANK_SIX, SUIT_DIAMONDS)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    auto pass = one(RANK_SEVEN, SUIT_SPADES);
+    battle.handleCardEvent(pass, 2, CARDSLOT_2);
+    ASSERT_EQ(battle.getPlayerRolesMap().at(3), DEFENDER); // passed on to player 3, who holds 2 cards
+    ASSERT_EQ(battle.getPlayerRolesMap().at(2), ATTACKER);
+
+    auto third = one(RANK_SEVEN, SUIT_HEARTS);
+    battle.handleCardEvent(third, 2, CARDSLOT_3);
+    EXPECT_FALSE(cm.getMiddleSlot(2).has_value());
+    EXPECT_EQ(cm.getNumberOfCardsInHand(2), 5u);
+}
+
+// a round where the defender beat everything with their last card ended only after Done from the
+// attackers, although nobody could add a card any more
+TEST(BugFixes, RoundEndsWhenTheDefenderHasNoCardsLeft) {
+    CardManager cm({1, 2, 3});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_SPADES)}},
+                  {2, {Card(RANK_EIGHT, SUIT_CLUBS)}},
+                  {3, {Card(RANK_SEVEN, SUIT_DIAMONDS), Card(RANK_TWO, SUIT_SPADES)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    auto defend = one(RANK_EIGHT, SUIT_CLUBS);
+    battle.handleCardEvent(defend, 2, CARDSLOT_1);
+
+    EXPECT_TRUE(battle.battleIsDone()); // nobody pressed Done
+    EXPECT_FALSE(cm.getMiddleSlot(0).has_value());
+}
+
+// a Done pressed before everything was beaten (the app does not show the button then) was stored
+// and counted later, so the round could end without that attacker having been asked
+TEST(BugFixes, DoneOnlyCountsOnceEverythingIsBeaten) {
+    CardManager cm({1, 2, 3});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_SPADES)}},
+                  {2, {Card(RANK_EIGHT, SUIT_CLUBS), Card(RANK_TWO, SUIT_DIAMONDS), Card(RANK_THREE, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_SEVEN, SUIT_DIAMONDS), Card(RANK_TWO, SUIT_SPADES)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+    battle.handleActionEvent(3, CLIENTACTION_OK); // empty table
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    battle.handleActionEvent(1, CLIENTACTION_OK); // the attack is still open
+    auto defend = one(RANK_EIGHT, SUIT_CLUBS);
+    battle.handleCardEvent(defend, 2, CARDSLOT_1);
+
+    battle.handleActionEvent(3, CLIENTACTION_OK);
+    EXPECT_FALSE(battle.battleIsDone()); // the attacker's early Done does not count
+    battle.handleActionEvent(1, CLIENTACTION_OK);
+    EXPECT_TRUE(battle.battleIsDone());
+}
+
 // a co-attacker who played their last card crashed the server when the battle ended (use after free)
 TEST(BugFixes, CoAttackerRunningOutOfCards) {
     CardManager cm({1, 2, 3});
@@ -254,4 +314,41 @@ TEST(BugFixes, AttackerWithoutCardsDoesNotHaveToPressDoneAfterDefense) {
     battle.handleActionEvent(3, CLIENTACTION_OK);
     EXPECT_TRUE(battle.battleIsDone());
     EXPECT_EQ(cm.getNumberOfCardsInHand(2), 1u);
+}
+
+// found by the rules engine (web/js/engine.js): reflecting after picking up moved the roles, and with
+// a finished player removed the battle waited forever for a co-attacker that did not exist any more
+TEST(BugFixes, NoReflectAfterPickUp) {
+    CardManager cm({1, 2, 3});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_CLUBS)}},
+                  {2, {Card(RANK_SEVEN, SUIT_HEARTS), Card(RANK_FIVE, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_NINE, SUIT_DIAMONDS), Card(RANK_TEN, SUIT_DIAMONDS)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    battle.handleActionEvent(2, CLIENTACTION_PICK_UP);
+    battle.handleActionEvent(2, CLIENTACTION_PASS_ON); // the 7 of hearts is a trump of the attacked rank
+
+    EXPECT_EQ(battle.getPlayerRolesMap().at(1), ATTACKER);
+    EXPECT_EQ(battle.getPlayerRolesMap().at(2), DEFENDER);
+    EXPECT_EQ(battle.getPlayerRolesMap().at(3), CO_ATTACKER);
+    EXPECT_FALSE(battle.battleIsDone());
+}
+
+// a player who already finished (not in the battle any more) could be added back as an attacker
+TEST(BugFixes, FinishedPlayerIsNotAddedBack) {
+    CardManager cm({1, 2, 3, 4});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS)}},
+                  {2, {Card(RANK_NINE, SUIT_DIAMONDS), Card(RANK_FIVE, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_EIGHT, SUIT_SPADES)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    battle.handleActionEvent(4, CLIENTACTION_PICK_UP);
+    battle.handleActionEvent(4, CLIENTACTION_PASS_ON);
+
+    EXPECT_EQ(battle.getPlayerRolesMap().count(4), 0u);
+    EXPECT_EQ(countRole(battle.getPlayerRolesMap(), ATTACKER), 1u);
 }

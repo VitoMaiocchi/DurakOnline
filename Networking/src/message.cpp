@@ -14,6 +14,11 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_INVITE_EVENT:
         case MESSAGETYPE_CLIENT_ROOM_LIST_REQUEST:
         case MESSAGETYPE_CLIENT_CHAT_EVENT:
+        case MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT:
+        case MESSAGETYPE_CLIENT_BOT_DELETE_EVENT:
+        case MESSAGETYPE_CLIENT_BOT_LIST_REQUEST:
+        case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
+        case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
             return true;
         default:
             return false;
@@ -124,6 +129,27 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_CHAT_NOTIFY:
             message = std::make_unique<ChatNotify>();
+        break;
+        case MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT:
+            message = std::make_unique<ClientBotUploadEvent>();
+        break;
+        case MESSAGETYPE_CLIENT_BOT_DELETE_EVENT:
+            message = std::make_unique<ClientBotDeleteEvent>();
+        break;
+        case MESSAGETYPE_CLIENT_BOT_LIST_REQUEST:
+            message = std::make_unique<ClientBotListRequest>();
+        break;
+        case MESSAGETYPE_BOT_LIST_UPDATE:
+            message = std::make_unique<BotListUpdate>();
+        break;
+        case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
+            message = std::make_unique<ClientPresenceEvent>();
+        break;
+        case MESSAGETYPE_PRESENCE_UPDATE:
+            message = std::make_unique<PresenceUpdate>();
+        break;
+        case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
+            message = std::make_unique<ClientRoomEditEvent>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -246,6 +272,17 @@ void CardUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
         handJson.PushBack(card.toInt(), allocator);
     }
     content.AddMember("hand", handJson, allocator);
+
+    // only filled for watchers and players who are out (card_manager.cpp)
+    if(!hands.empty()){
+        rapidjson::Value handsJson(rapidjson::kObjectType);
+        for(const auto& [id, cards] : hands){
+            rapidjson::Value list(rapidjson::kArrayType);
+            for(const auto card : cards) list.PushBack(card.toInt(), allocator);
+            handsJson.AddMember(rapidjson::Value(std::to_string(id).c_str(), allocator), list, allocator);
+        }
+        content.AddMember("hands", handsJson, allocator);
+    }
 }
 void CardUpdate::fromJson(const rapidjson::Value& obj){
     //turning opponent cards back to map
@@ -298,6 +335,18 @@ void PlayerUpdate::getContent(rapidjson::Value &content, Allocator &allocator) c
     rapidjson::Value accountsJson(rapidjson::kArrayType);
     for(const auto id : accounts) accountsJson.PushBack(id, allocator);
     content.AddMember("accounts", accountsJson, allocator);
+
+    rapidjson::Value botsJson(rapidjson::kArrayType);
+    for(const auto id : bots) botsJson.PushBack(id, allocator);
+    content.AddMember("bots", botsJson, allocator);
+
+    rapidjson::Value watchersJson(rapidjson::kArrayType);
+    for(const auto id : watchers) watchersJson.PushBack(id, allocator);
+    content.AddMember("watchers", watchersJson, allocator);
+
+    rapidjson::Value shownJson(rapidjson::kArrayType);
+    for(const auto id : shown_hands) shownJson.PushBack(id, allocator);
+    content.AddMember("shown_hands", shownJson, allocator);
 };
 
 void PlayerUpdate::fromJson(const rapidjson::Value& obj) {
@@ -603,6 +652,7 @@ void RoomListUpdate::getContent(rapidjson::Value &content, Allocator &allocator)
         rapidjson::Value room(rapidjson::kObjectType);
         room.AddMember("code", rapidjson::Value(entry.code.c_str(), allocator), allocator);
         room.AddMember("ranked", entry.ranked, allocator);
+        room.AddMember("playing", entry.playing, allocator);
         rapidjson::Value players(rapidjson::kArrayType);
         for(const std::string& name : entry.players) players.PushBack(rapidjson::Value(name.c_str(), allocator), allocator);
         room.AddMember("players", players, allocator);
@@ -618,6 +668,7 @@ void RoomListUpdate::fromJson(const rapidjson::Value& obj) {
         Entry entry;
         entry.code = list[i]["code"].GetString();
         entry.ranked = list[i]["ranked"].GetBool();
+        entry.playing = list[i].HasMember("playing") && list[i]["playing"].IsBool() && list[i]["playing"].GetBool();
         const rapidjson::Value& players = list[i]["players"];
         for(rapidjson::SizeType k = 0; k < players.Size(); ++k) entry.players.push_back(players[k].GetString());
         rooms.push_back(entry);
@@ -643,4 +694,119 @@ void ChatNotify::getContent(rapidjson::Value &content, Allocator &allocator) con
 void ChatNotify::fromJson(const rapidjson::Value& obj) {
     player = obj["player"].GetUint();
     text = obj["text"].GetString();
+}
+
+namespace {
+    std::string boundedString(const rapidjson::Value& obj, const char* key, size_t max_bytes) {
+        if(!obj.HasMember(key) || !obj[key].IsString()) throw std::runtime_error(std::string("'") + key + "' missing or not a string");
+        if(obj[key].GetStringLength() > max_bytes) throw std::runtime_error(std::string("'") + key + "' too long");
+        return std::string(obj[key].GetString(), obj[key].GetStringLength());
+    }
+}
+
+ClientBotUploadEvent::ClientBotUploadEvent() {messageType = MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT;}
+void ClientBotUploadEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("name", rapidjson::Value(name.c_str(), allocator), allocator);
+    content.AddMember("code", rapidjson::Value(code.c_str(), allocator), allocator);
+}
+void ClientBotUploadEvent::fromJson(const rapidjson::Value& obj) {
+    name = boundedString(obj, "name", MAX_BOT_NAME_BYTES);
+    code = boundedString(obj, "code", MAX_BOT_CODE_BYTES);
+}
+
+ClientBotDeleteEvent::ClientBotDeleteEvent() {messageType = MESSAGETYPE_CLIENT_BOT_DELETE_EVENT;}
+void ClientBotDeleteEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("name", rapidjson::Value(name.c_str(), allocator), allocator);
+}
+void ClientBotDeleteEvent::fromJson(const rapidjson::Value& obj) {
+    name = boundedString(obj, "name", MAX_BOT_NAME_BYTES);
+}
+
+ClientBotListRequest::ClientBotListRequest() {messageType = MESSAGETYPE_CLIENT_BOT_LIST_REQUEST;}
+void ClientBotListRequest::getContent(rapidjson::Value &, Allocator &) const {}
+void ClientBotListRequest::fromJson(const rapidjson::Value&) {}
+
+BotListUpdate::BotListUpdate() {messageType = MESSAGETYPE_BOT_LIST_UPDATE;}
+void BotListUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    rapidjson::Value list(rapidjson::kArrayType);
+    for(const Entry& entry : bots) {
+        rapidjson::Value item(rapidjson::kObjectType);
+        item.AddMember("name", rapidjson::Value(entry.name.c_str(), allocator), allocator);
+        item.AddMember("uploaded_at", rapidjson::Value(entry.uploaded_at.c_str(), allocator), allocator);
+        item.AddMember("report", rapidjson::Value(entry.report.c_str(), allocator), allocator);
+        list.PushBack(item, allocator);
+    }
+    content.AddMember("bots", list, allocator);
+    content.AddMember("max_bots", max_bots, allocator);
+}
+void BotListUpdate::fromJson(const rapidjson::Value& obj) {
+    bots.clear();
+    for(const auto& item : obj["bots"].GetArray()) {
+        bots.push_back(Entry{item["name"].GetString(), item["uploaded_at"].GetString(), item["report"].GetString()});
+    }
+    max_bots = obj["max_bots"].GetUint();
+}
+
+namespace {
+    // a Durak Ranked user id: a UUID (8-4-4-4-12 hex digits), in lowercase like Supabase writes them
+    std::string userIdOrThrow(const rapidjson::Value& value) {
+        if(!value.IsString() || value.GetStringLength() != 36) throw std::runtime_error("invalid user id");
+        std::string id(value.GetString(), value.GetStringLength());
+        for(std::size_t i = 0; i < id.size(); ++i) {
+            const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+            const unsigned char c = id[i];
+            if(dash ? c != '-' : !std::isxdigit(c)) throw std::runtime_error("invalid user id");
+            id[i] = static_cast<char>(std::tolower(c));
+        }
+        return id;
+    }
+}
+
+ClientPresenceEvent::ClientPresenceEvent() {messageType = MESSAGETYPE_CLIENT_PRESENCE_EVENT;}
+void ClientPresenceEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    rapidjson::Value list(rapidjson::kArrayType);
+    for(const std::string& id : friends) list.PushBack(rapidjson::Value(id.c_str(), allocator), allocator);
+    content.AddMember("friends", list, allocator);
+}
+void ClientPresenceEvent::fromJson(const rapidjson::Value& obj) {
+    if(!obj.HasMember("friends") || !obj["friends"].IsArray()) throw std::runtime_error("'friends' missing or not an array");
+    const auto list = obj["friends"].GetArray();
+    if(list.Size() > MAX_PRESENCE_FRIENDS) throw std::runtime_error("too many friends");
+    friends.clear();
+    for(const auto& id : list) friends.push_back(userIdOrThrow(id));
+}
+
+PresenceUpdate::PresenceUpdate() {messageType = MESSAGETYPE_PRESENCE_UPDATE;}
+void PresenceUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    rapidjson::Value list(rapidjson::kArrayType);
+    for(const Entry& entry : friends) {
+        rapidjson::Value item(rapidjson::kObjectType);
+        item.AddMember("user_id", rapidjson::Value(entry.user_id.c_str(), allocator), allocator);
+        item.AddMember("status", rapidjson::Value(entry.status.c_str(), allocator), allocator);
+        list.PushBack(item, allocator);
+    }
+    content.AddMember("friends", list, allocator);
+}
+void PresenceUpdate::fromJson(const rapidjson::Value& obj) {
+    friends.clear();
+    for(const auto& item : obj["friends"].GetArray()) {
+        friends.push_back(Entry{item["user_id"].GetString(), item["status"].GetString()});
+    }
+}
+
+ClientRoomEditEvent::ClientRoomEditEvent() {messageType = MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT;}
+void ClientRoomEditEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("edit", static_cast<unsigned>(edit), allocator);
+    content.AddMember("player", player, allocator);
+}
+void ClientRoomEditEvent::fromJson(const rapidjson::Value& obj) {
+    if(!obj.HasMember("edit") || !obj["edit"].IsUint() || obj["edit"].GetUint() >= ROOMEDIT_count) {
+        throw std::runtime_error("'edit' missing or invalid");
+    }
+    edit = static_cast<RoomEdit>(obj["edit"].GetUint());
+    player = 0;
+    if(obj.HasMember("player")) {
+        if(!obj["player"].IsUint()) throw std::runtime_error("'player' is not an unsigned int");
+        player = obj["player"].GetUint();
+    }
 }

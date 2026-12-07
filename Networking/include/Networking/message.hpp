@@ -47,6 +47,15 @@ enum MessageType {
     // chat in the room (shown as speech bubbles)
     MESSAGETYPE_CLIENT_CHAT_EVENT, // Client to Server: say something to the players in my room
     MESSAGETYPE_CHAT_NOTIFY, // Server to Client: a player in the room said something
+    // the bot arena: signed-in players upload their own Durak bots (Server/include/bots.hpp)
+    MESSAGETYPE_CLIENT_BOT_UPLOAD_EVENT, // Client to Server: upload (or replace) one of my bots
+    MESSAGETYPE_CLIENT_BOT_DELETE_EVENT, // Client to Server: delete one of my bots
+    MESSAGETYPE_CLIENT_BOT_LIST_REQUEST, // Client to Server: send me my bots and their reports
+    MESSAGETYPE_BOT_LIST_UPDATE, // Server to Client: my bots and their reports
+    // which friends are online: only between friends who both list each other (msg_handler.cpp)
+    MESSAGETYPE_CLIENT_PRESENCE_EVENT, // Client to Server: my Durak Ranked friends (user ids)
+    MESSAGETYPE_PRESENCE_UPDATE, // Server to Client: which of my friends are online, and what they do
+    MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT, // Client to Server: add / remove a bot, switch the room casual / ranked
     MESSAGETYPE_count // keep last
 };
 
@@ -56,6 +65,9 @@ constexpr size_t MAX_ROOM_CODE_BYTES = 16;
 constexpr size_t MAX_CARDS_PER_PLAY = 6;
 constexpr size_t MAX_ACCESS_TOKEN_BYTES = 4096; // Supabase access tokens (JWT) are ~1 KB
 constexpr size_t MAX_CHAT_BYTES = 512;      // raw limit, the server additionally enforces 1..120 characters
+constexpr size_t MAX_BOT_NAME_BYTES = 64;   // raw limit, the server additionally enforces 1..24 characters
+constexpr size_t MAX_BOT_CODE_BYTES = 64 * 1024;
+constexpr size_t MAX_PRESENCE_FRIENDS = 500;   // friends in one ClientPresenceEvent
 
 typedef rapidjson::MemoryPoolAllocator<rapidjson::CrtAllocator> Allocator;
 
@@ -118,6 +130,8 @@ struct CardUpdate : public Message{
     Suit trump_suit;
     std::map<CardSlot, Card> middle_cards; //map of slot to card
     std::list<Card> hand; //list of cards in hand
+    // every player's hand: only for people watching the game and players who are already out
+    std::map<ClientID, std::list<Card>> hands;
 };
 
 // provides an update on the players in the game
@@ -131,6 +145,9 @@ struct PlayerUpdate : public Message {
     ClientID durak; // the playerid of the loser/durak
     std::string durak_name; // name of the durak, also when they already left the room (empty if none)
     std::set<ClientID> accounts; // players signed in with a Durak Ranked account (the others are guests)
+    std::set<ClientID> bots;
+    std::set<ClientID> watchers; // joined during the running game: they watch it, then play the next one
+    std::set<ClientID> shown_hands; // ranked: players who show their hand to watchers (casual: everybody)     // players that are bots of the server (casual rooms only)
 };
 
 // contains the meta battle state info
@@ -309,6 +326,7 @@ struct RoomListUpdate : public Message {
     struct Entry {
         std::string code;
         bool ranked = false;
+        bool playing = false; // a game is running: whoever joins watches it first
         std::vector<std::string> players; // names, in seating order
     };
     std::vector<Entry> rooms;
@@ -332,6 +350,89 @@ struct ChatNotify : public Message {
 
     ClientID player = 0;
     std::string text;
+};
+
+// client -> server: upload one of my bots (the same name replaces it)
+struct ClientBotUploadEvent : public Message {
+    ClientBotUploadEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string name;
+    std::string code;
+};
+
+// client -> server: delete one of my bots
+struct ClientBotDeleteEvent : public Message {
+    ClientBotDeleteEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string name;
+};
+
+// client -> server: send me my bots
+struct ClientBotListRequest : public Message {
+    ClientBotListRequest();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+};
+
+// server -> client: the bots of the signed-in player, with the arena's report of each
+struct BotListUpdate : public Message {
+    BotListUpdate();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    struct Entry {
+        std::string name;
+        std::string uploaded_at; // UTC, ISO 8601
+        std::string report;      // the arena's report as JSON text, empty while the bot waits for its games
+    };
+    std::vector<Entry> bots;
+    unsigned int max_bots = 0;
+};
+
+// client -> server: my Durak Ranked friends. A player's status is only shown to friends who
+// list each other, so nobody can find out whether a stranger is online.
+struct ClientPresenceEvent : public Message {
+    ClientPresenceEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::vector<std::string> friends; // user ids
+};
+
+// server -> client: the friends that are online now (friends not in the list are offline)
+struct PresenceUpdate : public Message {
+    PresenceUpdate();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    struct Entry {
+        std::string user_id;
+        std::string status; // "online" (on the home screen), "room" (waiting in a room), "playing"
+    };
+    std::vector<Entry> friends;
+};
+
+// client -> server: change the room in the lobby (Room::edit in room.cpp)
+enum RoomEdit {
+    ROOMEDIT_ADD_BOT,    // a bot takes a free seat (casual rooms)
+    ROOMEDIT_REMOVE_BOT, // `player` is the bot
+    ROOMEDIT_CASUAL,     // the room becomes casual
+    ROOMEDIT_RANKED,     // the room becomes ranked (only without guests and bots)
+    ROOMEDIT_SHOW_CARDS, // ranked: watchers (and players who are out) may see my hand (also during a game)
+    ROOMEDIT_HIDE_CARDS, // ranked: they may not (the default)
+    ROOMEDIT_count
+};
+struct ClientRoomEditEvent : public Message {
+    ClientRoomEditEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    RoomEdit edit = ROOMEDIT_ADD_BOT;
+    ClientID player = 0;
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

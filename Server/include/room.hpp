@@ -27,6 +27,14 @@ A player who only lost the connection has RANKED_RECONNECT_SECONDS to come back 
 chess sites); after that the same rule applies. Next time they come back or sign in, they
 get a warning that leaving ranked games can get them banned.
 
+Bots: in a casual room the players can fill free seats with bots of the server (Room::edit). A bot
+is a player without a connection: always ready, never offline, and it makes one move per second
+(tick) with a few rules of thumb (like the example bot "Simple" of the bot arena). It plays its
+moves through the same game functions as the players; a move the game does not accept changes
+nothing and its messages are never sent (Network::holdMessages). A ranked room can be switched to
+casual in the lobby (and back to ranked while all players are signed in and there are no bots).
+When the last real player leaves, the bots leave too and the room closes.
+
 The game logic (Game/Battle/CardManager) is unchanged; it addresses players by
 ClientID, which the networking layer keeps stable across reconnects.
 
@@ -48,7 +56,9 @@ public:
     bool isEmpty() const { return players_.empty(); }
     bool isFull() const { return players_.size() >= DurakServer::MAX_PLAYERS; }
     bool gameRunning() const { return game_ != nullptr; }
-    bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size(); }
+    bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size() - bots_.size(); }
+    bool isBot(ClientID client) const { return bots_.count(client) > 0; }
+    bool isWatching(ClientID client) const { return watchers_.count(client) > 0; }
 
     /**
      * @brief Text of the warning for players who left a ranked game (it counted as a loss).
@@ -74,6 +84,7 @@ public:
     void tick(std::chrono::steady_clock::time_point now);
 
     void handleAction(ClientID client, const ClientActionEvent& event);
+    void edit(ClientID client, const ClientRoomEditEvent& event); // add / remove a bot, casual / ranked (lobby only)
     void chat(ClientID client, const std::string& text); // text is already checked (msg_handler.cpp)
     void handlePlayCard(ClientID client, std::unique_ptr<Message> message);
 
@@ -84,6 +95,14 @@ private:
     std::map<ClientID, Player> players_;
     std::set<ClientID> ready_;
     std::set<ClientID> offline_;
+    std::set<ClientID> bots_; // players that are bots (see the top)
+    // joined while a game was running: they see it (all hands too) and play from the next game on
+    std::set<ClientID> watchers_;
+    // ranked: the players who show their hand to watchers and to players who are out (default: hidden,
+    // a watcher could tell a player what the others hold); in casual games every hand is shown
+    std::set<ClientID> show_cards_;
+    void syncWatchers();
+    void setShowCards(ClientID client, bool show);
     std::unique_ptr<Game> game_;
     Replays::Recorder recorder_; // records the running game (see replay.hpp)
 
@@ -128,4 +147,15 @@ private:
     void endGameIfOver();
 
     bool validatePlayCard(ClientID client, const PlayCardEvent& event);
+
+    // bots (room.cpp)
+    void addBot(ClientID by);
+    void removeBot(ClientID by, ClientID bot);
+    void setRanked(ClientID by, bool ranked);
+    void readyBots() { ready_.insert(bots_.begin(), bots_.end()); }
+    void playBots();
+    bool botMove(ClientID bot);
+    bool tryBotCard(ClientID bot, const Card& card, CardSlot slot);
+    bool tryBotAction(ClientID bot, ClientAction action);
+    std::string gameFingerprint();
 };

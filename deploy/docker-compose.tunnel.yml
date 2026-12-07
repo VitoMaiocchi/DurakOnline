@@ -57,7 +57,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 768m
     cpus: 1.0                                                 # the games always get the rest of the machine
-    pids_limit: 64
+    pids_limit: 128                                           # threads count too: 8 bot processes + the compiler
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0                   # pinned; bump the version now and then

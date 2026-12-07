@@ -856,6 +856,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .tab { flex: 1 0 auto; padding: 6px 4px; font-size: 0.76rem; }
   [data-theme='classic'] .tab { letter-spacing: 0; }
 }
+/* phones: the six tabs do not fit in one line, two lines of three instead of a bar that scrolls */
+@media (max-width: 480px) {
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tab { min-height: 36px; }
+  /* lobby: name next to the avatar, the tags and buttons in a second line, so the name stays readable */
+  .lobby-players .player-row { flex-wrap: wrap; row-gap: 4px; }
+  .lobby-players .player-name { flex: 1 1 calc(100% - 60px); }
+  .lobby-players .player-name + * { margin-left: 52px; }
+  .lobby-players .player-row > .btn { margin-left: auto; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
@@ -1142,12 +1152,17 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .topbar .btn { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; }
 
   /* all seats in one line without scrolling: small avatars, the card count, the role by border and icon */
-  .game .opponents { overflow: visible; gap: 1px; padding: 8px 0 0; }
+  .game .opponents { overflow: visible; gap: 1px; padding: 8px 6px 0 0; align-items: stretch; } /* right: room for the last role icon */
+  .game .opponents > .turn-arrow { align-self: center; }
   .game .opponents > :first-child, .game .opponents > :last-child { margin: 0; }
-  .game .opponents .seat { flex: 1 1 0; min-width: 0; max-width: 88px; padding: 3px 1px; gap: 0; border-width: 1.5px; }
+  .game .opponents .seat { flex: 1 1 0; min-width: 0; max-width: 88px; padding: 3px 1px; gap: 0; border-width: 1.5px; align-content: center; }
   .game .seat-avatar .avatar { width: 26px; height: 26px; }
   .game .role-icon { width: 15px; height: 15px; right: -6px; bottom: -4px; padding: 2px; }
-  .game .seat-name { font-size: 0.72rem; line-height: 1.2; }
+  /* up to two lines, so that "Bot Ivan" in a narrow seat reads "Bot / Ivan" and not "Bo…" */
+  .game .seat-name {
+    font-size: 0.72rem; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; text-align: center;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  }
   .game .seat-info { font-size: 0.72rem; line-height: 1.1; }
   .game .seat-role, .game .seat-cards-word { display: none; }
   .game .seat-cards::before {
@@ -1189,10 +1204,13 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   }
   .game .hint { display: none; }
   /* with the analysis: one row more, and smaller cards so that everything still fits */
+  /* on short screens the review and the table do not both fit: the screen scrolls, the table keeps its size */
   .replay.with-analysis {
-    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto;
-    --card-w: clamp(30px, min(15vw, calc((100dvh - 560px) / 5.9)), 64px);
+    grid-template-rows: auto auto auto auto minmax(min-content, 1fr) auto auto;
+    --card-w: clamp(34px, min(15vw, calc((100dvh - 560px) / 5.9)), 64px);
+    overflow-y: auto;
   }
+  .replay.with-analysis .table { min-height: min-content; }
   .analysis { padding: 4px 8px; gap: 3px; }
   .analysis-plot { height: 56px; }
   .review-meter { height: 6px; }
@@ -1291,3 +1309,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .arena-help code, .arena-js-note code { font-size: 0.85em; }
 .arena-js-note { margin: 0; }
 .arena .tab-head .btn { margin-top: 8px; }
+
+/* very narrow phones with 8 players: smaller avatars, so that all seats fit */
+@media (max-width: 340px) {
+  .game .seat-avatar .avatar { width: 22px; height: 22px; }
+}

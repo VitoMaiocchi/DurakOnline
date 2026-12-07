@@ -6,7 +6,25 @@
 //      { type: 'load', wasm }        (a C++ bot, compiled by compile-cpp.mjs, base64)
 //      { type: 'decide', id, view }  -> { type: 'move', id, move } | { type: 'error', id, message }
 // The bot's console output is collected and sent along with its moves (the first lines only).
+//
+// A JavaScript bot runs in this process, so it is shut in further before its code is loaded:
+// - it can not import anything (no node: modules, no other code), see the hook below;
+// - "process" is taken away: with it, a bot could send signals to the arena and the other bots
+//   (all run as the same user) or send the arena whatever messages it likes;
+// - only a clean move goes back: type, slot and up to 6 card numbers.
+// main.mjs also freezes this process (SIGSTOP) while it is not the bot's turn.
 
+import { registerHooks } from 'node:module';
+
+// the bot's code is a data: url; anything it tries to import is refused
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (context.parentURL?.startsWith('data:')) throw new Error('Bots can not import anything.');
+    return nextResolve(specifier, context);
+  },
+});
+
+const ipc = process; // the only reference to process from here on
 const MAX_LOG_LINES = 40;
 let logLines = 0;
 let pendingLogs = [];
@@ -33,8 +51,18 @@ const send = (message) => {
     message.logs = pendingLogs;
     pendingLogs = [];
   }
-  process.send(message);
+  ipc.send(message);
 };
+
+// what the bot returned, as a plain move; anything else in it is dropped
+function cleanMove(move) {
+  if (!move || typeof move !== 'object') return null;
+  const type = MOVE_TYPES.includes(move.type) ? move.type : null;
+  if (!type) return null;
+  if (type !== 'play') return { type };
+  const cards = Array.isArray(move.cards) ? move.cards.slice(0, 6).filter(Number.isInteger) : [];
+  return { type, slot: Number.isInteger(move.slot) ? move.slot : 0, cards };
+}
 
 /////////////////////////
 // C++ bots: WebAssembly with the interface of web/js/arena/cpp/durak_bot.hpp
@@ -127,7 +155,7 @@ function wasmBot(bytes) {
   };
 }
 
-process.on('message', async (message) => {
+ipc.on('message', async (message) => {
   if (message.type === 'load' && typeof message.wasm === 'string') {
     try {
       decide = wasmBot(Buffer.from(message.wasm, 'base64'));
@@ -152,7 +180,7 @@ process.on('message', async (message) => {
   if (message.type === 'decide') {
     try {
       const move = await decide(message.view);
-      send({ type: 'move', id: message.id, move: move ?? null });
+      send({ type: 'move', id: message.id, move: cleanMove(move) });
     } catch (error) {
       send({ type: 'error', id: message.id, message: clean(error) });
     }
@@ -160,5 +188,8 @@ process.on('message', async (message) => {
 });
 
 // a bot that throws outside of decide (in a timer, a promise nobody waits for) must not kill the host
-process.on('uncaughtException', () => {});
-process.on('unhandledRejection', () => {});
+ipc.on('uncaughtException', () => {});
+ipc.on('unhandledRejection', () => {});
+
+// gone before any code of the bot runs (it is imported later, on the 'load' message)
+delete globalThis.process;

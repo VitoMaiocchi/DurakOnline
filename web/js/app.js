@@ -1345,7 +1345,7 @@ function buildLobby() {
   const count = state.players.size;
   const everyoneReady = count > 0 && [...state.players.keys()].every((id) => state.ready.has(id));
 
-  const list = h('ul', { class: 'player-list' },
+  const list = h('ul', { class: 'player-list lobby-players' },
     [...state.players].map(([id, name]) => h('li', { class: 'player-row', 'data-player': id },
       avatar(name),
       h('span', { class: 'player-name' }, name, id === me ? h('span', { class: 'muted' }, ' (you)') : null),

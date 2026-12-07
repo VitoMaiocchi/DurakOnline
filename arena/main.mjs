@@ -12,7 +12,7 @@
 //
 // Every uploaded bot runs in its own process (bot-host.mjs) under Node's permission model, gets
 // its code over IPC, and is killed if it thinks longer than MOVE_LIMIT_MS on one move (it then
-// loses that game). Run locally: BOTS_DIR=... ARENA_DIR=... node arena/main.mjs
+// loses that game). Between its moves the process is frozen. Run locally: BOTS_DIR=... ARENA_DIR=... node arena/main.mjs
 
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -180,11 +180,14 @@ class Host {
     this.nextId = 1;
     this.dead = false;
     this.child = fork(HOST, [], {
-      execArgv: ['--permission', '--max-old-space-size=128', '--stack-size=2048'],
+      // one V8 helper thread: the container's process limit (pids_limit) counts threads too
+      execArgv: ['--permission', '--max-old-space-size=128', '--stack-size=2048', '--v8-pool-size=1'],
       env: {},
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       serialization: 'json',
     });
+    // if the container runs out of memory, the kernel stops a bot process, never the arena itself
+    try { writeFileSync(`/proc/${this.child.pid}/oom_score_adj`, '1000'); } catch { /* not on Linux */ }
     this.child.on('message', (message) => this.receive(message));
     this.child.on('exit', () => this.fail('The bot process ended.'));
     this.child.on('error', () => this.fail('The bot process could not run.'));
@@ -210,7 +213,8 @@ class Host {
         this.stop();
         resolve({ type: 'timeout' });
       }, limitMs);
-      this.pending.set(id, (answer) => { clearTimeout(timer); resolve(answer); });
+      this.pending.set(id, (answer) => { clearTimeout(timer); this.signal('SIGSTOP'); resolve(answer); });
+      this.signal('SIGCONT');
       this.child.send({ ...message, id });
     });
   }
@@ -223,6 +227,13 @@ class Host {
     this.dead = true;
     for (const resolve of this.pending.values()) resolve({ type: 'error', message: text });
     this.pending.clear();
+  }
+
+  // between its moves a bot is frozen (SIGSTOP), so that it can not use the CPU while the others
+  // think, and woken up (SIGCONT) when it is its turn
+  signal(name) {
+    if (this.dead) return;
+    try { this.child.kill(name); } catch { /* already gone */ }
   }
 
   stop() {

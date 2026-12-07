@@ -313,7 +313,8 @@ export function replayView(replay, ctx) {
     const when = date && !Number.isNaN(date.getTime())
       ? date.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
-    root.replaceChildren(
+    // replaceChildren would show a null as the text "null": leave the missing parts out
+    root.replaceChildren(...[
       h('header', { class: 'topbar' },
         h('span', { class: 'muted small' }, `Replay${when ? ` · ${when}` : ''}${replay.ranked ? ' · ranked' : ''}`),
         h('span', { class: 'status-text' }, replay.durak ? `${durakName} the Durak` : 'Draw: nobody was the Durak'),
@@ -331,7 +332,8 @@ export function replayView(replay, ctx) {
       h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
       h('section', { class: 'me' }, controls),
       h('p', { class: 'hint muted small' }, `${viewing === me ? 'Your hand' : `Hand of ${nameOf(viewing)}`}. Tap a player to see their hand.`),
-      hand);
+      hand,
+    ].filter(Boolean));
     root.classList.toggle('with-analysis', showAnalysis);
     if (showAnalysis) analysis.update(step, viewing);
   }

@@ -290,7 +290,9 @@ export function arenaTab({ toast, send }) {
           h('li', {}, '4 bots per table. Every deal is played 4 times, so that each bot gets every seat: luck evens out.'),
           h('li', {}, 'A move may take at most 300 ms; a slower bot loses that game. 64 MB of memory.'),
           h('li', {}, `Up to ${maxBots} bots per account, at most 64 KB of code each.`),
-          h('li', {}, 'Your code is secret: nobody can see it, not even you after uploading. Keep your own copy.')),
+          h('li', {}, 'Your code is secret: nobody can see it, not even you after uploading. Keep your own copy.'),
+          h('li', {}, 'Bots run locked in: no files, no network, no inline assembly, no imports. '
+            + 'Between its moves a bot is paused, so work in the background does not help.')),
         h('p', { class: 'muted small' }, 'JavaScript works too: ', h('code', {}, 'export default function decide(view) { … }'),
           '. JavaScript bots can also be tested in your browser before uploading.')));
     close.addEventListener('click', () => dialog.close());

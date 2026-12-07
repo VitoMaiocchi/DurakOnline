@@ -9,7 +9,12 @@
 // up, or the preprocessing fails, the bot is refused without showing any compiler output.
 // #embed (C23 / C++26) is refused too.
 //
-// Each step gets a time limit and a memory limit (ulimit), the files live in a fresh folder in /tmp.
+// Inline assembly is refused: the assembler can read files as well (.incbin "path" puts a file into
+// the bot, which could then print it). A macro can spell asm without the word being in the code,
+// so the check runs on the preprocessed code, and that checked code is what gets compiled.
+//
+// Each step gets a time limit, a memory limit and a limit on the size of the files it writes
+// (ulimit), the files live in a fresh folder in /tmp.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,13 +27,13 @@ const SYSROOT = process.env.ARENA_WASI_SYSROOT ?? '/usr/share/wasi-sysroot';
 const INCLUDE = join(dirname(fileURLToPath(import.meta.url)), '..', 'web', 'js', 'arena', 'cpp');
 const TIME_LIMIT_MS = 30_000;
 const MEMORY_LIMIT_KB = 1_500_000; // virtual memory of clang
+const FILE_LIMIT_BLOCKS = 131_072;  // biggest file clang may write, in 512 byte blocks (64 MB)
 const MAX_ERROR_CHARS = 3000;
 const MAX_WASM_BYTES = 8 * 1024 * 1024;
 
-const FLAGS = [
-  '--target=wasm32-wasip1', `--sysroot=${SYSROOT}`, '-std=c++20', '-O2', '-fno-exceptions',
-  `-I${INCLUDE}`, '-include', 'durak_bot.hpp',
-];
+const TARGET = ['--target=wasm32-wasip1', `--sysroot=${SYSROOT}`, '-std=c++20', '-fno-exceptions', '-fno-crash-diagnostics'];
+const PREPROCESS_FLAGS = [...TARGET, `-I${INCLUDE}`, '-include', 'durak_bot.hpp'];
+const COMPILE_FLAGS = [...TARGET, '-O2', '-x', 'c++-cpp-output'];
 const LINK_FLAGS = [
   '-mexec-model=reactor', // a library without main(): the arena calls durak_decide
   // 64 MB of memory at most, 1 MB of stack
@@ -48,7 +53,7 @@ function allowedDirs() {
 
 function run(args, cwd) {
   // ulimit in a shell: Node has no other way to limit the memory of a child process
-  return spawnSync('sh', ['-c', `ulimit -v ${MEMORY_LIMIT_KB} && exec "$@"`, 'sh', CLANG, ...args], {
+  return spawnSync('sh', ['-c', `ulimit -v ${MEMORY_LIMIT_KB} && ulimit -f ${FILE_LIMIT_BLOCKS} && exec "$@"`, 'sh', CLANG, ...args], {
     cwd, encoding: 'utf8', timeout: TIME_LIMIT_MS, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024, env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
   });
 }
@@ -56,6 +61,21 @@ function run(args, cwd) {
 // "bot.cpp:3:5: error: ..." instead of the temporary folder, the first lines only
 function cleanErrors(text, dir) {
   return text.split(dir + '/').join('').split(INCLUDE + '/').join('').split('\n').slice(0, 40).join('\n').slice(0, MAX_ERROR_CHARS).trim();
+}
+
+// asm, __asm or __asm__ in preprocessed code. Only one form is let through: a plain symbol name
+// after a declaration, like  double f(double) __asm__("lgamma_r");  that the standard headers use.
+// That form only names a function, the assembler never sees it.
+const ASM = /(?<![A-Za-z0-9_$])(?:asm|__asm|__asm__)(?![A-Za-z0-9_$])/g;
+const SYMBOL_NAME = /^\s*\(\s*"[A-Za-z0-9_.$]*"\s*\)/;
+export function hasInlineAssembly(code) {
+  for (const match of code.matchAll(ASM)) {
+    const before = code.slice(Math.max(0, match.index - 200), match.index).trimEnd();
+    const after = code.slice(match.index + match[0].length, match.index + match[0].length + 200);
+    const afterDeclarator = before.endsWith(')') || /(?<![A-Za-z0-9_$])noexcept$/.test(before);
+    if (!afterDeclarator || !SYMBOL_NAME.test(after)) return true;
+  }
+  return false;
 }
 
 /** C++ source -> { wasm: Buffer } or { error: text for the owner } */
@@ -67,8 +87,8 @@ export function compileCpp(source) {
   try {
     writeFileSync(join(dir, 'bot.cpp'), source);
 
-    // 1. which files does it read?
-    const deps = run([...FLAGS, '-M', '-MF', 'deps.txt', 'bot.cpp'], dir);
+    // 1. preprocess, and list the files it read
+    const deps = run([...PREPROCESS_FLAGS, '-E', '-MD', '-MF', 'deps.txt', '-o', 'bot.ii', 'bot.cpp'], dir);
     if (deps.error?.code === 'ETIMEDOUT' || deps.signal) return { error: 'Compile error: the compiler took too long or used too much memory.' };
     if (deps.status !== 0) {
       // the messages could quote a file that is not allowed: only say what went wrong in general
@@ -85,8 +105,13 @@ export function compileCpp(source) {
       }
     }
 
-    // 2. compile
-    const result = run([...FLAGS, ...LINK_FLAGS, '-o', 'bot.wasm', 'bot.cpp'], dir);
+    // 2. no inline assembly anywhere in the preprocessed code
+    if (hasInlineAssembly(readFileSync(join(dir, 'bot.ii'), 'utf8'))) {
+      return { error: 'Compile error: inline assembly (asm) is not allowed.' };
+    }
+
+    // 3. compile the preprocessed code, exactly what was checked
+    const result = run([...COMPILE_FLAGS, ...LINK_FLAGS, '-o', 'bot.wasm', 'bot.ii'], dir);
     if (result.error?.code === 'ETIMEDOUT' || result.signal) return { error: 'Compile error: the compiler took too long or used too much memory.' };
     if (result.status !== 0) return { error: `Compile error:\n${cleanErrors(result.stderr || result.stdout || '', dir)}` };
     const wasm = readFileSync(join(dir, 'bot.wasm'));

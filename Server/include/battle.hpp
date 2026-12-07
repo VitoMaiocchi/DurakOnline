@@ -9,6 +9,9 @@
 #include <iterator>
 #include <optional>
 #include <iostream>
+#include <memory>
+#include <cstddef>
+#include <string>
 
 
 #include "card_manager.hpp"
@@ -54,7 +57,7 @@ class Battle {
         std::set<ClientID> finished_players_; // set of finished players
 
         BattlePhase phase_;
-        BattlePhase previous_phase_;
+        BattlePhase previous_phase_ = BATTLEPHASE_FIRST_ATTACK; // was uninitialised
         BattleType btype_;
 
         bool move_could_end_game_ = false;
@@ -67,7 +70,46 @@ class Battle {
         bool defense_started_ = false; // important flag for passOn function and validating pass on
 
         // pointer to the player that first layed down a card
+        // (points into first_attacker_storage_; the shared_ptr keeps it valid when the Battle is copied)
         const std::pair<const ClientID, PlayerRole>* first_attacker_ = nullptr;
+        std::shared_ptr<std::pair<const ClientID, PlayerRole>> first_attacker_storage_;
+
+        // display names for popups, set by Game
+        std::map<ClientID, std::string> player_names_;
+
+        /**
+         * @brief checks if the defender can be given this many more cards, sends a popup if not
+         *
+         * @param cards number of cards that should be placed
+         * @param player_id client id of the attacking player
+         * @return true if the cards fit, false otherwise
+         */
+        bool fitsMaxAttacks(std::size_t cards, ClientID player_id);
+
+        /**
+         * @brief throws in cards after the defender picked up, the battle stays in POST_PICKUP
+         *
+         * @param cards cards to throw in
+         * @param player_id client id of the attacker or co-attacker
+         * @param slot slot in the middle
+         */
+        void throwInAfterPickUp(std::vector<Card> &cards, ClientID player_id, CardSlot slot);
+
+        /**
+         * @brief checks if the player after the defender has enough cards to take over the attack
+         *
+         * @param attacks number of attack cards the next defender would have to defend
+         * @param defender client id of the current defender
+         * @return true if passing on is possible, false otherwise
+         */
+        bool nextDefenderCanTake(std::size_t attacks, ClientID defender);
+
+        /**
+         * @brief getter function for the player that draws first after the battle
+         *
+         * @return client id of the first attacker, or of the current attacker if the first one is not known
+         */
+        ClientID firstAttacker();
 
         // pointer to cardmanager
         CardManager *card_manager_ptr_;
@@ -87,7 +129,7 @@ class Battle {
         // std::optional 
         std::optional<Card> slot_ = std::nullopt; //now we can check if slot.hasValue() means there is a card
 
-        bool battle_done_;
+        bool battle_done_ = false;
 
         // this will save all the cards from the middle, so the attackers can throw in more cards
         std::vector<std::pair<std::optional<Card>, std::optional<Card>>> picked_up_cards_;
@@ -214,6 +256,29 @@ class Battle {
          */
         void tryPickUp();
 
+        /**
+         * @brief Presses "Done" for every attacker who has no cards left.
+         *
+         * An attacker without cards can not throw in anything, so the battle should not wait for them
+         * after a pick up or a successful defense.
+         */
+        void autoDoneForEmptyHands();
+
+        /**
+         * @brief everyone who receives updates about this game (all players of the game, including finished ones)
+         */
+        const std::set<ClientID>& audience() const;
+
+        /**
+         * @brief display name of a player (for popups)
+         */
+        std::string getClientName(ClientID clientID) const;
+
+        /**
+         * @brief sends a popup to every player of the game
+         */
+        void broadcastPopup(const std::string& message);
+
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -230,6 +295,13 @@ class Battle {
         // add friend class
         friend class DurakBattleTest;
         friend class DurakGameTest;
+
+        // read-only state for game recordings (replay.cpp)
+        bool pickedUp() const { return phase_ == BATTLEPHASE_POST_PICKUP; } // the defender picked up, attackers may still throw in
+        bool donePressed(PlayerRole role) const {
+            auto it = ok_msg_.find(role);
+            return it != ok_msg_.end() && it->second;
+        }
 
         //////////////////////////
         // public member functions
@@ -332,6 +404,17 @@ class Battle {
          * and updates the game state accordingly.
          */
         void removeFinishedPlayers();
+
+        /**
+         * @brief handles a player that left the game in the middle of the battle
+         *
+         * The player's hand must already be empty. The roles are moved on, a "Done" pressed before
+         * does not count anymore and with only two players left the 1v1 rules apply. If the defender
+         * left, the cards on the table are discarded and the battle is over.
+         *
+         * @param client client id of the player that left
+         */
+        void handlePlayerLeft(ClientID client);
         
         /**
          * @brief Updates the order of players who need to pick up cards.
@@ -487,4 +570,14 @@ class Battle {
          * Prepares and sends the BattleStateUpdate message to clients.
          */
         void sendBattleStateUpdate();
+
+        /**
+         * @brief Resends the battle state and available actions to all clients (used after a reconnect).
+         */
+        void resendState();
+
+        /**
+         * @brief Sets the display names used in popups.
+         */
+        void setPlayerNames(const std::map<ClientID, std::string>& names) { player_names_ = names; }
 };

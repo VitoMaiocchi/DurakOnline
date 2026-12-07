@@ -1,0 +1,178 @@
+"""Mock Durak server for design screenshots (tools/README.md): serves web/ and /assets like the real server,
+with the same Content-Security-Policy, and plays one scripted scene over the WebSocket, so every screen can be shown
+without three players. Not a game: it only sends messages, nothing is played.
+
+usage: python3 mock_server.py <repo> <port> <scene>
+  scene: login | lobby | game | game_defend | durak | gameover | ranked
+  ranked: the home screen, signed in with Durak Ranked; this server also plays Durak Ranked (sample
+  ratings, history, friends) at its own address, so the tabs History, Rankings, Friends, Profile and Bots work.
+Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
+/set-card-set/<design>/<set> the deck (Settings → Cards) of that card set, /set-session a fake Durak Ranked
+sign-in (scene ranked). Always served: the test recording tools/test/fixtures/replay.json as
+/replays/<its id>.json (open /?replay=<id>), and a small bot arena leaderboard.
+"""
+import asyncio, base64, hashlib, json, mimetypes, os, sys
+
+REPO, PORT, SCENARIO = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+WEB = os.path.join(REPO, 'web')
+CSP = ("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+       "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n") if os.environ.get('CSP', '1') == '1' else ''
+ASSETS = os.path.join(REPO, 'Client', 'resources')
+REPLAY = os.path.join(REPO, 'tools', 'test', 'fixtures', 'replay.json')
+REPLAY_ID = json.load(open(REPLAY))['id'] if os.path.isfile(REPLAY) else ''
+HOME_SCENES = ('login', 'ranked')  # no room: the home screen
+
+def card(suit, rank):  # suit: clubs0 spades1 diamonds2 hearts3; rank 0='2' .. 12='ace'
+    return suit * 13 + rank
+
+PLAYERS = {"1": "Luffy", "2": "Zoro", "3": "Nami", "4": "Danil"}
+
+def msgs():
+    out = [(12, {"code": "K7QF3M", "ranked": False, "open": True}),
+           (3, {"player_names": PLAYERS, "durak": 0, "accounts": []})]
+    if SCENARIO == 'lobby':
+        out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
+        out += [('sleep', 1.0), (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": []}),
+                (7, {"players": [2, 3, 5]}), ('sleep', 0.3), (25, {"player": 3, "text": "Shambles!"})]
+    elif SCENARIO in ('game', 'game_defend'):
+        me_defends = SCENARIO == 'game_defend'
+        out += [(6, {"state": 1}),
+                (2, {"hand": [card(3, 12), card(0, 4), card(1, 9), card(2, 2), card(3, 5), card(1, 0)],
+                     "middle_cards": {"0": card(0, 7), "6": card(0, 10), "1": card(2, 5)},
+                     "draw_pile_cards": 18, "trump_card": card(3, 3), "trump_suit": 3,
+                     "opponent_cards": {"1": 6, "2": 5, "3": 6, "4": 4}}),
+                (4, {"defender": 1 if me_defends else 2, "attackers": [4, 3] if me_defends else [1, 3], "idle": [4] if not me_defends else [2]}),
+                (5, {"ok": not me_defends, "pick_up": me_defends, "pass_on": False}),
+                (25, {"player": 2, "text": "Nothing happened."})]
+    elif SCENARIO in ('durak', 'gameover'):
+        out[1] = (3, {"player_names": PLAYERS, "durak": 1 if SCENARIO == 'durak' else 2, "durak_name": "Zoro", "accounts": []})
+        out += [(6, {"state": 4 if SCENARIO == 'durak' else 3})]
+    return out
+
+# ---------- a fake Durak Ranked (scene ranked): fixed sample data, nothing is stored ----------
+ME = '00000000-0000-4000-8000-000000000004'  # Danil, client 4
+ZORO = '00000000-0000-4000-8000-000000000002'
+FAR = 4102444800  # 2100-01-01: the fake sign-in never needs a refresh
+def b64url(obj):
+    return base64.urlsafe_b64encode(json.dumps(obj).encode()).decode().rstrip('=')
+SESSION = {"access_token": b64url({"alg": "none"}) + '.' + b64url({"sub": ME, "exp": FAR}) + '.x',
+           "refresh_token": "test", "expires_at": FAR}
+PROFILES = [{"id": ME, "username": "Danil", "created_at": "2026-09-01T12:00:00Z"},
+            {"id": ZORO, "username": "Zoro", "created_at": "2026-09-02T12:00:00Z"}]
+def rating(user, mode, value, games, losses):
+    return {"user_id": user, "mode": mode, "rating": value, "games": games, "losses": losses}
+RATINGS = [rating(ME, 'total', 1234.5, 12, 3), rating(ME, 'online', 1220.0, 8, 2), rating(ME, 'natural', 1214.5, 4, 1),
+           rating(ZORO, 'total', 1310.25, 20, 4), rating(ZORO, 'online', 1290.0, 15, 3)]
+HISTORY = [
+    {"game_id": 2, "mode": "online", "player_count": 3, "played_at": "2026-12-06T19:30:00Z", "state": "confirmed",
+     "loser_ids": [ZORO], "loser_names": ["Zoro"], "delta": 8.5, "rating_after": 1234.5, "game_ref": REPLAY_ID},
+    {"game_id": 1, "mode": "natural", "player_count": 4, "played_at": "2026-12-05T18:00:00Z", "state": "confirmed",
+     "loser_ids": [ME], "loser_names": ["Danil"], "delta": -12.0, "rating_after": 1226.0, "game_ref": None},
+]
+RATING_HISTORY = [{"played_at": "2026-12-05T18:00:00Z", "rating_after": 1226.0, "delta": -12.0},
+                  {"played_at": "2026-12-06T19:30:00Z", "rating_after": 1234.5, "delta": 8.5}]
+ARENA = {"min_games": 200, "bots": [
+    {"rank": 1, "name": "Careful", "owner": "Zoro", "games": 1200, "durak_rate": 0.21, "margin": 0.02},
+    {"rank": 0, "name": "Simple", "example": True, "games": 1200, "durak_rate": 0.33, "margin": 0.03}]}
+
+def ranked_answer(path):
+    """The answer of the fake Durak Ranked to /rest/v1/… and /auth/v1/…"""
+    if path.startswith('/rest/v1/rpc/'):
+        name = path[len('/rest/v1/rpc/'):]
+        return {"my_game_history": HISTORY, "friend_game_history": HISTORY,
+                "my_rating_history": RATING_HISTORY, "friend_rating_history": RATING_HISTORY}.get(name, [])
+    if path.startswith('/rest/v1/'):
+        return {"profiles": PROFILES, "ratings": RATINGS,
+                "friendships": [{"user_a": ZORO, "user_b": ME, "status": "accepted", "requested_by": ZORO}]}.get(path[len('/rest/v1/'):], [])
+    return SESSION if path.startswith('/auth/v1/token') else {}
+
+def frame(text):
+    data = text.encode()
+    n = len(data)
+    head = bytes([0x81]) + (bytes([n]) if n < 126 else bytes([126]) + n.to_bytes(2, 'big'))
+    return head + data
+
+async def read_frame(reader):
+    b1, b2 = await reader.readexactly(2)
+    n = b2 & 0x7f
+    if n == 126: n = int.from_bytes(await reader.readexactly(2), 'big')
+    elif n == 127: n = int.from_bytes(await reader.readexactly(8), 'big')
+    mask = await reader.readexactly(4) if b2 & 0x80 else b'\0\0\0\0'
+    data = bytes(c ^ mask[i % 4] for i, c in enumerate(await reader.readexactly(n)))
+    return b1 & 0x0f, data
+
+async def handle(reader, writer):
+    try:
+        request = (await reader.readuntil(b'\r\n\r\n')).decode()
+    except Exception:
+        writer.close(); return
+    line, *headers = request.split('\r\n')
+    path = line.split(' ')[1].split('?')[0]
+    hdr = {h.split(':', 1)[0].lower(): h.split(':', 1)[1].strip() for h in headers if ':' in h}
+    if int(hdr.get('content-length', 0) or 0):
+        await reader.readexactly(int(hdr['content-length']))  # a POST's body (unused): read it before answering
+    if path == '/ws':
+        accept = base64.b64encode(hashlib.sha1((hdr['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
+        writer.write(f'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n'.encode())
+        await read_frame(reader)  # session hello
+        writer.write(frame(json.dumps({"session": "x" * 32, "client_id": 4, "resumed": False})))
+        try:
+            if SCENARIO not in HOME_SCENES:
+                for t, c in msgs():
+                    if t == 'sleep': await writer.drain(); await asyncio.sleep(c); continue
+                    writer.write(frame(json.dumps({"message_type": t, "content": c})))
+        except ConnectionError:
+            writer.close(); return  # the browser was already gone
+        await writer.drain()
+        try:
+            while True:
+                op, data = await read_frame(reader)
+                if op == 8: break
+                # scene ranked: every sign-in (the stored fake session) is accepted
+                if SCENARIO == 'ranked' and op == 1 and json.loads(data).get('message_type') == 16:
+                    writer.write(frame(json.dumps({"message_type": 17, "content": {"signed_in": True, "username": "Danil"}})))
+                    await writer.drain()
+        except Exception:
+            pass
+        writer.close(); return
+    if path == '/config.json':
+        accounts = {"url": f"http://{hdr.get('host', f'127.0.0.1:{PORT}')}", "key": "test"} if SCENARIO == 'ranked' else None
+        body, mime = json.dumps({"accounts": accounts}).encode(), 'application/json'
+    elif SCENARIO == 'ranked' and path.startswith(('/rest/v1/', '/auth/v1/')):
+        body, mime = json.dumps(ranked_answer(path)).encode(), 'application/json'
+    elif path == f'/replays/{REPLAY_ID}.json' and REPLAY_ID:
+        body, mime = open(REPLAY, 'rb').read(), 'application/json'
+    elif path == '/arena/leaderboard.json':
+        body, mime = json.dumps(ARENA).encode(), 'application/json'
+    elif path == '/set-session':
+        body = f'<script>localStorage.setItem("durak.account", {json.dumps(json.dumps(SESSION))})</script>'.encode()
+        mime = 'text/html'
+    elif path.startswith('/set-theme/'):
+        theme = path.rsplit('/', 1)[1]
+        body = f'<script>localStorage.setItem("durak.theme", {json.dumps(theme)})</script>'.encode()
+        mime = 'text/html'
+    elif path.startswith('/set-card-set/'):
+        _, _, theme, card_set = path.split('/', 3)
+        body = f'<script>localStorage.setItem("durak.deck", {json.dumps(theme + ":" + card_set)})</script>'.encode()
+        mime = 'text/html'
+    else:
+        if path == '/': path = '/index.html'
+        root, rel = (ASSETS, path[len('/assets/'):]) if path.startswith('/assets/') else (WEB, path[1:])
+        from urllib.parse import unquote
+        full = os.path.realpath(os.path.join(root, unquote(rel)))
+        if not full.startswith(os.path.realpath(root)) or not os.path.isfile(full):
+            writer.write(b'HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); await writer.drain(); writer.close(); return
+        body = open(full, 'rb').read()
+        mime = mimetypes.guess_type(full)[0] or 'application/octet-stream'
+        if full.endswith('.js'): mime = 'text/javascript'
+    csp = '' if path.startswith(('/set-theme/', '/set-card-set/', '/set-session')) else CSP
+    if line.startswith('HEAD '): body_out = b''  # e.g. the History tab asks whether a recording exists
+    else: body_out = body
+    writer.write(f'HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\n{csp}Content-Length: {len(body)}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n'.encode() + body_out)
+    await writer.drain(); writer.close()
+
+async def main():
+    server = await asyncio.start_server(handle, '127.0.0.1', PORT)
+    async with server: await server.serve_forever()
+
+asyncio.run(main())

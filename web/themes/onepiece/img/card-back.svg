@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 726" preserveAspectRatio="none">
+  <!-- placeholder card back: sea chart with a compass ring (original drawing for Durak Online) -->
+  <rect width="500" height="726" fill="#0d3b66"/>
+  <g fill="none" stroke="#135082" stroke-width="6">
+    <path d="M0 120 q62 -30 125 0 t125 0 t125 0 t125 0"/>
+    <path d="M0 240 q62 -30 125 0 t125 0 t125 0 t125 0"/>
+    <path d="M0 486 q62 -30 125 0 t125 0 t125 0 t125 0"/>
+    <path d="M0 606 q62 -30 125 0 t125 0 t125 0 t125 0"/>
+  </g>
+  <rect x="22" y="22" width="456" height="682" rx="26" fill="none" stroke="#e9c46a" stroke-width="10" stroke-dasharray="26 10"/>
+  <rect x="44" y="44" width="412" height="638" rx="18" fill="none" stroke="#e9c46a" stroke-width="3"/>
+  <g transform="translate(250 363)" stroke="#e9c46a" fill="none">
+    <circle r="150" stroke-width="5"/>
+    <circle r="128" stroke-width="2"/>
+    <g stroke-width="4">
+      <path d="M0 -175 v40 M0 135 v40 M-175 0 h40 M135 0 h40"/>
+      <path d="M-124 -124 l26 26 M124 124 l-26 -26 M124 -124 l-26 26 M-124 124 l26 -26"/>
+    </g>
+  </g>
+  <circle cx="250" cy="363" r="122" fill="#0b3156"/>
+  <!-- the Jolly Roger is layered on top in theme.css (an SVG background can not load other files) -->
+</svg>

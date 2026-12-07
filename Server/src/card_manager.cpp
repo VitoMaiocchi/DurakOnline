@@ -27,6 +27,15 @@ CardManager::CardManager(std::set<ClientID> players) : players(players){
 
 CardManager::~CardManager() = default;
 
+bool CardManager::hasCardsInHand(ClientID playerID, const std::unordered_set<Card>& cards){
+    auto it = player_hands_.find(playerID);
+    if(it == player_hands_.end()) return false;
+    for(const Card& card : cards){
+        if(std::find(it->second.begin(), it->second.end(), card) == it->second.end()) return false;
+    }
+    return true;
+}
+
 void CardManager::shuffleCards(){
     // Check if deck has been initialized properly
     assert(deck_.size() == 52 && "Deck must contain exactly 52 cards before shuffling");
@@ -195,15 +204,28 @@ void CardManager::pickUp(ClientID playerID_def){
 //PRE: correct order for picking up cards saved in attack_order_
 //POST: cards have been assigned from deck to player hands in the correcr order
 void CardManager::distributeNewCards(ClientID first, std::map<ClientID, PlayerRole> players) {
+    if(players.empty()) {
+        return;
+    }
     auto f_it = players.find(first);
     if(f_it == players.end()) f_it = players.begin();
     auto it = f_it;
 
+    // the attackers draw first (starting with the first attacker), the defender always draws last
+    ClientID defender = 0;
     do {
-        drawFromMiddle(it->first);
+        if(it->second == DEFENDER) {
+            defender = it->first;
+        } else {
+            drawFromMiddle(it->first);
+        }
         it++;
         if(it == players.end()) it = players.begin();
     } while (it != f_it);
+
+    if(defender != 0) {
+        drawFromMiddle(defender);
+    }
 }
 
 void CardManager::drawFromMiddle(ClientID playerID){
@@ -238,7 +260,7 @@ void CardManager::fillDeck() {
 
 void CardManager::cardUpdate() {
     CardUpdate card_message;
-    for(ClientID pl : DurakServer::clients) card_message.opponent_cards[pl] = player_hands_[pl].size();
+    for(ClientID pl : players) card_message.opponent_cards[pl] = player_hands_[pl].size();
     card_message.draw_pile_cards = deck_.size();
     card_message.trump_card = trump_card_;
     card_message.trump_suit = trump_;
@@ -253,10 +275,24 @@ void CardManager::cardUpdate() {
         }
     }
 
+    // the hands that may be shown (ranked: only of players who chose to, see Room), sent to watchers
+    // and to players who are out (no cards left, nothing to draw)
+    CardUpdate open_message = card_message;
+    for(ClientID pl : players) {
+        if(!shown_hands_.count(pl)) continue;
+        open_message.hands[pl] = std::list<Card>(player_hands_[pl].begin(), player_hands_[pl].end());
+    }
+
     // send a update to all players
-    for(ClientID client : DurakServer::clients) {
-        card_message.hand = std::list<Card>(player_hands_[client].begin(), player_hands_[client].end());
-        Network::sendMessage(std::make_unique<CardUpdate>(card_message), client);
+    for(ClientID client : players) {
+        const bool out = deck_.empty() && player_hands_[client].empty();
+        CardUpdate& message = out ? open_message : card_message;
+        message.hand = std::list<Card>(player_hands_[client].begin(), player_hands_[client].end());
+        Network::sendMessage(std::make_unique<CardUpdate>(message), client);
+    }
+    open_message.hand.clear();
+    for(ClientID client : watchers_) {
+        Network::sendMessage(std::make_unique<CardUpdate>(open_message), client);
     }
 }
 
@@ -325,7 +361,6 @@ unsigned int CardManager::putRandomCardsInMiddle() {
 
 
     int num_bottom_slots_to_fill = dis(gen);
-    std::cout << "slots to fill: " << num_bottom_slots_to_fill;
 
     // Fill random cards in the middle
     for (int i = 0; i < num_bottom_slots_to_fill; ++i) {

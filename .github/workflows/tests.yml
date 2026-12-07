@@ -1,0 +1,56 @@
+# Runs tools/test/run.sh on every push and pull request (tools/test/README.md).
+# Two jobs in parallel: the JavaScript checks with the browser smoke tests, and the server half (C++ tests
+# and a real game end to end).
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency: # a newer push to the same branch cancels the older run
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: web client (static check, protocol contract, browser smoke tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run
+        run: CHROME="$(command -v google-chrome)" SMOKE_OUT=smoke-failures tools/test/run.sh --fast
+      - name: Screenshots of failed pages
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-failures
+          path: smoke-failures/
+          if-no-files-found: ignore
+
+  server:
+    name: server (C++ tests, a real game end to end)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++ cmake libcurl4-openssl-dev
+      - name: Run
+        run: CHROME="$(command -v google-chrome)" E2E_OUT=e2e-failure tools/test/run.sh --server
+      - name: Screenshot and server log of a failed game
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure
+          path: e2e-failure/
+          if-no-files-found: ignore

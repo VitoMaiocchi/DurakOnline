@@ -1,0 +1,80 @@
+# Tests
+
+One command runs everything, locally and on GitHub (`.github/workflows/tests.yml`, on every push and pull request):
+
+```
+tools/test/run.sh           # everything (first run builds the server with its tests: a few minutes)
+tools/test/run.sh --fast    # without the server build: about a minute
+tools/test/run.sh --server  # only the server half: C++ tests and a real game
+```
+
+Needs Node 22, Python 3 and Chrome or Chromium (`CHROME=/path/to/chrome` if it isn't found; Playwright's
+Chromium in `~/.cache/ms-playwright` is found by itself). For the server half also g++, cmake and libcurl
+(`apt install g++ cmake libcurl4-openssl-dev`); rapidjson is cloned at the pinned commit if it is missing.
+No npm packages.
+
+**Why:** on 2026-12-07 a change used a variable before declaring it in `buildGame()` (`web/js/app.js`). Every
+render of the game screen threw and nobody could see the table or their hand, in every design. The smoke
+tests below fail on exactly that.
+
+## What is checked
+
+| Step | File | Fails when | Time |
+|---|---|---|---|
+| Static check | `static-check.mjs` | a JS file doesn't parse (modules are checked as modules: `node --check` alone passes them silently); an import points to a missing file or a name the file doesn't export (a blank app, or a dead worker); `new Worker(...)` points to a missing file | 1 s |
+| Protocol contract | `contract.mjs` | a number the client uses differs from the C++ enum: `MessageType`, `GameState`, `ClientAction`, `RoomEdit`, suits (`protocol.js`), roles, battle phases and types (`engine.js`), rank count, `SLOT_COUNT` | < 1 s |
+| Browser smoke tests | `smoke.mjs` | on any screen, design and size: a JS error or unhandled rejection, a CSP violation, a required file that doesn't load, a screen the app is on but didn't draw, a missing must-have element, an error note on a tab | ~2 min |
+| C++ server tests | `Test/*.cpp` (GoogleTest, `ctest`) | the game rules on the server: battles, roles, the game, bots, networking, earlier bug fixes | build + < 1 s |
+| A real game | `e2e.mjs` | see below: anything on the way from the home screen through a whole game to the replay's analysis | ~1 min |
+
+The smoke tests use the mock server (`tools/screenshots/mock_server.py`): it sends scripted messages, so no
+real server or players are needed. Pages: `login`, `lobby`, `game`, `game_defend`, `durak`, `gameover`,
+`settings` (the sheet, opened in a game), `replay` (a recorded game, `fixtures/replay.json`), and the Durak Ranked
+tabs `history`, `rankings`, `friends`, `profile`, `bots`, signed in: for those the mock server also plays a fake
+Durak Ranked at its own address with sample ratings, games and a friend (no real accounts); designs: the built-in ones and every folder design in `web/themes/index.json`; sizes: laptop (1280 × 900) and
+phone (390 × 844). Screenshots of failed pages go to a temporary folder (or `SMOKE_OUT` / `--out`); on GitHub
+they are attached to the run as `smoke-failures`.
+
+### A real game, end to end
+
+`e2e.mjs` starts the real C++ server (guest mode, replays recorded to a temporary folder), and one headless
+browser plays a whole game against two of the server's bots through the real UI: name, **Create new room**,
+**+ Add bot** twice, **I'm ready**, then it plays like a careful beginner (beats with its cheapest card or picks up,
+attacks with its cheapest card, otherwise **Done**) until the end screen. Then it opens **Watch replay**, runs the
+**Analysis** (the analysis worker) and checks the recording with `tools/check-replays.mjs`.
+
+It fails on a JS error, CSP violation or missing file; a step that doesn't come in time; a game where nothing
+changes for 45 s (stuck); the server exiting; a recording the rules engine doesn't accept. So it catches what the
+mock server can't: client and server disagreeing about a message (a renamed field leaves the game stuck),
+a game that hangs, the end screen, replay and analysis with real data. On failure a screenshot and the server's
+log go to `E2E_OUT` / `--out` (on GitHub: `e2e-failure`). Each game is different (the deal is random).
+
+Single steps and narrower runs:
+
+```
+node tools/test/static-check.mjs
+node tools/test/contract.mjs
+node tools/test/smoke.mjs --scenes game,lobby --designs classic,onepiece --out /tmp/smoke
+node tools/test/e2e.mjs --server build_test/Server/DurakServer --out /tmp/e2e
+```
+
+## Adding to it
+
+What makes a good test, and what to do when one fails: [`CLAUDE.md`](CLAUDE.md).
+
+- **A new screen:** an entry in `SCENES` in `smoke.mjs`: the screen the app must show and its must-have elements
+  (`{ 'CSS selector': minimum count }`); choose elements whose absence means the screen is broken. If a click
+  leads there (a tab, a sheet), list it in `click`. A screen inside a room needs a scene in `msgs()` of
+  `tools/screenshots/mock_server.py` (the messages that lead there); a Durak Ranked page may need sample data
+  in `ranked_answer()` there.
+- **A new recording** (after the replay format changes): `node tools/test/e2e.mjs --keep-replay <dir>`, then copy
+  the file to `fixtures/replay.json`.
+- **A new design** is tested automatically once it is in `web/themes/index.json`. Pictures under
+  `web/themes/<id>/` may be missing (they fall back); scripts, styles, JSON and fonts may not.
+- **A new number shared with the server** (a message type, an action, …): add the pair to `PAIRS` in `contract.mjs`.
+- **A server rule:** a GoogleTest test in `Test/` (see `Test/test_bugfixes.cpp` for small hands-on examples),
+  registered in `Test/CMakeLists.txt`.
+
+## Ideas for later
+
+In `ideas.md` (Testing, later): JS unit tests, ESLint.

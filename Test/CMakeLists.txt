@@ -4,25 +4,10 @@ project(test_stuff)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
-include_directories(${CMAKE_SOURCE_DIR}/Networking/include)
-include_directories(${CMAKE_SOURCE_DIR}/Networking/rapidjson/include)
 include_directories(${CMAKE_SOURCE_DIR}/Server/include)
 
-# server
-# add_executable(test_server2
-#     server2.cpp
-#     ${CMAKE_SOURCE_DIR}/Server/src/game.cpp
-#     ${CMAKE_SOURCE_DIR}/Server/src/battle.cpp
-#     ${CMAKE_SOURCE_DIR}/Server/src/card_manager.cpp
-# )
-add_executable(test_server server.cpp)
-# add_executable(test_server server.cpp)
-# target_link_libraries(test_server2 durak_networking)
-target_link_libraries(test_server durak_networking)
-
-# client
-add_executable(test_client client.cpp)
-target_link_libraries(test_client durak_networking)
+# the old raw TCP test client/server (client.cpp, server.cpp, server2.cpp) targeted the
+# legacy networking API and are no longer built
 
 # Add GoogleTest
 include(FetchContent)
@@ -77,3 +62,24 @@ include(GoogleTest)
 gtest_discover_tests(test_battle)
 gtest_discover_tests(test_game)
 gtest_discover_tests(test_roles)
+
+# regression tests for bugs found by bot play (crashes, game end, pick up / pass on rules)
+add_executable(test_bugfixes
+    test_bugfixes.cpp
+    ${CMAKE_SOURCE_DIR}/Server/src/game.cpp
+    ${CMAKE_SOURCE_DIR}/Server/src/battle.cpp
+    ${CMAKE_SOURCE_DIR}/Server/src/card_manager.cpp
+)
+target_link_libraries(test_bugfixes gtest_main durak_networking)
+gtest_discover_tests(test_bugfixes)
+
+# networking: websocket handshake helpers + message validation
+add_executable(test_networking test_networking.cpp ${CMAKE_SOURCE_DIR}/Networking/src/ws_util.cpp)
+target_include_directories(test_networking PRIVATE ${CMAKE_SOURCE_DIR}/Networking/src)
+target_link_libraries(test_networking gtest_main durak_messages)
+gtest_discover_tests(test_networking)
+
+# bot arena: storing, replacing and deleting uploaded bots (Server/src/bots.cpp)
+add_executable(test_bots test_bots.cpp ${CMAKE_SOURCE_DIR}/Server/src/bots.cpp)
+target_link_libraries(test_bots gtest_main durak_networking)
+gtest_discover_tests(test_bots)

@@ -1,0 +1,70 @@
+// Runs synchronously in <head> so the saved theme is applied before the first paint
+// (no flash of the wrong colours). Must stay a classic script: the CSP forbids inline scripts.
+// The site must never be used over plain http: sign-in tokens would travel unencrypted, and the
+// http and https sites have separate storage (a sign-in started on http can not finish on https).
+// localhost and IP addresses stay as they are, for local development.
+(function () {
+  var host = location.hostname;
+  if (location.protocol === 'http:' && host !== 'localhost' && !/^[0-9.]+$/.test(host) && host.indexOf(':') < 0) {
+    location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+  }
+})();
+
+// Built-in themes only need data-theme. For a folder theme (web/themes/<id>/) the colours and the
+// stylesheet are taken from the cache that web/js/theme.js writes; theme.js then loads the theme properly.
+// Keep the keys, the id pattern and the built-in ids in sync with web/js/theme.js.
+(function () {
+  var colors = { classic: '#de5d5d', cards: '#ece6da', blue: '#e8f1f8' };
+  var root = document.documentElement;
+  var theme = 'classic';
+  var color = colors.classic;
+  try {
+    var saved = localStorage.getItem('durak.theme');
+    if (saved && colors.hasOwnProperty(saved)) {
+      theme = saved;
+      color = colors[saved];
+    } else if (saved && /^[a-z0-9-]{1,32}$/.test(saved)) {
+      theme = saved;
+      var cache = JSON.parse(localStorage.getItem('durak.themeCache') || 'null');
+      if (cache && cache.id === saved) {
+        if (/^#[0-9a-fA-F]{3,8}$/.test(cache.color)) color = cache.color;
+        var vars = cache.vars || {};
+        for (var name in vars) {
+          if (vars.hasOwnProperty(name) && /^--[a-z0-9-]{1,40}$/.test(name) && typeof vars[name] === 'string'
+              && !/url\(|[;{}<>\\]/i.test(vars[name])) {
+            root.style.setProperty(name, vars[name]);
+          }
+        }
+        if (typeof cache.css === 'string' && cache.css.indexOf('/themes/' + saved + '/') === 0 && cache.css.indexOf('..') < 0) {
+          var link = document.createElement('link');
+          link.id = 'theme-css';
+          link.rel = 'stylesheet';
+          link.href = cache.css;
+          document.head.appendChild(link);
+        }
+      }
+    }
+  } catch (e) { /* storage blocked or cache broken: theme.js sorts it out */ }
+  root.setAttribute('data-theme', theme);
+  // the card back: the one of the chosen deck (Settings → Cards, "<theme id>[:<card set>]"), otherwise the design's
+  // own; a folder back brings a stylesheet
+  var back = theme;
+  try {
+    var deck = localStorage.getItem('durak.deck');
+    if (deck && /^[a-z0-9-]{1,32}(:[a-z0-9-]{1,32})?$/.test(deck)) back = deck.split(':')[0];
+    var backCache = JSON.parse(localStorage.getItem('durak.cardBackCss') || 'null');
+    if (backCache && backCache.id === back && typeof backCache.css === 'string'
+        && backCache.css.indexOf('/themes/' + back + '/') === 0 && backCache.css.indexOf('..') < 0) {
+      var backLink = document.createElement('link');
+      backLink.rel = 'stylesheet';
+      backLink.className = 'back-css';
+      backLink.href = backCache.css;
+      var themeLink = document.getElementById('theme-css');
+      if (themeLink) document.head.insertBefore(backLink, themeLink);
+      else document.head.appendChild(backLink);
+    }
+  } catch (e) { /* theme.js sorts it out */ }
+  root.setAttribute('data-back', back);
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', color);
+})();

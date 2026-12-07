@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- placeholder avatar: a straw hat on the sea (original drawing for Durak Online) -->
+  <rect width="100" height="100" fill="#135082"/>
+  <path d="M0 78 q12 -6 25 0 t25 0 t25 0 t25 0 v22 h-100 z" fill="#0d3b66"/>
+  <ellipse cx="50" cy="62" rx="38" ry="9" fill="#e9c46a" stroke="#1b1b1b" stroke-width="3"/>
+  <path d="M30 60 q0 -28 20 -28 q20 0 20 28 z" fill="#e9c46a" stroke="#1b1b1b" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M31 50 q19 6 38 0 l1 9 q-20 4 -40 0 z" fill="#c8102e" stroke="#1b1b1b" stroke-width="2.5" stroke-linejoin="round"/>
+</svg>

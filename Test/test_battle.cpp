@@ -11,8 +11,6 @@ int main(int argc, char **argv) {
     return RUN_ALL_TESTS();
 }
 
-std::set<unsigned int> DurakServer::clients;
-std::map<unsigned int, Player> DurakServer::players_map;
 
 
 // Test fixture for the Battle class, used for testing functions from battle and cardmanager
@@ -29,9 +27,9 @@ protected:
     void initializeGame(size_t num_players) {
 
 
-        // Ensure the number of players is between 2 and 6
+        // Ensure the number of players is between 2 and 8
         ASSERT_GE(num_players, 2) << "Minimum number of players is 3.";
-        ASSERT_LE(num_players, 6) << "Maximum number of players is 6.";
+        ASSERT_LE(num_players, 8) << "Maximum number of players is 8.";
 
         // Create player IDs and roles based on the number of players
         clients.clear();
@@ -59,6 +57,14 @@ protected:
             players_bs[6] = IDLE;
         }
 
+        if (num_players > 6) {
+            players_bs[7] = IDLE;
+        }
+
+        if (num_players > 7) {
+            players_bs[8] = IDLE;
+        }
+
         // Initialize CardManager and Battle
         std::set<ClientID> client_set(clients.begin(), clients.end());
         card_manager = new CardManager(client_set);
@@ -75,27 +81,6 @@ protected:
         delete battle;
     }
 };
-
-// Test case: DurakServer static member initialization
-TEST(DurakServerTest, StaticMembersInitialization) {
-    EXPECT_TRUE(DurakServer::clients.empty());
-    EXPECT_TRUE(DurakServer::players_map.empty());
-}
-
-// Test case: Adding a client to DurakServer
-TEST(DurakServerTest, AddClient) {
-    unsigned int client_id1 = 1;
-    unsigned int client_id2 = 2;
-    unsigned int client_id3 = 3;
-    DurakServer::clients.insert(client_id1);
-    DurakServer::clients.insert(client_id2);
-    DurakServer::clients.insert(client_id3);
-
-    EXPECT_EQ(DurakServer::clients.size(), 3);
-    EXPECT_NE(DurakServer::clients.find(client_id1), DurakServer::clients.end());
-    EXPECT_NE(DurakServer::clients.find(client_id2), DurakServer::clients.end());
-    EXPECT_NE(DurakServer::clients.find(client_id3), DurakServer::clients.end());
-}
 
 // Test case: Initialize player roles in Battle
 TEST(BattleTest, InitializePlayerRoles) {
@@ -125,9 +110,6 @@ TEST(BattleTest, SendBattleStateUpdate) {
     CardManager card_manager(clients);
 
     Battle battle(BattleType::BATTLETYPE_NORMAL, players, card_manager, clients);
-    DurakServer::clients.insert(1);
-    DurakServer::clients.insert(2);
-    DurakServer::clients.insert(3);
 
     EXPECT_NO_THROW(battle.sendBattleStateUpdate());
 }
@@ -402,6 +384,16 @@ TEST_F(DurakBattleTest, TestMovePlayerRolesMultipleConfigurations) {
                 {{1, IDLE}, {2, IDLE}, {3, ATTACKER}, {4, DEFENDER}, {5, CO_ATTACKER}, {6, IDLE}},
                 {{1, IDLE}, {2, IDLE}, {3, IDLE}, {4, ATTACKER}, {5, DEFENDER}, {6, CO_ATTACKER}},
                 {{1, CO_ATTACKER}, {2, IDLE}, {3, IDLE}, {4, IDLE}, {5, ATTACKER}, {6, DEFENDER}}
+            }
+        },
+        // Test case 6: 8 players, the roles wrap around from the last player to the first
+        {
+            8,
+            {{1, IDLE}, {2, IDLE}, {3, IDLE}, {4, IDLE}, {5, IDLE}, {6, ATTACKER}, {7, DEFENDER}, {8, CO_ATTACKER}},
+            {
+                {{1, CO_ATTACKER}, {2, IDLE}, {3, IDLE}, {4, IDLE}, {5, IDLE}, {6, IDLE}, {7, ATTACKER}, {8, DEFENDER}},
+                {{1, DEFENDER}, {2, CO_ATTACKER}, {3, IDLE}, {4, IDLE}, {5, IDLE}, {6, IDLE}, {7, IDLE}, {8, ATTACKER}},
+                {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}, {4, IDLE}, {5, IDLE}, {6, IDLE}, {7, IDLE}, {8, IDLE}}
             }
         }
     };

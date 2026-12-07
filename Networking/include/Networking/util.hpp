@@ -98,7 +98,7 @@ enum PlayerRole {
     CO_ATTACKER,
     IDLE,
     FINISHED
-}; //max 6 players
+}; //max 8 players
 
 #define PRINT_DEBUG(msg) \
     std::cout << "DEBUG: " << msg << " (" << __FILE__ << ":" << __LINE__ << ")" << std::endl

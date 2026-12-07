@@ -1,0 +1,17 @@
+# keep the docker build context small and free of local junk / secrets
+.git
+.vscode
+.cache
+build
+build_*
+build-*
+docs
+Documents
+Test
+Client/libs
+Client/src
+Networking/sockpp
+Networking/rapidjson
+deploy/.env
+*.pdf
+**/.DS_Store

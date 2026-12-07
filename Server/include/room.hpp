@@ -1,0 +1,162 @@
+#pragma once
+
+#include "server.hpp"
+#include "game.hpp"
+#include "replay.hpp"
+
+#include <chrono>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+/*
+A Room is one table: a lobby with up to MAX_PLAYERS players that can play one
+game at a time. It owns everything that used to be global in the server
+(clients, ready clients, names, the current game), so many groups can play on
+the same server at once. Rooms are identified by a random invite code.
+An open room is also listed on the home screen of every player who is not in a room, so
+strangers can join it; other rooms can only be joined with the invite code.
+
+A room is either casual (guests welcome) or ranked: only players signed in with a
+Durak Ranked account can join a ranked room (checked in msg_handler.cpp). A finished
+ranked game is booked into the Durak Ranked Online rating. Leaving a ranked game while
+still holding cards counts as a loss: the game ends and the player who left is the durak.
+A player who only lost the connection has RANKED_RECONNECT_SECONDS to come back (like on
+chess sites); after that the same rule applies. Next time they come back or sign in, they
+get a warning that leaving ranked games can get them banned.
+
+Bots: in a casual room the players can fill free seats with bots of the server (Room::edit). A bot
+is a player without a connection: always ready, never offline, and it makes one move per second
+(tick) with a few rules of thumb (like the example bot "Simple" of the bot arena). It plays its
+moves through the same game functions as the players; a move the game does not accept changes
+nothing and its messages are never sent (Network::holdMessages). A ranked room can be switched to
+casual in the lobby (and back to ranked while all players are signed in and there are no bots).
+When the last real player leaves, the bots leave too and the room closes.
+
+The game logic (Game/Battle/CardManager) is unchanged; it addresses players by
+ClientID, which the networking layer keeps stable across reconnects.
+
+Every move from a client goes through validatePlayCard() first. The game logic
+assumes that played cards exist and are in the player's hand (it asserts), so
+without this gate a single crafted message could crash the whole server.
+*/
+class Room {
+public:
+    Room(std::string code, bool ranked, bool open = false);
+
+    const std::string& code() const { return code_; }
+    bool ranked() const { return ranked_; }
+    bool open() const { return open_; } // listed on everybody's home screen, anyone can join
+    std::vector<std::string> playerNames() const; // in seating order
+    bool hasAccount(const std::string& user_id) const;
+    ClientID clientOfAccount(const std::string& user_id) const; // 0 if the account is not in the room
+    bool isOffline(ClientID client) const { return offline_.count(client) > 0; }
+    bool isEmpty() const { return players_.empty(); }
+    bool isFull() const { return players_.size() >= DurakServer::MAX_PLAYERS; }
+    bool gameRunning() const { return game_ != nullptr; }
+    bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size() - bots_.size(); }
+    bool isBot(ClientID client) const { return bots_.count(client) > 0; }
+    bool isWatching(ClientID client) const { return watchers_.count(client) > 0; }
+
+    /**
+     * @brief Text of the warning for players who left a ranked game (it counted as a loss).
+     */
+    static constexpr const char* LEAVE_WARNING =
+        "You left a ranked game, so it counted as a loss. Players who keep leaving ranked games can be banned.";
+
+    /**
+     * @brief Returns true once if this account left a ranked game and was not warned yet.
+     * @param user_id Durak Ranked user id
+     */
+    static bool takeLeaveWarning(const std::string& user_id);
+
+    void join(ClientID client, const std::string& name, const std::string& user_id); // user_id empty = guest
+    void leave(ClientID client);          // the player is gone for good (left or reconnect grace expired)
+    void connectionLost(ClientID client); // the socket dropped, the player may come back
+    void reconnected(ClientID client);    // the player is back, resend everything
+
+    /**
+     * @brief Called once per second: ends ranked games of players who did not come back in time.
+     * @param now the current time
+     */
+    void tick(std::chrono::steady_clock::time_point now);
+
+    void handleAction(ClientID client, const ClientActionEvent& event);
+    void edit(ClientID client, const ClientRoomEditEvent& event); // add / remove a bot, casual / ranked (lobby only)
+    void chat(ClientID client, const std::string& text); // text is already checked (msg_handler.cpp)
+    void handlePlayCard(ClientID client, std::unique_ptr<Message> message);
+
+private:
+    std::string code_;
+    bool ranked_;
+    bool open_;
+    std::map<ClientID, Player> players_;
+    std::set<ClientID> ready_;
+    std::set<ClientID> offline_;
+    std::set<ClientID> bots_; // players that are bots (see the top)
+    // joined while a game was running: they see it (all hands too) and play from the next game on
+    std::set<ClientID> watchers_;
+    // ranked: the players who show their hand to watchers and to players who are out (default: hidden,
+    // a watcher could tell a player what the others hold); in casual games every hand is shown
+    std::set<ClientID> show_cards_;
+    void syncWatchers();
+    void setShowCards(ClientID client, bool show);
+    std::unique_ptr<Game> game_;
+    Replays::Recorder recorder_; // records the running game (see replay.hpp)
+
+    // the durak of the last game, shown on the game over screens (also when they already left)
+    ClientID last_durak_ = 0;
+    // who starts: in a rematch with exactly the same players (and so the same seating) the player after
+    // the last durak attacks first, otherwise the lowest trump does (see firstAttacker() in room.cpp)
+    std::set<ClientID> current_lineup_;    // players of the running game
+    std::set<ClientID> rematch_lineup_;    // players of the last finished game
+    ClientID rematch_durak_ = 0;           // its durak (0 = draw or no game yet)
+    std::string last_durak_name_;
+
+    // the current ranked game, for booking its result
+    std::string game_ref_;
+    std::string game_started_at_;
+    std::map<ClientID, std::string> game_accounts_; // every player who started the game -> Durak Ranked user id
+    // ranked game: players who lost the connection -> when they lose the game if they are not back
+    std::map<ClientID, std::chrono::steady_clock::time_point> return_deadline_;
+
+    template<typename M> void sendTo(ClientID client, const M& message) {
+        Network::sendMessage(std::make_unique<M>(message), client);
+    }
+    template<typename M> void broadcast(const M& message) {
+        for(const auto& entry : players_) sendTo(entry.first, message);
+    }
+    void popup(ClientID client, const std::string& text);
+    void broadcastPopup(const std::string& text);
+
+    void sendRoomUpdate(ClientID client);
+    void broadcastPlayerUpdate();
+    void broadcastReadyUpdate();
+    void broadcastConnectionUpdate();
+
+    void tryStartGame();
+    ClientID firstAttacker(const std::set<ClientID>& players) const;
+    void endGame(ClientID durak);
+    void recordRankedResult(ClientID durak);
+    bool stillInGame(ClientID client) const;
+    void forfeit(ClientID client, const std::string& name, const std::string& user_id);
+    void backToLobby();
+    void checkGameStillPlayable();
+    void endGameIfOver();
+
+    bool validatePlayCard(ClientID client, const PlayCardEvent& event);
+
+    // bots (room.cpp)
+    void addBot(ClientID by);
+    void removeBot(ClientID by, ClientID bot);
+    void setRanked(ClientID by, bool ranked);
+    void setOpen(ClientID by, bool open);
+    void readyBots() { ready_.insert(bots_.begin(), bots_.end()); }
+    void playBots();
+    bool botMove(ClientID bot);
+    bool tryBotCard(ClientID bot, const Card& card, CardSlot slot);
+    bool tryBotAction(ClientID bot, ClientAction action);
+    std::string gameFingerprint();
+};

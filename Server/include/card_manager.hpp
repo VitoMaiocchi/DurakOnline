@@ -6,6 +6,8 @@
 #include <memory>
 #include <algorithm>
 #include <optional>
+#include <set>
+#include <unordered_set>
 
 #include "../../Networking/include/Networking/util.hpp"
 #include <Networking/message.hpp>
@@ -31,6 +33,8 @@ private:
     
     std::deque<Card> deck_;              // represents cards in the middle
     std::set<ClientID> players;
+    std::set<ClientID> watchers_; // people in the room who joined during the game (not playing)
+    std::set<ClientID> shown_hands_; // the hands watchers and players who are out may see
     std::map<ClientID, std::vector<Card>> player_hands_;
     std::map<ClientID, unsigned int> player_number_of_cards_; //DEPRECATED NO NOT USE
 
@@ -58,7 +62,24 @@ public:
      * @brief broadcasts the card update to all players
      * 
      */
-    void cardUpdate();    
+    void cardUpdate();
+
+    /**
+     * @brief all players of this game (fixed when the game starts, includes finished players)
+     */
+    const std::set<ClientID>& getPlayers() const { return players; }
+
+    /**
+     * @brief people watching the game: they get every update (with all hands) but do not play
+     */
+    void setWatchers(std::set<ClientID> watchers) { watchers_ = std::move(watchers); }
+    void setShownHands(std::set<ClientID> shown) { shown_hands_ = std::move(shown); }
+    const std::set<ClientID>& getWatchers() const { return watchers_; }
+
+    /**
+     * @brief true if every card is currently in the hand of the player
+     */
+    bool hasCardsInHand(ClientID playerID, const std::unordered_set<Card>& cards);
 
     /**
      * @brief shuffles the deck at the beginning of the game

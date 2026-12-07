@@ -43,4 +43,4 @@ file(GLOB SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
 add_executable(DurakClient ${SOURCES})
 
 # Link libraries
-target_link_libraries(DurakClient glad glfw ${OPENGL_LIBRARIES} Freetype::Freetype durak_networking)
+target_link_libraries(DurakClient glad glfw ${OPENGL_LIBRARIES} Freetype::Freetype durak_networking_client)

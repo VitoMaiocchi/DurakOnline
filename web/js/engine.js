@@ -678,6 +678,8 @@ export class Game {
    * seen: every card that was in a hand or on the table up to then (the rest is in the deck or was
    * never drawn). shown: { [id]: Set } the cards in each hand that every player knows about (picked
    * up from the table, the trump card drawn last, a trump shown to reflect).
+   * After a step in which cards were drawn from the deck also: undrawn, the game right after the
+   * move with the drawn cards still UNKNOWN, and seenBeforeDraw (for the luck of the draw).
    * The deck stays UNKNOWN (except the trump card); see determinize(). Throws if the recording
    * does not match the engine (tools/check-replays.mjs says where).
    */
@@ -697,6 +699,9 @@ export class Game {
       const table = new Set(game.cm.middle.flat().filter((card) => card !== EMPTY));
       const reflected = step.move.type === 'pass_on' ? game.battle?.reflectCard(step.by) : undefined;
       game.apply(step.by, step.move);
+      const drew = game.cm.players.some((id) => game.cm.hand(id).includes(UNKNOWN));
+      const undrawn = drew ? game.clone() : null;
+      const seenBeforeDraw = drew ? new Set(seen) : null;
       const error = revealDraws(game, step);
       if (error) throw new Error(`step ${i}: ${error}`);
       // a pass on with several cards: the server's order of the cards on the table can differ
@@ -709,18 +714,23 @@ export class Game {
         for (const card of hand) if (table.has(card) || card === game.cm.trumpCard) known.add(card);
       }
       if (reflected !== undefined) shown.get(step.by).add(reflected);
-      states.push({ game: game.clone(), seen: new Set(seen), shown: copyShown() });
+      const state = { game: game.clone(), seen: new Set(seen), shown: copyShown() };
+      if (undrawn) { state.undrawn = undrawn; state.seenBeforeDraw = seenBeforeDraw; }
+      states.push(state);
     }
     return states;
   }
 
-  /** Fills the UNKNOWN cards of the deck with the cards nobody has seen, in a random order. */
+  /** Fills the UNKNOWN cards of the hands (drawn, not revealed yet) and the deck with the cards nobody has seen, in a random order. */
   determinize(seen, random) {
     const unseen = [];
     for (let card = 0; card < 52; card++) if (!seen.has(card) && card !== this.cm.trumpCard) unseen.push(card);
     for (let i = unseen.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [unseen[i], unseen[j]] = [unseen[j], unseen[i]];
+    }
+    for (const hand of this.cm.hands.values()) {
+      for (let i = 0; i < hand.length; i++) if (hand[i] === UNKNOWN) hand[i] = unseen.pop() ?? UNKNOWN;
     }
     const deck = this.cm.deck;
     for (let i = 0; i < deck.length; i++) if (deck[i] === UNKNOWN) deck[i] = unseen.pop() ?? UNKNOWN;

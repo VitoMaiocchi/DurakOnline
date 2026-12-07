@@ -20,6 +20,12 @@
 //   the move that keeps the strongest hand (ECON_WEIGHT per point, at most ECON_CAP). The loss of a
 //   move is how much worse its score is than the best move's.
 //
+// Luck: the moves are rated by the average over every card that could come, so drawing a good card
+// does not make a move better. The luck is measured on its own: after cards were drawn from the
+// deck, every player's Durak chance with the cards that came, against the average over all cards
+// that could have come (drawChances). The luck of a player (luckScores): how much the cards lowered
+// their Durak chance, the deal included, in percentage points (positive: lucky).
+//
 // The numbers are estimates: the bots play reasonably, not perfectly, and a few hundred games per
 // position leave a few percent of noise. No DOM: runs in a worker (analysis-worker.js) and in Node.
 
@@ -30,7 +36,7 @@ import {
 } from './engine.js';
 import { liveCards, cardWeights, averageWeight, handValue } from './card-weights.js';
 
-export const ANALYSIS_VERSION = 5; // raise when the results change (cached analyses are dropped)
+export const ANALYSIS_VERSION = 6; // raise when the results change (cached analyses are dropped)
 
 const MAX_MOVES = 1500; // a simulated game that takes longer is stopped (counts as no result)
 
@@ -244,6 +250,44 @@ export function durakChances(state, players, rollouts, seed) {
   }
   for (const id of players) lost[id] = counted ? lost[id] / counted : 0;
   return lost;
+}
+
+/**
+ * After a step in which cards were drawn: every player's Durak chance before the drawn cards were
+ * known (expected: the average over all cards that could have come) and with the cards that came
+ * (actual), both { [id]: 0..1 } from the same seeds; null without a draw. A draw moves the chances
+ * by a few points, so this takes more games than the graph (the noise would add up over a game).
+ */
+export function drawChances(state, players, rollouts, seed) {
+  if (!state.undrawn) return null;
+  return {
+    expected: durakChances({ game: state.undrawn, seen: state.seenBeforeDraw }, players, rollouts, seed),
+    actual: durakChances(state, players, rollouts, seed),
+  };
+}
+
+/** The luck of one draw (drawChances): { [id]: percentage points, positive when the cards lowered the Durak chance }. */
+export function drawLuck(draw, players) {
+  return Object.fromEntries(players.map((id) => [id, 100 * ((draw.expected[id] ?? 0) - (draw.actual[id] ?? 0))]));
+}
+
+/**
+ * The luck of every player in a game, in percentage points (positive: the cards lowered their
+ * Durak chance): { [id]: { total, deal, draws } }. The luck of all players adds up to 0.
+ *   draws: per step { expected, actual } (drawChances), null/undefined for steps without a draw;
+ *   step 0 is the deal: the Durak chances after it against an even share (1 in the number of players)
+ */
+export function luckScores(draws, players) {
+  const luck = Object.fromEntries(players.map((id) => [id, { total: 0, deal: 0, draws: 0 }]));
+  draws.forEach((draw, step) => {
+    if (!draw) return;
+    const points = drawLuck(draw, players);
+    for (const id of players) {
+      luck[id][step === 0 ? 'deal' : 'draws'] += points[id];
+      luck[id].total += points[id];
+    }
+  });
+  return luck;
 }
 
 // the same move, written differently (a defence on slot 3 or 9 is the same move)

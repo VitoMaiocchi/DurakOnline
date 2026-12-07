@@ -1067,6 +1067,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .review-player-name { font-size: 0.8rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review-accuracy { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .review-player-sub { font-size: 0.68rem; color: var(--analysis-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.review-luck { font-size: 0.72rem; color: var(--analysis-muted); font-variant-numeric: tabular-nums; }
 
 /* the move list */
 /* positioned: the hidden labels (.sr-only) of the rows stay inside the scrolling list */

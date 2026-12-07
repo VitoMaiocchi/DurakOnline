@@ -3,23 +3,27 @@
 // (replay-analysis.js). Every step has its own seed, so the results do not depend on which worker
 // computed them.
 //
-// in:  { type: 'init', id, graphRollouts, rateRollouts }  -> { type: 'ready' } | { type: 'error', message }
+// in:  { type: 'init', id, graphRollouts, rateRollouts, luckRollouts }  -> { type: 'ready' } | { type: 'error', message }
 //      { type: 'chance', step }  -> { type: 'chance', step, chances: { [id]: 0..1 } }  Durak chances after the step
 //      { type: 'rating', step }  -> { type: 'rating', step, rating }                   the rating of the move (or null)
+//      { type: 'draw', step }    -> { type: 'draw', step, draw }      the luck of the deal (step 0) or of the cards drawn in the step:
+//                                    { expected, actual } Durak chances (drawChances), null without a draw
 
 import { Game } from './engine.js';
-import { durakChances, rateMove } from './analysis.js';
+import { durakChances, drawChances, rateMove } from './analysis.js';
 
 let replay = null;
 let states = null;
 let players = [];
 let graphRollouts = 200;
 let rateRollouts = 200;
+let luckRollouts = 2000;
 
 async function init(data) {
   if (!/^[0-9a-f]{32}$/.test(data.id)) throw new Error('invalid replay id');
   graphRollouts = data.graphRollouts ?? graphRollouts;
   rateRollouts = data.rateRollouts ?? rateRollouts;
+  luckRollouts = data.luckRollouts ?? luckRollouts;
   const response = await fetch(`/replays/${data.id}.json`);
   if (!response.ok) throw new Error('could not load the replay');
   replay = await response.json();
@@ -40,6 +44,12 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'ready' });
     } else if (data.type === 'chance') {
       self.postMessage({ type: 'chance', step: data.step, chances: chance(data.step) });
+    } else if (data.type === 'draw') {
+      const seed = 3 + data.step * 7368787;
+      const draw = data.step === 0
+        ? { expected: Object.fromEntries(players.map((p) => [p, 1 / players.length])), actual: durakChances(states[0], players, luckRollouts, seed) }
+        : drawChances(states[data.step], players, luckRollouts, seed);
+      self.postMessage({ type: 'draw', step: data.step, draw });
     } else if (data.type === 'rating') {
       const rating = rateMove(states[data.step - 1], replay.steps[data.step], rateRollouts, 7 + data.step * 15485863);
       self.postMessage({ type: 'rating', step: data.step, rating });

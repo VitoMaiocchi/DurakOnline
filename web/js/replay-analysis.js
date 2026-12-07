@@ -10,13 +10,14 @@
 
 import { h, svg } from './dom.js';
 import { SLOT_COUNT } from './protocol.js';
-import { ANALYSIS_VERSION, accuracyOf } from './analysis.js';
+import { ANALYSIS_VERSION, accuracyOf, drawLuck, luckScores } from './analysis.js';
 
 const CACHE_PREFIX = 'durak.analysis.';
 const CACHE_INDEX = 'durak.analysisIndex';
 const CACHE_MAX = 15;
 const GRAPH_ROLLOUTS = 200;
 const RATE_ROLLOUTS = 200;
+const LUCK_ROLLOUTS = 2000; // a draw moves the chances by a few points: more games, so the noise does not add up
 const MAX_WORKERS = 6;
 
 // categorical colours in a fixed order, one per seat (validated palette, light surface)
@@ -36,6 +37,7 @@ const GRADE_INFO = {
 const GRADE_ORDER = ['brilliant', 'great', 'best', 'good', 'inaccuracy', 'mistake', 'blunder', 'forced'];
 const KEY_MOMENT = new Set(['inaccuracy', 'mistake', 'blunder']);
 const pct = (x) => `${Math.round(x * 100)}%`;
+const signed = (points) => { const n = Math.round(points); return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0'; };
 
 const icon = (grade, extra = '') => h('span', { class: `grade-icon grade-${grade}${extra}`, 'aria-hidden': 'true' }, GRADE_INFO[grade].mark);
 
@@ -53,21 +55,24 @@ export function gradeBadge(grade, extra = '') {
 function loadCached(id) {
   try {
     const data = JSON.parse(localStorage.getItem(CACHE_PREFIX + id) ?? 'null');
-    if (!data || data.v !== ANALYSIS_VERSION || !Array.isArray(data.chances) || !Array.isArray(data.ratings)) return null;
+    if (!data || data.v !== ANALYSIS_VERSION || !Array.isArray(data.chances) || !Array.isArray(data.ratings) || !Array.isArray(data.draws)) return null;
     return data;
   } catch {
     return null;
   }
 }
 
-function storeCached(id, chances, ratings) {
+// luck: the luck scores of the game (luckScores), kept with it for statistics
+function storeCached(id, chances, ratings, draws, luck) {
   try {
     const index = JSON.parse(localStorage.getItem(CACHE_INDEX) ?? '[]').filter((x) => x !== id);
     index.unshift(id);
     for (const old of index.splice(CACHE_MAX)) localStorage.removeItem(CACHE_PREFIX + old);
     const round = (x) => Math.round(x * 1000) / 1000;
     const slim = chances.map((c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, round(v)])));
-    localStorage.setItem(CACHE_PREFIX + id, JSON.stringify({ v: ANALYSIS_VERSION, chances: slim, ratings }));
+    const slimChances = (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, round(v)]));
+    const slimDraws = draws.map((d) => (d ? { expected: slimChances(d.expected), actual: slimChances(d.actual) } : null));
+    localStorage.setItem(CACHE_PREFIX + id, JSON.stringify({ v: ANALYSIS_VERSION, chances: slim, ratings, draws: slimDraws, luck }));
     localStorage.setItem(CACHE_INDEX, JSON.stringify(index));
   } catch { /* storage full or blocked: the analysis is just not kept */ }
 }
@@ -89,6 +94,7 @@ export function analysisPanel(ctx) {
 
   let chances = []; // per step: { [id]: chance }
   let ratings = []; // per step: rating or null
+  let draws = [];   // per step: the luck of the deal (0) or of the cards drawn, { expected, actual } or null
   let status = 'idle'; // idle | running | done | error
   let errorText = '';
   let workers = [];
@@ -103,6 +109,7 @@ export function analysisPanel(ctx) {
   if (cached) {
     chances = cached.chances;
     ratings = cached.ratings;
+    draws = cached.draws;
     status = 'done';
   }
 
@@ -118,10 +125,16 @@ export function analysisPanel(ctx) {
     status = 'running';
     chances = [];
     ratings = [];
+    draws = [];
     finished = 0;
+    // the luck: the deal, and every step in which cards were drawn from the deck (not the last one,
+    // that is the result)
+    const drawSteps = [0];
+    for (let n = 1; n < last; n++) if (replay.steps[n].deck < replay.steps[n - 1].deck) drawSteps.push(n);
     const queue = [
       ...Array.from({ length: last + 1 }, (_, n) => ({ type: 'chance', step: n })),
       ...Array.from({ length: last }, (_, n) => ({ type: 'rating', step: n + 1 })),
+      ...drawSteps.map((n) => ({ type: 'draw', step: n })),
     ];
     const total = queue.length;
     const count = Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, MAX_WORKERS));
@@ -144,9 +157,10 @@ export function analysisPanel(ctx) {
         if (data.type === 'error') { fail(data.message); return; }
         if (data.type === 'chance') { chances[data.step] = data.chances; finished++; }
         else if (data.type === 'rating') { ratings[data.step] = data.rating; finished++; }
+        else if (data.type === 'draw') { draws[data.step] = data.draw; finished++; }
         if (finished === total) {
           status = 'done';
-          storeCached(replay.id, chances, ratings);
+          storeCached(replay.id, chances, ratings, draws, luckScores(draws, ids));
           stopWorkers();
         } else {
           next(worker);
@@ -154,7 +168,7 @@ export function analysisPanel(ctx) {
         scheduleDraw();
       };
       worker.onerror = () => fail('the analysis could not run in this browser');
-      worker.postMessage({ type: 'init', id: replay.id, graphRollouts: GRAPH_ROLLOUTS, rateRollouts: RATE_ROLLOUTS });
+      worker.postMessage({ type: 'init', id: replay.id, graphRollouts: GRAPH_ROLLOUTS, rateRollouts: RATE_ROLLOUTS, luckRollouts: LUCK_ROLLOUTS });
     }
     progressTotal = total;
     draw();
@@ -284,8 +298,10 @@ export function analysisPanel(ctx) {
   // the accuracy of every player; pick one to follow their moves
   const players = h('div', { class: 'review-players' });
   function drawPlayers() {
+    const luck = status === 'done' ? luckScores(draws, ids) : null;
     players.replaceChildren(...ids.map((id) => {
       const a = status === 'done' ? accuracy(id) : null;
+      const l = luck?.[id];
       return tint(h('button', {
         type: 'button', class: `review-player${id === viewing ? ' review-player-viewing' : ''}`,
         'aria-pressed': id === viewing ? 'true' : 'false', title: `Show the hand of ${nameOf(id)}`,
@@ -293,7 +309,11 @@ export function analysisPanel(ctx) {
       },
       h('span', { class: 'review-player-name' }, nameOf(id)),
       h('span', { class: 'review-accuracy' }, a === null ? '…' : a.toFixed(1)),
-      h('span', { class: 'review-player-sub' }, id === replay.durak ? 'Durak' : 'accuracy')), id);
+      h('span', { class: 'review-player-sub' }, id === replay.durak ? 'Durak' : 'accuracy'),
+      l ? h('span', {
+        class: 'review-luck', title: `Luck: the cards lowered ${nameOf(id)}'s Durak chance by ${signed(l.total)} points `
+          + `(the deal ${signed(l.deal)}, the draws ${signed(l.draws)}). Negative: unlucky.`,
+      }, `luck ${signed(l.total)}`) : null), id);
     }));
   }
 
@@ -425,6 +445,13 @@ export function analysisPanel(ctx) {
       const bait = baitNote(step);
       if (bait) body.push(h('p', { class: 'review-coach-weights review-coach-bait' }, bait));
     }
+    // the luck of the deal or of the cards drawn in this step, for every player
+    const draw = status === 'done' ? draws[step] : null;
+    if (draw) {
+      const points = drawLuck(draw, ids);
+      body.push(h('p', { class: 'review-coach-weights review-coach-luck' }, step === 0 ? 'Luck of the deal: ' : 'Luck of the draw: ',
+        ...ids.flatMap((id, i) => [i ? ' · ' : '', `${nameOf(id)} `, h('b', {}, signed(points[id]))])));
+    }
     coach.replaceChildren(...[...body, nav].filter(Boolean));
   }
 
@@ -492,7 +519,8 @@ export function analysisPanel(ctx) {
         h('p', { class: 'small' }, 'How accurate every player was, the Durak chance after every move, and a rating of every move. '
           + 'The graph sees all hands but not the deck. A move is rated only by what its player could see: their own hand and the cards everybody saw. '
           + 'Each position is played out a few hundred times with simple bots, and every card is weighed by how strong it is right now '
-          + '(which cards are still in play, which of its rank are gone), so the numbers are estimates.'),
+          + '(which cards are still in play, which of its rank are gone), so the numbers are estimates. '
+          + 'Luck is counted apart: how much the deal and the cards drawn from the deck raised or lowered each Durak chance.'),
         h('button', { type: 'button', class: 'btn btn-primary btn-small', onclick: start }, 'Analyse this game'));
       return;
     }

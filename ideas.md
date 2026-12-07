@@ -188,8 +188,15 @@ Recommended next big step: it makes the game feel alive in every design.
   everyone else.
 
 ### Screen changes
-- **Change the Durak end screen.** Today it shows the wanted poster and crown (`.gameover-panel`, `.gameover-img` in
-  `theme.css`). What to change is still open; decide the new look first, then check it at laptop and phone size.
+- [x] **Change the Durak end screen** (2026-12-07, not committed yet). Everyone now sees a wanted poster of the Durak:
+  Robin's poster from `Pictures\...\OnePiece\Wanted\Robin.jpg` with her photo, name and bounty erased, the
+  `durak_end.png` drawing in the frame (bigger, cut off at the bottom). The name and the bounty are written on it by
+  `web/js/end-poster.js`: the bounty is the Durak's Total rating, or 1200 for guests, bots, players who are not signed
+  in, or when Durak Ranked can't be reached. Files: `img/wanted-durak.jpg` (+ `-mask.png`, `ink-mask.png`), CSS block
+  "The Durak's wanted poster" in `theme.css`. The user chose to keep the poster in git.
+  - [ ] Test the rating with real accounts (the mock server has none, so only the 1200 fallback was seen).
+  - Drafts: `Pictures\...\OnePiece\Durak_Poster_Drafts\`; the empty poster is made by
+    `tools/card-art/onepiece/make_wanted_poster.py`.
 - **Change the layout of the players.** How the players are placed around the table in the game. Check it with 2 to 6
   players, at laptop and phone size.
   - **Spectator view: players in a circle around the boat.** When spectating (joined late or finished early), the

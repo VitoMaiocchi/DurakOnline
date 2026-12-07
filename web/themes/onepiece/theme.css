@@ -65,6 +65,35 @@
 :root[data-theme='onepiece'] .gameover-panel h1 { font-size: clamp(1.6rem, 6vw, 2.2rem); }
 :root[data-theme='onepiece'] .gameover-img { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
 
+/* The Durak's wanted poster (assets.end.poster, seen by everyone): img/wanted-durak.jpg is an empty poster
+   (736 x 981, the Durak drawing already in the frame); the name and the bounty (the Durak's rating) are
+   written on it, in % of the poster's width (cqi). Speckles from img/ink-mask.png make them look printed. */
+:root[data-theme='onepiece'] .end-poster {
+  position: relative; width: min(300px, 78vw); margin: 0 auto; container-type: inline-size;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
+}
+/* the mask cuts away the black around the torn paper */
+:root[data-theme='onepiece'] .end-poster-img {
+  display: block; width: 100%; aspect-ratio: 736 / 981;
+  -webkit-mask: url('img/wanted-durak-mask.png') 0 0 / 100% 100%; mask: url('img/wanted-durak-mask.png') 0 0 / 100% 100%;
+}
+:root[data-theme='onepiece'] .end-poster-name,
+:root[data-theme='onepiece'] .end-poster-bounty {
+  position: absolute; white-space: nowrap; color: #2a1c12; opacity: 0.93; mix-blend-mode: multiply;
+  -webkit-mask: url('img/ink-mask.png') 0 0 / 60cqi auto repeat;
+  mask: url('img/ink-mask.png') 0 0 / 60cqi auto repeat;
+}
+/* between the swirls, 74% of the width: a condensed serif, smaller for long names (--len = letters) */
+:root[data-theme='onepiece'] .end-poster-name {
+  /* condensed to 70%, so the box is about 84% / 0.7 wide before that; long names get smaller (W is the widest) */
+  left: 50%; width: 120%; top: 71.3%; height: 11%; display: flex; justify-content: center; align-items: center;
+  font: 700 min(13cqi, calc(86cqi / var(--len))) / 1 'Libre Caslon Text', Georgia, serif; letter-spacing: 0.2cqi;
+  transform: translateX(-50%) scale(0.7, 1.22);
+}
+:root[data-theme='onepiece'] .end-poster-bounty {
+  left: 20.5%; top: 83.6%; font: 400 7.6cqi / 1 'Libre Caslon Text', Georgia, serif; letter-spacing: 2.4cqi;
+}
+
 /* ---------- notices ---------- */
 
 :root[data-theme='onepiece'] .toast { border-left: 4px solid #f2c14e; }

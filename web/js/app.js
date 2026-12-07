@@ -9,6 +9,7 @@ import {
 } from './theme.js';
 import { installSettingsButton, settingsButton } from './settings.js';
 import { markScreen } from './screen-marks.js';
+import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h } from './dom.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId } from './replay.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
@@ -147,6 +148,7 @@ function send(text) {
 }
 initPresence((text) => connection.send(text));
 onPresence(() => render());
+onPosterChange(() => render()); // the Durak's rating for a wanted poster has arrived
 const forgetFriends = () => { state.friends = { list: null, loading: false, error: '', invited: new Map() }; };
 onFriendsChanged(() => { forgetFriends(); render(); }); // loaded again with the new names
 
@@ -189,6 +191,7 @@ function resetGame() {
     attackers: [], idle: [], actions: { ok: false, pick_up: false, pass_on: false },
     selected: new Set(),
   });
+  resetPoster();
 }
 
 function setRoomInUrl(code) {
@@ -359,6 +362,7 @@ function handleMessage({ message_type: type, content: c }) {
           durak: next === 'durak' ? 'You' : (state.durakName || (state.durak ? nameOf(state.durak) : '')),
         });
       }
+      if (next === 'gameover' || next === 'durak') prepareDurakPoster(...durakPosterArgs()); // before the end screen
       clearTimeout(gameEndTimer);
       state.gameEnding = null;
       // the game just ended: leave the last cards on the table for a moment before the end screen
@@ -1650,13 +1654,19 @@ function buildGame() {
     watching || !handCards.length ? null : hand);
 }
 
+// a design's wanted poster of the Durak (end-poster.js): name, and whether Durak Ranked can tell the rating
+function durakPosterArgs() {
+  return [state.durak ? state.durakName || nameOf(state.durak) : '', state.accounts.has(state.durak) && state.account.signedIn];
+}
+
 function buildGameOver() {
   const iAmDurak = state.screen === 'durak';
   // the durak may already have left the room (leaving a ranked game counts as a loss)
   const durakName = state.durakName || nameOf(state.durak);
   return h('main', { class: 'screen gameover' },
     h('div', { class: 'panel gameover-panel' },
-      h('img', { class: 'gameover-img', src: iAmDurak ? themeAsset('end', 'durak', '/assets/icons/durak_end.png') : themeAsset('end', 'king', '/assets/icons/king_end.png'), alt: '' }),
+      durakPoster(...durakPosterArgs())
+        ?? h('img', { class: 'gameover-img', src: iAmDurak ? themeAsset('end', 'durak', '/assets/icons/durak_end.png') : themeAsset('end', 'king', '/assets/icons/king_end.png'), alt: '' }),
       // durak 0: the last players ran out of cards at the same time
       h('h1', {}, iAmDurak ? t('youDurak', 'You are the Durak!')
         : state.durak ? t('otherDurak', '{name} is the Durak!', { name: durakName }) : t('draw', 'Draw! Nobody is the Durak.')),

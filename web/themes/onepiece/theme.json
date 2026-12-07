@@ -54,7 +54,7 @@
     { "id": "wanted", "name": "Wanted posters", "cards": "cards-wanted/{key}.jpg?v=2", "trump": "cards-wanted/trump_of_{key}.jpg?v=2" }
   ],
   "assets": {
-    "end": { "durak": "img/wanted.svg", "king": "img/king.svg" },
+    "end": { "durak": "img/wanted.svg", "king": "img/king.svg", "poster": "img/wanted-durak.jpg" },
     "avatars": { "default": "img/avatar.svg" }
   },
   "strings": {

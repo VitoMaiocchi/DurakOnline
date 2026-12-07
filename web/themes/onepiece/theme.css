@@ -91,7 +91,10 @@
   transform: translateX(-50%) scale(0.7, 1.22);
 }
 :root[data-theme='onepiece'] .end-poster-bounty {
-  left: 20.5%; top: 83.6%; font: 400 7.6cqi / 1 'Libre Caslon Text', Georgia, serif; letter-spacing: 2.4cqi;
+  /* centred between the Berry sign and the swirls on the right; letter-spacing also follows the last
+     character, so the same space on the left keeps it centred */
+  left: 21%; right: 9%; top: 83.6%; text-align: center; padding-left: 2.4cqi;
+  font: 400 7.6cqi / 1 'Libre Caslon Text', Georgia, serif; letter-spacing: 2.4cqi;
 }
 
 /* ---------- notices ---------- */

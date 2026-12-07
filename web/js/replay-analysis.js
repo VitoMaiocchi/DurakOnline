@@ -190,6 +190,39 @@ export function analysisPanel(ctx) {
     return prev.middle.some((c) => c >= 0) ? `throw in ${cards}` : `attack with ${cards}`;
   }
 
+  // A bait, told from what happened next in the round:
+  // - a trump bait: an attack that a defender could only beat with a high trump (J or higher), so
+  //   that trump is gone from the game
+  // - collecting: the defender beat with a much stronger card than needed, others threw in cards of
+  //   that rank, and the defender picked them all up (a gamble that can pay off early in the game)
+  const rankOf = (card) => card % 13;
+  const isTrump = (card) => Math.floor(card / 13) === replay.trumpSuit;
+  function baitNote(i) {
+    const s = replay.steps[i];
+    const prev = replay.steps[i - 1];
+    if (s.move.type !== 'play' || !prev || s.move.cards.length !== 1) return null;
+    const card = s.move.cards[0];
+    const slot = s.move.slot % SLOT_COUNT;
+    const defending = prev.roles.get(s.by) === 1 && prev.middle[slot] >= 0;
+    // the steps of the same round (until the table is cleared)
+    const round = [];
+    for (let t = i + 1; t < replay.steps.length && replay.steps[t].middle.some((c) => c >= 0); t++) round.push(t);
+    if (!defending) {
+      const beaten = round.map((t) => replay.steps[t]).find((x) => x.middle[slot] === card && x.middle[slot + SLOT_COUNT] >= 0);
+      const by = beaten?.middle[slot + SLOT_COUNT];
+      if (by === undefined || isTrump(card) || !isTrump(by) || rankOf(by) < 9) return null;
+      return `Bait: ${nameOf(beaten.by)} had to burn ${short(by)} on it.`;
+    }
+    const attack = prev.middle[slot];
+    const muchStronger = (isTrump(card) && !isTrump(attack)) || rankOf(card) - rankOf(attack) >= 5;
+    const pickUp = round.find((t) => replay.steps[t].by === s.by && replay.steps[t].move.type === 'pick_up');
+    if (!muchStronger || pickUp === undefined) return null;
+    const last = replay.steps[round[round.length - 1]];
+    const collected = last.middle.filter((c) => c >= 0 && c !== card && rankOf(c) === rankOf(card));
+    if (!collected.length) return null;
+    return `Bait: beat with ${short(card)}, then picked up ${collected.map(short).join(' ')} thrown in on it.`;
+  }
+
   // what a recorded move did, short, for the move list ("beats 7♠ with 9♠")
   function moveShort(i) {
     const s = replay.steps[i];
@@ -374,12 +407,23 @@ export function analysisPanel(ctx) {
       const better = r.best && !['best', 'great', 'brilliant'].includes(r.grade)
         ? h('p', { class: 'review-coach-better' }, icon('best', ' grade-icon-small'), ` Best was to ${moveWords(r.best, prev, r.player)} (${pct(r.bestChance)}).`)
         : null;
+      // the card weights (card-weights.js): the hand with the weight of every card, and the move
+      // that would have kept the strongest hand when that was another one
+      const weights = r.hand?.length
+        ? h('p', { class: 'review-coach-weights' }, 'Card weights: ',
+          ...r.hand.flatMap(([card, weight], i) => [i ? ' · ' : '', h('b', {}, short(card)), ` ${pct(weight)}`]))
+        : null;
+      const kept = r.valueBest
+        ? h('p', { class: 'review-coach-weights' }, `The card weights favoured: ${moveWords(r.valueBest, prev, r.player)} (keeps a stronger hand).`)
+        : null;
       body = [
         h('div', { class: 'review-coach-head' },
           icon(r.grade, ' grade-icon-large'),
           h('p', { class: 'review-coach-title' }, h('b', {}, info.label), ' ', h('span', {}, `${nameOf(r.player)} ${moveShort(step)}`))),
-        change, better,
+        change, better, weights, kept,
       ];
+      const bait = baitNote(step);
+      if (bait) body.push(h('p', { class: 'review-coach-weights review-coach-bait' }, bait));
     }
     coach.replaceChildren(...[...body, nav].filter(Boolean));
   }
@@ -447,7 +491,8 @@ export function analysisPanel(ctx) {
         h('h2', { class: 'review-title' }, 'Game review'),
         h('p', { class: 'small' }, 'How accurate every player was, the Durak chance after every move, and a rating of every move. '
           + 'The graph sees all hands but not the deck. A move is rated only by what its player could see: their own hand and the cards everybody saw. '
-          + 'Each position is played out a few hundred times with simple bots, so the numbers are estimates.'),
+          + 'Each position is played out a few hundred times with simple bots, and every card is weighed by how strong it is right now '
+          + '(which cards are still in play, which of its rank are gone), so the numbers are estimates.'),
         h('button', { type: 'button', class: 'btn btn-primary btn-small', onclick: start }, 'Analyse this game'));
       return;
     }

@@ -11,8 +11,14 @@
 //   Durak chance of a player is the share of those games they lose.
 // - A move is rated by playing out every move the player could have made instead, with the same
 //   shuffled decks and the same bot dice for every alternative (so only the move makes the
-//   difference). The loss of a move is how much higher the player's Durak chance is than after
-//   the best alternative.
+//   difference).
+// - Next to that, every move is weighed by the cards (card-weights.js): how strong the player's
+//   hand is after it, with every card weighted by how strong it is right now (dynamic weights: a
+//   card gains weight when the cards that beat it are discarded). Spending a strong card where a
+//   weak one would do costs a little, even when the simulated games can not tell the moves apart.
+// - The score of a move: the Durak chance after it, plus the card weight it gave away compared with
+//   the move that keeps the strongest hand (ECON_WEIGHT per point, at most ECON_CAP). The loss of a
+//   move is how much worse its score is than the best move's.
 //
 // The numbers are estimates: the bots play reasonably, not perfectly, and a few hundred games per
 // position leave a few percent of noise. No DOM: runs in a worker (analysis-worker.js) and in Node.
@@ -22,8 +28,9 @@ import {
   PHASE_FIRST_ATTACK, PHASE_OPEN, PHASE_DEFENDED, PHASE_POST_PICKUP, TYPE_ENDGAME,
   suitOf, rankOf,
 } from './engine.js';
+import { liveCards, cardWeights, averageWeight, handValue } from './card-weights.js';
 
-export const ANALYSIS_VERSION = 4; // raise when the results change (cached analyses are dropped)
+export const ANALYSIS_VERSION = 5; // raise when the results change (cached analyses are dropped)
 
 const MAX_MOVES = 1500; // a simulated game that takes longer is stopped (counts as no result)
 
@@ -36,22 +43,28 @@ export const GRADES = [
   { max: Infinity, key: 'blunder', label: 'Blunder' },
 ];
 export const gradeOf = (loss) => GRADES.find((g) => loss <= g.max);
-// a best move is a great move when every other move was clearly worse (the only good move)
+// a best move is a great move when every other move was clearly worse (the only good move), and
+// it was not obvious: picking up does not count as a choice (a defender with one card that beats
+// the attack only has "beat it or pick up"), and neither does playing out the last cards at the end
 export const GREAT_MARGIN = 0.15;
+// the card weights in the score: how much a point of hand value (card-weights.js) counts, as Durak
+// chance, and at most how much they can add (about one grade)
+export const ECON_WEIGHT = 0.05;
+export const ECON_CAP = 0.08;
 // ... and brilliant when it is also a sacrifice (picking up although the attack could be beaten, or
 // a trump or a much higher card although a cheap one would do) that was clearly better than the
 // natural move (the cheap card, or beating the attack)
 export const BRILLIANT_MARGIN = 0.1;
-const SACRIFICE_WORTH = 4; // how much more a sacrificed card is worth than the cheap one (ranks; trumps count 13 more)
+const SACRIFICE_WEIGHT = 0.2; // how much more weight a sacrificed card has than the cheap one
 
 // the natural move a sacrifice was played instead of, or undefined if the move is no sacrifice
-function sacrificed(results, mine, trump) {
+function sacrificed(results, mine, weights) {
   const plays = results.filter((r) => r.move.type === 'play' && r !== mine);
   if (!plays.length) return undefined;
-  const worth = (move) => Math.max(...move.cards.map((card) => rankOf(card) + (suitOf(card) === trump ? 13 : 0)));
+  const worth = (move) => Math.max(...move.cards.map((card) => weights[card]));
   const natural = plays.reduce((a, b) => (worth(b.move) < worth(a.move) ? b : a));
-  if (mine.move.type === 'pick_up') return plays.reduce((a, b) => (b.chance < a.chance ? b : a)); // the best defence
-  if (mine.move.type === 'play' && worth(mine.move) - worth(natural.move) >= SACRIFICE_WORTH) return natural;
+  if (mine.move.type === 'pick_up') return plays.reduce((a, b) => (b.score < a.score ? b : a)); // the best defence
+  if (mine.move.type === 'play' && worth(mine.move) - worth(natural.move) >= SACRIFICE_WEIGHT) return natural;
   return undefined;
 }
 
@@ -238,9 +251,13 @@ const moveKey = (move) => `${move.type}:${(move.cards ?? []).slice().sort((a, b)
 
 /**
  * Rates the move of a recording: the Durak chance of the player after each move they could have
- * made (with the same decks and dice), the best of them, and the loss of the move that was made.
- * Returns null for steps that are not a choice (the deal, leaving) or when there was nothing else
- * to do.
+ * made (with the same decks and dice), the value of their hand after it (card weights), the best
+ * move, and the loss of the move that was made. Returns null for steps that are not a choice (the
+ * deal, leaving); grade 'forced' when there was nothing else to do.
+ *   chance, bestChance: Durak chance after the move / after the best move
+ *   hand: [[card, weight]] the player's hand before the move, with the card weights of then
+ *   value, bestValue: the hand value after the move / after the move that keeps the most
+ *   valueBest: that move, when the card weights prefer another move than the one made
  */
 export function rateMove(before, step, rollouts, seed) {
   if (!['play', 'ok', 'pick_up', 'pass_on'].includes(step.move.type)) return null;
@@ -252,6 +269,22 @@ export function rateMove(before, step, rollouts, seed) {
   const unique = [...new Map(options.map((move) => [moveKey(move), move])).values()];
   // no other choice: nothing to rate (and nothing to play out)
   if (unique.length < 2) return { player, chance: null, best: null, bestChance: null, loss: 0, grade: 'forced', options: 1 };
+
+  // the card weights now, and the hand value after every move
+  const live = liveCards(before.game, before.seen);
+  const weights = cardWeights(live, before.game.cm.trump, before.game.cm.hand(player));
+  const hand = before.game.cm.hand(player).map((card) => [card, Math.round(weights[card] * 100) / 100]);
+  // every move is valued the same way, with the deck of now (a Done that empties the deck would
+  // otherwise be valued as an endgame hand and the others not)
+  const deckNow = before.game.cm.deck.length;
+  const late = Math.min(1, Math.max(0, 1 - deckNow / Math.max(1, 52 - 6 * before.game.cm.players.length)));
+  const valueAfter = (move) => {
+    const game = before.game.clone();
+    game.apply(player, move);
+    const liveAfter = liveCards(game, before.seen);
+    const weightsAfter = cardWeights(liveAfter, game.cm.trump, game.cm.hand(player));
+    return handValue(game.cm.hand(player), weightsAfter, averageWeight(weightsAfter, liveAfter), deckNow, late);
+  };
 
   const results = unique.map((move) => {
     let lost = 0;
@@ -266,24 +299,37 @@ export function rateMove(before, step, rollouts, seed) {
       counted++;
       if (durak === player) lost++;
     }
-    return { move, chance: counted ? lost / counted : 0 };
+    return { move, chance: counted ? lost / counted : 0, value: valueAfter(move) };
   });
-  results.sort((a, b) => a.chance - b.chance);
+  const bestValue = Math.max(...results.map((r) => r.value));
+  for (const r of results) r.score = r.chance + Math.min(ECON_CAP, ECON_WEIGHT * (bestValue - r.value));
+  results.sort((a, b) => a.score - b.score);
   const mine = results.find((r) => moveKey(r.move) === played);
   const best = results[0];
-  const loss = Math.max(0, mine.chance - best.chance);
-  const nextBest = results.find((r) => r !== mine);
+  const loss = Math.max(0, mine.score - best.score);
   const isBest = moveKey(best.move) === played;
-  const great = isBest && nextBest.chance - mine.chance >= GREAT_MARGIN;
-  const natural = isBest ? sacrificed(results, mine, before.game.cm.trump) : undefined;
-  const brilliant = natural !== undefined && natural.chance - mine.chance >= BRILLIANT_MARGIN;
+
+  // great: every real alternative clearly worse (picking up is no real alternative), and not
+  // just playing out the last cards when the deck is empty
+  const lastCards = before.game.cm.deck.length === 0 && mine.move.type === 'play'
+    && mine.move.cards.length === before.game.cm.handSize(player);
+  const real = results.filter((r) => r !== mine && r.move.type !== 'pick_up');
+  const great = isBest && !lastCards && real.length > 0 && Math.min(...real.map((r) => r.score)) - mine.score >= GREAT_MARGIN;
+  const natural = isBest && !lastCards ? sacrificed(results, mine, weights) : undefined;
+  const brilliant = natural !== undefined && natural.score - mine.score >= BRILLIANT_MARGIN;
+  const byValue = results.reduce((a, b) => (b.value > a.value ? b : a));
+  const round2 = (x) => Math.round(x * 100) / 100;
   return {
     player,
     chance: mine.chance,
-    best: moveKey(best.move) === played ? null : best.move,
+    best: isBest ? null : best.move,
     bestChance: best.chance,
     loss,
     grade: brilliant ? 'brilliant' : great ? 'great' : gradeOf(loss).key,
     options: results.length,
+    hand,
+    value: round2(mine.value),
+    bestValue: round2(bestValue),
+    valueBest: moveKey(byValue.move) === played || byValue.value - mine.value < 0.05 ? null : byValue.move,
   };
 }

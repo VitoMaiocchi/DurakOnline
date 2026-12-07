@@ -366,10 +366,10 @@ export function analysisPanel(ctx) {
         : 'Nothing to rate here.')];
     } else {
       const info = GRADE_INFO[r.grade];
-      const was = chances[step - 1]?.[r.player];
-      const now = r.chance ?? chances[step]?.[r.player];
-      const change = was !== undefined && now !== undefined
-        ? h('p', { class: 'review-coach-chance' }, 'Durak chance ', h('b', {}, pct(was)), ' → ', h('b', {}, pct(now))) : null;
+      // the rating only knows what the player could see, the graph knows every hand: their numbers
+      // are not compared with each other
+      const change = r.chance !== null && r.chance !== undefined
+        ? h('p', { class: 'review-coach-chance' }, `Durak chance after this move, from what ${nameOf(r.player)} could see: `, h('b', {}, pct(r.chance))) : null;
       // within the noise of the estimate (Best move) another move is not called better
       const better = r.best && !['best', 'great', 'brilliant'].includes(r.grade)
         ? h('p', { class: 'review-coach-better' }, icon('best', ' grade-icon-small'), ` Best was to ${moveWords(r.best, prev, r.player)} (${pct(r.bestChance)}).`)
@@ -446,7 +446,8 @@ export function analysisPanel(ctx) {
       el.replaceChildren(
         h('h2', { class: 'review-title' }, 'Game review'),
         h('p', { class: 'small' }, 'How accurate every player was, the Durak chance after every move, and a rating of every move. '
-          + 'The analysis sees all hands but not the deck; it plays each position out a few hundred times with simple bots, so the numbers are estimates.'),
+          + 'The graph sees all hands but not the deck. A move is rated only by what its player could see: their own hand and the cards everybody saw. '
+          + 'Each position is played out a few hundred times with simple bots, so the numbers are estimates.'),
         h('button', { type: 'button', class: 'btn btn-primary btn-small', onclick: start }, 'Analyse this game'));
       return;
     }

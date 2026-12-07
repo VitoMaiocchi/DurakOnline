@@ -2,8 +2,11 @@
 // and how good was each move?
 //
 // The method (Monte Carlo with determinization):
-// - The analysis knows every hand, like a chess engine sees the whole board, but never the order
-//   of the deck: for every simulated game the cards nobody has seen yet are shuffled.
+// - The Durak chance graph knows every hand, but never the order of the deck: for every simulated
+//   game the cards nobody has seen yet are shuffled.
+// - A move is rated only by what the player could know when they made it: their own hand and the
+//   cards of the others everybody saw (picked up, the trump card, a reflect). The other cards of the
+//   other hands are shuffled together with the deck (determinizeFor in engine.js).
 // - From there the game is played to the end by simple bots (policyMove below) many times. The
 //   Durak chance of a player is the share of those games they lose.
 // - A move is rated by playing out every move the player could have made instead, with the same
@@ -20,7 +23,7 @@ import {
   suitOf, rankOf,
 } from './engine.js';
 
-export const ANALYSIS_VERSION = 3; // raise when the results change (cached analyses are dropped)
+export const ANALYSIS_VERSION = 4; // raise when the results change (cached analyses are dropped)
 
 const MAX_MOVES = 1500; // a simulated game that takes longer is stopped (counts as no result)
 
@@ -256,7 +259,7 @@ export function rateMove(before, step, rollouts, seed) {
     for (let i = 0; i < rollouts; i++) {
       const random = seeded(seed + i * 7919);
       const game = before.game.clone();
-      game.determinize(before.seen, random);
+      game.determinizeFor(player, before.seen, before.shown, random);
       game.apply(player, move);
       const durak = playOut(game, random);
       if (durak < 0) continue;

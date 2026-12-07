@@ -674,8 +674,10 @@ export class Game {
   }
 
   /**
-   * The game after every step of a recording: [{ game, seen }], one entry per step. seen: every card
-   * that was in a hand or on the table up to then (the rest is in the deck or was never drawn).
+   * The game after every step of a recording: [{ game, seen, shown }], one entry per step.
+   * seen: every card that was in a hand or on the table up to then (the rest is in the deck or was
+   * never drawn). shown: { [id]: Set } the cards in each hand that every player knows about (picked
+   * up from the table, the trump card drawn last, a trump shown to reflect).
    * The deck stays UNKNOWN (except the trump card); see determinize(). Throws if the recording
    * does not match the engine (tools/check-replays.mjs says where).
    */
@@ -687,16 +689,27 @@ export class Game {
       for (const card of step.middle) if (card !== EMPTY) seen.add(card);
     };
     remember(replay.steps[0]);
-    const states = [{ game: game.clone(), seen: new Set(seen) }];
+    const shown = new Map(game.cm.players.map((id) => [id, new Set()]));
+    const copyShown = () => new Map([...shown].map(([id, cards]) => [id, new Set(cards)]));
+    const states = [{ game: game.clone(), seen: new Set(seen), shown: copyShown() }];
     for (let i = 1; i < replay.steps.length; i++) {
       const step = replay.steps[i];
+      const table = new Set(game.cm.middle.flat().filter((card) => card !== EMPTY));
+      const reflected = step.move.type === 'pass_on' ? game.battle?.reflectCard(step.by) : undefined;
       game.apply(step.by, step.move);
       const error = revealDraws(game, step);
       if (error) throw new Error(`step ${i}: ${error}`);
       // a pass on with several cards: the server's order of the cards on the table can differ
       game.cm.middle = Array.from({ length: 6 }, (_, s) => [step.middle[s], step.middle[s + 6]]);
       remember(step);
-      states.push({ game: game.clone(), seen: new Set(seen) });
+      for (const id of game.cm.players) {
+        const hand = game.cm.hand(id);
+        const known = shown.get(id);
+        for (const card of known) if (!hand.includes(card)) known.delete(card); // played
+        for (const card of hand) if (table.has(card) || card === game.cm.trumpCard) known.add(card);
+      }
+      if (reflected !== undefined) shown.get(step.by).add(reflected);
+      states.push({ game: game.clone(), seen: new Set(seen), shown: copyShown() });
     }
     return states;
   }
@@ -711,6 +724,34 @@ export class Game {
     }
     const deck = this.cm.deck;
     for (let i = 0; i < deck.length; i++) if (deck[i] === UNKNOWN) deck[i] = unseen.pop() ?? UNKNOWN;
+  }
+
+  /**
+   * Like determinize(), as seen by `viewer`: they know their own hand and the `shown` cards of the
+   * others (see replayStates), nothing else. The other cards of the other hands and the deck are
+   * shuffled together and dealt back, every hand keeps its size.
+   */
+  determinizeFor(viewer, seen, shown, random) {
+    const pool = [];
+    for (let card = 0; card < 52; card++) if (!seen.has(card) && card !== this.cm.trumpCard) pool.push(card);
+    const hidden = []; // [hand, index] of every card the viewer does not know
+    for (const id of this.cm.players) {
+      if (id === viewer) continue;
+      const known = shown.get(id);
+      const hand = this.cm.hand(id);
+      hand.forEach((card, i) => {
+        if (known?.has(card)) return;
+        pool.push(card);
+        hidden.push([hand, i]);
+      });
+    }
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    for (const [hand, i] of hidden) hand[i] = pool.pop();
+    const deck = this.cm.deck;
+    for (let i = 0; i < deck.length; i++) if (deck[i] === UNKNOWN) deck[i] = pool.pop() ?? UNKNOWN;
   }
 
   /** A cheap summary of the state: changes whenever a move changes something. */

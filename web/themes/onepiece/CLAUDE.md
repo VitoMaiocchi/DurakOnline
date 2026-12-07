@@ -41,6 +41,7 @@ The full story of how everything was built is in [`tools/README.md`](../../../to
 | All styling (sea page, parchment panels, wooden table, Law lobby with ROOM sphere, Shambles, heartbeat) | `web/themes/onepiece/theme.css` | yes |
 | The card back (loaded with every design, players can combine it with any design) | `web/themes/onepiece/back.css` | yes |
 | Original SVGs: card back, waves, avatar, wanted poster, king, heartbeat; **Straw Hat Jolly Roger** (logo + card back) and **Heart Pirates Jolly Roger** (lobby badge), both redrawn from the user's logos | `web/themes/onepiece/img/` | yes |
+| **The Durak's wanted poster** on the end screen: Robin's wanted poster with her photo, name and bounty erased and the `durak_end.png` drawing in the frame (`img/wanted-durak.jpg`, `-mask.png`, `ink-mask.png`; made by `tools/card-art/onepiece/make_wanted_poster.py`) | `web/themes/onepiece/img/` | **yes, the user's choice** (see Decisions) |
 | Heading font Pirata One (OFL) | `web/fonts/pirata-one.ttf`, licence in `web/fonts/licenses/` | yes |
 | Built portrait deck (56 JPG) | `web/themes/onepiece/cards/` | **no** |
 | Built wanted deck (56 JPG) | `web/themes/onepiece/cards-wanted/` | **no** |
@@ -119,6 +120,10 @@ cd build && env -u DURAK_SUPABASE_URL -u DURAK_SUPABASE_KEY -u DURAK_RANKED_RESU
 
 ## Decisions (and why)
 
+- **The Durak's wanted poster is in git** (2026-12-07), although it is made from a One Piece wanted poster
+  (`Wanted/Robin.jpg`) and the general rule keeps such pictures out of the public repo. The user decided this
+  explicitly. It is an exception for this one file, not a change of the rule: other posters and pictures still stay
+  out of git.
 - **Design per device**, like the built-in designs. A design the host picks for the whole room is only an idea.
 - **The lobby** (the app calls it "room") is Trafalgar Law's Operating Room "ROOM", inside the One Piece design.
 - **Cards built from parts**, classic suits with a One Piece look, characters only on J/Q/K.

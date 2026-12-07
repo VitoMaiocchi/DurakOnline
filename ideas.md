@@ -11,19 +11,91 @@ Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on 
 - [Ideas](#ideas): not started yet
 - [Done](#done) and [reference](#reference): decisions, ground rules, how the client works, the test checklist
 
-*Last updated: 2026-12-06.*
+*Last updated: 2026-12-07.*
 
 ---
 
 ## TODO
 
+### Current work: Law creates the ROOM (lobby intro, laptop) ← start here tomorrow
+**What it does.** The first time you enter a room in a browser tab, Trafalgar Law rises in at the bottom left with a
+small ROOM sphere in his hand. The sphere flares, grows out of his hand into the big ROOM, and the lobby panel fades in
+as it passes (about 2 s). After that Law and the ROOM keep breathing: chest, head and arm move a little, each slightly
+later than the one before. Coming back from a game or reloading skips the intro. Phones (under 1000 × 600 px) and
+servers without the pictures keep the old ROOM. Reduced motion: no movement.
+
+**Where it is** (committed locally on 2026-12-07, **not pushed**):
+- Engine, usable by any design:
+  - `theme.json` → `"decor"`, checked in `web/js/theme.js` (`cleanDecor`, `checkDecor`, `themeDecor`)
+  - `web/js/screen-marks.js` → `.theme-decor > i.decor-<name>`, `.has-decor`, `.room-first` + `--first-since`
+  - documented in `tools/README.md`, Part 1, section 3
+- One Piece: `web/themes/onepiece/theme.json` (decor + needed files), and `theme.css` block "Law creates the ROOM"
+  (`--law-*` / `--orb-*` geometry, intro and breathing keyframes).
+- **Placeholder pictures** `web/themes/onepiece/img/law/{body,head,arm}.png`:
+  - cut from an anime still, so they must **never be committed**
+  - excluded only locally in `.git/info/exclude`
+  - the script that makes them: `Pictures\Durak_Online_Theme\OnePiece\Law_Room_v2\make_layers.py`
+  - reference pictures: `Pictures\Durak_Online_Theme\OnePiece\References\`
+
+**Try it:** start the server, press Ctrl+Shift+R (browsers keep CSS and JS for a day), Settings → Design → One Piece, then open a
+new room or a new tab. Frames without players: `tools/screenshots/frames.mjs` (see `tools/README.md`, section 8).
+
+**Saved versions** (annotated git tags plus a picture folder in `Pictures\Durak_Online_Theme\OnePiece\`):
+
+| Tag | What | Pictures |
+|---|---|---|
+| `law-room-v1` | first version, placeholder layers | `Law_Room_v1` |
+| `law-room-v2` | fingertips painted, hole in the palm filled, canvas 1230 × 721 | `Law_Room_v2` |
+| `law-room-v3` | + falls back to the old ROOM when the pictures are missing (= the commit) | `Law_Room_v3` |
+
+Compare: `git diff law-room-v2 law-room-v3 -- web/`, or frames of two versions on one sheet (`tools/screenshots/sheet.py`).
+Restore: `git checkout law-room-v1 -- web/`, then copy that version's pictures to `web/themes/onepiece/img/law/`.
+
+**Next steps, in order:**
+1. [ ] **Hardening (do this before any push):**
+   - [ ] **Stale cached JS could break the app.** `.js` files are cached for a day, and `screen-marks.js` now imports
+     `themeDecor` from `theme.js`. A browser with an old `theme.js` and a new `screen-marks.js` fails to load the
+     app. Fix: no new import. `theme.js` writes the decor list to `<html data-decor-<screen>="…">`, and
+     `screen-marks.js` reads it from there. Any old/new mix then simply shows no decor.
+   - [ ] **Late theme load.** On a direct invite link the lobby can render before `theme.json` and the picture check
+     are done; the intro then starts as the old ROOM and switches to Law halfway. Fix: start the `room-first` window
+     when the decor first appears (if that is within about 1 s of entering the room).
+   - [ ] **`theme.css` is cached for a day too.** Use `"css": "theme.css?v=2"` in `theme.json` (`SAFE_PATH` allows it).
+     Add the rule "raise it whenever theme.css changes" next to the card rule (`tools/card-art/CLAUDE.md`,
+     `web/themes/CLAUDE.md`, memory).
+   - then save `law-room-v4`
+2. [ ] **Your own Law** (replaces the placeholders):
+   - **Layers:** transparent PNGs, **all on the same canvas**, about 2× the size shown (the placeholder canvas is
+     1230 × 721, Law about 420–800 px wide on screen):
+     - `body.png`: torso, coat, collar, the hand holding the sword
+     - `head.png`: head with hat
+     - `arm.png`: the outstretched arm with an **open hand** (the sphere starts above the palm)
+     - optional: `eyes-closed.png` (blinking), `sword.png` (slight sway)
+   - Leave a little room around the figure, so nothing is cut off at the canvas edge (that was the placeholder's
+     problem).
+   - Claude measures the hand, neck and shoulder points and updates `--law-*`, `--orb-*` and the transform-origins in
+     `theme.css`.
+   - **Decide then:** own art goes into git (remove the line in `.git/info/exclude`), or stays out like the cards
+     (in the zip for Friend 2).
+3. [ ] **Polish:**
+   - blinking, sword and coat sway, a glow on the hand while casting
+   - timing tuned together, each version compared with the saved ones
+4. [ ] **Phone:** choose a version (hidden as now, a small Law at the bottom, or only the hand with the sphere), then
+   test on a real phone.
+5. [ ] **Ship:**
+   - push
+   - PR description: add the decor engine and the Law intro
+   - instructions for Friend 2: Law pictures in the zip or in git
+   - deploy and test
+
 ### Get it to the friends
-- [ ] **Sync with the web app branch** before opening the PR: `git fetch && git rebase origin/transition-to-web-app`
-  (your friend changes `app.js` and `style.css` often; the sooner it is merged, the fewer conflicts).
-- [ ] **Push** the branch: `git push -u origin OnePieceTheme` (Claude's shell has no SSH key; push yourself).
-- [ ] **Pull request** into `transition-to-web-app`, with screenshots (`tools/screenshots/shoot.sh`).
-- [ ] **Send the card folders** to whoever runs the server: zip `web/themes/onepiece/cards/` and `cards-wanted/`,
-  they unpack them in the same place and rebuild (`tools/README.md`, Part 1, section 7). They are not in git.
+- [x] **Sync with the web app branch** (2026-12-06: rebased onto `origin/transition-to-web-app` with replays).
+- [x] **Push** the branch (you push; Claude's shell has no SSH key).
+- [x] **Pull request** `OnePieceTheme` → `transition-to-web-app` is open; description written 2026-12-06.
+- [x] **Card zip + instructions** for Friend 2: `Downloads\onepiece-cards.zip` and `onepiece-cards-INSTRUCTIONS.md`
+  (unpack into `web/themes/onepiece/`, rebuild; `tools/README.md`, Part 1, section 7).
+- [ ] **Friend 2 merges and deploys**, then a test game on the real server.
+- [ ] **Later pushes:** the commits of 2026-12-07 (Law intro, tools, notes) are local; push them after the hardening.
 
 ### Testing
 - [ ] **Real phone:** play a round from a phone (`http://<your-ip>:42069`). Under WSL the phone needs a Windows port
@@ -52,6 +124,12 @@ Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on 
 
   For each new picture: put it in `MainTheme`, then measure its face box (or use `"whole": true`) and rebuild
   (`tools/card-art/onepiece/README.md`).
+
+### New screens from upstream
+- [ ] **One Piece look for the game analysis (replays, `web/js/replay.js`).** Added upstream after this design was
+  made; it already shows the chosen card deck, but has no One Piece styling yet. Ideas: the move list as a ship's log on
+  parchment, the replay table as the same deck as in the game, the controls as wooden or brass buttons. Check it at
+  laptop and phone size, and that Classic, Cards and Light blue stay unchanged.
 
 ### Half done
 - [ ] **Theme template (old Phase 7).** Done: the guide (`tools/README.md`, Part 1), the screenshot tools, the card
@@ -99,7 +177,7 @@ Recommended next big step: it makes the game feel alive in every design.
 3. **Event detector:** compares the state before and after each `CARD_UPDATE` / `BATTLE_STATE_UPDATE`:
    card played, attack beaten, defender picked up, cards discarded, cards drawn, trump revealed, game over.
    Only in the client, no protocol change. Designs hook their effects onto these events.
-4. **Settings:** always follow `prefers-reduced-motion`; an "Effects: on / reduced / off" switch next to the design picker.
+4. **Settings:** always follow `prefers-reduced-motion`; an "Effects: on / reduced / off" switch in Settings, next to Design.
 5. **Performance:** animate only `transform` and `opacity`, no animated full-screen blur, 60 fps on a mid-range phone.
 
 ### One Piece effects (old Phase 6), needs the animations first
@@ -108,6 +186,33 @@ Recommended next big step: it makes the game feel alive in every design.
   when the defender picks up, a trump reveal at the start.
 - **Game over:** a wanted-poster moment for the Durak after the 4-second "Game over" pause; a crown or straw hat for
   everyone else.
+
+### Screen changes
+- [x] **Change the Durak end screen** (2026-12-07, not committed yet). Everyone now sees a wanted poster of the Durak:
+  Robin's poster from `Pictures\...\OnePiece\Wanted\Robin.jpg` with her photo, name and bounty erased, the
+  `durak_end.png` drawing in the frame (bigger, cut off at the bottom). The name and the bounty are written on it by
+  `web/js/end-poster.js`: the bounty is the Durak's Total rating, or 1200 for guests, bots, players who are not signed
+  in, or when Durak Ranked can't be reached. Files: `img/wanted-durak.jpg` (+ `-mask.png`, `ink-mask.png`), CSS block
+  "The Durak's wanted poster" in `theme.css`. The user chose to keep the poster in git.
+  - [ ] Test the rating with real accounts (the mock server has none, so only the 1200 fallback was seen).
+  - Drafts: `Pictures\...\OnePiece\Durak_Poster_Drafts\`; the empty poster is made by
+    `tools/card-art/onepiece/make_wanted_poster.py`.
+- **Change the layout of the players.** How the players are placed around the table in the game. Check it with 2 to 6
+  players, at laptop and phone size.
+  - **Spectator view: players in a circle around the boat.** When spectating (joined late or finished early), the
+    players are shown in a line along the top today. Instead, place them in a circle around the boat, in playing
+    order, so the circle shows who comes after whom.
+  - **Later: a spectators' island** next to the boat, with everyone who is watching.
+  - Some of this may only fit on laptop; on phones the table fills almost the whole screen.
+- **Make trump cards stand out in your own hand** (One Piece only). Today they only get a thin yellow outline.
+  Tried on 2026-12-07 and rejected: a small Gomu Gomu no Mi (`Pictures\...\OnePiece\Logos\gomugomunomi.jpg`) on each
+  trump, at the picture's center, lower center, top edge, or the center of the visible part. Keep in mind:
+  - on phones the cards overlap, so only the left strip with rank and suit is visible on most cards
+  - anything on the picture covers the characters' faces
+- **Rating changes as a Big News Morgans newspaper.** After a ranked game, show the changes in rating and in the
+  rankings as a front page of the World Economy News Paper (Big News Morgans' paper): a headline about the Durak,
+  everyone's rating change (+/−), and who moved up or down in the rankings. Needs the ratings after the game from
+  Durak Ranked (like the bounty on the wanted poster, `web/js/end-poster.js`), so only for signed-in players.
 
 ### Sound and music (old Phase 8)
 - Needs a small server change (file serving only, not game logic): `.mp3` / `.ogg` in `mimeType()` in
@@ -130,6 +235,25 @@ Recommended next big step: it makes the game feel alive in every design.
   (cartoon clouds, an island, waves with foam; mostly hidden behind the figures, needs more work). Also possible: a
   faint crew Jolly Roger behind each character (more logos to redraw), or one painted background picture (not in git).
   Tuning is cheap: colours in `MOODS`, ray count and strength in `sun_rays()` in `build_cards.py`, then rebuild.
+- **Game screen background.** Today: blue gradient with drawn waves, plain wooden table. A sample sheet (2026-12-06)
+  with a sea-and-sky scene with a distant ship, a faint sea chart with a compass, a lawn deck, planks with nails and a
+  rope rim, and a faint Jolly Roger on the table was rejected ("not satisfied"). Start again from something else.
+- **A living character beside the table (laptop only at first).** *Started 2026-12-07 as the Law lobby intro, see TODO
+  "Current work". The notes below are the original analysis; the decoration lives inside the rebuilt screen and uses
+  the `--clock` / `--first-since` marks instead of a separate element.* The user makes the character (Blender, Krita, ...),
+  delivered as **separate transparent PNG layers of the same size** (body, head, arms, eyelids, maybe hair or coat).
+  Claude animates it with CSS: breathing (chest scales from the waist, head follows), blinking, a slight sway.
+  - **Most performance-friendly option:** only `transform` and `opacity` (graphics card, almost no processor), 4–6
+    layers, about 100–300 KB, slow loops with slightly different timings, still with reduced motion.
+  - **Laptop only:** the image paths sit inside `@media (min-width: 1000px)`, so phones don't even download them.
+    Mobile later: loosen the rule and find a place (the table fills almost the whole phone screen).
+  - **Outside the rebuilt screen:** `render()` rebuilds the DOM on every message and would restart the animation, so
+    `theme.js` adds one decoration element once, next to the app (generic, every design can use it).
+  - **Alternatives, checked and heavier:** sprite sheets from Live2D, Spine or Blender (smoother deformation, but all
+    frames in memory, 1–2 MB files); Live2D, Spine or Rive running live in the browser (JavaScript/WebGL every frame,
+    extra library, Rive's `.riv` would need a server change). The server only serves PNG, JPG and SVG images.
+  - **Copyright:** an own character can go into git; a recognisable One Piece character stays out, like the cards.
+    Replacing a picture later needs a new file name or version tag (one-day browser cache).
 - **AI-generated pictures** for the face cards, in one consistent style, instead of pictures from the web.
   Still possible with the existing script (cut-out + face box), and the result could go into the public repo if
   the pictures are your own.
@@ -164,6 +288,11 @@ Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`]
     - spec and build script (cut-outs, face boxes, whole figures, poster mode)
     - an `overview.jpg` of the 12 face cards after every build
     - `preview.html` with one-click buttons for the default cards and both One Piece decks
+- **Decor engine** (2026-12-07): `theme.json` → `"decor"` adds empty elements to a screen for the design's CSS
+  (left out when the pictures it `needs` are missing), and `.room-first` marks the first visit of a room.
+  Used by the Law lobby intro (TODO "Current work").
+- **Animation tools** (2026-12-07): `tools/screenshots/frames.mjs` (frames in real time), `inspect.mjs` (computed
+  styles), `sheet.py` (frames or versions side by side).
 - **Checked:**
   - played on the laptop with the real server in guest mode (no accounts, no Elo)
   - every card of both decks readable at 32 px

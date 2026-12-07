@@ -18,11 +18,11 @@
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep } from '../screenshots/cdp.mjs';
+import { COLLECTOR, pageProblems, freePort, waitForHttp } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -46,39 +46,11 @@ function designs() {
   return [...builtIn, ...folders];
 }
 
-// collects problems inside the page from the very first script on (window.__smoke)
-const COLLECTOR = `(() => {
-  const problems = window.__smoke = [];
-  const add = (text) => { if (problems.length < 20) problems.push(text); };
-  addEventListener('error', (e) => {
-    if (e.target === window || e.target === document) add('JS error: ' + (e.error && e.error.stack ? e.error.stack.split('\\n').slice(0, 2).join(' ') : e.message));
-  }, true);
-  addEventListener('unhandledrejection', (e) => add('unhandled rejection: ' + (e.reason && e.reason.stack ? e.reason.stack.split('\\n').slice(0, 2).join(' ') : String(e.reason))));
-  addEventListener('securitypolicyviolation', (e) => add('CSP blocked ' + e.violatedDirective + ': ' + (e.blockedURI || 'inline') + (e.sourceFile ? ' (' + e.sourceFile + ':' + e.lineNumber + ')' : '')));
-})();`;
-
-// files that must load; optional design pictures (web/themes/<id>/… images) may be missing and fall back
-const REQUIRED = `performance.getEntriesByType('resource')
-  .filter((r) => r.responseStatus >= 400)
-  .map((r) => new URL(r.name).pathname)
-  .filter((path) => !(/^\\/themes\\/[^/]+\\/.*\\.(png|jpe?g|svg)$/.test(path)))
-  .map((path) => 'failed to load ' + path)`;
-
-function freePort() {
-  return new Promise((resolvePort) => {
-    const server = createServer();
-    server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolvePort(port)); });
-  });
-}
-
 async function startMock(scene) {
   const port = await freePort();
   const proc = spawn('python3', ['-I', join(ROOT, 'tools/screenshots/mock_server.py'), ROOT, String(port), scene], { stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(`${base}/config.json`)).ok) return { base, stop: () => proc.kill() }; } catch { /* not yet */ }
-    await sleep(100);
-  }
+  if (await waitForHttp(`${base}/config.json`)) return { base, stop: () => proc.kill() };
   proc.kill();
   throw new Error(`mock server for ${scene} did not start`);
 }
@@ -101,7 +73,7 @@ async function checkPage(browser, url, spec) {
   }
   await sleep(SETTLE_MS);
   state = await browser.evaluate(ready);
-  const problems = [...(await browser.evaluate('window.__smoke || []') ?? []), ...(await browser.evaluate(REQUIRED) ?? [])];
+  const problems = await pageProblems(browser);
   if (!state?.drawn) problems.push(`the ${spec.screen} screen was not drawn (app is on "${state?.screen}", the page shows ${await browser.evaluate("document.querySelector('#app > .screen')?.className ?? 'nothing'")})`);
   if (state?.missing?.length) problems.push(`missing: ${state.missing.join(', ')}`);
   return problems;

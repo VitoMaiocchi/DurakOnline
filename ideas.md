@@ -262,6 +262,20 @@ Recommended next big step: it makes the game feel alive in every design.
 - Straw Hat avatars for players with matching names (like the existing `AVATARS` map in `app.js`).
 - A Gear 5 effect when someone beats an attack with a trump 2.
 
+### Testing (later)
+The core is done (`tools/test/`, see its README): static check, protocol contract, browser smoke tests,
+C++ tests, GitHub Actions. Worth adding next, most useful first:
+- **A real game end-to-end** (about 2–3 h for Claude): the real C++ server in guest mode, one headless browser
+  and 2 server bots (`RoomEdit.ADD_BOT`, always ready) play a whole game; the browser plays a simple legal
+  policy until the end screen. Then open the game's replay (loads the analysis worker) and run
+  `tools/check-replays.mjs` on the recording. Catches what the mock server can't: client and server disagreeing
+  about a message's fields, a game that gets stuck, the end screen and replays with real data, the rules
+  engine drifting from the server.
+- **JS unit tests** (about 1 h for a small set): `node --test` for the card ↔ number mapping and messages of
+  `protocol.js` and a few rules of `engine.js` (beating, reflecting, who attacks next).
+- **ESLint via `npx`** (about 30 min, no `package.json`): `no-use-before-define`, `no-undef`, unused variables,
+  without running the code. Mostly overlaps with the smoke tests, but also covers code paths no scene reaches.
+
 ---
 
 ## Done

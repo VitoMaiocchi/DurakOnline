@@ -1,0 +1,45 @@
+# Runs tools/test/run.sh on every push and pull request (tools/test/README.md).
+# Two jobs in parallel: the JavaScript checks with the browser smoke tests, and the C++ server tests.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency: # a newer push to the same branch cancels the older run
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: web client (static check, protocol contract, browser smoke tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run
+        run: CHROME="$(command -v google-chrome)" SMOKE_OUT=smoke-failures tools/test/run.sh --fast
+      - name: Screenshots of failed pages
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-failures
+          path: smoke-failures/
+          if-no-files-found: ignore
+
+  server:
+    name: server (C++ tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++ cmake libcurl4-openssl-dev
+      - name: Run
+        run: tools/test/run.sh --cpp

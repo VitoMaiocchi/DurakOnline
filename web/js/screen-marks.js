@@ -9,16 +9,25 @@
 //   .screen.screen-enter          the first moments on a screen           --since
 //   .player-row.row-joined        lobby: a player who just came in        --join-since
 //   .player-row.row-ready         lobby: a player who just became ready   --ready-since
+//   .screen.lobby.room-first      the first moments in a room this browser tab has not been in before
+//                                 (not again after a game or a reload)                       --first-since
 //   --clock (on .screen)          for endless animations: animation-delay: var(--clock) keeps them in step
+//   .theme-decor > i.decor-<name> empty elements a design asks for in theme.json ("decor"), to draw on with CSS;
+//   .screen.has-decor             set when they are there (not when the design's pictures are missing)
 //
 // Only for decoration: nothing here changes what the player can do.
 
-const MARK_MS = 1600; // longest animation that uses these marks
+import { themeDecor } from './theme.js';
+
+const MARK_MS = 1600;  // longest animation that uses these marks
+const FIRST_MS = 3000; // longest animation that uses room-first
+const ROOMS_KEY = 'durak.roomsSeen'; // sessionStorage: rooms this tab has been in
 
 let screen = null;
 let enteredAt = 0;
 let players = null; // ids in the lobby at the last render (null: not in the lobby)
 let ready = null;
+let firstAt = null; // when the lobby of a room new to this tab opened
 const joinedAt = new Map();
 const readyAt = new Map();
 
@@ -36,6 +45,7 @@ export function markScreen(root, state) {
     ready = null;
     joinedAt.clear();
     readyAt.clear();
+    firstAt = screen === 'lobby' && firstVisit(state.room) ? now : null;
   }
 
   // the home screen is built once and kept: mark it once only, a second time would restart its animations
@@ -46,6 +56,11 @@ export function markScreen(root, state) {
       root.classList.add('screen-enter');
       root.style.setProperty('--since', `${-Math.round(now - enteredAt)}ms`);
     }
+    if (firstAt !== null && now - firstAt < FIRST_MS) {
+      root.classList.add('room-first');
+      root.style.setProperty('--first-since', `${-Math.round(now - firstAt)}ms`);
+    }
+    addDecor(root, themeDecor(state.screen));
   }
 
   if (state.screen !== 'lobby') return;
@@ -62,6 +77,33 @@ export function markScreen(root, state) {
     mark(row, 'row-joined', '--join-since', joinedAt.get(id), now);
     mark(row, 'row-ready', '--ready-since', ready.has(id) ? readyAt.get(id) : undefined, now);
   }
+}
+
+function addDecor(root, names) {
+  if (!names.length) return;
+  const decor = document.createElement('div');
+  decor.className = 'theme-decor';
+  decor.setAttribute('aria-hidden', 'true');
+  for (const name of names) {
+    const part = document.createElement('i');
+    part.className = `decor-${name}`;
+    decor.append(part);
+  }
+  root.append(decor);
+  root.classList.add('has-decor');
+}
+
+/** True the first time this tab is in the room (also true when the browser keeps no storage). */
+function firstVisit(room) {
+  if (!room) return false;
+  try {
+    const seen = JSON.parse(sessionStorage.getItem(ROOMS_KEY) || '[]');
+    if (Array.isArray(seen) && seen.includes(room)) return false;
+    sessionStorage.setItem(ROOMS_KEY, JSON.stringify([...(Array.isArray(seen) ? seen : []), room].slice(-20)));
+  } catch {
+    // no storage: play it every time
+  }
+  return true;
 }
 
 function mark(el, className, variable, at, now) {

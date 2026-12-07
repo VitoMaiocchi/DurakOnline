@@ -65,6 +65,38 @@
 :root[data-theme='onepiece'] .gameover-panel h1 { font-size: clamp(1.6rem, 6vw, 2.2rem); }
 :root[data-theme='onepiece'] .gameover-img { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
 
+/* The Durak's wanted poster (assets.end.poster, seen by everyone): img/wanted-durak.jpg is an empty poster
+   (736 x 981, the Durak drawing already in the frame); the name and the bounty (the Durak's rating) are
+   written on it, in % of the poster's width (cqi). Speckles from img/ink-mask.png make them look printed. */
+:root[data-theme='onepiece'] .end-poster {
+  position: relative; width: min(300px, 78vw); margin: 0 auto; container-type: inline-size;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
+}
+/* the mask cuts away the black around the torn paper */
+:root[data-theme='onepiece'] .end-poster-img {
+  display: block; width: 100%; aspect-ratio: 736 / 981;
+  -webkit-mask: url('img/wanted-durak-mask.png') 0 0 / 100% 100%; mask: url('img/wanted-durak-mask.png') 0 0 / 100% 100%;
+}
+:root[data-theme='onepiece'] .end-poster-name,
+:root[data-theme='onepiece'] .end-poster-bounty {
+  position: absolute; white-space: nowrap; color: #2a1c12; opacity: 0.93; mix-blend-mode: multiply;
+  -webkit-mask: url('img/ink-mask.png') 0 0 / 60cqi auto repeat;
+  mask: url('img/ink-mask.png') 0 0 / 60cqi auto repeat;
+}
+/* between the swirls, 74% of the width: a condensed serif, smaller for long names (--len = letters) */
+:root[data-theme='onepiece'] .end-poster-name {
+  /* condensed to 70%, so the box is about 84% / 0.7 wide before that; long names get smaller (W is the widest) */
+  left: 50%; width: 120%; top: 71.3%; height: 11%; display: flex; justify-content: center; align-items: center;
+  font: 700 min(13cqi, calc(86cqi / var(--len))) / 1 'Libre Caslon Text', Georgia, serif; letter-spacing: 0.2cqi;
+  transform: translateX(-50%) scale(0.7, 1.22);
+}
+:root[data-theme='onepiece'] .end-poster-bounty {
+  /* centred between the Berry sign and the swirls on the right; letter-spacing also follows the last
+     character, so the same space on the left keeps it centred */
+  left: 21%; right: 9%; top: 83.6%; text-align: center; padding-left: 2.4cqi;
+  font: 400 7.6cqi / 1 'Libre Caslon Text', Georgia, serif; letter-spacing: 2.4cqi;
+}
+
 /* ---------- notices ---------- */
 
 :root[data-theme='onepiece'] .toast { border-left: 4px solid #f2c14e; }
@@ -202,6 +234,119 @@
   0%, 30%, 60%, 100% { transform: scale(1); }
   15% { transform: scale(1.25); }
   45% { transform: scale(1.15); }
+}
+
+/* ---------- Law creates the ROOM (laptop only) ----------
+   The first time in a room (screen-marks.js: .room-first, --first-since), Law appears with a small ROOM sphere in his
+   hand; it flares, grows out of his hand into the big ROOM, and the panel fades in as it passes. After that (and when
+   coming back from a game) Law stays and breathes with the ROOM. Pictures: img/law/ (body, head, arm), all the same
+   canvas size; the numbers below are points on that canvas in % (hand, neck, shoulder). Phones keep the plain ROOM,
+   and so does a server without the pictures (theme.json "needs": then there is no .has-decor). */
+@media (min-width: 1000px) and (min-height: 600px) {
+  :root[data-theme='onepiece'] .screen.lobby {
+    --law-w: clamp(420px, 40vw, 800px);
+    --law-h: calc(var(--law-w) * 0.5862);              /* canvas 1230 x 721 */
+    --law-left: calc(50vw - 260px - var(--law-w) * 0.665); /* the hand reaches just behind the panel */
+    --orb-x: calc(var(--law-left) + var(--law-w) * 0.7463);
+    --orb-y: calc(100vh - var(--law-h) * 0.2857);
+  }
+  :root[data-theme='onepiece'] .screen.lobby .theme-decor {
+    left: var(--law-left);
+    bottom: 0;
+    width: var(--law-w);
+    height: var(--law-h);
+  }
+  :root[data-theme='onepiece'] .screen.lobby .theme-decor > i {
+    position: absolute;
+    inset: 0;
+    background: center / 100% 100% no-repeat;
+    animation: 4.6s ease-in-out infinite;
+  }
+  :root[data-theme='onepiece'] .screen.lobby .theme-decor > .decor-law-body {
+    background-image: url('img/law/body.png');
+    transform-origin: 36.6% 100%;
+    animation-name: op-law-breathe;
+    animation-delay: var(--clock, 0ms);
+  }
+  :root[data-theme='onepiece'] .screen.lobby .theme-decor > .decor-law-head {
+    background-image: url('img/law/head.png');
+    transform-origin: 38.2% 57.6%;
+    animation-name: op-law-head;
+    animation-delay: calc(var(--clock, 0ms) - 150ms);
+  }
+  :root[data-theme='onepiece'] .screen.lobby .theme-decor > .decor-law-arm {
+    background-image: url('img/law/arm.png');
+    transform-origin: 42.3% 81.8%;
+    animation-name: op-law-arm;
+    animation-delay: calc(var(--clock, 0ms) - 400ms);
+  }
+  /* the small ROOM in his hand: only seen while he casts it */
+  :root[data-theme='onepiece'] .screen.lobby .theme-decor > .decor-law-orb {
+    inset: auto;
+    left: 74.63%;
+    top: 71.43%;
+    width: 22.44%;
+    aspect-ratio: 1;
+    margin: -11.22% 0 0 -11.22%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #fff 0 8%, rgba(200, 236, 255, 0.95) 22%,
+      rgba(110, 190, 245, 0.75) 55%, rgba(170, 225, 255, 0.95) 70%, rgba(110, 200, 255, 0) 72%);
+    box-shadow: 0 0 40px 12px rgba(150, 215, 255, 0.55);
+    opacity: 0;
+    animation: none;
+  }
+
+  /* the first time in the room: Law comes in, the orb flares and grows into the ROOM, the panel appears */
+  :root[data-theme='onepiece'] .screen.lobby.room-first .theme-decor {
+    animation: op-law-in 0.5s ease-out var(--first-since, 0ms) both;
+  }
+  :root[data-theme='onepiece'] .screen.lobby.room-first .theme-decor > .decor-law-orb {
+    animation: op-law-orb 1.5s ease-in-out var(--first-since, 0ms) both;
+  }
+  :root[data-theme='onepiece'] .screen.lobby.has-decor.room-first::before {
+    animation:
+      op-room-cast 1.3s cubic-bezier(0.35, 0.1, 0.2, 1) calc(var(--first-since, 0ms) + 750ms) both,
+      op-room-breathe 5s ease-in-out var(--clock, 0ms) infinite;
+  }
+  :root[data-theme='onepiece'] .screen.lobby.has-decor.room-first .panel {
+    animation: op-panel-in 0.6s ease-out calc(var(--first-since, 0ms) + 1200ms) both;
+  }
+  /* back in a room (after a game, after a reload): the ROOM is simply there */
+  :root[data-theme='onepiece'] .screen.lobby.has-decor.screen-enter:not(.room-first)::before {
+    animation: op-room-breathe 5s ease-in-out var(--clock, 0ms) infinite;
+  }
+}
+@keyframes op-law-in {
+  from { opacity: 0; transform: translateY(10%); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes op-law-orb {
+  0% { opacity: 0; transform: scale(0.3); }
+  25% { opacity: 1; transform: scale(1); }
+  38% { opacity: 1; transform: scale(1.3); }
+  50% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.8); }
+}
+@keyframes op-room-cast {
+  from { transform: translate(calc(-50% + var(--orb-x) - 50vw), calc(-50% + var(--orb-y) - 50vh)) scale(0.09); opacity: 0; }
+  12% { opacity: 1; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+@keyframes op-panel-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes op-law-breathe {
+  0%, 100% { scale: 1 1; }
+  50% { scale: 1.006 1.018; }
+}
+@keyframes op-law-head {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  50% { translate: 0 -0.9%; rotate: -0.6deg; }
+}
+@keyframes op-law-arm {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  50% { translate: 0 -0.5%; rotate: -0.8deg; }
 }
 
 @media (prefers-reduced-motion: reduce) {

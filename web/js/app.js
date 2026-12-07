@@ -122,8 +122,10 @@ function nameOf(id) {
 
 const connection = new Connection({
   onStatus(status) {
+    const was = state.status;
     state.status = status;
     if (status !== 'online') state.joining = false;
+    connectionChanged(was, status);
     render();
   },
   onSession({ clientId, resumed }) {
@@ -940,6 +942,51 @@ function renderBanner() {
   const show = state.status !== 'online' && state.screen !== 'login';
   banner.hidden = !show;
   banner.textContent = show ? 'Connection lost. Reconnecting… your seat is kept for a bit.' : '';
+  renderOfflineAlert();
+}
+
+// ---- lost connection during a game: hard to miss ----
+// A player on a bad network often did not notice the small banner, and in a ranked game they lose
+// after RANKED_RETURN_S offline (Server/include/server.hpp). So during a game a large card covers the table
+// with a countdown, the phone vibrates and the tab title changes. A notification would not help: with the
+// network gone the server can not reach the phone, and phones freeze pages in the background.
+const RANKED_RETURN_S = 60;
+const DOCUMENT_TITLE = document.title;
+let offlineSince = 0;
+let offlineTicker = null;
+const offlineAlert = h('div', { class: 'offline-alert', role: 'alert', hidden: true });
+document.body.append(offlineAlert);
+
+function connectionChanged(was, now) {
+  const inGame = state.screen === 'game' && !state.replayView;
+  if (was === 'online' && now !== 'online') {
+    offlineSince = Date.now();
+    if (inGame) navigator.vibrate?.([300, 150, 300]);
+    clearInterval(offlineTicker);
+    offlineTicker = setInterval(renderOfflineAlert, 1000); // the countdown
+  } else if (now === 'online' && offlineSince) {
+    if (inGame && Date.now() - offlineSince > 2000) toast('Connection is back.');
+    offlineSince = 0;
+    clearInterval(offlineTicker);
+  }
+}
+
+function renderOfflineAlert() {
+  const show = state.status !== 'online' && offlineSince > 0 && state.screen === 'game' && !state.replayView;
+  offlineAlert.hidden = !show;
+  document.title = show ? `⚠ Connection lost – ${DOCUMENT_TITLE}` : DOCUMENT_TITLE;
+  if (!show) return;
+  const away = Math.floor((Date.now() - offlineSince) / 1000);
+  const left = RANKED_RETURN_S - away;
+  const stillPlaying = state.hand.length > 0;
+  offlineAlert.replaceChildren(
+    h('strong', { class: 'offline-alert-title' }, 'Connection lost'),
+    h('p', {}, 'Reconnecting… Check your Wi-Fi or mobile data.'),
+    state.rankedRoom && stillPlaying
+      ? h('p', { class: 'offline-alert-count' }, left > 0
+        ? `Back within about ${left} s, or you lose this ranked game.`
+        : 'You may have lost this ranked game. Still trying…')
+      : h('p', { class: 'muted small' }, `Offline for ${away} s. Your seat is kept.`));
 }
 
 function buildLogin() {

@@ -62,6 +62,9 @@ const state = {
   // game
   hand: [],
   middle: new Map(),         // slot (0..11) -> card
+  // the cards of the round that just ended, still shown for a moment so they can be counted:
+  // { middle: slot -> card, beaten: true if they are out, false if the defender picked them up }
+  lastTable: null,
   drawPile: 0,
   trumpCard: 0,
   trumpSuit: 0,
@@ -173,7 +176,7 @@ function resetToLogin() {
 const ROOM_LIST_INTERVAL_MS = 4000;
 
 // how long the table stays visible after the last move, before the game over screen
-const GAME_END_PAUSE_MS = 4000;
+const GAME_END_PAUSE_MS = 4500; // as long as the last table stays (TABLE_LINGER_MS)
 let gameEndTimer = null;
 function requestRoomList() {
   if (state.screen !== 'login' || state.tab !== 'play' || state.status !== 'online') return;
@@ -187,8 +190,26 @@ function resetGame() {
   Object.assign(state, {
     hand: [], middle: new Map(), drawPile: 0, cardCounts: new Map(), defender: 0,
     attackers: [], idle: [], actions: { ok: false, pick_up: false, pass_on: false },
-    selected: new Set(),
+    selected: new Set(), lastTable: null,
   });
+  clearTimeout(lastTableTimer);
+}
+
+// The server clears the table as soon as a round ends (also when the last card was beaten and nobody
+// has to press Done), which made the cards impossible to count: they stay for a moment, faded.
+const TABLE_LINGER_MS = 4500;
+let lastTableTimer = null;
+function keepLastTable(middle) {
+  let beaten = true;
+  for (let slot = 0; slot < SLOT_COUNT; slot++) {
+    if (middle.has(slot) && !middle.has(slot + SLOT_COUNT)) beaten = false;
+  }
+  state.lastTable = { middle, beaten };
+  clearTimeout(lastTableTimer);
+  lastTableTimer = setTimeout(() => {
+    state.lastTable = null;
+    render();
+  }, TABLE_LINGER_MS);
 }
 
 function setRoomInUrl(code) {
@@ -399,7 +420,15 @@ function handleMessage({ message_type: type, content: c }) {
 
     case MessageType.CARD_UPDATE:
       state.hand = Array.isArray(c.hand) ? c.hand : [];
-      state.middle = numberKeyedMap(c.middle_cards);
+      {
+        const middle = numberKeyedMap(c.middle_cards);
+        if (middle.size === 0 && state.middle.size > 0) keepLastTable(state.middle);
+        else if (middle.size > 0 && state.lastTable) {
+          clearTimeout(lastTableTimer);
+          state.lastTable = null;
+        }
+        state.middle = middle;
+      }
       state.drawPile = c.draw_pile_cards ?? 0;
       state.trumpCard = c.trump_card ?? 0;
       state.trumpSuit = c.trump_suit ?? 0;
@@ -1387,6 +1416,12 @@ function buildLobby() {
           onclick: () => send(outgoing.roomEdit(RoomEdit.RANKED)),
         }, 'Switch to ranked')
         : null),
+    h('button', {
+      type: 'button', class: 'btn btn-ghost btn-small',
+      title: state.openRoom ? 'Only people with the invite code can join'
+        : 'The room is listed under Open rooms on the home screen: anyone can join',
+      onclick: () => send(outgoing.roomEdit(state.openRoom ? RoomEdit.PRIVATE : RoomEdit.OPEN)),
+    }, state.openRoom ? 'Make private' : 'Open to everyone'),
     showCardsToggle(),
     state.rankedRoom ? h('span', { class: 'muted small' }, 'Bots can play in casual rooms.') : null);
 
@@ -1523,6 +1558,18 @@ function openHands(ids) {
           h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))))));
 }
 
+// people who joined during the game and watch it: they have no seat, but everybody should see that they
+// are there, and their chat bubbles need a head to point at (data-player, see placeBubbles)
+function watchersLine() {
+  const ids = [...state.watchers].filter((id) => state.players.has(id));
+  if (!ids.length) return null;
+  return h('span', { class: 'watchers-line' },
+    h('span', { class: 'watchers-label' }, 'Watching:'),
+    ids.map((id) => h('span', { class: 'watcher', 'data-player': id },
+      avatar(nameOf(id), 'avatar-tiny'),
+      id === state.myId ? 'You' : nameOf(id))));
+}
+
 function sortedHand(cards = state.hand) {
   const trump = state.trumpSuit;
   const isTrump = (card) => (cardSuit(card) === trump ? 1 : 0);
@@ -1560,13 +1607,17 @@ function buildGame() {
         h('div', { class: 'card-back' }, String(state.drawPile)))
       : h('img', { class: 'card-img', src: trumpImage(state.trumpSuit), alt: `Trump: ${suitLabel(state.trumpSuit)}` }),
     h('p', { class: 'small' }, `Trump: ${suitLabel(state.trumpSuit)}`),
-    h('p', { class: 'muted small' }, `${state.drawPile} card${state.drawPile === 1 ? '' : 's'} left`));
+    h('p', { class: 'muted small' }, `${state.drawPile} card${state.drawPile === 1 ? '' : 's'} left`),
+    lingering ? h('p', { class: 'small table-note', 'aria-live': 'polite' }, lingering.beaten ? 'Beaten: these cards are out' : 'Picked up') : null);
 
   const hasSelection = state.selected.size > 0;
-  const slots = h('div', { class: `slots${hasSelection ? ' slots-active' : ''}` },
+  // the round just ended: its cards stay a moment (faded) until the next attack
+  const lingering = state.middle.size === 0 && state.lastTable ? state.lastTable : null;
+  const table = lingering ? lingering.middle : state.middle;
+  const slots = h('div', { class: `slots${hasSelection ? ' slots-active' : ''}${lingering ? ' slots-leaving' : ''}` },
     Array.from({ length: SLOT_COUNT }, (_, slot) => {
-      const bottom = state.middle.get(slot);
-      const top = state.middle.get(slot + SLOT_COUNT);
+      const bottom = table.get(slot);
+      const top = table.get(slot + SLOT_COUNT);
       const label = bottom === undefined
         ? `Empty spot ${slot + 1}`
         : `${cardLabel(bottom)}${top === undefined ? ', not beaten yet' : `, beaten by ${cardLabel(top)}`}`;
@@ -1618,7 +1669,7 @@ function buildGame() {
         i > 0 ? h('span', { class: 'turn-arrow', 'aria-hidden': 'true' }, '‹') : null,
         seat(id, id === me ? 'You' : nameOf(id), id === me),
       ])),
-    h('p', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? ''),
+    h('div', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? '', watchersLine()),
     h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
     openHands(ids),
     watching ? h('section', { class: 'me' },

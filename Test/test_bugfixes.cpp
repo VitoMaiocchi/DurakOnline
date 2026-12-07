@@ -352,3 +352,33 @@ TEST(BugFixes, FinishedPlayerIsNotAddedBack) {
     EXPECT_EQ(battle.getPlayerRolesMap().count(4), 0u);
     EXPECT_EQ(countRole(battle.getPlayerRolesMap(), ATTACKER), 1u);
 }
+
+
+// reported: after two pass ons with sevens, the co-attacker could not throw in their 7 of hearts
+// although the defender still had a card. The server accepts it (the report was likely a misplay)
+TEST(BugFixes, CoAttackerThrowsInAfterTwoPassOns) {
+    CardManager cm({1, 2, 3, 4});
+    setHands(cm, {{1, {Card(RANK_SEVEN, SUIT_DIAMONDS), Card(RANK_SEVEN, SUIT_HEARTS), Card(RANK_JACK, SUIT_HEARTS), Card(RANK_KING, SUIT_HEARTS)}},
+                  {2, {Card(RANK_SEVEN, SUIT_SPADES), Card(RANK_TWO, SUIT_DIAMONDS), Card(RANK_FOUR, SUIT_DIAMONDS)}},
+                  {3, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_TWO, SUIT_CLUBS), Card(RANK_THREE, SUIT_CLUBS)}},
+                  {4, {Card(RANK_THREE, SUIT_HEARTS), Card(RANK_EIGHT, SUIT_HEARTS), Card(RANK_NINE, SUIT_HEARTS), Card(RANK_TWO, SUIT_SPADES)}}});
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}, {4, IDLE}}, cm, {});
+    auto attack = one(RANK_SEVEN, SUIT_DIAMONDS), pass1 = one(RANK_SEVEN, SUIT_SPADES), pass2 = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    battle.handleCardEvent(pass1, 2, CARDSLOT_2);
+    battle.handleCardEvent(pass2, 3, CARDSLOT_3);
+    ASSERT_EQ(battle.getPlayerRolesMap().at(4), DEFENDER);
+    ASSERT_EQ(battle.getPlayerRolesMap().at(1), CO_ATTACKER);
+
+    auto d1 = one(RANK_THREE, SUIT_HEARTS), d2 = one(RANK_EIGHT, SUIT_HEARTS), d3 = one(RANK_NINE, SUIT_HEARTS);
+    battle.handleCardEvent(d1, 4, CARDSLOT_1);
+    battle.handleCardEvent(d2, 4, CARDSLOT_2);
+    battle.handleCardEvent(d3, 4, CARDSLOT_3);
+    battle.handleActionEvent(3, CLIENTACTION_OK); // the attacker is done, the co-attacker is not
+    EXPECT_FALSE(battle.battleIsDone());
+
+    auto seven = one(RANK_SEVEN, SUIT_HEARTS);
+    battle.handleCardEvent(seven, 1, CARDSLOT_4);
+    EXPECT_TRUE(cm.getMiddleSlot(3).has_value());
+    EXPECT_EQ(cm.getNumberOfCardsInHand(1), 2u);
+}

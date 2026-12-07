@@ -424,6 +424,8 @@ enum RoomEdit {
     ROOMEDIT_RANKED,     // the room becomes ranked (only without guests and bots)
     ROOMEDIT_SHOW_CARDS, // ranked: watchers (and players who are out) may see my hand (also during a game)
     ROOMEDIT_HIDE_CARDS, // ranked: they may not (the default)
+    ROOMEDIT_OPEN,       // the room is listed under Open rooms, anyone can join (also during a game)
+    ROOMEDIT_PRIVATE,    // only the invite code lets people in (also during a game)
     ROOMEDIT_count
 };
 struct ClientRoomEditEvent : public Message {

@@ -509,6 +509,10 @@ void Room::edit(ClientID client, const ClientRoomEditEvent& event) {
         setShowCards(client, event.edit == ROOMEDIT_SHOW_CARDS);
         return;
     }
+    if(event.edit == ROOMEDIT_OPEN || event.edit == ROOMEDIT_PRIVATE) { // also during a game
+        setOpen(client, event.edit == ROOMEDIT_OPEN);
+        return;
+    }
     if(game_) {
         popup(client, "This can only be changed in the lobby, between games.");
         return;
@@ -520,6 +524,8 @@ void Room::edit(ClientID client, const ClientRoomEditEvent& event) {
         case ROOMEDIT_RANKED: setRanked(client, true); return;
         case ROOMEDIT_SHOW_CARDS:
         case ROOMEDIT_HIDE_CARDS:
+        case ROOMEDIT_OPEN:
+        case ROOMEDIT_PRIVATE:
         case ROOMEDIT_count: return;
     }
 }
@@ -606,6 +612,19 @@ void Room::setRanked(ClientID by, bool ranked) {
     for(const auto& entry : players_) sendRoomUpdate(entry.first);
     broadcastPlayerUpdate();
     broadcastReadyUpdate();
+}
+
+// an open room is listed on the home screen of everybody who is not in a room (the list is asked for
+// by the clients, see handleRoomListRequest in msg_handler.cpp), a private one only takes the invite code
+void Room::setOpen(ClientID by, bool open) {
+    if(open == open_) return;
+    open_ = open;
+    std::cout << "room " << code_ << ": now " << (open_ ? "open" : "private") << std::endl;
+    const auto who = players_.find(by);
+    broadcastPopup((who != players_.end() ? who->second.name : std::string("Someone")) +
+                   (open_ ? " opened the room: it is listed under Open rooms and anyone can join."
+                          : " made the room private: only people with the invite code can join."));
+    for(const auto& entry : players_) sendRoomUpdate(entry.first);
 }
 
 // everything a move can change: the hands, the table, the deck, the roles and the Done / pick up flags

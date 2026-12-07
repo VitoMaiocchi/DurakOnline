@@ -33,6 +33,10 @@ body[data-screen='game'] .settings-fixed,
 body[data-screen='replay'] .settings-fixed { display: none; }
 /* room for the fixed button: the top row of the lobby ends left of it */
 body[data-screen='lobby'] .lobby-head { padding-right: 48px; }
+/* the chat panel opens on the right, full height: the gear moves left of it instead of covering its ✕ */
+@media (min-width: 721px) {
+  body.chat-open .settings-fixed { right: calc(340px + max(8px, env(safe-area-inset-right))); }
+}
 /* phones: the gear moves from the crowded top row of the game into my row (role, sort … done) */
 .settings-phone { display: none; }
 @media (max-width: 720px) {

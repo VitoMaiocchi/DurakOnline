@@ -596,6 +596,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .turn-arrow { font-size: 1.6rem; line-height: 1; color: var(--muted, currentColor); opacity: 0.6; user-select: none; }
 .turn-wrap { font-size: 1.3rem; }
 .turn-hint { text-align: center; margin: -2px 0 0; }
+/* people watching the game: no seat, but a name (and a head for their chat bubbles) */
+.watchers-line { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-left: 8px; }
+.watcher { display: inline-flex; align-items: center; gap: 4px; }
+.avatar-tiny { width: 18px; height: 18px; }
 .seat-me { background: transparent; box-shadow: none; border-style: dashed; }
 .seat {
   display: grid;
@@ -682,6 +686,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .slots-active .slot { border-color: var(--highlight); background: color-mix(in srgb, var(--highlight) 12%, transparent); }
 .slot .card-img { position: absolute; left: 4px; top: 4px; }
 .slot .card-top { left: 14px; top: 20px; transform: rotate(8deg); }
+/* the round that just ended: its cards stay a moment, faded, so they can be counted */
+.slots-leaving .slot .card-img { opacity: 0.6; filter: saturate(0.6); }
+.table-note { margin: 0; font-weight: 700; }
 
 .me { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .me-info { display: flex; align-items: center; gap: 8px; font-weight: 700; flex-wrap: wrap; }

@@ -152,6 +152,7 @@ private:
     void addBot(ClientID by);
     void removeBot(ClientID by, ClientID bot);
     void setRanked(ClientID by, bool ranked);
+    void setOpen(ClientID by, bool open);
     void readyBots() { ready_.insert(bots_.begin(), bots_.end()); }
     void playBots();
     bool botMove(ClientID bot);

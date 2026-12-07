@@ -13,7 +13,7 @@ RUN apk add --no-cache clang23 lld23 wasi-sdk
 RUN mkdir -p /data/bots /data/arena && chown 999:999 /data/bots && chown node:node /data/arena
 
 WORKDIR /app
-COPY web/js/engine.js web/js/analysis.js web/js/
+COPY web/js/engine.js web/js/analysis.js web/js/card-weights.js web/js/
 COPY web/js/arena web/js/arena
 COPY arena/main.mjs arena/bot-host.mjs arena/compile-cpp.mjs arena/
 

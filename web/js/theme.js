@@ -16,6 +16,11 @@
 //                                 "trump": "cards/trump_of_{key}.jpg" }, … ] }
 //                                 several card decks to choose from (the first is the default; a set whose
 //                                 cards are not on the server is left out). Without cardSets: assets.cards/trump.
+//                 "decor":   { "lobby": { "parts": ["law-body", …], "needs": ["img/law/body.png", …] } }
+//                                 empty elements added to a screen, only for the theme's CSS to draw on
+//                                 (web/js/screen-marks.js); they never take clicks. If a file in "needs" is not on
+//                                 the server (pictures kept out of git), the screen gets no decor and keeps its
+//                                 plain look. A plain list instead of { parts, needs } needs no files.
 //                 Any path may end in a version tag, "cards/{key}.jpg?v=2": raise it whenever the pictures change.
 // Everything is optional: whatever a theme leaves out falls back to the default look and images,
 // and a theme image that fails to load is replaced by its default (a half-finished theme never breaks).
@@ -46,7 +51,7 @@ const listeners = new Set();
 let applying = 0;
 
 function emptyTheme(id) {
-  return { id, base: '', assets: {}, strings: {}, cardSets: [], cardSet: '' };
+  return { id, base: '', assets: {}, strings: {}, cardSets: [], cardSet: '', decor: {} };
 }
 
 const storage = {
@@ -104,9 +109,12 @@ export async function applyTheme(id) {
     if (!response.ok) throw new Error(`theme ${id}: ${response.status}`);
     const data = await response.json();
     if (mine !== applying) return; // another theme was picked meanwhile
-    const theme = { ...emptyTheme(id), base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings) };
+    const theme = { ...emptyTheme(id), base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings),
+      decor: cleanDecor(data.decor) };
     // card pictures may be kept out of git (tools/card-art/SPEC.md): one look whether they are on this server
     const onServer = (pattern) => exists(base + pattern.replaceAll('{key}', 'ace_of_spades'));
+    theme.decor = await checkDecor(theme.decor, base);
+    if (mine !== applying) return;
     const sets = cleanCardSets(data.cardSets);
     const available = await Promise.all(sets.map((set) => onServer(set.cards)));
     theme.cardSets = sets.filter((_, i) => available[i]);
@@ -228,6 +236,35 @@ function cleanStrings(strings) {
   if (!strings || typeof strings !== 'object') return {};
   return Object.fromEntries(Object.entries(strings)
     .filter(([key, text]) => typeof key === 'string' && typeof text === 'string' && text.length <= 80));
+}
+
+function cleanDecor(decor) {
+  if (!decor || typeof decor !== 'object') return {};
+  const safe = (path) => typeof path === 'string' && SAFE_PATH.test(path) && !path.includes('..');
+  const out = {};
+  for (const [screen, spec] of Object.entries(decor)) {
+    const parts = Array.isArray(spec) ? spec : spec?.parts;
+    const needs = Array.isArray(spec?.needs) ? spec.needs : [];
+    if (!ID.test(screen) || !Array.isArray(parts)) continue;
+    out[screen] = {
+      parts: parts.filter((name) => typeof name === 'string' && ID.test(name)).slice(0, 12),
+      needs: needs.filter(safe).slice(0, 12),
+    };
+  }
+  return out;
+}
+
+/** Only the decor whose files are all on the server, as { screen: [part names] }. */
+async function checkDecor(decor, base) {
+  const screens = Object.entries(decor);
+  const complete = await Promise.all(screens.map(([, spec]) => Promise.all(spec.needs.map((path) => exists(base + path)))
+    .then((found) => found.every(Boolean))));
+  return Object.fromEntries(screens.filter((_, i) => complete[i]).map(([screen, spec]) => [screen, spec.parts]));
+}
+
+/** Names of the decoration elements the current theme wants on a screen ("lobby", "game", …). */
+export function themeDecor(screen) {
+  return Object.hasOwn(active.decor, screen) ? active.decor[screen] : [];
 }
 
 /**

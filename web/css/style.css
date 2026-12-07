@@ -906,6 +906,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .chat-line-text { display: block; line-height: 1.3; }
 .chat-panel-form { flex: none; max-width: none; }
 .bubble-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+/* decoration a folder design adds to a screen (theme.json "decor", web/js/screen-marks.js): never takes clicks */
+.theme-decor { position: fixed; z-index: 0; pointer-events: none; }
 .bubble {
   /* white with a dark outline: stands out on every design, also the light ones */
   position: absolute; max-width: 240px; padding: 7px 12px;

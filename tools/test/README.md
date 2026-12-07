@@ -60,6 +60,8 @@ node tools/test/e2e.mjs --server build_test/Server/DurakServer --out /tmp/e2e
 
 ## Adding to it
 
+What makes a good test, and what to do when one fails: [`CLAUDE.md`](CLAUDE.md).
+
 - **A new screen:** an entry in `SCENES` in `smoke.mjs`: the screen the app must show and its must-have elements
   (`{ 'CSS selector': minimum count }`); choose elements whose absence means the screen is broken. If a click
   leads there (a tab, a sheet), list it in `click`. A screen inside a room needs a scene in `msgs()` of

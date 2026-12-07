@@ -735,6 +735,21 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   padding: 8px 16px;
   font-weight: 700;
 }
+/* lost connection during a game (app.js renderOfflineAlert): over the table, impossible to miss */
+.offline-alert {
+  position: fixed; z-index: 45; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(92vw, 380px); padding: 18px 20px; text-align: center;
+  background: #fff; color: #111; border: 3px solid #c62828; border-radius: 16px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45), 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.offline-alert[hidden] { display: none; }
+.offline-alert p { margin: 8px 0 0; }
+.offline-alert-title { display: block; font-size: 1.3rem; color: #c62828; }
+.offline-alert-count { font-weight: 700; font-size: 1.05rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .offline-alert-title { animation: offline-pulse 1.2s ease-in-out infinite; }
+}
+@keyframes offline-pulse { 50% { opacity: 0.45; } }
 .toasts {
   position: fixed;
   left: 50%;

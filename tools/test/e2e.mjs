@@ -3,7 +3,9 @@
 // of the server's bots play a whole game through the real UI, from the home screen to the end screen; then
 // the game's replay is opened and analysed, and the recording is checked against the rules engine.
 //
-//   node tools/test/e2e.mjs [--server build_test/Server/DurakServer] [--out <dir>]
+//   node tools/test/e2e.mjs [--server build_test/Server/DurakServer] [--out <dir>] [--keep-replay <dir>]
+//
+// --keep-replay copies the game's recording there (how tools/test/fixtures/replay.json was made).
 //
 // The browser plays like a careful beginner: it defends with the cheapest card that beats the attack (or
 // picks up), attacks with its cheapest card, and otherwise presses Done. It reads everything from the page
@@ -17,7 +19,7 @@
 // Needs the server built (tools/test/run.sh builds it in build_test/), Node 22 and Chrome.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -219,6 +221,10 @@ try {
   if (recordings.length !== 1) throw new Error(`expected 1 recording in the replay folder, found ${recordings.length}`);
   const check = spawnSync(process.execPath, [join(ROOT, 'tools/check-replays.mjs'), replayDir], { encoding: 'utf8' });
   if (check.status !== 0) throw new Error(`the recording does not match the rules engine:\n${(check.stdout + check.stderr).trim()}`);
+  if (option('--keep-replay')) {
+    mkdirSync(option('--keep-replay'), { recursive: true });
+    copyFileSync(join(replayDir, recordings[0]), join(option('--keep-replay'), recordings[0]));
+  }
   if (serverExit !== null) throw new Error(`the server exited (${serverExit})`);
 
   console.log(`e2e: a whole game played (${gameSeconds} s): ${verdict}`);

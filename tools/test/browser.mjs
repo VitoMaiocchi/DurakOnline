@@ -8,6 +8,9 @@ export const COLLECTOR = `(() => {
   const problems = window.__smoke = [];
   const add = (text) => { if (problems.length < 20) problems.push(text); };
   addEventListener('error', (e) => {
+    // Chrome's notice that a ResizeObserver changed sizes again within one frame (the rating chart does): it
+    // is delivered the next frame, nothing broke, and it has no exception behind it
+    if (!e.error && /^ResizeObserver loop/.test(e.message)) return;
     if (e.target === window || e.target === document) add('JS error: ' + (e.error && e.error.stack ? e.error.stack.split('\\n').slice(0, 2).join(' ') : e.message));
   }, true);
   addEventListener('unhandledrejection', (e) => add('unhandled rejection: ' + (e.reason && e.reason.stack ? e.reason.stack.split('\\n').slice(0, 2).join(' ') : String(e.reason))));

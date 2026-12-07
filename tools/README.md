@@ -191,7 +191,7 @@ The repository on GitHub is public. Pictures you didn't make yourself stay out o
 ### 8. Testing
 
 **Automatic tests:** `tools/test/run.sh` (or `--fast` without the server build) checks every JS file, the
-numbers shared with the server, every screen in every design at laptop and phone size, runs the C++
+numbers shared with the server, every screen (with Settings, replays and the Durak Ranked tabs) in every design at laptop and phone size, runs the C++
 server tests and plays a real game against two server bots. GitHub runs it on every push and pull request. Details: [`test/README.md`](test/README.md).
 
 **Play it (best test).** Run the real server with accounts switched off: every room is a casual guest room, no

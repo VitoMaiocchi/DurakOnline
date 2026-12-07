@@ -26,7 +26,12 @@ import { COLLECTOR, pageProblems, freePort, waitForHttp } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-// scene of the mock server -> the screen the app must show, and what must be on it (CSS selector: minimum count)
+// The pages: the mock server's scene (default: the page's own name), the screen the app must show, and what must
+// be on it (CSS selector: minimum count). Optional: url (default /), session (a fake Durak Ranked sign-in first),
+// click (selectors clicked in order once they exist, like a player would), none (selectors that must not appear,
+// e.g. an error note).
+const REPLAY_ID = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay.json'), 'utf8')).id;
+const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not load its data
 const SCENES = {
   login: { screen: 'login', must: { '#name': 1 } },
   lobby: { screen: 'lobby', must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
@@ -34,6 +39,16 @@ const SCENES = {
   game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.opponents': 1 } },
   durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1 } },
   gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1 } },
+  // Settings, opened during a game (changing the design there redraws the table)
+  settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1 } },
+  // a recorded game (tools/test/fixtures/replay.json), as opened from a link or the History tab
+  replay: { mock: 'login', url: `/?replay=${REPLAY_ID}`, screen: 'replay', must: { '.replay-slider': 1, '.replay-controls button': 2, '.slot': 6 } },
+  // the Durak Ranked tabs, signed in (the mock server answers with sample data)
+  history: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history'], must: { '.history-row': 2, '.history-watch': 1 }, none: TAB_ERROR },
+  rankings: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings'], must: { '.rank-row': 2 }, none: TAB_ERROR },
+  friends: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-friends'], must: { '.friend-add': 1, '.friend-text': 1 }, none: TAB_ERROR },
+  profile: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-profile'], must: { '.profile-summary': 1, '.chart-plot': 1 }, none: TAB_ERROR },
+  bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-bots'], must: { '.arena-table': 1 }, none: TAB_ERROR },
 };
 const SIZES = [{ name: 'laptop', width: 1280, height: 900 }, { name: 'phone', width: 390, height: 844 }];
 const WAIT_MS = 10000; // for the must-haves to appear
@@ -62,12 +77,24 @@ async function checkPage(browser, url, spec) {
     const screen = document.body.dataset.screen;
     const drawn = document.querySelector('#app > .screen.${spec.screen}');
     const missing = Object.entries(${JSON.stringify(spec.must)}).filter(([sel, n]) => document.querySelectorAll(sel).length < n).map(([sel]) => sel);
-    return { screen, drawn: !!drawn, missing, problems: (window.__smoke || []).length };
+    const unwanted = Object.keys(${JSON.stringify(spec.none ?? {})}).filter((sel) => document.querySelector(sel))
+      .map((sel) => sel + ' (' + document.querySelector(sel).textContent.trim().slice(0, 80) + ')');
+    return { screen, drawn: !!drawn, missing, unwanted, problems: (window.__smoke || []).length };
   })()`;
+  // the clicks, each as soon as its element is there (a tab only appears once the sign-in is confirmed)
+  for (const selector of spec.click ?? []) {
+    // the first visible match: what a player can tap (on phones some buttons move, e.g. the Settings gear)
+    const click = `(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.offsetParent !== null); if (!el) return false; el.click(); return true; })()`;
+    while (Date.now() < deadline && !(await browser.evaluate(click))) {
+      if ((await browser.evaluate('(window.__smoke || []).length'))) break;
+      await sleep(150);
+    }
+  }
   let state;
   while (Date.now() < deadline) {
     state = await browser.evaluate(ready);
     if (state && state.drawn && !state.missing.length) break;
+    if (state && state.unwanted.length) break;
     if (state && state.problems) break; // an error already: no need to wait
     await sleep(150);
   }
@@ -76,6 +103,7 @@ async function checkPage(browser, url, spec) {
   const problems = await pageProblems(browser);
   if (!state?.drawn) problems.push(`the ${spec.screen} screen was not drawn (app is on "${state?.screen}", the page shows ${await browser.evaluate("document.querySelector('#app > .screen')?.className ?? 'nothing'")})`);
   if (state?.missing?.length) problems.push(`missing: ${state.missing.join(', ')}`);
+  if (state?.unwanted?.length) problems.push(`must not appear: ${state.unwanted.join(', ')}`);
   return problems;
 }
 
@@ -99,14 +127,19 @@ try {
   for (const scene of scenes) {
     const spec = SCENES[scene];
     if (!spec) throw new Error(`unknown scene ${scene} (known: ${Object.keys(SCENES).join(', ')})`);
-    const mock = await startMock(scene);
+    const mock = await startMock(spec.mock ?? scene);
     try {
       for (const design of designList) {
         await browser.send('Page.navigate', { url: `${mock.base}/set-theme/${design}` });
         await sleep(300);
+        // a fake sign-in for the Durak Ranked tabs, or none (each mock server has its own address, so its own storage)
+        if (spec.session) {
+          await browser.send('Page.navigate', { url: `${mock.base}/set-session` });
+          await sleep(300);
+        }
         for (const size of SIZES) {
           await browser.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false });
-          const problems = await checkPage(browser, `${mock.base}/`, spec);
+          const problems = await checkPage(browser, `${mock.base}${spec.url ?? '/'}`, spec);
           pages++;
           const name = `${scene}-${design}-${size.name}`;
           if (problems.length) {

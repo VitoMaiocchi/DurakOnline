@@ -23,13 +23,15 @@ tests below fail on exactly that.
 |---|---|---|---|
 | Static check | `static-check.mjs` | a JS file doesn't parse (modules are checked as modules: `node --check` alone passes them silently); an import points to a missing file or a name the file doesn't export (a blank app, or a dead worker); `new Worker(...)` points to a missing file | 1 s |
 | Protocol contract | `contract.mjs` | a number the client uses differs from the C++ enum: `MessageType`, `GameState`, `ClientAction`, `RoomEdit`, suits (`protocol.js`), roles, battle phases and types (`engine.js`), rank count, `SLOT_COUNT` | < 1 s |
-| Browser smoke tests | `smoke.mjs` | on any screen, design and size: a JS error or unhandled rejection, a CSP violation, a required file that doesn't load, a screen the app is on but didn't draw, a missing must-have element | ~45 s |
+| Browser smoke tests | `smoke.mjs` | on any screen, design and size: a JS error or unhandled rejection, a CSP violation, a required file that doesn't load, a screen the app is on but didn't draw, a missing must-have element, an error note on a tab | ~2 min |
 | C++ server tests | `Test/*.cpp` (GoogleTest, `ctest`) | the game rules on the server: battles, roles, the game, bots, networking, earlier bug fixes | build + < 1 s |
 | A real game | `e2e.mjs` | see below: anything on the way from the home screen through a whole game to the replay's analysis | ~1 min |
 
 The smoke tests use the mock server (`tools/screenshots/mock_server.py`): it sends scripted messages, so no
-real server or players are needed. Screens: `login`, `lobby`, `game`, `game_defend`, `durak`, `gameover`;
-designs: the built-in ones and every folder design in `web/themes/index.json`; sizes: laptop (1280 × 900) and
+real server or players are needed. Pages: `login`, `lobby`, `game`, `game_defend`, `durak`, `gameover`,
+`settings` (the sheet, opened in a game), `replay` (a recorded game, `fixtures/replay.json`), and the Durak Ranked
+tabs `history`, `rankings`, `friends`, `profile`, `bots`, signed in: for those the mock server also plays a fake
+Durak Ranked at its own address with sample ratings, games and a friend (no real accounts); designs: the built-in ones and every folder design in `web/themes/index.json`; sizes: laptop (1280 × 900) and
 phone (390 × 844). Screenshots of failed pages go to a temporary folder (or `SMOKE_OUT` / `--out`); on GitHub
 they are attached to the run as `smoke-failures`.
 
@@ -58,9 +60,13 @@ node tools/test/e2e.mjs --server build_test/Server/DurakServer --out /tmp/e2e
 
 ## Adding to it
 
-- **A new screen:** add a scene to `msgs()` in `tools/screenshots/mock_server.py` (the messages that lead there),
-  then an entry to `SCENES` in `smoke.mjs`: the screen the app must show and its must-have elements
-  (`{ 'CSS selector': minimum count }`). Choose elements whose absence means the screen is broken.
+- **A new screen:** an entry in `SCENES` in `smoke.mjs`: the screen the app must show and its must-have elements
+  (`{ 'CSS selector': minimum count }`); choose elements whose absence means the screen is broken. If a click
+  leads there (a tab, a sheet), list it in `click`. A screen inside a room needs a scene in `msgs()` of
+  `tools/screenshots/mock_server.py` (the messages that lead there); a Durak Ranked page may need sample data
+  in `ranked_answer()` there.
+- **A new recording** (after the replay format changes): `node tools/test/e2e.mjs --keep-replay <dir>`, then copy
+  the file to `fixtures/replay.json`.
 - **A new design** is tested automatically once it is in `web/themes/index.json`. Pictures under
   `web/themes/<id>/` may be missing (they fall back); scripts, styles, JSON and fonts may not.
 - **A new number shared with the server** (a message type, an action, …): add the pair to `PAIRS` in `contract.mjs`.

@@ -1,5 +1,6 @@
 # Runs tools/test/run.sh on every push and pull request (tools/test/README.md).
-# Two jobs in parallel: the JavaScript checks with the browser smoke tests, and the C++ server tests.
+# Two jobs in parallel: the JavaScript checks with the browser smoke tests, and the server half (C++ tests
+# and a real game end to end).
 name: tests
 
 on:
@@ -34,12 +35,22 @@ jobs:
           if-no-files-found: ignore
 
   server:
-    name: server (C++ tests)
+    name: server (C++ tests, a real game end to end)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Packages
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++ cmake libcurl4-openssl-dev
       - name: Run
-        run: tools/test/run.sh --cpp
+        run: CHROME="$(command -v google-chrome)" E2E_OUT=e2e-failure tools/test/run.sh --server
+      - name: Screenshot and server log of a failed game
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure
+          path: e2e-failure/
+          if-no-files-found: ignore

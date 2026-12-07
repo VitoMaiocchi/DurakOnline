@@ -499,7 +499,7 @@ void ClientActionEvent::getContent(rapidjson::Value &content, Allocator &allocat
 void ClientActionEvent::fromJson(const rapidjson::Value& obj) {
     if(!obj.HasMember("action") || !obj["action"].IsInt()) throw std::runtime_error("'action' missing or not an int");
     const int action_int = obj["action"].GetInt();
-    if(action_int < CLIENTACTION_OK || action_int > CLIENTACTION_LOBBY) throw std::runtime_error("invalid action");
+    if(action_int < CLIENTACTION_OK || action_int > CLIENTACTION_STOP_NO) throw std::runtime_error("invalid action");
     action = FromInt<ClientAction>(action_int);
 }
 
@@ -536,11 +536,23 @@ void RoomUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
     content.AddMember("code", rapidjson::Value(code.c_str(), allocator), allocator);
     content.AddMember("ranked", ranked, allocator);
     content.AddMember("open", open, allocator);
+    content.AddMember("stop_seconds", stop_seconds, allocator);
+    rapidjson::Value voters(rapidjson::kArrayType);
+    for(const auto id : stop_voters) voters.PushBack(id, allocator);
+    content.AddMember("stop_voters", voters, allocator);
+    rapidjson::Value votes(rapidjson::kArrayType);
+    for(const auto id : stop_votes) votes.PushBack(id, allocator);
+    content.AddMember("stop_votes", votes, allocator);
 }
 void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     code = obj["code"].GetString();
     ranked = obj.HasMember("ranked") && obj["ranked"].GetBool();
     open = obj.HasMember("open") && obj["open"].GetBool();
+    stop_seconds = obj.HasMember("stop_seconds") ? obj["stop_seconds"].GetUint() : 0;
+    stop_voters.clear();
+    stop_votes.clear();
+    if(obj.HasMember("stop_voters")) for(const auto& id : obj["stop_voters"].GetArray()) stop_voters.insert(id.GetUint());
+    if(obj.HasMember("stop_votes")) for(const auto& id : obj["stop_votes"].GetArray()) stop_votes.insert(id.GetUint());
 }
 
 ConnectionUpdate::ConnectionUpdate() {messageType = MESSAGETYPE_CONNECTION_UPDATE;}
@@ -679,21 +691,26 @@ void RoomListUpdate::fromJson(const rapidjson::Value& obj) {
 ClientChatEvent::ClientChatEvent() {messageType = MESSAGETYPE_CLIENT_CHAT_EVENT;}
 void ClientChatEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
     content.AddMember("text", rapidjson::Value(text.c_str(), allocator), allocator);
+    content.AddMember("quiet", quiet, allocator);
 }
 void ClientChatEvent::fromJson(const rapidjson::Value& obj) {
     if(!obj.HasMember("text") || !obj["text"].IsString()) throw std::runtime_error("'text' missing or not a string");
     if(obj["text"].GetStringLength() > MAX_CHAT_BYTES) throw std::runtime_error("chat message too long");
     text.assign(obj["text"].GetString(), obj["text"].GetStringLength());
+    // optional (older clients do not send it)
+    quiet = obj.HasMember("quiet") && obj["quiet"].IsBool() && obj["quiet"].GetBool();
 }
 
 ChatNotify::ChatNotify() {messageType = MESSAGETYPE_CHAT_NOTIFY;}
 void ChatNotify::getContent(rapidjson::Value &content, Allocator &allocator) const {
     content.AddMember("player", player, allocator);
     content.AddMember("text", rapidjson::Value(text.c_str(), allocator), allocator);
+    content.AddMember("quiet", quiet, allocator);
 }
 void ChatNotify::fromJson(const rapidjson::Value& obj) {
     player = obj["player"].GetUint();
     text = obj["text"].GetString();
+    quiet = obj.HasMember("quiet") && obj["quiet"].IsBool() && obj["quiet"].GetBool();
 }
 
 namespace {

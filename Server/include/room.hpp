@@ -85,7 +85,8 @@ public:
 
     void handleAction(ClientID client, const ClientActionEvent& event);
     void edit(ClientID client, const ClientRoomEditEvent& event); // add / remove a bot, casual / ranked (lobby only)
-    void chat(ClientID client, const std::string& text); // text is already checked (msg_handler.cpp)
+    // text is already checked (msg_handler.cpp). quiet: only for the people who are not playing (any more)
+    void chat(ClientID client, const std::string& text, bool quiet = false);
     void handlePlayCard(ClientID client, std::unique_ptr<Message> message);
 
 private:
@@ -121,6 +122,18 @@ private:
     std::map<ClientID, std::string> game_accounts_; // every player who started the game -> Durak Ranked user id
     // ranked game: players who lost the connection -> when they lose the game if they are not back
     std::map<ClientID, std::chrono::steady_clock::time_point> return_deadline_;
+
+    // Ending the game together: when every player of the game who is here agrees within
+    // STOP_VOTE_SECONDS, the game ends without a result (nobody is the durak, no Elo, no replay), e.g. to
+    // start again with someone who is waiting. One "no" or the time running out and the game goes on.
+    std::set<ClientID> stop_votes_; // who agreed (empty = no vote running)
+    std::chrono::steady_clock::time_point stop_deadline_;
+    std::chrono::steady_clock::time_point stop_blocked_until_; // after a failed vote, a short pause
+    std::set<ClientID> stopVoters() const;
+    void voteStop(ClientID client, bool yes);
+    void checkStopVote(std::chrono::steady_clock::time_point now);
+    void clearStopVote();
+    void broadcastRoomUpdate();
 
     template<typename M> void sendTo(ClientID client, const M& message) {
         Network::sendMessage(std::make_unique<M>(message), client);

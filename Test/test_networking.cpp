@@ -50,7 +50,7 @@ TEST(MessageValidation, MalformedClientMessagesAreRejected) {
         R"({"message_type":8,"content":{"cards":[1,2,3,4,5,6,7],"slot":0}})",
         R"({"message_type":8,"content":{"cards":[1],"slot":12}})",
         R"({"message_type":8,"content":{"cards":[1],"slot":-1}})",
-        R"({"message_type":9,"content":{"action":5}})",
+        R"({"message_type":9,"content":{"action":7}})",
         R"({"message_type":9,"content":{"action":"ok"}})",
         R"({"message_type":10,"content":{"username":3}})",
         R"({"message_type":10,"content":{"username":"a","room":5}})",

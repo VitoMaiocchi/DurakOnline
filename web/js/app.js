@@ -46,6 +46,9 @@ const state = {
   chatLog: [],
   chatOpen: false,
   chatUnread: 0,
+  chatQuiet: false, // watchers and players who are out: messages only for them (see canChatQuietly)
+  // a vote to end the running game without a result (Room::voteStop): { voters, votes, until } or null
+  stopVote: null,
   lastReplay: '',            // recording of the game that just ended (see replay.js)
   replayView: null,          // the replay being watched, shown instead of the screen
   // "X pressed done": shown as a short mark on the player's seat instead of a notice: id -> time
@@ -168,6 +171,7 @@ function resetToLogin() {
     chatUnread: 0,
     doneMarks: new Map(),
     gameEnding: null,
+    stopVote: null,
   });
   chatLogList.replaceChildren();
   clearTimeout(gameEndTimer);
@@ -329,6 +333,9 @@ function handleMessage({ message_type: type, content: c }) {
       }
       state.rankedRoom = c.ranked === true;
       state.openRoom = c.open === true;
+      state.stopVote = c.stop_seconds > 0 && Array.isArray(c.stop_voters) && Array.isArray(c.stop_votes)
+        ? { voters: new Set(c.stop_voters), votes: new Set(c.stop_votes), until: Date.now() + c.stop_seconds * 1000 }
+        : null;
       break;
 
     case MessageType.CHAT_NOTIFY: {
@@ -336,10 +343,11 @@ function handleMessage({ message_type: type, content: c }) {
       const now = Date.now();
       const ms = Math.min(BUBBLE_MAX_MS, BUBBLE_MIN_MS + c.text.length * BUBBLE_MS_PER_CHAR);
       const text = c.text.slice(0, CHAT_MAX_CHARS);
-      state.bubbles.set(c.player, { text, at: now, until: now + ms });
+      const quiet = c.quiet === true;
+      state.bubbles.set(c.player, { text, quiet, at: now, until: now + ms });
       setTimeout(placeBubbles, ms + 50);
       placeBubbles();
-      addToChatLog(c.player, text, now);
+      addToChatLog(c.player, text, now, quiet);
       return; // only the bubbles change, the screen stays as it is
     }
 
@@ -786,9 +794,25 @@ function submitChat(event) {
   event.preventDefault();
   const text = chatInput.value.trim();
   if (!text) return;
-  send(outgoing.chat(text));
+  send(outgoing.chat(text, canChatQuietly() && state.chatQuiet));
   chatInput.value = '';
 }
+
+// Watchers and players who are out can hide their messages from the players who still play: talk about
+// the game without disturbing (or helping) them. The server decides who gets such a message (Room::chat).
+function canChatQuietly() {
+  return state.screen === 'game' && !state.replayView
+    && (state.watchers.has(state.myId) || (state.drawPile === 0 && state.hand.length === 0));
+}
+const QUIET_HINT = 'Hide from active players: only finished players and watchers see your messages';
+const quietToggle = h('button', {
+  type: 'button', class: 'btn btn-ghost btn-small chat-quiet-toggle', title: QUIET_HINT,
+  onclick: () => {
+    state.chatQuiet = !state.chatQuiet;
+    updateChatUi();
+    chatInput.focus({ preventScroll: true });
+  },
+});
 
 // ---- the chat panel: the whole chat since joining, for messages whose bubble was missed ----
 // It lives outside #app, so it survives the screen being rebuilt (scroll position included).
@@ -825,8 +849,8 @@ function setChatOpen(open) {
   }
 }
 
-function addToChatLog(player, text, at) {
-  const entry = { player, name: player === state.myId ? 'You' : nameOf(player), text, at };
+function addToChatLog(player, text, at, quiet = false) {
+  const entry = { player, name: player === state.myId ? 'You' : nameOf(player), text, at, quiet };
   state.chatLog.push(entry);
   const atBottom = chatLogList.scrollHeight - chatLogList.scrollTop - chatLogList.clientHeight < 40;
   chatLogList.append(chatLine(entry));
@@ -839,10 +863,11 @@ function addToChatLog(player, text, at) {
   updateChatUi();
 }
 
-function chatLine({ player, name, text, at }) {
+function chatLine({ player, name, text, at, quiet }) {
   const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  return h('li', { class: player === state.myId ? 'chat-line chat-line-mine' : 'chat-line' },
-    h('span', { class: 'chat-line-head' }, h('strong', {}, name), ' ', h('time', { class: 'muted' }, time)),
+  return h('li', { class: `chat-line${player === state.myId ? ' chat-line-mine' : ''}${quiet ? ' chat-line-quiet' : ''}` },
+    h('span', { class: 'chat-line-head' }, h('strong', {}, name), ' ', h('time', { class: 'muted' }, time),
+      quiet ? h('span', { class: 'chat-quiet-tag', title: 'Only finished players and watchers saw this' }, ' · 🤫 watchers only') : null),
     h('span', { class: 'chat-line-text' }, text));
 }
 
@@ -859,15 +884,24 @@ function updateChatUi() {
   chatPanel.querySelector('.chat-empty').hidden = state.chatLog.length > 0;
   if (shown && chatInput.parentNode !== chatPanelForm) {
     const focused = document.activeElement === chatInput;
-    chatPanelForm.prepend(chatInput);
+    chatPanelForm.prepend(quietToggle, chatInput);
     if (focused) chatInput.focus({ preventScroll: true });
   }
+  const quietAllowed = canChatQuietly();
+  const quiet = quietAllowed && state.chatQuiet;
+  quietToggle.hidden = !quietAllowed;
+  quietToggle.classList.toggle('is-on', quiet);
+  quietToggle.setAttribute('aria-pressed', String(quiet));
+  quietToggle.setAttribute('aria-label', QUIET_HINT);
+  quietToggle.replaceChildren(quiet ? '🤫' : '📢', h('span', { class: 'chat-quiet-label' }, quiet ? ' Watchers only' : ' Everyone'));
+  chatInput.placeholder = quiet ? 'Only watchers and finished players see this…' : 'Say something…';
+  chatInput.classList.toggle('chat-input-quiet', quiet);
 }
 
 function chatBox() {
   if (state.chatOpen) return h('div', { class: 'chat' }, chatToggle);
   return h('form', { class: 'chat', onsubmit: submitChat },
-    chatToggle, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
+    chatToggle, quietToggle, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
 }
 
 // bubbles live in a layer on top of the screen, so the scrolling row of seats can not cut them off.
@@ -907,7 +941,7 @@ function placeBubbles() {
   const placed = []; // rectangles in screen coordinates
   const overlap = (a, b) => a.left < b.right + 4 && b.left < a.right + 4 && a.top < b.bottom + 4 && b.top < a.bottom + 4;
   for (const { id, bubble, x, head, card } of items) {
-    const el = h('div', { class: `bubble${now - bubble.at < 400 ? ' bubble-new' : ''}` },
+    const el = h('div', { class: `bubble${now - bubble.at < 400 ? ' bubble-new' : ''}${bubble.quiet ? ' bubble-quiet' : ''}` },
       h('span', { class: 'sr-only' }, `${nameOf(id)} says: `),
       // on phones the bubbles stack under the seats, so they carry the name of the speaker
       h('span', { class: 'bubble-name', 'aria-hidden': 'true' }, id === state.myId ? 'You' : nameOf(id)),
@@ -943,6 +977,57 @@ function renderBanner() {
   banner.hidden = !show;
   banner.textContent = show ? 'Connection lost. Reconnecting… your seat is kept for a bit.' : '';
   renderOfflineAlert();
+  renderStopVote();
+}
+
+// ---- ending the game together ----
+// Every player of the game has to agree within a minute, then it ends without a result: nobody is the
+// Durak and nobody loses Elo (Room::voteStop). Handy when someone is waiting to join: stop, then start
+// again with them. One "Keep playing" and the game goes on.
+const STOP_HINT = 'Ask everyone to end this game without a result: nobody loses Elo. Everyone has to agree within 60 s.';
+const stopVoteBar = h('div', { class: 'stop-vote', role: 'status', 'aria-live': 'polite', hidden: true });
+document.body.append(stopVoteBar);
+let stopVoteTicker = null;
+
+function stopGameButton() {
+  const me = state.myId;
+  if (state.watchers.has(me) || !state.players.has(me) || state.gameEnding || state.stopVote) return null;
+  return h('button', {
+    type: 'button', class: 'btn btn-ghost stop-game-button', title: STOP_HINT, 'aria-label': STOP_HINT,
+    onclick: () => send(outgoing.action(ClientAction.STOP_YES)),
+  }, '🤝 ', h('span', { class: 'stop-game-label' }, 'End together'));
+}
+
+function renderStopVote() {
+  const vote = state.stopVote;
+  const show = !!vote && state.screen === 'game' && !state.replayView;
+  stopVoteBar.hidden = !show;
+  if (show && !stopVoteTicker) stopVoteTicker = setInterval(renderStopVote, 1000); // the countdown
+  if (!show) {
+    clearInterval(stopVoteTicker);
+    stopVoteTicker = null;
+    return;
+  }
+  const me = state.myId;
+  const left = Math.max(0, Math.ceil((vote.until - Date.now()) / 1000));
+  const waiting = [...vote.voters].filter((id) => !vote.votes.has(id)).sort((a, b) => (b === me) - (a === me));
+  const list = waiting.map((id) => (id === me ? 'you' : nameOf(id)));
+  const names = () => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+  const canVote = vote.voters.has(me);
+  stopVoteBar.replaceChildren(
+    h('strong', { class: 'stop-vote-title' }, '🤝 End the game without a result?'),
+    h('p', { class: 'small' }, 'Nobody is the Durak, nobody loses Elo. ',
+      h('span', { class: 'stop-vote-count' }, `${vote.votes.size} of ${vote.voters.size} agree · ${left} s`)),
+    waiting.length ? h('p', { class: 'muted small' }, `Waiting for ${names()}.`) : null,
+    canVote ? h('div', { class: 'stop-vote-buttons' },
+      vote.votes.has(me) ? null : h('button', {
+        type: 'button', class: 'btn btn-primary btn-small',
+        onclick: () => send(outgoing.action(ClientAction.STOP_YES)),
+      }, 'Agree'),
+      h('button', {
+        type: 'button', class: 'btn btn-secondary btn-small',
+        onclick: () => send(outgoing.action(ClientAction.STOP_NO)),
+      }, 'Keep playing')) : null);
 }
 
 // ---- lost connection during a game: hard to miss ----
@@ -1712,6 +1797,7 @@ function buildGame() {
       h('span', { class: 'muted small' }, `Room ${state.room}`),
       h('span', { class: 'status-text' }, myStatusText()),
       settingsButton(),
+      stopGameButton(),
       leaveButton()),
     // the whole table in turn order. We play counter-clockwise: the player after me sits to my right,
     // so I am on the far right and play goes right to left, then wraps around to me

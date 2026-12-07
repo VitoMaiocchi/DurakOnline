@@ -81,7 +81,17 @@ void Room::sendRoomUpdate(ClientID client) {
     update.code = code_;
     update.ranked = ranked_;
     update.open = open_;
+    if(game_ && !stop_votes_.empty()) {
+        const auto left = std::chrono::ceil<std::chrono::seconds>(stop_deadline_ - std::chrono::steady_clock::now()).count();
+        update.stop_seconds = static_cast<unsigned int>(std::max<long long>(1, left));
+        update.stop_voters = stopVoters();
+        update.stop_votes = stop_votes_;
+    }
     sendTo(client, update);
+}
+
+void Room::broadcastRoomUpdate() {
+    for(const auto& entry : players_) sendRoomUpdate(entry.first);
 }
 
 void Room::broadcastPlayerUpdate() {
@@ -233,6 +243,7 @@ void Room::reconnected(ClientID client) {
 
 void Room::tick(std::chrono::steady_clock::time_point now) {
     playBots();
+    checkStopVote(now);
     for(auto it = return_deadline_.begin(); it != return_deadline_.end(); ++it) {
         if(now < it->second) {
             continue;
@@ -272,6 +283,7 @@ void Room::tryStartGame() {
     last_durak_name_.clear();
     game_accounts_.clear();
     return_deadline_.clear();
+    clearStopVote();
     if(ranked_) {
         game_ref_ = SecureRandom::hex(16);
         game_started_at_ = utcNow();
@@ -337,6 +349,10 @@ void Room::endGame(ClientID durak) {
     broadcastReadyUpdate();
     game_.reset();
     return_deadline_.clear();
+    if(!stop_votes_.empty()) { // the game ended during a vote: the vote is over too
+        clearStopVote();
+        broadcastRoomUpdate();
+    }
 }
 
 // A player is still in the game while they hold cards or can still draw some. Players who
@@ -406,6 +422,8 @@ void Room::backToLobby() {
     watchers_.clear();
     game_.reset();
     return_deadline_.clear();
+    clearStopVote();
+    broadcastRoomUpdate();
     ready_.clear();
     readyBots();
     GameStateUpdate lobby;
@@ -441,6 +459,11 @@ void Room::handleAction(ClientID client, const ClientActionEvent& event) {
             broadcastConnectionUpdate();
             return;
         }
+
+        case CLIENTACTION_STOP_YES:
+        case CLIENTACTION_STOP_NO:
+            voteStop(client, event.action == CLIENTACTION_STOP_YES);
+            return;
 
         case CLIENTACTION_OK:
         case CLIENTACTION_PASS_ON:
@@ -490,13 +513,27 @@ void Room::endGameIfOver() {
     if(outcome) endGame(*outcome);
 }
 
-// a chat message goes to everybody in the room, the sender included (their client shows it the same way)
-void Room::chat(ClientID client, const std::string& text) {
+// a chat message goes to everybody in the room, the sender included (their client shows it the same way).
+// A quiet message (during a game) is hidden from the players who still play: only the watchers and the
+// players who are out (no cards left, nothing to draw) get it, and the sender.
+void Room::chat(ClientID client, const std::string& text, bool quiet) {
     if(!players_.count(client)) return;
     ChatNotify message;
     message.player = client;
     message.text = text;
-    broadcast(message);
+    message.quiet = quiet && game_;
+    if(!message.quiet) {
+        broadcast(message);
+        return;
+    }
+    CardManager* cards = game_->getCardManager();
+    const bool deck_empty = cards->getNumberOfCardsOnDeck() == 0;
+    for(const auto& entry : players_) {
+        const ClientID id = entry.first;
+        const bool playing = cards->getPlayers().count(id) && !watchers_.count(id)
+                             && !(deck_empty && cards->getPlayerHand(id).empty());
+        if(id == client || !playing) sendTo(id, message);
+    }
 }
 
 ////////////////////
@@ -771,4 +808,90 @@ bool Room::botMove(ClientID bot) {
     // nothing more to give: Done, once the defender is finished (or picks up)
     if((!open || battle->pickedUp()) && !battle->donePressed(role)) return tryBotAction(bot, CLIENTACTION_OK);
     return false;
+}
+
+////////////////////
+// ending a game together (see room.hpp)
+////////////////////
+
+// everybody who plays (or played) this game and is here: not the bots, not the watchers, not who is
+// offline (they can not answer; a ranked player who does not come back loses anyway)
+std::set<ClientID> Room::stopVoters() const {
+    std::set<ClientID> voters;
+    if(!game_) return voters;
+    for(ClientID id : game_->getCardManager()->getPlayers()) {
+        if(players_.count(id) && !bots_.count(id) && !watchers_.count(id) && !offline_.count(id)) voters.insert(id);
+    }
+    return voters;
+}
+
+void Room::clearStopVote() {
+    stop_votes_.clear();
+}
+
+void Room::voteStop(ClientID client, bool yes) {
+    if(!game_ || !stopVoters().count(client)) return;
+    const auto now = std::chrono::steady_clock::now();
+    const std::string name = players_.at(client).name;
+
+    if(!yes) {
+        if(stop_votes_.empty()) return;
+        clearStopVote();
+        stop_blocked_until_ = now + std::chrono::seconds(DurakServer::STOP_VOTE_PAUSE_SECONDS);
+        broadcastPopup(name + " wants to play on: the game continues.");
+        broadcastRoomUpdate();
+        return;
+    }
+
+    if(stop_votes_.empty()) { // a new vote
+        if(now < stop_blocked_until_) {
+            popup(client, "The last vote just failed. Wait a few seconds before asking again.");
+            return;
+        }
+        stop_deadline_ = now + std::chrono::seconds(DurakServer::STOP_VOTE_SECONDS);
+        stop_votes_.insert(client);
+        std::cout << "room " << code_ << ": vote to end the game" << std::endl;
+        for(const auto& entry : players_) {
+            if(entry.first == client) continue;
+            popup(entry.first, name + " wants to end the game without a result (nobody loses Elo). Everyone has " +
+                               std::to_string(DurakServer::STOP_VOTE_SECONDS) + " seconds to agree.");
+        }
+    } else if(!stop_votes_.insert(client).second) {
+        return; // agreed already
+    }
+    checkStopVote(now);
+    if(!stop_votes_.empty()) broadcastRoomUpdate();
+}
+
+// called after every vote and once per second: everybody agreed, or the time is up
+void Room::checkStopVote(std::chrono::steady_clock::time_point now) {
+    if(stop_votes_.empty()) return;
+    if(!game_) {
+        clearStopVote();
+        return;
+    }
+    const std::set<ClientID> voters = stopVoters();
+    // who left or went offline does not count any more (and their earlier "yes" neither)
+    const std::size_t votes_before = stop_votes_.size();
+    for(auto it = stop_votes_.begin(); it != stop_votes_.end();) {
+        if(voters.count(*it)) ++it;
+        else it = stop_votes_.erase(it);
+    }
+    if(stop_votes_.empty()) {
+        broadcastRoomUpdate();
+        return;
+    }
+    if(stop_votes_.size() != votes_before) broadcastRoomUpdate();
+    if(std::includes(stop_votes_.begin(), stop_votes_.end(), voters.begin(), voters.end())) {
+        std::cout << "room " << code_ << ": game ended by agreement, no result" << std::endl;
+        broadcastPopup("Everybody agreed: the game ends without a result. Nobody loses Elo.");
+        backToLobby(); // no durak, nothing booked, the replay is dropped; watchers join the lobby
+        return;
+    }
+    if(now >= stop_deadline_) {
+        clearStopVote();
+        stop_blocked_until_ = now + std::chrono::seconds(DurakServer::STOP_VOTE_PAUSE_SECONDS);
+        broadcastPopup("Not everybody agreed in time: the game continues.");
+        broadcastRoomUpdate();
+    }
 }

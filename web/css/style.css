@@ -743,6 +743,19 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45), 0 10px 30px rgba(0, 0, 0, 0.4);
 }
 .offline-alert[hidden] { display: none; }
+/* a vote to end the game without a result: on top of the table, but it does not block it */
+.stop-vote {
+  position: fixed; z-index: 44; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%);
+  width: min(94vw, 400px); padding: 12px 16px; text-align: center;
+  background: #fff; color: #111; border: 2.5px solid #2e6b3f; border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.stop-vote[hidden] { display: none; }
+.stop-vote p { margin: 6px 0 0; }
+.stop-vote .muted { color: #4d5660; }
+.stop-vote-title { display: block; font-size: 1.05rem; }
+.stop-vote-count { font-weight: 700; white-space: nowrap; }
+.stop-vote-buttons { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
 .offline-alert p { margin: 8px 0 0; }
 .offline-alert-title { display: block; font-size: 1.3rem; color: #c62828; }
 .offline-alert-count { font-weight: 700; font-size: 1.05rem; }
@@ -942,6 +955,14 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .chat-line-head time { color: #66717c; font-weight: 400; }
 .chat-line-text { display: block; line-height: 1.3; }
 .chat-panel-form { flex: none; max-width: none; }
+/* quiet messages (only for watchers and players who are out): dashed, so nobody takes them for the table talk */
+.chat-quiet-toggle { flex: none; }
+.chat-quiet-toggle[hidden] { display: none; }
+.chat-quiet-toggle.is-on { background: #3b2f63; border-color: #3b2f63; color: #fff; }
+.chat-input-quiet { border-style: dashed; border-color: #6a55b8; }
+.chat-line-quiet { border-style: dashed; border-color: #6a55b8; background: #f3f0fb; }
+.chat-line-mine.chat-line-quiet { background: #e9e3fa; }
+.chat-quiet-tag { color: #4b3c8c; font-weight: 600; }
 .bubble-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
 /* decoration a folder design adds to a screen (theme.json "decor", web/js/screen-marks.js): never takes clicks */
 .theme-decor { position: fixed; z-index: 0; pointer-events: none; }
@@ -963,6 +984,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .bubble-below::before { bottom: auto; top: -12px; border-width: 0 11px 11px; border-bottom-color: #16202a; }
 .bubble-below::after { bottom: auto; top: -7px; border-width: 0 8px 8px; border-bottom-color: #fff; }
 .bubble-name { display: none; }
+.bubble-quiet { border-style: dashed; border-color: #4b3c8c; background: #f3f0fb; font-style: italic; }
+.bubble-quiet::after { border-top-color: #f3f0fb; }
+.bubble-quiet.bubble-below::after { border-bottom-color: #f3f0fb; }
 .bubble-new { animation: bubble-pop 0.18s ease-out; }
 @keyframes bubble-pop { from { opacity: 0; transform: translateY(6px) scale(0.9); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bubble-new { animation: none; } }
@@ -1177,6 +1201,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .topbar > .muted { display: none; } /* the room code, it is in the lobby */
   .game .status-text { order: 0; flex: 1 1 auto; font-size: 0.9rem; line-height: 1.2; text-align: left; }
   .game .topbar .btn { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; }
+  .game .stop-game-label { display: none; } /* just 🤝 next to Leave (the button has an aria-label) */
+  .stop-vote { top: calc(54px + env(safe-area-inset-top)); } /* below the top bar: Leave stays reachable */
 
   /* all seats in one line without scrolling: small avatars, the card count, the role by border and icon */
   .game .opponents { overflow: visible; gap: 1px; padding: 8px 6px 0 0; align-items: stretch; } /* right: room for the last role icon */
@@ -1223,6 +1249,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .me .btn { min-height: 34px; padding: 4px 12px; }
   .game .chat { flex: 1 1 100%; max-width: none; order: 3; }
   .game .chat-input { padding: 5px 8px; }
+  .game .chat-quiet-label { display: none; } /* just 📢 / 🤫: the row is narrow (the state is also in the colour and the placeholder) */
   .chat-panel {
     top: auto; left: 0; width: auto; height: min(62dvh, 520px);
     border-left: 0; border-top: 1.5px solid var(--line); border-radius: 16px 16px 0 0;

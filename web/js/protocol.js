@@ -54,6 +54,8 @@ export const ClientAction = Object.freeze({
   PICK_UP: 2,
   READY: 3,
   LOBBY: 4,
+  STOP_YES: 5, // agree to end the game without a result
+  STOP_NO: 6,  // play on
 });
 
 export const SUITS = ['clubs', 'spades', 'diamonds', 'hearts']; // enum Suit order
@@ -94,7 +96,8 @@ function encode(type, content) {
 export const outgoing = {
   connect: (username, room, ranked = false, open = false) => encode(MessageType.CLIENT_CONNECT_EVENT, { username, room, ranked, open }),
   roomList: () => encode(MessageType.CLIENT_ROOM_LIST_REQUEST, {}),
-  chat: (text) => encode(MessageType.CLIENT_CHAT_EVENT, { text }),
+  // quiet: during a game, only the watchers and the players who are out get it
+  chat: (text, quiet = false) => encode(MessageType.CLIENT_CHAT_EVENT, { text, quiet }),
   botUpload: (name, code) => encode(MessageType.CLIENT_BOT_UPLOAD_EVENT, { name, code }),
   botDelete: (name) => encode(MessageType.CLIENT_BOT_DELETE_EVENT, { name }),
   botList: () => encode(MessageType.CLIENT_BOT_LIST_REQUEST, {}),

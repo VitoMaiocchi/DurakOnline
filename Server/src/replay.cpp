@@ -144,13 +144,17 @@ void Recorder::discard() {
     steps_.clear();
 }
 
-std::string Recorder::finish(ClientID durak) {
+std::string Recorder::finish(ClientID durak, const std::string& wanted_id) {
     if(!active_ || !enabled()) {
         discard();
         return "";
     }
     active_ = false;
-    const std::string id = SecureRandom::hex(16);
+    // the id is the file name: only 32 lowercase hex characters are taken
+    const bool valid = wanted_id.size() == 32 && std::all_of(wanted_id.begin(), wanted_id.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
+    const std::string id = valid ? wanted_id : SecureRandom::hex(16);
 
     rapidjson::StringBuffer buffer;
     rapidjson::Writer<rapidjson::StringBuffer> w(buffer);

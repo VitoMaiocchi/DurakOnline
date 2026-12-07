@@ -1298,7 +1298,7 @@ function buildHome() {
         if (box.right > bar.right) tabBar.scrollLeft += box.right - bar.right + 4;
         else if (box.left < bar.left) tabBar.scrollLeft -= bar.left - box.left + 4;
         if (tab.id === 'play') content.replaceChildren(loginView.root);
-        else content.replaceChildren(signedIn ? tab.build({ toast, send }) : signedOutPage(tab));
+        else content.replaceChildren(signedIn ? tab.build({ toast, send, openReplay: (id) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0) }) : signedOutPage(tab));
         shownTab = state.tab;
         shownSignedIn = signedIn;
       }

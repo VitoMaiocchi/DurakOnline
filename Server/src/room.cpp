@@ -317,7 +317,7 @@ void Room::endGame(ClientID durak) {
     syncWatchers();
     broadcastPlayerUpdate();
 
-    const std::string replay = recorder_.finish(durak);
+    const std::string replay = recorder_.finish(durak, ranked_ ? game_ref_ : ""); // ranked: under its game_ref (Durak Ranked history)
     for(const auto& entry : players_) {
         if(watchers.count(entry.first)) {
             GameStateUpdate lobby;

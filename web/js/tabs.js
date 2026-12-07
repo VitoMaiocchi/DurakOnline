@@ -219,8 +219,16 @@ function resultText(game, me) {
   }
 }
 
-function historyItem(game, me) {
+// openReplay(id): opens the replay of an online game (from app.js); the game server saves the
+// recording of a ranked game under its game_ref
+function historyItem(game, me, openReplay) {
   const counted = game.state === 'confirmed' || game.state === 'tied';
+  const replay = game.mode === 'online' && /^[0-9a-f]{32}$/.test(game.game_ref ?? '')
+    ? h('button', {
+      type: 'button', class: 'btn btn-secondary btn-small history-watch',
+      title: 'Watch the replay, with the game review', onclick: () => openReplay(game.game_ref),
+    }, 'Watch')
+    : null;
   return h('li', { class: 'history-row' },
     h('span', { class: 'history-main' },
       h('strong', {}, resultText(game, me)),
@@ -230,10 +238,11 @@ function historyItem(game, me) {
       ? h('span', { class: 'history-elo' },
         h('strong', { class: deltaClass(game.delta) }, signed(game.delta)),
         h('small', { class: 'muted' }, formatRating(game.rating_after)))
-      : h('span', { class: 'history-elo muted small' }, 'not rated'));
+      : h('span', { class: 'history-elo muted small' }, 'not rated'),
+    replay);
 }
 
-export function historyTab() {
+export function historyTab({ openReplay }) {
   const me = currentUserId();
   const list = h('ol', { class: 'history-list' });
   const status = h('div', {}, loadingNote());
@@ -244,7 +253,7 @@ export function historyTab() {
     moreButton.disabled = true;
     try {
       const rows = await rpc('my_game_history', { p_before: lastId, p_limit: HISTORY_PAGE }) ?? [];
-      list.append(...rows.map((g) => historyItem(g, me)));
+      list.append(...rows.map((g) => historyItem(g, me, openReplay)));
       if (rows.length) lastId = rows[rows.length - 1].game_id;
       moreButton.hidden = rows.length < HISTORY_PAGE;
       status.replaceChildren(list.children.length ? '' : note('No games yet. Play a ranked room to get your first one.'));

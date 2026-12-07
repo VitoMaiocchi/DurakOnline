@@ -431,6 +431,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .rank-rating { font-family: var(--font-mono); font-weight: 700; font-size: 1.1rem; }
 .history-elo { display: grid; justify-items: end; font-family: var(--font-mono); flex: none; }
+.history-watch { flex: none; }
 .delta-up { color: #1d7a3f; }
 .delta-down { color: #b3261e; }
 

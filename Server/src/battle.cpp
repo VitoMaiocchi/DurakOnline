@@ -623,8 +623,18 @@ void Battle::autoDoneForEmptyHands() {
         if(ok_msg_[role]) continue;
         if(card_manager_ptr_->getPlayerHand(id).empty()) empty_handed.push_back(id);
     }
+    // the round may end here and clear the table: send the table first, so that everyone sees the
+    // card that was just placed (otherwise the last beating card never reached the clients)
+    bool table_sent = false;
+    auto sendTableOnce = [&]() {
+        if(table_sent) return;
+        table_sent = true;
+        card_manager_ptr_->cardUpdate();
+    };
+
     for(ClientID id : empty_handed) {
         if(battle_done_) return;
+        sendTableOnce();
         doneEvent(id);
     }
 
@@ -638,6 +648,7 @@ void Battle::autoDoneForEmptyHands() {
     }
     for(ClientID id : attackers) {
         if(battle_done_) return;
+        sendTableOnce();
         doneEvent(id);
     }
 }

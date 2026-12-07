@@ -1805,9 +1805,17 @@ Promise.all([loadAccountConfig(), loadThemes()]).then(() => {
   if (rankedSignInReturn) finishRankedSignIn(rankedSignInReturn);
   else autoSignInFromRanked();
   if (homeView) { // the sign-in form needs the sign-up link from the config
+    // keep what the player already typed (on a slow connection the config comes seconds later)
+    const typed = ['name', 'room'].map((id) => [id, document.getElementById(id)?.value]);
+    const focused = document.activeElement?.id;
     loginView = null;
     homeView = null;
     render();
+    for (const [id, value] of typed) {
+      const input = document.getElementById(id);
+      if (input && typeof value === 'string') input.value = value;
+    }
+    if (focused) document.getElementById(focused)?.focus();
   }
   autoSignIn();
   render();

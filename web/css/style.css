@@ -1216,6 +1216,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .round-table { position: relative; --seat-half-w: 56px; --seat-half-h: 54px; padding: 116px 124px; min-height: 0; }
 .round-table > .table { height: 100%; }
 .seat-spacer { height: 0; margin: -5px 0; }
+/* me at the round table: a bright pill with my picture (and role icon) and my name */
+.seat-mine {
+  display: flex; align-items: center; gap: 8px; padding: 4px 14px 4px 4px; border-radius: 999px; white-space: nowrap;
+  background: var(--surface); color: var(--text); font-weight: 700;
+  border: 3px solid var(--highlight); box-shadow: 0 0 0 4px color-mix(in srgb, var(--highlight) 35%, transparent), 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.seat-mine .avatar { width: 38px; height: 38px; border-radius: 50%; display: block; }
+.seat-mine .role-icon { width: 20px; height: 20px; padding: 2px; right: -5px; bottom: -5px; }
+.seat-mine-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+
 /* watching or out of cards: a player's hand right below their seat, the cards overlapping */
 .seat-hand {
   position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
@@ -1235,19 +1245,28 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   /* a column in which only the table stretches (grid rows would depend on which parts are shown) */
   display: flex; flex-direction: column;
   --fit-extra: 0px;
-  --card-w: clamp(34px, min(calc(var(--avail-w) * 0.09), calc((100dvh - var(--fit-fixed) - var(--fit-extra)) / 2.9)), 96px);
+  /* the cards in my hand are a fifth bigger than those on the table */
+  --fit-card: clamp(34px, min(calc(var(--avail-w) * 0.09), calc((100dvh - var(--fit-fixed) - var(--fit-extra)) / 3.2)), 96px);
+  --card-w: var(--fit-card);
 }
 .screen.game.fit.tutorial { --fit-extra: 84px; }
 .fit > * { flex: none; }
 .fit > .round-table { flex: 1 1 0; min-height: 0; }
 .fit > .coach { align-self: center; }
 .fit .round-table > .table { height: 100%; min-height: 0; }
-.fit .hand { padding-top: 14px; min-height: calc(var(--card-w) * 1.45 + 18px); }
+.fit .hand { --card-w: calc(var(--fit-card) * 1.2); padding-top: 14px; min-height: calc(var(--card-w) * 1.45 + 18px); }
 /* smaller seats than in a scrolling page */
 .screen.game.fit { --fit-fixed: 470px; }
 .fit .round-table { --seat-half-w: 50px; --seat-half-h: 42px; padding: 86px 112px; }
 .fit .round-spot .seat { width: 96px; padding: 3px 2px; gap: 0; }
 .fit .round-spot .seat-avatar .avatar { width: 34px; height: 34px; }
+/* out of cards or watching (.hands-around): the hands under the seats need room. My empty hand row goes,
+   the seats in the lower half move up by one hand, and the table leaves a hand's height above and below */
+.fit.hands-around > .hand { display: none; }
+.fit.hands-around .round-table {
+  --hand-lift: calc(46px * 1.45 + 9px);
+  padding-top: calc(86px + var(--hand-lift)); padding-bottom: calc(86px + var(--hand-lift));
+}
 }
 /* very short screens (a phone on its side): only what is needed to play */
 @media (min-width: 721px) and (max-height: 520px) {
@@ -1263,6 +1282,13 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .fit .round-spot .seat { grid-template-columns: auto auto; grid-template-rows: auto auto; align-items: center; column-gap: 4px; min-width: 0; width: auto; }
   .fit .round-spot .seat-avatar { grid-row: span 2; }
   .fit .round-spot .seat-name, .fit .round-spot .seat-info { justify-self: start; }
+  /* out of cards or watching: no room for a hand under every seat, so it goes beside the seat, towards the
+     table (the seats in the middle keep it below) */
+  .fit.hands-around .round-table { --hand-lift: 0px; padding: 64px 196px; }
+  .fit.hands-around .spot-left .seat-hand, .fit.hands-around .spot-middle .seat-hand { top: 50%; left: calc(100% + 3px); transform: translateY(-50%); }
+  .fit.hands-around .spot-right .seat-hand { top: 50%; left: auto; right: calc(100% + 3px); transform: translateY(-50%); }
+  .fit .seat-hand .card-img { width: 32px; }
+  .fit .seat-hand .card-img + .card-img { margin-left: -17px; }
 }
 
 /* Settings → Seats */
@@ -1321,6 +1347,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   /* around the table: small seats */
   .round-spot .seat { width: 58px; padding: 2px 1px; border-width: 1.5px; }
   .round-spot .seat-avatar .avatar { width: 24px; height: 24px; }
+  .seat-mine { gap: 5px; padding: 2px 9px 2px 2px; border-width: 2px; font-size: 0.8rem; box-shadow: 0 0 0 3px color-mix(in srgb, var(--highlight) 35%, transparent); }
+  .seat-mine .avatar { width: 26px; height: 26px; }
+  .seat-mine .role-icon { width: 15px; height: 15px; padding: 1px; right: -4px; bottom: -4px; }
+  .seat-mine-name { max-width: 90px; }
   .round-table { --seat-half-w: 30px; --seat-half-h: 27px; padding: 56px 62px; }
   .seat-hand .card-img { width: 30px; }
   .seat-hand .card-img + .card-img { margin-left: -16px; }

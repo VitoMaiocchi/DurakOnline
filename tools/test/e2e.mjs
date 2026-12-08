@@ -60,7 +60,8 @@ const SNAPSHOT = `(() => {
   const trumpText = [...document.querySelectorAll('.deck p')].map((p) => p.textContent).find((t) => t.startsWith('Trump: ')) || '';
   return {
     screen: document.body.dataset.screen,
-    role: ((document.querySelector('.me-info [class*="tag-role-"]') || {}).className || '').replace(/.*tag-role-(\\w+).*/, '$1'),
+    // my role: the tag in my bar (In a row) or my spot at the round table
+    role: ((document.querySelector('.me-info [class*="tag-role-"], .seat-mine') || {}).className || '').replace(/.*(?:tag-role|seat-mine)-(\\w+).*/, '$1'),
     status: (document.querySelector('.status-text') || {}).textContent || '',
     trump: trumpText.replace('Trump: ', '').split(' ')[0].toLowerCase(),
     slots: leaving ? [] : [...document.querySelectorAll('.slots .slot')].map((b) => b.getAttribute('aria-label')),

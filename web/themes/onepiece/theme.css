@@ -19,7 +19,7 @@
 
 /* ---------- parchment: panels, seats, dialogs (dark ink instead of the light text on the sea) ---------- */
 
-:root[data-theme='onepiece'] :is(.panel, .sheet, .seat, .chat-input) {
+:root[data-theme='onepiece'] :is(.panel, .sheet, .seat, .seat-mine, .chat-input) {
   --text: #2b1a0e;
   --muted: #5c4127;
   --line: rgba(43, 26, 14, 0.25);

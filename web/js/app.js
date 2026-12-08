@@ -1796,10 +1796,10 @@ function roundTable(me, watching, others, table) {
 function mySeat(id) {
   const role = roleOf(id);
   return h('div', { class: `seat-mine seat-mine-${role}`, 'data-player': id, title: `You: ${roleText(id)}` },
-    h('div', { class: 'seat-avatar' },
-      avatar(nameOf(id)),
-      ROLE_ICON[role] ? h('img', { class: 'role-icon', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: roleText(id) }) : null),
-    h('span', { class: 'seat-mine-name' }, nameOf(id)));
+    avatar(nameOf(id)),
+    h('span', { class: 'seat-mine-name' }, nameOf(id)),
+    // my role: a bigger icon at the right end of the pill
+    ROLE_ICON[role] ? h('img', { class: 'seat-mine-role', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: roleText(id) }) : null);
 }
 
 function seat(id, name, isMe = false) {

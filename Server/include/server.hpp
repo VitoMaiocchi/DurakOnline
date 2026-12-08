@@ -33,6 +33,9 @@ namespace DurakServer{
     constexpr size_t MAX_CHAT_CHARS = 120;
     // seconds a player who lost the connection has to come back to a ranked game before they lose it
     constexpr int RANKED_RECONNECT_SECONDS = 60;
+    // time the players have to agree to end a game without a result (Room::voteStop), and the pause after a failed vote
+    constexpr int STOP_VOTE_SECONDS = 60;
+    constexpr int STOP_VOTE_PAUSE_SECONDS = 15;
 }
 
 // entry point for every message coming from the networking layer (msg_handler.cpp)

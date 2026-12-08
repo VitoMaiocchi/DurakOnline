@@ -26,7 +26,8 @@ that are waiting in the lobby and have a free seat, and it is limited per sessio
 All other rooms stay unlisted: only the invite code gets you in.
 
 Chat: players in a room can send short messages (ClientChatEvent) that everyone in the room sees as
-speech bubbles. The text is checked like names (valid UTF-8, no control or text direction characters,
+speech bubbles. During a game a message can be quiet: only the watchers and the players who are out see
+it, so they can talk without disturbing (or helping) the players. The text is checked like names (valid UTF-8, no control or text direction characters,
 1..MAX_CHAT_CHARS characters), the number of messages per session is limited, and chat is never logged.
 
 Bot arena: signed-in players upload their own bots (ClientBotUploadEvent, at most a few per account)
@@ -336,7 +337,7 @@ namespace {
             popup(client, "You are sending messages too fast. Wait a few seconds.");
             return;
         }
-        room->chat(client, text);
+        room->chat(client, text, event.quiet);
     }
 
     // the bot arena (Server/include/bots.hpp): only for signed-in players, each sees only their own bots

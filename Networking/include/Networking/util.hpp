@@ -89,7 +89,9 @@ enum ClientAction {
     CLIENTACTION_PASS_ON,
     CLIENTACTION_PICK_UP,
     CLIENTACTION_READY,
-    CLIENTACTION_LOBBY
+    CLIENTACTION_LOBBY,
+    CLIENTACTION_STOP_YES, // agree to end the running game without a result (Room::voteStop)
+    CLIENTACTION_STOP_NO   // play on: the vote fails
 };
 
 enum PlayerRole {

@@ -214,7 +214,7 @@ namespace {
         Room* room = nullptr;
         std::string code = normaliseRoomCode(event.room);
         if(code.empty()) {
-            if(event.ranked && !signed_in) {
+            if(event.ranked && !signed_in && !event.tutorial) {
                 popup(client, "Sign in with your Durak Ranked account to create a ranked room. Guests can play casual rooms.");
                 return;
             }
@@ -222,9 +222,12 @@ namespace {
             do {
                 code = SecureRandom::fromAlphabet(ROOM_CODE_LENGTH, ROOM_CODE_ALPHABET);
             } while(rooms.count(code));
-            room = (rooms[code] = std::make_unique<Room>(code, event.ranked, event.open)).get();
-            std::cout << "room " << code << " created (" << (event.ranked ? "ranked" : "casual")
-                      << (event.open ? ", open" : "") << ")" << std::endl;
+            // a tutorial is always casual and private: one learner and the bots
+            const bool ranked = event.ranked && !event.tutorial;
+            const bool open = event.open && !event.tutorial;
+            room = (rooms[code] = std::make_unique<Room>(code, ranked, open, event.tutorial)).get();
+            std::cout << "room " << code << " created (" << (ranked ? "ranked" : "casual")
+                      << (open ? ", open" : "") << (event.tutorial ? ", tutorial" : "") << ")" << std::endl;
         } else {
             auto it = rooms.find(code);
             if(it == rooms.end()) return rejectJoin(client, "Room not found. Check the invite code.");

@@ -8,6 +8,27 @@ import {
   themes, readTheme, saveTheme, onThemeChange, cardDecks, readDeck, saveDeck,
 } from './theme.js';
 
+// where the players sit on the game screen (app.js seatArea / roundTable)
+const SEATS_KEY = 'durak.seats';
+const SEAT_LAYOUTS = [
+  { id: 'table', name: 'Around the table', description: 'Everyone sits around the table, you at the bottom' },
+  { id: 'row', name: 'In a row', description: 'Everyone in one line at the top, you on the far right' },
+];
+const seatListeners = new Set();
+export function readSeats() {
+  let stored = null;
+  try { stored = localStorage.getItem(SEATS_KEY); } catch { /* storage unavailable */ }
+  return stored === 'row' ? 'row' : 'table';
+}
+function saveSeats(id) {
+  try { localStorage.setItem(SEATS_KEY, id); } catch { /* the choice just is not remembered */ }
+  for (const listener of seatListeners) listener();
+}
+export function onSeatsChange(listener) {
+  seatListeners.add(listener);
+  return () => seatListeners.delete(listener);
+}
+
 export function installSettingsButton() {
   document.body.append(settingsButton('settings-fixed'));
 }
@@ -41,7 +62,7 @@ export function openSettings() {
     h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, 'Settings'), closeButton),
     body);
 
-  const fill = () => body.replaceChildren(designSection(), deckSection(),
+  const fill = () => body.replaceChildren(designSection(), deckSection(), seatsSection(),
     h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'));
   fill();
   // the decks are known once the designs are loaded; picking a design also picks its deck
@@ -91,6 +112,13 @@ function deckSection() {
     d.name]);
   group.className = 'deck-options';
   return section('Cards', group);
+}
+
+function seatsSection() {
+  const { group } = radioGroup('theme-option seat-option', 'Seats', SEAT_LAYOUTS, readSeats(), saveSeats, (layout) => [
+    h('strong', {}, layout.name), h('span', { class: 'muted small' }, layout.description)]);
+  group.className = 'theme-options seat-options';
+  return section('Seats', group);
 }
 
 function swatch(theme) {

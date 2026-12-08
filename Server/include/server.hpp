@@ -34,6 +34,9 @@ namespace DurakServer{
     // seconds a player who lost the connection has to come back to a ranked game before they lose it
     constexpr int RANKED_RECONNECT_SECONDS = 60;
     // time the players have to agree to end a game without a result (Room::voteStop), and the pause after a failed vote
+    // "Learn to play" (Room): bots in the game, and seconds between two bot moves (else one per second)
+    constexpr int TUTORIAL_BOTS = 4;
+    constexpr int TUTORIAL_BOT_SECONDS = 2;
     constexpr int STOP_VOTE_SECONDS = 60;
     constexpr int STOP_VOTE_PAUSE_SECONDS = 15;
 }

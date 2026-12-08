@@ -44,11 +44,12 @@ without this gate a single crafted message could crash the whole server.
 */
 class Room {
 public:
-    Room(std::string code, bool ranked, bool open = false);
+    Room(std::string code, bool ranked, bool open = false, bool tutorial = false);
 
     const std::string& code() const { return code_; }
     bool ranked() const { return ranked_; }
     bool open() const { return open_; } // listed on everybody's home screen, anyone can join
+    bool tutorial() const { return tutorial_; } // "Learn to play" (see below)
     std::vector<std::string> playerNames() const; // in seating order
     bool hasAccount(const std::string& user_id) const;
     ClientID clientOfAccount(const std::string& user_id) const; // 0 if the account is not in the room
@@ -93,6 +94,12 @@ private:
     std::string code_;
     bool ranked_;
     bool open_;
+    // "Learn to play": the first player gets TUTORIAL_BOTS bots and the game starts right away. The bots
+    // wait TUTORIAL_BOT_SECONDS between their moves, so a new player can follow (and read the hints that
+    // their app shows). Otherwise a normal casual room: Play again, Leave, adding a friend all work.
+    bool tutorial_ = false;
+    int bot_pause_ = 0; // ticks until the bots of a tutorial move again
+    void startTutorial(ClientID learner);
     std::map<ClientID, Player> players_;
     std::set<ClientID> ready_;
     std::set<ClientID> offline_;

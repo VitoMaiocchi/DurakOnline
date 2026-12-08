@@ -1772,12 +1772,13 @@ function seatArea(layout, me, watching, others) {
 function roundTable(me, watching, others, table) {
   const order = seatOrder(me, watching, others);
   const n = order.length;
-  const spot = (id, styles) => {
+  const spot = (id, styles, side = '') => {
     // watching, or out of cards: their hand right below them
     const cards = state.openHands.get(id) ?? [];
     const handRow = cards.length ? h('div', { class: 'seat-hand', 'aria-label': `${nameOf(id)}'s cards` },
       sortedHand(cards).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))) : null;
-    return placed(h('div', { class: 'round-spot' }, seat(id, seatName(id, me), id === me), handRow), styles);
+    const mine = id === me ? mySeat(id) : null; // me: only my picture (with my role) and my name
+    return placed(h('div', { class: `round-spot${side}` }, mine ?? seat(id, seatName(id, me)), handRow), styles);
   };
   return h('section', { class: 'round-table', 'aria-label': 'The table, players around it counter-clockwise' },
     table,
@@ -1786,9 +1787,19 @@ function roundTable(me, watching, others, table) {
       const out = (v) => Math.sign(v) * Math.abs(v) ** 0.45; // towards the edges: the seats stay off the table
       return spot(id, {
         left: `calc(50% + ${out(c.x).toFixed(3)} * (50% - var(--seat-half-w)))`,
-        top: `calc(50% + ${out(c.y).toFixed(3)} * (50% - var(--seat-half-h)))`,
-      });
+        top: `calc(50% + ${out(c.y).toFixed(3)} * (50% - var(--seat-half-h))${c.y > 0.01 ? ' - var(--hand-lift, 0px)' : ''})`,
+      }, c.x > 0.01 ? ' spot-right' : c.x < -0.01 ? ' spot-left' : ' spot-middle'); // short screens: the hand beside the seat, towards the table
     }));
+}
+
+// my place at the round table: small and bright, my picture with the role icon and my name
+function mySeat(id) {
+  const role = roleOf(id);
+  return h('div', { class: `seat-mine seat-mine-${role}`, 'data-player': id, title: `You: ${roleText(id)}` },
+    h('div', { class: 'seat-avatar' },
+      avatar(nameOf(id)),
+      ROLE_ICON[role] ? h('img', { class: 'role-icon', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: roleText(id) }) : null),
+    h('span', { class: 'seat-mine-name' }, nameOf(id)));
 }
 
 function seat(id, name, isMe = false) {
@@ -1941,7 +1952,9 @@ function buildGame() {
 
   const myName = state.players.get(me) ?? 'You';
   const layout = readSeats();
-  return h('main', { class: `screen game seats-${layout}${layout === 'table' ? ' fit' : ''}${state.tutorial && !watching ? ' tutorial' : ''}` },
+  // around the table, out of cards or watching: the others' hands under their seats, my empty hand row goes
+  const openHandsAround = layout === 'table' && state.openHands.size > 0 && (watching || state.hand.length === 0);
+  return h('main', { class: `screen game seats-${layout}${layout === 'table' ? ' fit' : ''}${openHandsAround ? ' hands-around' : ''}${state.tutorial && !watching ? ' tutorial' : ''}` },
     h('header', { class: 'topbar' },
       h('span', { class: 'muted small' }, `Room ${state.room}`),
       h('span', { class: 'status-text' }, myStatusText()),
@@ -1962,10 +1975,11 @@ function buildGame() {
       chatBox()) : null,
     watching ? null : h('section', { class: 'me' },
       h('div', { class: 'me-info' },
-        avatar(myName, 'avatar-small'),
-        h('span', {}, myName),
-        h('span', { class: `tag tag-role-${roleOf(me)}` }, roleText(me)),
-        h('button', {
+        // around the table my spot at the table shows me (mySeat): here only the buttons
+        layout === 'table' ? null : avatar(myName, 'avatar-small'),
+        layout === 'table' ? null : h('span', {}, myName),
+        layout === 'table' ? null : h('span', { class: `tag tag-role-${roleOf(me)}` }, roleText(me)),
+        openHandsAround ? null : h('button', {
           type: 'button',
           class: 'btn btn-ghost btn-small',
           onclick: () => {

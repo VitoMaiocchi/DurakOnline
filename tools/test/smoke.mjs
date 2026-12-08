@@ -35,8 +35,8 @@ const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not 
 const SCENES = {
   login: { screen: 'login', must: { '#name': 1 } },
   lobby: { screen: 'lobby', must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
-  game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.opponents': 1 } },
-  game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.opponents': 1 } },
+  game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
+  game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
   durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1 } },
   gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1 } },
   // Settings, opened during a game (changing the design there redraws the table)

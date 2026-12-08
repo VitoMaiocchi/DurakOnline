@@ -30,7 +30,8 @@ namespace {
     }
 }
 
-Room::Room(std::string code, bool ranked, bool open) : code_(std::move(code)), ranked_(ranked), open_(open) {}
+Room::Room(std::string code, bool ranked, bool open, bool tutorial)
+    : code_(std::move(code)), ranked_(ranked), open_(open), tutorial_(tutorial) {}
 
 ClientID Room::clientOfAccount(const std::string& user_id) const {
     if(user_id.empty()) return 0;
@@ -81,6 +82,7 @@ void Room::sendRoomUpdate(ClientID client) {
     update.code = code_;
     update.ranked = ranked_;
     update.open = open_;
+    update.tutorial = tutorial_;
     if(game_ && !stop_votes_.empty()) {
         const auto left = std::chrono::ceil<std::chrono::seconds>(stop_deadline_ - std::chrono::steady_clock::now()).count();
         update.stop_seconds = static_cast<unsigned int>(std::max<long long>(1, left));
@@ -143,6 +145,15 @@ void Room::join(ClientID client, const std::string& name, const std::string& use
     broadcastReadyUpdate();
     broadcastConnectionUpdate();
     if(game_) game_->resync(); // the table for the new watcher
+    if(tutorial_ && !game_ && bots_.empty() && players_.size() == 1) startTutorial(client);
+}
+
+// "Learn to play": the bots sit down and the game starts, nobody has to press anything
+void Room::startTutorial(ClientID learner) {
+    for(int i = 0; i < DurakServer::TUTORIAL_BOTS && !isFull(); i++) addBot(learner);
+    ready_.insert(learner);
+    broadcastReadyUpdate();
+    tryStartGame();
 }
 
 void Room::leave(ClientID client) {
@@ -727,6 +738,17 @@ bool Room::tryBotAction(ClientID bot, ClientAction action) {
 // every bot gets one move per second (if it has one)
 void Room::playBots() {
     if(!game_ || bots_.empty()) return;
+    if(tutorial_) { // slower, and one bot at a time: the learner can follow every move
+        if(bot_pause_ > 0) { bot_pause_--; return; }
+        for(ClientID bot : std::set<ClientID>(bots_)) {
+            if(!game_) return;
+            if(game_->getCardManager()->getPlayers().count(bot) && botMove(bot)) { // a move the game took
+                bot_pause_ = DurakServer::TUTORIAL_BOT_SECONDS - 1;
+                return;
+            }
+        }
+        return;
+    }
     const std::set<ClientID> bots = bots_;
     for(ClientID bot : bots) {
         if(!game_) return; // the game ended

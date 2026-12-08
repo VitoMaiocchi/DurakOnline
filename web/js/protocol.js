@@ -94,7 +94,8 @@ function encode(type, content) {
 }
 
 export const outgoing = {
-  connect: (username, room, ranked = false, open = false) => encode(MessageType.CLIENT_CONNECT_EVENT, { username, room, ranked, open }),
+  // tutorial: "Learn to play", a new casual room where the server seats 4 bots and starts the game
+  connect: (username, room, ranked = false, open = false, tutorial = false) => encode(MessageType.CLIENT_CONNECT_EVENT, { username, room, ranked, open, tutorial }),
   roomList: () => encode(MessageType.CLIENT_ROOM_LIST_REQUEST, {}),
   // quiet: during a game, only the watchers and the players who are out get it
   chat: (text, quiet = false) => encode(MessageType.CLIENT_CHAT_EVENT, { text, quiet }),

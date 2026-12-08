@@ -509,6 +509,7 @@ void ClientConnectEvent::getContent(rapidjson::Value &content, Allocator &alloca
     content.AddMember("room", rapidjson::Value(room.c_str(), allocator), allocator);
     content.AddMember("ranked", ranked, allocator);
     content.AddMember("open", open, allocator);
+    content.AddMember("tutorial", tutorial, allocator);
 }
 void ClientConnectEvent::fromJson(const rapidjson::Value& obj) {
     if(!obj.HasMember("username") || !obj["username"].IsString()) throw std::runtime_error("'username' missing or not a string");
@@ -529,6 +530,11 @@ void ClientConnectEvent::fromJson(const rapidjson::Value& obj) {
         if(!obj["open"].IsBool()) throw std::runtime_error("invalid open flag");
         open = obj["open"].GetBool();
     }
+    tutorial = false;
+    if(obj.HasMember("tutorial")) { // optional
+        if(!obj["tutorial"].IsBool()) throw std::runtime_error("invalid tutorial flag");
+        tutorial = obj["tutorial"].GetBool();
+    }
 }
 
 RoomUpdate::RoomUpdate() {messageType = MESSAGETYPE_ROOM_UPDATE;}
@@ -536,6 +542,7 @@ void RoomUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
     content.AddMember("code", rapidjson::Value(code.c_str(), allocator), allocator);
     content.AddMember("ranked", ranked, allocator);
     content.AddMember("open", open, allocator);
+    content.AddMember("tutorial", tutorial, allocator);
     content.AddMember("stop_seconds", stop_seconds, allocator);
     rapidjson::Value voters(rapidjson::kArrayType);
     for(const auto id : stop_voters) voters.PushBack(id, allocator);
@@ -548,6 +555,7 @@ void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     code = obj["code"].GetString();
     ranked = obj.HasMember("ranked") && obj["ranked"].GetBool();
     open = obj.HasMember("open") && obj["open"].GetBool();
+    tutorial = obj.HasMember("tutorial") && obj["tutorial"].GetBool();
     stop_seconds = obj.HasMember("stop_seconds") ? obj["stop_seconds"].GetUint() : 0;
     stop_voters.clear();
     stop_votes.clear();

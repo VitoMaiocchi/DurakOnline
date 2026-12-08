@@ -1223,7 +1223,22 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   border: 3px solid var(--highlight); box-shadow: 0 0 0 4px color-mix(in srgb, var(--highlight) 35%, transparent), 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 .seat-mine .avatar { width: 38px; height: 38px; border-radius: 50%; display: block; }
-.seat-mine .role-icon { width: 20px; height: 20px; padding: 2px; right: -5px; bottom: -5px; }
+.seat-mine { position: relative; padding-right: 26px; }
+/* my role: a big badge on the pill's lower right corner, overlapping its rim (like the icons on the other seats) */
+.seat-mine-role {
+  position: absolute; right: -18px; bottom: -14px; width: 42px; height: 42px; padding: 5px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+/* attacking or defending (me and the others around the table): a thicker, glowing rim in the role's colour
+   (box-shadow, not border: the seats keep their size) */
+.round-spot .seat-attack, .seat-mine-attack {
+  border-color: var(--attack);
+  box-shadow: 0 0 0 2px var(--attack), 0 0 14px 3px color-mix(in srgb, var(--attack) 75%, transparent);
+}
+.round-spot .seat-defend, .seat-mine-defend {
+  border-color: var(--defend);
+  box-shadow: 0 0 0 2px var(--defend), 0 0 14px 3px color-mix(in srgb, var(--defend) 75%, transparent);
+}
 .seat-mine-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 
 /* watching or out of cards: a player's hand right below their seat, the cards overlapping */
@@ -1347,9 +1362,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   /* around the table: small seats */
   .round-spot .seat { width: 58px; padding: 2px 1px; border-width: 1.5px; }
   .round-spot .seat-avatar .avatar { width: 24px; height: 24px; }
-  .seat-mine { gap: 5px; padding: 2px 9px 2px 2px; border-width: 2px; font-size: 0.8rem; box-shadow: 0 0 0 3px color-mix(in srgb, var(--highlight) 35%, transparent); }
+  .seat-mine { gap: 5px; padding: 2px 9px 2px 2px; border-width: 2px; font-size: 0.8rem; }
   .seat-mine .avatar { width: 26px; height: 26px; }
-  .seat-mine .role-icon { width: 15px; height: 15px; padding: 1px; right: -4px; bottom: -4px; }
+  .seat-mine { padding-right: 16px; }
+  .seat-mine-role { width: 28px; height: 28px; padding: 3px; right: -12px; bottom: -10px; }
   .seat-mine-name { max-width: 90px; }
   .round-table { --seat-half-w: 30px; --seat-half-h: 27px; padding: 56px 62px; }
   .seat-hand .card-img { width: 30px; }

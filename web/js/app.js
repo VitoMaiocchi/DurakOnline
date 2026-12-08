@@ -1771,19 +1771,22 @@ function seatArea(layout, me, watching, others) {
 // the table layout: the seats on an oval around the table (me at the bottom)
 function roundTable(me, watching, others, table) {
   const order = seatOrder(me, watching, others);
+  const n = order.length;
+  const spot = (id, styles) => {
+    // watching, or out of cards: their hand right below them
+    const cards = state.openHands.get(id) ?? [];
+    const handRow = cards.length ? h('div', { class: 'seat-hand', 'aria-label': `${nameOf(id)}'s cards` },
+      sortedHand(cards).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))) : null;
+    return placed(h('div', { class: 'round-spot' }, seat(id, seatName(id, me), id === me), handRow), styles);
+  };
   return h('section', { class: 'round-table', 'aria-label': 'The table, players around it counter-clockwise' },
     table,
     order.map((id, i) => {
-      const c = circlePoint(i, order.length);
+      const c = circlePoint(i, n);
       const out = (v) => Math.sign(v) * Math.abs(v) ** 0.45; // towards the edges: the seats stay off the table
-      const p = { x: out(c.x), y: out(c.y) };
-      // watching, or out of cards: their hand right below them
-      const cards = state.openHands.get(id) ?? [];
-      const handRow = cards.length ? h('div', { class: 'seat-hand', 'aria-label': `${nameOf(id)}'s cards` },
-        sortedHand(cards).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))) : null;
-      return placed(h('div', { class: 'round-spot' }, seat(id, seatName(id, me), id === me), handRow), {
-        left: `calc(50% + ${p.x.toFixed(3)} * (50% - var(--seat-half-w)))`,
-        top: `calc(50% + ${p.y.toFixed(3)} * (50% - var(--seat-half-h)))`,
+      return spot(id, {
+        left: `calc(50% + ${out(c.x).toFixed(3)} * (50% - var(--seat-half-w)))`,
+        top: `calc(50% + ${out(c.y).toFixed(3)} * (50% - var(--seat-half-h)))`,
       });
     }));
 }
@@ -1938,7 +1941,7 @@ function buildGame() {
 
   const myName = state.players.get(me) ?? 'You';
   const layout = readSeats();
-  return h('main', { class: `screen game seats-${layout}${state.tutorial && !watching ? ' tutorial' : ''}` },
+  return h('main', { class: `screen game seats-${layout}${layout === 'table' ? ' fit' : ''}${state.tutorial && !watching ? ' tutorial' : ''}` },
     h('header', { class: 'topbar' },
       h('span', { class: 'muted small' }, `Room ${state.room}`),
       h('span', { class: 'status-text' }, myStatusText()),

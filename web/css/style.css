@@ -1223,6 +1223,48 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .seat-hand .card-img { width: 46px; height: auto; border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
 .seat-hand .card-img + .card-img { margin-left: -24px; }
+/* ---- around the table: the game always fits the screen, no scrolling (.fit, app.js buildGame) ----
+   Not on phones held upright: those fit already (see small screens).
+   The card size comes from the height that is left: --fit-fixed is everything that is not a card
+   (top bar, notes, my bar, paddings, the seats above and below the table); the table and the hand are
+   each about 1.45 cards high. */
+@media (min-width: 721px) {
+.screen.game.fit {
+  height: 100dvh; min-height: 0; overflow: hidden; gap: 8px;
+  padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom));
+  /* a column in which only the table stretches (grid rows would depend on which parts are shown) */
+  display: flex; flex-direction: column;
+  --fit-extra: 0px;
+  --card-w: clamp(34px, min(calc(var(--avail-w) * 0.09), calc((100dvh - var(--fit-fixed) - var(--fit-extra)) / 2.9)), 96px);
+}
+.screen.game.fit.tutorial { --fit-extra: 84px; }
+.fit > * { flex: none; }
+.fit > .round-table { flex: 1 1 0; min-height: 0; }
+.fit > .coach { align-self: center; }
+.fit .round-table > .table { height: 100%; min-height: 0; }
+.fit .hand { padding-top: 14px; min-height: calc(var(--card-w) * 1.45 + 18px); }
+/* smaller seats than in a scrolling page */
+.screen.game.fit { --fit-fixed: 470px; }
+.fit .round-table { --seat-half-w: 50px; --seat-half-h: 42px; padding: 86px 112px; }
+.fit .round-spot .seat { width: 96px; padding: 3px 2px; gap: 0; }
+.fit .round-spot .seat-avatar .avatar { width: 34px; height: 34px; }
+}
+/* very short screens (a phone on its side): only what is needed to play */
+@media (min-width: 721px) and (max-height: 520px) {
+  .fit .turn-hint, .fit .hint, .fit .seat-info .seat-role { display: none; }
+  .screen.game.fit { --fit-fixed: 400px; }
+  /* Learn to play: only the title of the hint (it names the move), the explanation needs more room */
+  .fit .coach-line { display: none; }
+  .fit .coach { padding: 3px 10px; }
+  .screen.game.fit.tutorial { --fit-extra: 34px; }
+  .fit .round-spot .seat-avatar .avatar { width: 26px; height: 26px; }
+  .fit .round-table { padding: 64px 112px; --seat-half-h: 32px; }
+  /* the seats lie down: avatar left, name and cards right, half as high */
+  .fit .round-spot .seat { grid-template-columns: auto auto; grid-template-rows: auto auto; align-items: center; column-gap: 4px; min-width: 0; width: auto; }
+  .fit .round-spot .seat-avatar { grid-row: span 2; }
+  .fit .round-spot .seat-name, .fit .round-spot .seat-info { justify-self: start; }
+}
+
 /* Settings → Seats */
 .seat-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .seat-option { display: grid; gap: 2px; text-align: left; }

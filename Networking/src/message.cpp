@@ -404,6 +404,13 @@ void BattleStateUpdate::getContent(rapidjson::Value &content, Allocator &allocat
         idleJson.PushBack(p, allocator);
     }
     content.AddMember("idle", idleJson, allocator);
+
+    rapidjson::Value doneJson(rapidjson::kArrayType);
+    for(const auto p : done){
+        doneJson.PushBack(p, allocator);
+    }
+    content.AddMember("done", doneJson, allocator);
+    content.AddMember("picked_up", picked_up, allocator);
 };
 
 void BattleStateUpdate::fromJson(const rapidjson::Value& obj) {
@@ -421,6 +428,11 @@ void BattleStateUpdate::fromJson(const rapidjson::Value& obj) {
     for(rapidjson::SizeType i = 0; i < idleJson.Size(); ++i){
         idle.push_back(idleJson[i].GetUint());
     }
+    done.clear();
+    if(obj.HasMember("done") && obj["done"].IsArray()){
+        for(const auto& p : obj["done"].GetArray()) done.push_back(p.GetUint());
+    }
+    picked_up = obj.HasMember("picked_up") && obj["picked_up"].IsBool() && obj["picked_up"].GetBool();
 };
 
 // AVAILABLE MES

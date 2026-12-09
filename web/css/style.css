@@ -1269,6 +1269,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .fit > .round-table { flex: 1 1 0; min-height: 0; }
 .fit > .coach { align-self: center; }
 .fit .round-table > .table { height: 100%; min-height: 0; }
+/* the cards on the table fill the table: as big as its height allows (a slot is 1.45 cards + 24 px, the table
+   has 16 px padding), and 8 cards wide fit next to each other (deck + 6 slots and the gaps) */
+.fit .round-table { container-type: size; }
+.fit .round-table > .table { --card-w: max(var(--fit-card), clamp(34px, min(calc((100cqh - 32px - 24px) / 1.45), calc((100cqw - 230px) / 8)), 110px)); }
 .fit .hand { --card-w: calc(var(--fit-card) * 1.2); padding-top: 14px; min-height: calc(var(--card-w) * 1.45 + 18px); }
 /* smaller seats than in a scrolling page */
 .screen.game.fit { --fit-fixed: 470px; }
@@ -1514,4 +1518,42 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 /* very narrow phones with 8 players: smaller avatars, so that all seats fit */
 @media (max-width: 340px) {
   .game .seat-avatar .avatar { width: 22px; height: 22px; }
+}
+
+/* ---------- what happened this round: stays on the seat as long as it counts (app.js seatNotice) ---------- */
+.seat-takes { background: var(--toast-bg); color: var(--toast-text); font-weight: 700; z-index: 1; }
+.seat-mine .seat-takes { bottom: -11px; }
+.seat-mine .seat-done { top: -10px; right: 18px; }
+.seat-taking { outline: 3px dashed var(--toast-bg); outline-offset: 3px; }
+.seat-is-done { opacity: 0.85; }
+.table-note-take {
+  padding: 2px 10px; border-radius: 999px; max-width: 12em;
+  background: var(--toast-bg); color: var(--toast-text);
+}
+/* the defender takes these: the cards lean towards being picked up */
+.slots-taking .slot .card-img { filter: saturate(0.8); }
+.slots-taking .slot:not(.slot-empty) { border-color: var(--slot-line); border-style: dashed; }
+
+/* ---------- card motion (web/js/motion.js) ---------- */
+/* copies of the cards fly in a fixed layer outside #app, which render() never rebuilds */
+.motion-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.motion-card { position: fixed; transform-style: preserve-3d; will-change: transform, opacity; }
+.motion-card > * { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+.motion-card .card-back.motion-back { left: 0; top: 0; transform: none; font-size: 0; }
+.motion-flip > * { backface-visibility: hidden; }
+.motion-flip > .motion-face { transform: rotateY(180deg); }
+/* the real card waits until its copy has landed */
+.motion-pending { visibility: hidden; }
+/* "Done", "Picks up", "Reflects" on a seat for a moment */
+.motion-callout {
+  position: fixed; padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+  font-weight: 800; font-size: 0.95rem; letter-spacing: 0.01em;
+  background: var(--toast-bg); color: var(--toast-text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.callout-take { font-size: 1.05rem; border: 2px solid var(--toast-text); }
+.callout-pass { border: 2px dashed var(--toast-text); }
+@media (max-width: 720px) {
+  .motion-callout { font-size: 0.8rem; padding: 3px 9px; }
+  .table-note-take { font-size: 0.75rem; }
 }

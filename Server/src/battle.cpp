@@ -114,6 +114,12 @@ void Battle::sendBattleStateUpdate(){
     // dont send if there is no defender left (this is the case at the end of the game)
     if(bsu_msg.defender == 0) return; 
 
+    // what has been done this round stays visible on the seats as long as it counts
+    for(const auto& [id, role] : players_bs_) {
+        if((role == ATTACKER || role == CO_ATTACKER) && donePressed(role)) bsu_msg.done.push_back(id);
+    }
+    bsu_msg.picked_up = pickedUp();
+
     for(ClientID c : audience()){
         Network::sendMessage(std::make_unique<BattleStateUpdate>(bsu_msg), c); // maybe make function to broadcast to all
     }
@@ -669,7 +675,6 @@ void Battle::doneEvent(ClientID clientID) {
                 card_manager_ptr_->clearMiddle();
                 card_manager_ptr_->distributeNewCards(firstAttacker(), players_bs_);
                 movePlayerRoles(); 
-                sendBattleStateUpdate(); // inform all clients of their new roles
                 
                 curr_attacks_ = 0;
                 ok_msg_[ATTACKER] = false;
@@ -678,6 +683,7 @@ void Battle::doneEvent(ClientID clientID) {
                 if(BATTLETYPE_NORMAL) first_battle_ = false;
                 else if(BATTLETYPE_FIRST) first_battle_ = true;
                 battle_done_ = true;
+                sendBattleStateUpdate(); // inform all clients of their new roles (after the reset: nobody is done)
 
                 return;
             }
@@ -691,13 +697,13 @@ void Battle::doneEvent(ClientID clientID) {
                     card_manager_ptr_->clearMiddle();
                     card_manager_ptr_->distributeNewCards(firstAttacker(), players_bs_);
                     movePlayerRoles();
-                    sendBattleStateUpdate(); // inform all clients of their new roles
 
                     curr_attacks_ = 0;
                     ok_msg_[ATTACKER] = false;
                     phase_ = BATTLEPHASE_FIRST_ATTACK;
                     first_battle_ = false;
                     battle_done_ = true;
+                    sendBattleStateUpdate(); // inform all clients of their new roles (after the reset: nobody is done)
                 }
                 return; // a missing break used to fall through into the pick up case
             case BATTLEPHASE_POST_PICKUP:

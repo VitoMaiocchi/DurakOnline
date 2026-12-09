@@ -232,6 +232,28 @@ TEST(BugFixes, DefenderDrawsLast) {
     EXPECT_EQ(cm.getNumberOfCardsOnDeck(), 0u);
 }
 
+// five players, too few cards for everyone: the first attacker, then the co-attacker after the defender,
+// then the others around the table; the defender (right after the first attacker) gets nothing
+TEST(BugFixes, DrawOrderAroundTheTable) {
+    CardManager cm({1, 2, 3, 4, 5});
+    while(cm.getNumberOfCardsOnDeck() > 6) {
+        cm.addCardToPlayerHandFromDeck(3); // leaves only 6 cards on the deck
+    }
+    const std::map<ClientID, unsigned> in_hand = {{1, 4}, {2, 5}, {3, 6}, {4, 3}, {5, 2}};
+    for(const auto& [id, n] : in_hand) {
+        cm.clearPlayerHand(id);
+        for(unsigned i = 0; i < n; i++) cm.addCardToPlayerHand(id, Card(static_cast<Rank>(RANK_TWO + i), SUIT_CLUBS));
+    }
+
+    cm.distributeNewCards(4, {{4, ATTACKER}, {5, DEFENDER}, {1, CO_ATTACKER}, {2, IDLE}, {3, IDLE}});
+    EXPECT_EQ(cm.getNumberOfCardsInHand(4), 6u); // first attacker: 3 cards
+    EXPECT_EQ(cm.getNumberOfCardsInHand(1), 6u); // co-attacker: 2 cards
+    EXPECT_EQ(cm.getNumberOfCardsInHand(2), 6u); // next one: the last card
+    EXPECT_EQ(cm.getNumberOfCardsInHand(3), 6u);
+    EXPECT_EQ(cm.getNumberOfCardsInHand(5), 2u); // the defender: nothing left
+    EXPECT_EQ(cm.getNumberOfCardsOnDeck(), 0u);
+}
+
 // the attacker pressed done, then the co-attacker left: the battle waited forever for the co-attacker
 TEST(BugFixes, CoAttackerLeavesAfterAttackerPressedDone) {
     CardManager cm({1, 2, 3});

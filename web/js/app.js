@@ -9,6 +9,7 @@ import {
 } from './theme.js';
 import { installSettingsButton, settingsButton, readSeats, onSeatsChange } from './settings.js';
 import { markScreen } from './screen-marks.js';
+import { captureScene, animateScene, forgetScene, callout } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h } from './dom.js';
 import { coachHint, introLines } from './coach.js';
@@ -54,8 +55,6 @@ const state = {
   coachOff: false,           // the player hid the hints
   lastReplay: '',            // recording of the game that just ended (see replay.js)
   replayView: null,          // the replay being watched, shown instead of the screen
-  // "X pressed done": shown as a short mark on the player's seat instead of a notice: id -> time
-  doneMarks: new Map(),
   players: new Map(),        // id -> name
   accounts: new Set(),       // ids of players signed in with a Durak Ranked account
   bots: new Set(),           // ids of players that are bots of the server
@@ -79,6 +78,8 @@ const state = {
   defender: 0,
   attackers: [],
   idle: [],
+  done: new Set(),           // attackers whose Done counts right now (shown on their seat until it no longer counts)
+  pickedUp: false,           // the defender picked up: the attackers may still throw in, then press Done
   actions: { ok: false, pick_up: false, pass_on: false },
   selected: new Set(),
   sortByRank: false,
@@ -173,7 +174,6 @@ function resetToLogin() {
     chatLog: [],
     chatOpen: false,
     chatUnread: 0,
-    doneMarks: new Map(),
     gameEnding: null,
     stopVote: null,
     tutorial: false,
@@ -203,7 +203,7 @@ document.addEventListener('visibilitychange', requestRoomList);
 function resetGame() {
   Object.assign(state, {
     hand: [], middle: new Map(), drawPile: 0, cardCounts: new Map(), defender: 0,
-    attackers: [], idle: [], actions: { ok: false, pick_up: false, pass_on: false },
+    attackers: [], idle: [], done: new Set(), pickedUp: false, actions: { ok: false, pick_up: false, pass_on: false },
     selected: new Set(), lastTable: null,
   });
   resetPoster();
@@ -320,14 +320,7 @@ function handleMessage({ message_type: type, content: c }) {
     case MessageType.SEND_POPUP: {
       if (typeof c.error !== 'string') break;
       state.joining = false;
-      // "X pressed done." would cover the cards on a phone: mark the seat instead
-      const done = state.screen === 'game' && /^(.+) pressed done\.$/.exec(c.error);
-      const doneId = done && [...state.players].find(([, name]) => name === done[1])?.[0];
-      if (doneId) {
-        state.doneMarks.set(doneId, Date.now());
-        setTimeout(render, DONE_MARK_MS + 50);
-        break;
-      }
+      if (state.screen === 'game' && seatNotice(c.error)) break;
       toast(c.error);
       if (state.tutorial) explainNotice(c.error);
       break;
@@ -466,11 +459,19 @@ function handleMessage({ message_type: type, content: c }) {
       state.selected = new Set([...state.selected].filter((card) => state.hand.includes(card)));
       break;
 
-    case MessageType.BATTLE_STATE_UPDATE:
+    case MessageType.BATTLE_STATE_UPDATE: {
+      const pickedUp = c.picked_up === true;
+      // the defender just picked up: everyone sees it on the seat (the server tells only the attackers)
+      if (pickedUp && !state.pickedUp && c.defender) {
+        callout(c.defender, c.defender === state.myId ? 'You pick up' : 'Picks up!', 'take');
+      }
       state.defender = c.defender ?? 0;
       state.attackers = c.attackers ?? [];
       state.idle = c.idle ?? [];
+      state.done = new Set(Array.isArray(c.done) ? c.done : []);
+      state.pickedUp = pickedUp;
       break;
+    }
 
     case MessageType.INVITE_NOTIFY:
       receiveInvite(c);
@@ -822,6 +823,7 @@ function render() {
   updateChatUi();
   if (state.replayView) { // a replay is shown on top of everything; the room goes on behind it
     if (app.firstChild !== state.replayView.root) app.replaceChildren(state.replayView.root);
+    forgetScene();
     loginView = null;
     homeView = null;
     return;
@@ -835,6 +837,7 @@ function render() {
     }
     homeView.update();
     markScreen(homeView.root, state);
+    forgetScene();
     return;
   }
   loginView = null;
@@ -843,6 +846,7 @@ function render() {
   // the chat input is one element that moves into every new screen: keep its focus and cursor
   const chatFocused = document.activeElement === chatInput;
   const selection = [chatInput.selectionStart, chatInput.selectionEnd];
+  const scene = captureScene(app); // where the cards were, so they can fly to their new places (motion.js)
   app.replaceChildren(builders[state.screen]());
   updateChatUi();
   markScreen(app.firstElementChild, state);
@@ -861,6 +865,11 @@ function render() {
     }, { passive: true });
   }
   placeBubbles();
+  animateScene(scene, app, {
+    screen: state.screen, me: state.myId, hand: state.hand, middle: state.middle, counts: state.cardCounts,
+    drawPile: state.drawPile, attackers: state.attackers, defender: state.defender,
+    ids: [...state.players.keys()].filter((id) => !state.watchers.has(id)),
+  });
 }
 
 // ---- chat: type a message, it appears as a speech bubble over your head ----
@@ -1692,11 +1701,19 @@ function myStatusText() {
     if (state.gameEnding === 'durak') return 'Game over: you are the Durak!';
     return state.durakName ? `Game over: ${state.durakName} is the Durak!` : 'Game over: nobody is the Durak!';
   }
+  const taker = state.pickedUp && state.defender ? nameOf(state.defender) : '';
   if (state.watchers.has(me)) {
+    if (taker) return `Watching: ${taker} picks up`;
     return `Watching: ${state.attackers.map(nameOf).join(' & ') || '…'} vs ${nameOf(state.defender)}`;
   }
   if (state.hand.length === 0 && state.drawPile === 0) return 'You are out of cards. You are safe!';
   const role = roleOf(me);
+  if (role === 'defend' && state.pickedUp) return 'You pick up: the attackers may still throw in cards';
+  if (role === 'attack' && state.done.has(me)) {
+    return taker ? `${taker} picks up. You pressed Done` : 'You pressed Done: waiting for the others';
+  }
+  if (role === 'attack' && taker) return `${taker} picks up: throw in more cards or press Done`;
+  if (taker) return `${taker} picks up`;
   if (role === 'defend') {
     const attackers = state.attackers.map(nameOf).join(' & ');
     return attackers ? `Defend against ${attackers}` : 'You are defending';
@@ -1734,7 +1751,30 @@ function nextRoundText(ids) {
     + `${name(after)} if ${name(state.defender)} pick${state.defender === state.myId ? '' : 's'} up.`;
 }
 
-const DONE_MARK_MS = 3000;
+// what a player did is not a notice that goes away: it stays on their seat as long as it counts
+// (Done until the next card or the end of the round, picking up until the end of the round), and a short
+// callout pops up on the seat when it happens (motion.js). Returns true if the notice needs no toast.
+function seatNotice(text) {
+  const idOf = (name) => [...state.players].find(([, n]) => n === name)?.[0];
+  const done = /^(.+) pressed done\.$/.exec(text);
+  if (done) {
+    const id = idOf(done[1]);
+    if (id) callout(id, '✓ Done', 'done');
+    return !!id;
+  }
+  if (/ picked up( all cards)?\.( You can now throw in or press done\.)?$/.test(text)) {
+    if (state.tutorial) explainNotice(text);
+    return true; // the seat and the table show it (BATTLE_STATE_UPDATE picked_up)
+  }
+  const moved = /^(.+) (reflected|passed on)\.$/.exec(text);
+  if (moved) {
+    if (state.tutorial) explainNotice(text);
+    const id = moved[1] === 'You' ? state.myId : idOf(moved[1]);
+    if (id) callout(id, moved[2] === 'reflected' ? '↪ Reflects' : '↪ Passes on', 'pass');
+    return true;
+  }
+  return false;
+}
 
 // ---- where the players sit (Settings → Seats, web/js/settings.js) ----
 // table: around the table, me at the bottom, play goes counter-clockwise (to my right, up, back down the left)
@@ -1795,19 +1835,22 @@ function roundTable(me, watching, others, table) {
 // my place at the round table: small and bright, my picture with the role icon and my name
 function mySeat(id) {
   const role = roleOf(id);
-  return h('div', { class: `seat-mine seat-mine-${role}`, 'data-player': id, title: `You: ${roleText(id)}` },
+  const takes = state.pickedUp && role === 'defend';
+  return h('div', { class: `seat-mine seat-mine-${role}${takes ? ' seat-taking' : ''}`, 'data-player': id, title: `You: ${roleText(id)}` },
     avatar(nameOf(id)),
     h('span', { class: 'seat-mine-name' }, nameOf(id)),
     // my role: a bigger icon at the right end of the pill
-    ROLE_ICON[role] ? h('img', { class: 'seat-mine-role', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: roleText(id) }) : null);
+    ROLE_ICON[role] ? h('img', { class: 'seat-mine-role', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: roleText(id) }) : null,
+    state.done.has(id) ? h('span', { class: 'seat-done', title: 'you pressed done' }, '✓', h('span', { class: 'seat-done-word' }, ' done')) : null,
+    takes ? h('span', { class: 'tag seat-tag seat-takes' }, 'picks up') : null);
 }
 
 function seat(id, name, isMe = false) {
   const role = roleOf(id);
   const cards = state.cardCounts.get(id) ?? 0;
-  const doneAt = state.doneMarks.get(id);
-  const showDone = doneAt !== undefined && Date.now() - doneAt < DONE_MARK_MS;
-  return h('div', { class: `seat seat-${role}${isMe ? ' seat-me' : ''}${state.offline.has(id) ? ' seat-offline' : ''}`, 'data-player': id },
+  const showDone = state.done.has(id);
+  const takes = state.pickedUp && role === 'defend';
+  return h('div', { class: `seat seat-${role}${isMe ? ' seat-me' : ''}${takes ? ' seat-taking' : ''}${showDone ? ' seat-is-done' : ''}${state.offline.has(id) ? ' seat-offline' : ''}`, 'data-player': id },
     h('div', { class: 'seat-avatar' },
       avatar(name),
       ROLE_ICON[role] ? h('img', { class: 'role-icon', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: '' }) : null),
@@ -1818,6 +1861,7 @@ function seat(id, name, isMe = false) {
         String(cards), h('span', { class: 'seat-cards-word' }, cards === 1 ? ' card' : ' cards')),
       h('span', { class: 'seat-role' }, ` · ${roleText(id)}`)),
     showDone ? h('span', { class: 'seat-done', title: 'pressed done' }, '✓', h('span', { class: 'seat-done-word' }, ' done')) : null,
+    takes ? h('span', { class: 'tag seat-tag seat-takes', title: 'picks up the cards on the table' }, 'picks up') : null,
     state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null);
 }
 
@@ -1903,14 +1947,19 @@ function buildGame() {
       : h('img', { class: 'card-img', src: trumpImage(state.trumpSuit), alt: `Trump: ${suitLabel(state.trumpSuit)}` }),
     h('p', { class: 'small' }, `Trump: ${suitLabel(state.trumpSuit)}`),
     h('p', { class: 'muted small' }, `${state.drawPile} card${state.drawPile === 1 ? '' : 's'} left`),
-    lingering ? h('p', { class: 'small table-note', 'aria-live': 'polite' }, lingering.beaten ? 'Beaten: these cards are out' : 'Picked up') : null);
+    lingering ? h('p', { class: 'small table-note', 'aria-live': 'polite' }, lingering.beaten ? 'Beaten: these cards are out' : 'Picked up') : null,
+    state.pickedUp && !lingering && state.defender
+      ? h('p', { class: 'small table-note table-note-take', 'aria-live': 'polite' },
+        state.defender === me ? 'You pick these up' : `${nameOf(state.defender)} picks these up`)
+      : null);
 
   // Learn to play: the coach's suggestion glows. First the card, once it is selected the spot on the table
   const coach = currentCoachHint();
   const glow = (on) => (on ? ' coach-glow' : '');
   const coachSlot = coach && coach.slot !== null && coach.cards.length
     && coach.cards.every((card) => state.selected.has(card)) ? coach.slot : null;
-  const slots = h('div', { class: `slots${hasSelection ? ' slots-active' : ''}${lingering ? ' slots-leaving' : ''}` },
+  const taking = !lingering && state.pickedUp && state.middle.size > 0;
+  const slots = h('div', { class: `slots${hasSelection ? ' slots-active' : ''}${lingering ? ' slots-leaving' : ''}${taking ? ' slots-taking' : ''}` },
     Array.from({ length: SLOT_COUNT }, (_, slot) => {
       const bottom = table.get(slot);
       const top = table.get(slot + SLOT_COUNT);
@@ -1923,8 +1972,8 @@ function buildGame() {
         'aria-label': label,
         onclick: () => playSelected(slot),
       },
-      bottom !== undefined ? h('img', { class: 'card-img', src: cardImage(bottom), alt: '' }) : null,
-      top !== undefined ? h('img', { class: 'card-img card-top', src: cardImage(top), alt: '' }) : null);
+      bottom !== undefined ? h('img', { class: 'card-img', src: cardImage(bottom), alt: '', 'data-card': bottom }) : null,
+      top !== undefined ? h('img', { class: 'card-img card-top', src: cardImage(top), alt: '', 'data-card': top }) : null);
     }));
 
   const actions = h('div', { class: 'actions' },
@@ -1941,6 +1990,7 @@ function buildGame() {
         class: `hand-card${selected ? ' selected' : ''}${cardSuit(card) === state.trumpSuit ? ' is-trump' : ''}${glow(!selected && coach?.cards.includes(card))}`,
         'aria-pressed': selected ? 'true' : 'false',
         'aria-label': cardLabel(card),
+        'data-card': card,
         onclick: () => {
           if (state.selected.has(card)) state.selected.delete(card);
           else state.selected.add(card);

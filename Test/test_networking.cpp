@@ -88,6 +88,22 @@ TEST(MessageValidation, RoundTripConnectEvent) {
     EXPECT_EQ(parsed->room, "ABC234");
 }
 
+// the seats show who pressed Done and whether the defender picked up (app.js)
+TEST(MessageValidation, RoundTripBattleStateWithDoneAndPickUp) {
+    BattleStateUpdate update;
+    update.defender = 2;
+    update.attackers = {1, 3};
+    update.done = {3};
+    update.picked_up = true;
+    auto m = deserialiseMessage(update.toJson());
+    ASSERT_NE(m, nullptr);
+    auto* parsed = dynamic_cast<BattleStateUpdate*>(m.get());
+    ASSERT_NE(parsed, nullptr);
+    EXPECT_EQ(parsed->defender, 2u);
+    EXPECT_EQ(parsed->done, std::list<ClientID>({3}));
+    EXPECT_TRUE(parsed->picked_up);
+}
+
 TEST(SecureRandom, TokensAreUniqueAndWellFormed) {
     std::set<std::string> seen;
     for(int i = 0; i < 1000; ++i) {

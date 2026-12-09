@@ -159,6 +159,8 @@ struct BattleStateUpdate : public Message {
     ClientID defender; //there is only one defender
     std::list<ClientID> attackers; //list of attackers
     std::list<ClientID> idle; //list of observers/spectators
+    std::list<ClientID> done; // attackers whose "Done" counts right now
+    bool picked_up = false;   // the defender picked up, the attackers may still throw in
 };
 
 

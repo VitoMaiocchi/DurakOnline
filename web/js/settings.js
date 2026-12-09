@@ -7,6 +7,7 @@ import { h, svg } from './dom.js';
 import {
   themes, readTheme, saveTheme, onThemeChange, cardDecks, readDeck, saveDeck,
 } from './theme.js';
+import { readMotion, saveMotion } from './motion.js';
 
 // where the players sit on the game screen (app.js seatArea / roundTable)
 const SEATS_KEY = 'durak.seats';
@@ -62,7 +63,7 @@ export function openSettings() {
     h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, 'Settings'), closeButton),
     body);
 
-  const fill = () => body.replaceChildren(designSection(), deckSection(), seatsSection(),
+  const fill = () => body.replaceChildren(designSection(), deckSection(), seatsSection(), motionSection(),
     h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'));
   fill();
   // the decks are known once the designs are loaded; picking a design also picks its deck
@@ -119,6 +120,18 @@ function seatsSection() {
     h('strong', {}, layout.name), h('span', { class: 'muted small' }, layout.description)]);
   group.className = 'theme-options seat-options';
   return section('Seats', group);
+}
+
+// cards flying to the table and to the players (web/js/motion.js)
+const MOTION_CHOICES = [
+  { id: 'on', name: 'On', description: 'Cards fly to the table and to the players' },
+  { id: 'off', name: 'Off', description: 'Cards just appear in their place' },
+];
+function motionSection() {
+  const { group } = radioGroup('theme-option seat-option', 'Animations', MOTION_CHOICES, readMotion(), saveMotion, (choice) => [
+    h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
+  group.className = 'theme-options seat-options';
+  return section('Animations', group);
 }
 
 function swatch(theme) {

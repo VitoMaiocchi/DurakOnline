@@ -531,6 +531,9 @@ export function gradeHidden(puzzle, budget = Infinity) {
 // what a puzzle of each level looks like (hand sizes), what it has to ask of you, how many
 // positions it may have at most (the browser solves even the biggest in about a second), and how
 // often some of the opponent's cards are hidden: how many (hide) among how many extra cards (decoys)
+// the level of the daily puzzle by the day of the week, Sunday .. Saturday: harder towards the weekend
+export const DAILY_LEVELS = [5, 1, 2, 2, 3, 3, 4];
+
 export const LEVELS = [
   null,
   { name: 'Easy', me: [2, 3], opponent: [2, 3], max: 80_000, hidden: 0,

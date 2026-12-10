@@ -1669,3 +1669,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .puzzle-candidate-cards { display: flex; flex-wrap: wrap; gap: 3px; }
 .puzzle-candidate-cards .card-img { width: calc(var(--card-w) * 0.6); opacity: 0.85; }
 .puzzle-streak { color: var(--accent-deep); font-weight: 600; }
+/* the 5 new puzzles a day (puzzles.js) */
+.puzzle-cap { margin-top: 2px; font-weight: 600; }
+.puzzle-cap-done { color: var(--danger, inherit); }
+.puzzle-training .actions .btn { justify-self: start; }

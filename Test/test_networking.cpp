@@ -223,3 +223,31 @@ TEST(Messages, ClientsCannotSendPresenceUpdates) {
     EXPECT_TRUE(isClientToServerMessage(MESSAGETYPE_CLIENT_PRESENCE_EVENT));
     EXPECT_FALSE(isClientToServerMessage(MESSAGETYPE_PRESENCE_UPDATE)); // the network layer drops it
 }
+
+// Static files carry an ETag, so a browser can ask "has it changed?" and gets a 304 instead of the whole file
+// (network_server.cpp, serveStatic). Before, JS and CSS were sent with no-cache but without any ETag: every visit
+// downloaded every file again.
+TEST(HttpCaching, EtagIsAStableFingerprintOfTheContent) {
+    const std::string tag = WsUtil::etagOf("console.log('hi');");
+    EXPECT_EQ(tag, WsUtil::etagOf("console.log('hi');")) << "the same content must always give the same ETag";
+    EXPECT_NE(tag, WsUtil::etagOf("console.log('ho');")) << "changed content must give a new ETag";
+    ASSERT_EQ(tag.size(), 18u) << "ETag should be 16 hex digits in quotes: " << tag;
+    EXPECT_EQ(tag.front(), '"');
+    EXPECT_EQ(tag.back(), '"');
+}
+
+TEST(HttpCaching, IfNoneMatchAcceptsWhatBrowsersAndProxiesSend) {
+    const std::string tag = WsUtil::etagOf("body{}");
+    const std::string bare = tag.substr(1, tag.size() - 2);
+    EXPECT_TRUE(WsUtil::etagMatches(tag, tag)) << "the tag as sent";
+    EXPECT_TRUE(WsUtil::etagMatches("W/" + tag, tag)) << "a weak tag (a proxy that compresses may weaken it)";
+    EXPECT_TRUE(WsUtil::etagMatches("\"" + bare + "-gzip\"", tag)) << "Caddy's encode adds -gzip / -zstd";
+    EXPECT_TRUE(WsUtil::etagMatches("\"0000000000000000\", " + tag, tag)) << "a list of tags";
+    EXPECT_TRUE(WsUtil::etagMatches("*", tag));
+
+    EXPECT_FALSE(WsUtil::etagMatches("", tag)) << "no header: send the file";
+    EXPECT_FALSE(WsUtil::etagMatches(WsUtil::etagOf("body{color:red}"), tag)) << "an old version: send the new one";
+    EXPECT_FALSE(WsUtil::etagMatches(bare, tag)) << "a tag without quotes is malformed";
+    EXPECT_FALSE(WsUtil::etagMatches("\"" + bare.substr(0, 10) + "\"", tag)) << "only part of the tag";
+    EXPECT_FALSE(WsUtil::etagMatches("\"" + bare + "-1\"", tag)) << "a suffix that is not an encoding name";
+}

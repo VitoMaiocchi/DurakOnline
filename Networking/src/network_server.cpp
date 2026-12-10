@@ -143,6 +143,7 @@ struct StaticFile {
     std::string body;
     std::string mime;
     bool cacheable;
+    std::string etag; // fingerprint of the body: lets a browser ask "has it changed?" (If-None-Match -> 304)
 };
 
 ServerConfig cfg;
@@ -358,11 +359,13 @@ std::string header(const HttpRequest& request, const std::string& name) {
 }
 
 void sendHttp(Connection& c, int status, const std::string& reason, const std::string& mime,
-              const std::string& body, bool head_only, bool cacheable, bool sandbox = false) {
+              const std::string& body, bool head_only, bool cacheable, bool sandbox = false,
+              const std::string& etag = "") {
     std::string response = "HTTP/1.1 " + std::to_string(status) + " " + reason + "\r\n";
     response += "Content-Type: " + mime + "\r\n";
     response += "Content-Length: " + std::to_string(body.size()) + "\r\n";
     response += cacheable ? "Cache-Control: public, max-age=86400\r\n" : "Cache-Control: no-cache\r\n";
+    if(!etag.empty()) response += "ETag: " + etag + "\r\n";
     response += sandbox ? sandbox_security_headers : security_headers;
     response += "Connection: close\r\n\r\n";
     if(!head_only) response += body;
@@ -455,7 +458,8 @@ void loadStaticFiles(const std::string& root, const std::string& url_prefix) {
             std::cerr << "WARNING: web root larger than " << MAX_STATIC_BYTES << " bytes, stopped loading" << std::endl;
             break;
         }
-        static_files[url_prefix + rel] = StaticFile{std::move(body), mime, cacheable};
+        std::string etag = WsUtil::etagOf(body);
+        static_files[url_prefix + rel] = StaticFile{std::move(body), mime, cacheable, std::move(etag)};
     }
     static_bytes_loaded += total;
     std::cout << "serving static files from " << root << " under " << url_prefix << std::endl;
@@ -504,7 +508,20 @@ void serveStatic(Connection& c, const HttpRequest& request) {
     const std::string path = request.path == "/" ? "/index.html" : request.path;
     auto it = static_files.find(path);
     if(it == static_files.end()) return sendError(c, 404, "Not Found");
-    sendHttp(c, 200, "OK", it->second.mime, it->second.body, head, it->second.cacheable, path == SANDBOX_WORKER_PATH);
+    const StaticFile& file = it->second;
+    const bool sandbox = path == SANDBOX_WORKER_PATH;
+    // the browser still has this version (JS and CSS are sent with no-cache: it asks every time, and this answer
+    // is a few hundred bytes instead of the whole file)
+    if(WsUtil::etagMatches(header(request, "if-none-match"), file.etag)) {
+        std::string response = "HTTP/1.1 304 Not Modified\r\nETag: " + file.etag + "\r\n";
+        response += file.cacheable ? "Cache-Control: public, max-age=86400\r\n" : "Cache-Control: no-cache\r\n";
+        response += sandbox ? sandbox_security_headers : security_headers;
+        response += "Connection: close\r\n\r\n";
+        std::lock_guard<std::mutex> lock(c.write_mut);
+        sendAll(c.fd, response.data(), response.size());
+        return;
+    }
+    sendHttp(c, 200, "OK", file.mime, file.body, head, file.cacheable, sandbox, file.etag);
 }
 
 ////////////////////////
@@ -832,8 +849,8 @@ void openSocket(const ServerConfig& config) {
     loadStaticFiles(cfg.web_root, "/");
     loadStaticFiles(cfg.asset_root, "/assets/");
     // runtime configuration for the web client (public values only)
-    static_files["/config.json"] = StaticFile{cfg.client_config_json.empty() ? "{}" : cfg.client_config_json,
-                                              "application/json", false};
+    const std::string client_config = cfg.client_config_json.empty() ? "{}" : cfg.client_config_json;
+    static_files["/config.json"] = StaticFile{client_config, "application/json", false, WsUtil::etagOf(client_config)};
 
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;

@@ -9,7 +9,7 @@ import {
 } from './theme.js';
 import { installSettingsButton, settingsButton, readSeats, onSeatsChange } from './settings.js';
 import { markScreen } from './screen-marks.js';
-import { captureScene, animateScene, forgetScene, callout } from './motion.js';
+import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h } from './dom.js';
 import { coachHint, introLines } from './coach.js';
@@ -329,6 +329,7 @@ function autoSignIn() {
 /////////////////////////
 
 function handleMessage({ message_type: type, content: c }) {
+  const screenBefore = state.screen;
   switch (type) {
     case MessageType.SEND_POPUP: {
       if (typeof c.error !== 'string') break;
@@ -517,7 +518,10 @@ function handleMessage({ message_type: type, content: c }) {
     default:
       return; // unknown message: ignore
   }
-  render();
+  // a new screen is drawn at once: the flights compare it with the next one (the deal starts from an empty table,
+  // and "game starts" and "cards dealt" often arrive together); changes within a screen wait for the next frame
+  if (state.screen !== screenBefore) render();
+  else scheduleRender();
 }
 
 /////////////////////////
@@ -845,7 +849,16 @@ function avatar(name, extraClass = '') {
 let loginView = null; // the Play tab (kept while the home screen is shown, so typed text stays)
 let homeView = null;  // the home screen: logo, tabs and the current tab
 
+// A move brings about three messages at once (cards, roles, buttons). Each used to rebuild the whole screen, measure
+// every card and start the flights again; now they only change the state, and the screen is drawn once in the next
+// frame (scheduleRender). A direct render() draws at once and takes the waiting frame with it.
+let renderFrame = 0;
+function scheduleRender() {
+  if (!renderFrame) renderFrame = requestAnimationFrame(() => { renderFrame = 0; render(); });
+}
+
 function render() {
+  if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
   const app = document.getElementById('app');
   document.body.dataset.screen = state.replayView ? 'replay' : state.screen;
   renderBanner();
@@ -899,6 +912,7 @@ function render() {
     drawPile: state.drawPile, attackers: state.attackers, defender: state.defender,
     ids: [...state.players.keys()].filter((id) => !state.watchers.has(id)),
   });
+  showCallouts(); // on the seats just drawn
 }
 
 // ---- chat: type a message, it appears as a speech bubble over your head ----

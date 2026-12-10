@@ -51,7 +51,9 @@ lobby, with a "Last game" card when the player's end screen shows fun facts. Its
 a cold start can take longer than the game.
 
 It fails on a JS error, CSP violation or missing file; a step that doesn't come in time; a game where nothing
-changes for 45 s (stuck); the server exiting; a recording the rules engine doesn't accept. So it catches what the
+changes for 45 s (stuck); the server exiting; a recording the rules engine doesn't accept; a screen that is
+rebuilt for most of the server's messages instead of once per frame (more than 0.6 times per message; it is about
+0.2, and was 1.05 before `scheduleRender` in `app.js`). So it catches what the
 mock server can't: client and server disagreeing about a message (a renamed field leaves the game stuck),
 a game that hangs, the end screen, replay and analysis with real data. On failure a screenshot and the server's
 log go to `E2E_OUT` / `--out` (on GitHub: `e2e-failure`). Each game is different (the deal is random).

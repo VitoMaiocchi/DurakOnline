@@ -6,8 +6,12 @@
 // (puzzle-worker.js), then every move you make is checked: a move that lets the opponent get away
 // is taken back and you try again. The opponent always defends as long as it can.
 //
+// From Medium on, some puzzles hide some of the opponent's cards: you only know they are some of
+// a few candidates, and your plan has to work whatever they are (HiddenSolver).
+//
 // Every solved puzzle gives XP (more for harder ones, twice for the daily puzzle, half after a
-// mistake or a hint). The XP moves you along a road of stages where you also see your friends.
+// mistake or a hint, more for a streak of first-try solves). The XP moves you along a road of
+// stages where you also see your friends.
 // XP is kept in Durak Ranked (puzzle_solves, see its migration 202612100001_puzzle_xp.sql), read
 // and written with the player's own sign-in. Guests can play, but get no XP.
 //
@@ -18,7 +22,7 @@ import { rankedRequest, currentUserId } from './accounts.js';
 import { loadFriends } from './tabs.js';
 import { cardImage, cardLabel, cardSuit, cardRank, suitLabel, trumpImage, SLOT_COUNT } from './protocol.js';
 import { DEFENDER, EMPTY, PHASE_OPEN } from './engine.js';
-import { Solver, startPosition, toMove, moveOptions, ME, OPPONENT } from './puzzles-engine.js';
+import { Solver, Play, startPosition, toMove, ME, OPPONENT } from './puzzles-engine.js';
 
 // the road: the XP you need for each stage
 export const STAGES = [
@@ -81,6 +85,19 @@ const xpFor = (puzzle) => LEVEL_XP[puzzle.level] * (puzzle.daily ? 2 : 1);
 // the solves of this page session, for guests and when Durak Ranked can not be reached
 const sessionSolves = new Map(); // id -> xp
 
+// the streak: new puzzles solved in a row at the first try (no mistake, no hint). Each one before
+// gives 10% more XP, up to +50%. Kept on this device.
+const STREAK_KEY = 'durak.puzzleStreak';
+const MAX_STREAK_BONUS = 5;
+const MAX_XP = 80; // the most one puzzle gives (Durak Ranked refuses more)
+let streak = (() => {
+  try { return Math.max(0, Number.parseInt(localStorage.getItem(STREAK_KEY) ?? '0', 10) || 0); } catch { return 0; }
+})();
+function saveStreak(value) {
+  streak = value;
+  try { localStorage.setItem(STREAK_KEY, String(value)); } catch { /* storage blocked: only for this page */ }
+}
+
 /////////////////////////
 // the tab
 /////////////////////////
@@ -97,7 +114,7 @@ export function puzzlesTab(ctx) {
 
   const head = () => h('header', { class: 'tab-head' },
     h('h2', {}, 'Puzzles'),
-    h('p', { class: 'muted small' }, 'The last cards of a game, both hands open. Get rid of your cards before your opponent does, whatever they play.'));
+    h('p', { class: 'muted small' }, 'The last cards of a game. Get rid of your cards before your opponent does, whatever they play. From Medium on, some of their cards can be hidden.'));
 
   async function load() {
     root.replaceChildren(head(), h('p', { class: 'empty-note muted' }, 'Loading…'));
@@ -150,7 +167,9 @@ export function puzzlesTab(ctx) {
         h('div', {},
           h('strong', {}, STAGES[stage].name),
           h('div', { class: 'muted small' }, `${me.xp.toLocaleString()} XP`,
-            next ? ` · ${(next.xp - me.xp).toLocaleString()} XP to ${next.name}` : ' · the end of the road!'))),
+            next ? ` · ${(next.xp - me.xp).toLocaleString()} XP to ${next.name}` : ' · the end of the road!'),
+          streak ? h('div', { class: 'small puzzle-streak' },
+            `Streak ${streak}: +${Math.min(streak, MAX_STREAK_BONUS) * 10}% XP on the next puzzle you solve at the first try`) : null)),
       next ? h('div', {
         class: 'puzzle-bar', role: 'progressbar', 'aria-label': `XP to ${next.name}`,
         'aria-valuemin': STAGES[stage].xp, 'aria-valuemax': next.xp, 'aria-valuenow': me.xp,
@@ -230,9 +249,8 @@ export function puzzlesTab(ctx) {
   /////////////////////////
 
   function play(puzzle) {
-    const start = startPosition(puzzle);
-    let game = start;
-    let solver = null;
+    let game = null; // the position as drawn (one of the worlds)
+    let session = null; // Play, once the puzzle is solved and can be played
     let selected = null; // a card picked to play onto a spot of the table
     let message = '';
     let hintMove = null;
@@ -240,24 +258,35 @@ export function puzzlesTab(ctx) {
     let hinted = false;
     let busy = true;
     let finished = false;
+    let moved = false;
     const box = h('div', { class: 'puzzle-board-box' });
     const already = me.solved.has(puzzle.id);
 
-    const worker = new Worker(new URL('./puzzle-worker.js', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data }) => {
-      worker.terminate();
-      if (data.error) { message = `This puzzle could not be solved: ${data.error}`; draw(); return; }
-      solver = Solver.fromTable(data.table);
+    function ready(solver) {
+      session = new Play(puzzle, solver);
+      game = session.game;
       busy = false;
       message = goal();
       draw();
-    };
-    worker.onerror = () => { worker.terminate(); message = 'This puzzle could not be solved.'; draw(); };
-    worker.postMessage({ puzzle: { trump: puzzle.trump, me: puzzle.me, opponent: puzzle.opponent, attacker: puzzle.attacker, lead: puzzle.lead } });
+    }
+    if (puzzle.hidden) {
+      // hidden cards: solved while you play, a few milliseconds a move
+      queueMicrotask(() => ready(null));
+    } else {
+      const worker = new Worker(new URL('./puzzle-worker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }) => {
+        worker.terminate();
+        if (data.error) { message = `This puzzle could not be solved: ${data.error}`; draw(); return; }
+        ready(Solver.fromTable(data.table));
+      };
+      worker.onerror = () => { worker.terminate(); message = 'This puzzle could not be solved.'; draw(); };
+      worker.postMessage({ puzzle: { trump: puzzle.trump, me: puzzle.me, opponent: puzzle.opponent, attacker: puzzle.attacker, lead: puzzle.lead } });
+    }
 
     function goal() {
-      const role = game.currentRoles().get(ME);
-      return role === DEFENDER ? 'They attack. Defend, and get rid of all your cards first.' : 'You attack. Get rid of all your cards first.';
+      const role = (game ?? startPosition(puzzle)).currentRoles().get(ME);
+      const what = role === DEFENDER ? 'They attack. Defend, and get rid of all your cards first.' : 'You attack. Get rid of all your cards first.';
+      return puzzle.hidden ? `${what} Some of their cards are hidden: your plan has to work whatever they are.` : what;
     }
 
     const name = (id) => (id === ME ? 'You' : 'They');
@@ -274,32 +303,41 @@ export function puzzlesTab(ctx) {
       return `${name(id)} ${before.cm.middle.some(([a]) => a !== EMPTY) ? 'added' : 'attacked with'} ${cardLabel(card)}.`;
     }
 
+    // a mistake or a hint on a new puzzle ends the streak
+    function breakStreak() {
+      if (!already) saveStreak(0);
+    }
+
     function makeMove(option) {
       if (busy || finished) return;
       selected = null;
       hintMove = null;
-      if (solver.value(option.game) <= 0) {
+      if (!session.wins(option.worlds)) {
         mistakes++;
-        message = `${describe(game, ME, option.move).replace(/\.$/, '')}? Then your opponent gets away. Try something else.`;
+        breakStreak();
+        const why = puzzle.hidden ? 'your opponent can get away with some of the cards they might hold' : 'your opponent gets away';
+        message = `${describe(game, ME, option.move).replace(/\.$/, '')}? Then ${why}. Try something else.`;
         draw();
         return;
       }
-      const said = describe(game, ME, option.move);
-      game = option.game;
-      message = said;
+      message = describe(game, ME, option.move);
+      session.worlds = option.worlds;
+      game = session.game;
+      moved = true;
       afterMove();
     }
 
     function afterMove() {
-      if (game.result() !== undefined) { solved(); return; }
+      if (session.result() !== undefined) { solved(); return; }
       if (toMove(game) !== OPPONENT) { draw(); return; }
       busy = true;
       draw();
       setTimeout(() => {
         if (!box.isConnected) return;
-        const best = solver.rated(game)[0];
-        message = describe(game, OPPONENT, best.move);
-        game = best.game;
+        const answer = session.reply();
+        message = describe(answer.before, OPPONENT, answer.move);
+        session.worlds = answer.worlds;
+        game = session.game;
         busy = false;
         afterMove();
       }, OPPONENT_DELAY_MS);
@@ -307,9 +345,15 @@ export function puzzlesTab(ctx) {
 
     async function solved() {
       finished = true;
-      const xp = already ? 0 : Math.max(1, Math.round(xpFor(puzzle) / (mistakes || hinted ? 2 : 1)));
+      const clean = !mistakes && !hinted;
+      const base = xpFor(puzzle);
+      const bonus = clean ? Math.round(base * Math.min(streak, MAX_STREAK_BONUS) / 10) : 0;
+      const xp = already ? 0 : Math.min(MAX_XP, clean ? base + bonus : Math.max(1, Math.round(base / 2)));
+      if (!already && clean) saveStreak(streak + 1);
       const how = mistakes ? ` after ${mistakes} ${mistakes === 1 ? 'mistake' : 'mistakes'}` : hinted ? ' with a hint' : ' at the first try';
-      message = xp ? `Solved${how}! +${xp} XP` : `Solved${how}! (solved before: no XP)`;
+      message = xp
+        ? `Solved${how}! +${xp} XP${bonus ? ` (streak bonus +${bonus})` : ''}${clean && streak > 1 ? ` · streak ${streak}` : ''}`
+        : `Solved${how}! (solved before: no XP)`;
       draw();
       if (!xp) return;
       sessionSolves.set(puzzle.id, xp);
@@ -334,11 +378,12 @@ export function puzzlesTab(ctx) {
     }
 
     function draw() {
-      const mine = !busy && !finished && solver && toMove(game) === ME;
-      const options = mine ? moveOptions(game, ME) : [];
-      const phase = game.battle?.phase;
-      const iDefend = game.currentRoles().get(ME) === DEFENDER && phase === PHASE_OPEN;
-      const trump = game.cm.trump;
+      const shown = game ?? startPosition(puzzle);
+      const mine = !busy && !finished && session && toMove(game) === ME;
+      const options = mine ? session.myOptions() : [];
+      const phase = shown.battle?.phase;
+      const iDefend = shown.currentRoles().get(ME) === DEFENDER && phase === PHASE_OPEN;
+      const trump = shown.cm.trump;
       const sorted = (cards) => [...cards].sort((a, b) =>
         (cardSuit(a) === trump) - (cardSuit(b) === trump) || cardSuit(a) - cardSuit(b) || cardRank(a) - cardRank(b));
       const glowCard = hintMove?.type === 'play' ? hintMove.cards[0] : null;
@@ -348,7 +393,7 @@ export function puzzlesTab(ctx) {
         const plays = playsOf(card);
         if (!plays.length) { message = 'That card can not be played now.'; selected = null; draw(); return; }
         if (plays.length === 1 && !iDefend) { makeMove(plays[0]); return; }
-        if (plays.length === 1 && game.cm.middle.filter(([a, d]) => a !== EMPTY && d === EMPTY).length === 1) { makeMove(plays[0]); return; }
+        if (plays.length === 1 && shown.cm.middle.filter(([a, d]) => a !== EMPTY && d === EMPTY).length === 1) { makeMove(plays[0]); return; }
         selected = selected === card ? null : card;
         message = selected === null ? goal() : 'Now pick a card on the table to beat, or an empty spot to reflect.';
         draw();
@@ -356,20 +401,31 @@ export function puzzlesTab(ctx) {
       function pickSlot(slot) {
         if (selected === null) return;
         const plays = playsOf(selected);
-        const empty = game.cm.middle[slot][0] === EMPTY;
-        const option = plays.find((o) => (empty ? game.cm.middle[o.move.slot][0] === EMPTY : o.move.slot === slot))
+        const empty = shown.cm.middle[slot][0] === EMPTY;
+        const option = plays.find((o) => (empty ? shown.cm.middle[o.move.slot][0] === EMPTY : o.move.slot === slot))
           ?? (iDefend ? null : plays[0]);
         if (!option) { message = empty ? 'You can not reflect with that card.' : 'That card does not beat this one.'; draw(); return; }
         makeMove(option);
       }
 
-      const opponentCards = sorted(game.cm.hand(OPPONENT));
-      const opponentRow = h('div', { class: 'puzzle-hand puzzle-opponent', 'aria-label': `Opponent's cards, open: ${opponentCards.map(cardLabel).join(', ') || 'none'}` },
-        opponentCards.map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: '', title: cardLabel(card) })));
+      // the opponent's cards: the ones you know open, the others face down with what they can be
+      const view = session ? session.view() : { known: shown.cm.hand(OPPONENT), hidden: 0, candidates: [] };
+      if (!session && puzzle.hidden) Object.assign(view, { known: puzzle.opponent, hidden: puzzle.hidden.count, candidates: puzzle.hidden.candidates });
+      const total = view.known.length + view.hidden;
+      const opponentRow = h('div', {
+        class: 'puzzle-hand puzzle-opponent',
+        'aria-label': `Opponent's cards: ${view.known.map(cardLabel).join(', ') || 'none open'}${view.hidden ? `, and ${view.hidden} hidden` : ''}`,
+      },
+      sorted(view.known).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: '', title: cardLabel(card) })),
+      Array.from({ length: view.hidden }, () => h('span', { class: 'puzzle-back', title: 'A hidden card' })));
+      const candidates = view.hidden ? h('div', { class: 'puzzle-candidates' },
+        h('span', { class: 'muted small' }, `The hidden ${view.hidden === 1 ? 'card is one' : `cards are ${view.hidden}`} of these ${view.candidates.length}:`),
+        h('div', { class: 'puzzle-candidate-cards', 'aria-label': view.candidates.map(cardLabel).join(', ') },
+          sorted(view.candidates).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: '', title: cardLabel(card) })))) : null;
 
       const slots = h('div', { class: `slots puzzle-slots${selected !== null ? ' slots-active' : ''}` },
         Array.from({ length: SLOT_COUNT }, (_, slot) => {
-          const [bottom, top] = game.cm.middle[slot];
+          const [bottom, top] = shown.cm.middle[slot];
           return h('button', {
             type: 'button',
             class: `slot${bottom === EMPTY ? ' slot-empty' : ''}`,
@@ -386,7 +442,7 @@ export function puzzlesTab(ctx) {
           h('p', { class: 'muted small' }, 'No cards left')),
         slots);
 
-      const myCards = sorted(game.cm.hand(ME));
+      const myCards = sorted(shown.cm.hand(ME));
       const hand = h('div', { class: 'hand puzzle-hand-mine', role: 'group', 'aria-label': 'Your hand' },
         myCards.map((card) => h('button', {
           type: 'button',
@@ -415,17 +471,19 @@ export function puzzlesTab(ctx) {
           type: 'button',
           class: 'btn btn-ghost',
           onclick: () => {
-            const best = solver.rated(game)[0];
+            const best = session.hint();
+            if (!best) return;
             hintMove = best.move;
             hinted = true;
+            breakStreak();
             message = best.move.type === 'play' ? 'Hint: play the glowing card.' : 'Hint: use the glowing button.';
             draw();
           },
         }, 'Hint') : null,
-        !finished && (mistakes || game !== start) ? h('button', {
+        !finished && session && (mistakes || moved) ? h('button', {
           type: 'button',
           class: 'btn btn-ghost',
-          onclick: () => { game = start; selected = null; hintMove = null; message = goal(); draw(); },
+          onclick: () => { session.restart(); game = session.game; moved = false; selected = null; hintMove = null; message = goal(); draw(); },
         }, 'Start over') : null,
         finished && next ? h('button', { type: 'button', class: 'btn btn-primary', onclick: () => play(next) }, 'Next puzzle') : null,
         finished ? h('button', { type: 'button', class: `btn ${next ? 'btn-ghost' : 'btn-primary'}`, onclick: () => showHome() }, 'Back to the road') : null);
@@ -437,12 +495,15 @@ export function puzzlesTab(ctx) {
           h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => showHome() }, '← Back'),
           h('strong', {}, title),
           h('span', { class: 'tag tag-ok' }, bank.levels[puzzle.level - 1]),
+          puzzle.hidden ? h('span', { class: 'tag tag-warn' }, 'hidden cards') : null,
           h('span', { class: 'muted small' }, reward)),
-        h('div', { class: 'puzzle-side muted small' }, `Opponent · ${opponentCards.length} ${opponentCards.length === 1 ? 'card' : 'cards'}`),
+        h('div', { class: 'puzzle-side muted small' },
+          `Opponent · ${total} ${total === 1 ? 'card' : 'cards'}${view.hidden ? ` · ${view.hidden} hidden` : ''}`),
         opponentRow,
+        candidates,
         table,
         h('p', { class: `puzzle-message${finished ? ' puzzle-solved' : ''}`, 'aria-live': 'polite' },
-          solver ? message || goal() : message || 'Shuffling the cards…'),
+          session ? message || goal() : message || 'Shuffling the cards…'),
         buttons,
         hand);
     }

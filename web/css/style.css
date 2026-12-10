@@ -1656,3 +1656,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .puzzle-card { grid-template-columns: 1fr; }
   .puzzle-card .btn { justify-self: start; }
 }
+/* hidden cards of the opponent: face down, with the cards they can be */
+.puzzle-back {
+  width: var(--card-w);
+  aspect-ratio: 500 / 726;
+  border-radius: 6px;
+  border: 3px solid var(--back-border);
+  background: repeating-linear-gradient(45deg, var(--back-a) 0 6px, var(--back-b) 6px 12px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.puzzle-candidates { display: grid; gap: 4px; }
+.puzzle-candidate-cards { display: flex; flex-wrap: wrap; gap: 3px; }
+.puzzle-candidate-cards .card-img { width: calc(var(--card-w) * 0.6); opacity: 0.85; }
+.puzzle-streak { color: var(--accent-deep); font-weight: 600; }

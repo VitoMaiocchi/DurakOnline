@@ -295,27 +295,267 @@ export function grade(puzzle, maxPositions = Infinity) {
 }
 
 /////////////////////////
+// hidden cards
+/////////////////////////
+
+export class TooBig extends Error {}
+
+/** What ME can see of a position: everything but which cards the opponent holds (only how many). */
+export function seenKey(game) {
+  const real = stateKey(game);
+  const hands = real.slice(0, real.indexOf('|')).split('/');
+  hands[game.cm.players.indexOf(OPPONENT)] = `#${game.cm.handSize(OPPONENT)}`;
+  return `${hands.join('/')}${real.slice(real.indexOf('|'))}`;
+}
+
+/**
+ * Puzzles where some of the opponent's cards are hidden: you only know they are some of a few
+ * candidate cards. Every possible hand is a "world"; a position is the list of the worlds that
+ * still fit what you have seen (all with the same visible cards). You win if one way of playing
+ * wins in every world: your move is the same in all of them, the opponent's move can differ (a
+ * hidden card that is played is seen, so the worlds split by what they played).
+ *
+ * Like Solver, a position that comes back counts as a draw (not a win). Wins are always
+ * remembered; a position that is not won only once it does not depend on such a repetition.
+ */
+export class HiddenSolver {
+  // budget: the most positions it may solve; more throws TooBig (a puzzle too big for a browser)
+  constructor(budget = Infinity) {
+    this.memo = new Map();
+    this.path = new Map();
+    this.budget = budget;
+  }
+
+  static key(worlds) { return worlds.map(stateKey).sort().join('#'); }
+
+  /** The moves of ME (the same in every world): [{ move, worlds }] */
+  static myOptions(worlds) {
+    return moveOptions(worlds[0], ME).map(({ move, game }) => ({
+      move,
+      worlds: [game, ...worlds.slice(1).map((w) => { const next = w.clone(); next.apply(ME, move); return next; })],
+    }));
+  }
+
+  /** The opponent's moves, grouped by what ME sees: [{ move, before, worlds }] (one of the moves and its world) */
+  static theirOptions(worlds) {
+    const groups = new Map();
+    for (const w of worlds) {
+      for (const { move, game } of moveOptions(w, OPPONENT)) {
+        const seen = seenKey(game);
+        if (!groups.has(seen)) groups.set(seen, { move, before: w, worlds: [] });
+        groups.get(seen).worlds.push(game);
+      }
+    }
+    return [...groups.values()];
+  }
+
+  wins(worlds) { return this.search(worlds).win; }
+
+  search(worlds) {
+    const key = HiddenSolver.key(worlds);
+    const known = this.memo.get(key);
+    if (known !== undefined) return { win: known, loop: Infinity };
+    const onPath = this.path.get(key);
+    if (onPath !== undefined) return { win: false, loop: onPath };
+    if (this.memo.size > this.budget) throw new TooBig();
+
+    const first = worlds[0];
+    const result = first.result(); // who is out of cards is seen: the same in every world
+    let win = false;
+    let loop = Infinity;
+    if (result !== undefined) {
+      win = result === OPPONENT;
+    } else {
+      const id = toMove(first);
+      const depth = this.path.size;
+      this.path.set(key, depth);
+      if (id === ME) {
+        for (const option of HiddenSolver.myOptions(worlds)) {
+          const below = this.search(option.worlds);
+          loop = Math.min(loop, below.loop);
+          if (below.win) { win = true; break; }
+        }
+      } else if (id === OPPONENT) {
+        win = true;
+        for (const option of HiddenSolver.theirOptions(worlds)) {
+          const below = this.search(option.worlds);
+          loop = Math.min(loop, below.loop);
+          if (!below.win) { win = false; break; }
+        }
+      }
+      this.path.delete(key);
+      if (loop >= depth) loop = Infinity;
+    }
+    // a win never rests on a repetition (that would be a draw): it is always remembered
+    if (win || loop === Infinity) this.memo.set(key, win);
+    return { win, loop };
+  }
+}
+
+/**
+ * The worlds of a puzzle with hidden cards: puzzle.hidden = { count, candidates } means that
+ * `count` of the opponent's cards are hidden and are some `count` of the `candidates`; the
+ * opponent's other cards (puzzle.opponent) are known.
+ */
+export function hiddenWorlds(puzzle) {
+  const { count, candidates } = puzzle.hidden;
+  const pick = (from, k) => {
+    if (k === 0) return [[]];
+    if (from.length < k) return [];
+    const [x, ...rest] = from;
+    return [...pick(rest, k - 1).map((c) => [x, ...c]), ...pick(rest, k)];
+  };
+  return pick(candidates, count).map((cards) => startPosition({ ...puzzle, opponent: [...puzzle.opponent, ...cards] }));
+}
+
+/////////////////////////
+// playing a puzzle
+/////////////////////////
+
+/**
+ * A puzzle being played, with open or hidden cards: puzzles.js draws `game` and asks this for the
+ * moves. A position is always a list of worlds (one with open cards). Open puzzles need the
+ * Solver of their start (from puzzle-worker.js); hidden ones solve as they go (HiddenSolver).
+ */
+export class Play {
+  constructor(puzzle, solver = null) {
+    this.puzzle = puzzle;
+    this.solver = solver;
+    this.hiddenSolver = puzzle.hidden ? new HiddenSolver() : null;
+    this.restart();
+  }
+
+  restart() { this.worlds = this.puzzle.hidden ? hiddenWorlds(this.puzzle) : [startPosition(this.puzzle)]; }
+
+  /** One of the worlds: everything ME sees is the same in all of them. */
+  get game() { return this.worlds[0]; }
+
+  get hidden() { return !!this.puzzle.hidden; }
+
+  /** The opponent's cards as ME knows them: { known, hidden: how many unknown, candidates } */
+  view() {
+    const hands = this.worlds.map((w) => w.cm.hand(OPPONENT));
+    const known = hands[0].filter((card) => hands.every((hand) => hand.includes(card)));
+    const all = [...new Set(hands.flat())].filter((card) => !known.includes(card));
+    return { known, hidden: hands[0].length - known.length, candidates: all };
+  }
+
+  wins(worlds) {
+    return this.hiddenSolver ? this.hiddenSolver.wins(worlds) : this.solver.value(worlds[0]) > 0;
+  }
+
+  /** Your moves now: [{ move, worlds }] (worlds: the position after it) */
+  myOptions() {
+    if (toMove(this.game) !== ME) return [];
+    if (this.hiddenSolver) return HiddenSolver.myOptions(this.worlds);
+    return moveOptions(this.game, ME).map(({ move, game }) => ({ move, worlds: [game] }));
+  }
+
+  /** The best move for you (the quickest win), or null */
+  hint() {
+    if (this.hiddenSolver) return this.myOptions().find((o) => this.wins(o.worlds)) ?? null;
+    const best = this.solver.rated(this.game)[0];
+    return best && best.value > 0 ? { move: best.move, worlds: [best.game] } : null;
+  }
+
+  /**
+   * The opponent's answer: { move, before } (before: the world it was played in, to describe it).
+   * With open cards the one that holds out longest; with hidden cards the one that keeps you
+   * guessing most (it fits the most hands), then a pick-up last.
+   */
+  reply() {
+    if (!this.hiddenSolver) {
+      const best = this.solver.rated(this.game)[0];
+      return { move: best.move, before: this.game, worlds: [best.game] };
+    }
+    const options = HiddenSolver.theirOptions(this.worlds);
+    options.sort((a, b) => b.worlds.length - a.worlds.length || (a.move.type === 'pick_up') - (b.move.type === 'pick_up'));
+    return options[0];
+  }
+
+  /** undefined while it goes on, else the Durak (OPPONENT: you solved it) */
+  result() { return this.game.result(); }
+}
+
+/**
+ * How hard a puzzle with hidden cards is (the same fields as grade()), or null if it can not be
+ * won in every world or needs more than `budget` positions.
+ */
+export function gradeHidden(puzzle, budget = Infinity) {
+  try {
+    const solver = new HiddenSolver(budget);
+    const start = hiddenWorlds(puzzle);
+    if (!start.length || toMove(start[0]) !== ME || !solver.wins(start)) return null;
+    const play = new Play(puzzle);
+    play.hiddenSolver = solver;
+
+    let line = 0, critical = 0, only = 0;
+    let winningChoices = 0, choices = 0;
+    while (toMove(play.game)) {
+      if (toMove(play.game) === ME) {
+        const options = play.myOptions();
+        const winning = options.filter((o) => solver.wins(o.worlds));
+        if (!line) { choices = options.length; winningChoices = winning.length; }
+        line++;
+        if (winning.length < options.length) critical++;
+        if (winning.length === 1 && options.length > 1) only++;
+        play.worlds = winning[0].worlds;
+      } else {
+        play.worlds = play.reply().worlds;
+      }
+    }
+
+    // the obvious play: the same move in every world (it only looks at your cards and the table)
+    play.restart();
+    while (toMove(play.game)) {
+      if (toMove(play.game) === ME) {
+        const move = obviousMove(play.game, ME);
+        const option = move && play.myOptions().find((o) => JSON.stringify(o.move) === JSON.stringify(move));
+        play.worlds = option ? option.worlds : play.hint().worlds;
+      } else {
+        play.worlds = play.reply().worlds;
+      }
+    }
+    const obviousWins = play.result() === OPPONENT;
+    return { line, critical, only, obviousWins, positions: solver.memo.size, choices, winningChoices, worlds: start.length };
+  } catch (error) {
+    if (error instanceof TooBig) return null;
+    throw error;
+  }
+}
+
+/////////////////////////
 // making puzzles
 /////////////////////////
 
-// what a puzzle of each level looks like (hand sizes), what it has to ask of you, and how many
-// positions it may have at most (the browser solves even the biggest in about a second)
+// what a puzzle of each level looks like (hand sizes), what it has to ask of you, how many
+// positions it may have at most (the browser solves even the biggest in about a second), and how
+// often some of the opponent's cards are hidden: how many (hide) among how many extra cards (decoys)
 export const LEVELS = [
   null,
-  { name: 'Easy', me: [2, 3], opponent: [2, 3], max: 80_000, ok: (g) => g.critical >= 1 },
-  { name: 'Medium', me: [3, 4], opponent: [3, 4], max: 80_000, ok: (g) => g.critical >= 1 && (!g.obviousWins || g.only >= 1) },
-  { name: 'Hard', me: [4, 4], opponent: [3, 5], max: 80_000, ok: (g) => g.critical >= 2 && !g.obviousWins },
-  { name: 'Expert', me: [4, 5], opponent: [4, 5], max: 120_000, ok: (g) => g.critical >= 3 && g.only >= 1 && !g.obviousWins },
-  { name: 'Master', me: [5, 5], opponent: [4, 5], max: 120_000, ok: (g) => g.critical >= 3 && g.only >= 2 && !g.obviousWins && g.winningChoices <= 2 },
+  { name: 'Easy', me: [2, 3], opponent: [2, 3], max: 80_000, hidden: 0,
+    ok: (g) => g.critical >= 1 },
+  { name: 'Medium', me: [3, 4], opponent: [3, 4], max: 80_000, hidden: 0.3, hide: [1, 1], decoys: [1, 2],
+    ok: (g) => g.critical >= 2 && !g.obviousWins },
+  { name: 'Hard', me: [4, 4], opponent: [3, 5], max: 80_000, hidden: 0.5, hide: [1, 2], decoys: [1, 2],
+    ok: (g) => g.critical >= 2 && g.only >= 1 && !g.obviousWins },
+  { name: 'Expert', me: [4, 5], opponent: [4, 5], max: 120_000, hidden: 0.5, hide: [1, 3], decoys: [2, 3],
+    ok: (g) => g.critical >= 3 && g.only >= 2 && !g.obviousWins },
+  { name: 'Master', me: [5, 5], opponent: [4, 5], max: 120_000, hidden: 0.6, hide: [2, 4], decoys: [2, 3],
+    ok: (g) => g.critical >= 4 && g.only >= 3 && !g.obviousWins && g.winningChoices <= 2 },
 ];
+
+// the most positions of a puzzle with hidden cards: the browser solves those while you play
+export const HIDDEN_BUDGET = 15_000;
 
 const between = (random, [low, high]) => low + Math.floor(random() * (high - low + 1));
 
 /**
  * A random position of a level, or null if this one is not a good puzzle (try again).
+ * hidden: whether some of the opponent's cards are hidden (default: by chance, LEVELS[level].hidden).
  * The cards come from 6 to ace, so that ranks meet often (throwing in, reflecting).
  */
-export function randomPuzzle(level, random) {
+export function randomPuzzle(level, random, hidden = undefined) {
   const spec = LEVELS[level];
   const deck = [];
   for (let suit = 0; suit < 4; suit++) for (let rank = 4; rank < 13; rank++) deck.push(suit * 13 + rank);
@@ -326,8 +566,22 @@ export function randomPuzzle(level, random) {
   const me = deck.splice(0, between(random, spec.me));
   const opponent = deck.splice(0, between(random, spec.opponent));
   const trump = Math.floor(random() * 4);
-  const puzzle = { trump, me, opponent, attacker: ME };
 
+  const hide = random() < spec.hidden;
+  if (hidden ?? hide) {
+    // some of their cards are hidden among a few others: you lost track of them
+    const count = Math.min(between(random, spec.hide), opponent.length - 1);
+    const candidates = [...opponent.slice(0, count), ...deck.splice(0, between(random, spec.decoys))].sort((a, b) => a - b);
+    const known = opponent.slice(count);
+    const puzzle = { trump, me, opponent: known, attacker: ME, hidden: { count, candidates } };
+    // a third: you defend, the opponent opens with one of the cards you know
+    if (random() < 0.35) Object.assign(puzzle, { attacker: OPPONENT, lead: [known[Math.floor(random() * known.length)]] });
+    const g = gradeHidden(puzzle, HIDDEN_BUDGET);
+    if (!g || !spec.ok(g)) return null;
+    return { ...puzzle, grade: g };
+  }
+
+  const puzzle = { trump, me, opponent, attacker: ME };
   // a third of the puzzles: you defend, against the opponent's best first attack
   if (random() < 0.35) {
     const start = startPosition({ ...puzzle, attacker: OPPONENT });

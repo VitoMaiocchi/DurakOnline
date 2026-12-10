@@ -1,9 +1,12 @@
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <cassert>
 #include <random>
 #include <iostream>
 #include "../include/server.hpp"
 #include "../include/card_manager.hpp"
+#include <Networking/secure_random.hpp>
 
 
 CardManager::CardManager(std::set<ClientID> players) : players(players){
@@ -39,9 +42,13 @@ bool CardManager::hasCardsInHand(ClientID playerID, const std::unordered_set<Car
 void CardManager::shuffleCards(){
     // Check if deck has been initialized properly
     assert(deck_.size() == 52 && "Deck must contain exactly 52 cards before shuffling");
-    // Define pseudo random number generator
-    std::random_device rd;
-    std::mt19937 g(rd());
+    // The generator gets 256 random bits from the operating system. Seeded with a single 32-bit number (as before),
+    // there were only about 4 billion possible decks: a player could try them all against their own 6 cards and the
+    // trump card, and so learn everyone's hand and the draw pile. 256 bits leave nothing to try (52! is ~2^226).
+    std::array<std::uint32_t, 8> seed_words;
+    SecureRandom::bytes(reinterpret_cast<unsigned char*>(seed_words.data()), sizeof(seed_words));
+    std::seed_seq seed(seed_words.begin(), seed_words.end());
+    std::mt19937 g(seed);
     // shuffle the deck
     std::shuffle(deck_.begin(), deck_.end(), g);
 

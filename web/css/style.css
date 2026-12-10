@@ -511,6 +511,31 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   opacity: 0.85;
 }
 .rules-link:hover, .rules-link:focus-visible { opacity: 1; }
+/* "Rules" and "Learn to play" side by side, the same look */
+.rules-links { display: flex; justify-content: center; gap: 6px 18px; flex-wrap: wrap; margin: 2px auto 10px; }
+.rules-links .rules-link { display: inline-block; margin: 0; }
+
+/* ---------- Learn to play: the coach (web/js/coach.js) ---------- */
+.coach {
+  justify-self: center; width: min(100%, 640px); padding: 8px 12px; border-radius: 12px;
+  background: #fffbe6; color: #2b2410; border: 2px solid #e0b100; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+.coach-wait { background: #f2f4f7; border-color: #9aa5b1; color: #1d2833; }
+.coach-done { background: #e9f7ee; border-color: #2e8b57; color: #123b22; }
+.coach-off { padding: 0; background: none; border: 0; box-shadow: none; text-align: center; }
+.coach-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.coach-title { font-size: 1.02rem; }
+.coach-hide { flex: none; color: inherit; }
+.coach-line { margin: 4px 0 0; font-size: 0.92rem; line-height: 1.35; }
+/* the suggested card, spot or button: a pulsing golden ring */
+.coach-glow { outline: 3px solid #ffc400; outline-offset: 2px; border-radius: 10px; box-shadow: 0 0 0 6px rgba(255, 196, 0, 0.35); }
+.hand-card.coach-glow { transform: translateY(-10px); }
+@media (prefers-reduced-motion: no-preference) {
+  .coach-glow { animation: coach-pulse 1.1s ease-in-out infinite; }
+}
+@keyframes coach-pulse { 50% { box-shadow: 0 0 0 10px rgba(255, 196, 0, 0.12); } }
+.tutorial-steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.4; }
+.tutorial-intro .btn-large { justify-self: center; }
 .rules-body h3 { margin: 4px 0 4px; font-size: 1.05rem; }
 .rules-body ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .rules-body p { line-height: 1.4; }
@@ -722,6 +747,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 
 .gameover-panel { text-align: center; }
 .gameover-img { width: min(220px, 60vw); margin: 0 auto; }
+/* fun facts of the game that just ended (app.js funFacts): the end screen, and the watchers' "Last game" card */
+.fun-facts { list-style: none; margin: 4px auto 0; padding: 0; display: grid; gap: 6px; max-width: 460px; text-align: left; }
+.fun-fact { padding: 7px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); font-size: 0.95rem; line-height: 1.3; }
+.fun-fact::before { content: '★ '; color: var(--accent); }
+.fun-fact-new { animation: fun-fact-in 0.6s ease-out; }
+@keyframes fun-fact-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .fun-fact-new { animation: none; } }
+.last-game { display: grid; gap: 6px; }
+.last-game-title { margin: 0; font-size: 1rem; }
+.last-game .fun-facts { margin: 0; max-width: none; }
 
 /* ---------- banner + toasts ---------- */
 
@@ -743,6 +778,19 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45), 0 10px 30px rgba(0, 0, 0, 0.4);
 }
 .offline-alert[hidden] { display: none; }
+/* a vote to end the game without a result: on top of the table, but it does not block it */
+.stop-vote {
+  position: fixed; z-index: 44; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%);
+  width: min(94vw, 400px); padding: 12px 16px; text-align: center;
+  background: #fff; color: #111; border: 2.5px solid #2e6b3f; border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.stop-vote[hidden] { display: none; }
+.stop-vote p { margin: 6px 0 0; }
+.stop-vote .muted { color: #4d5660; }
+.stop-vote-title { display: block; font-size: 1.05rem; }
+.stop-vote-count { font-weight: 700; white-space: nowrap; }
+.stop-vote-buttons { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
 .offline-alert p { margin: 8px 0 0; }
 .offline-alert-title { display: block; font-size: 1.3rem; color: #c62828; }
 .offline-alert-count { font-weight: 700; font-size: 1.05rem; }
@@ -942,6 +990,14 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .chat-line-head time { color: #66717c; font-weight: 400; }
 .chat-line-text { display: block; line-height: 1.3; }
 .chat-panel-form { flex: none; max-width: none; }
+/* quiet messages (only for watchers and players who are out): dashed, so nobody takes them for the table talk */
+.chat-quiet-toggle { flex: none; }
+.chat-quiet-toggle[hidden] { display: none; }
+.chat-quiet-toggle.is-on { background: #3b2f63; border-color: #3b2f63; color: #fff; }
+.chat-input-quiet { border-style: dashed; border-color: #6a55b8; }
+.chat-line-quiet { border-style: dashed; border-color: #6a55b8; background: #f3f0fb; }
+.chat-line-mine.chat-line-quiet { background: #e9e3fa; }
+.chat-quiet-tag { color: #4b3c8c; font-weight: 600; }
 .bubble-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
 /* decoration a folder design adds to a screen (theme.json "decor", web/js/screen-marks.js): never takes clicks */
 .theme-decor { position: fixed; z-index: 0; pointer-events: none; }
@@ -963,6 +1019,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .bubble-below::before { bottom: auto; top: -12px; border-width: 0 11px 11px; border-bottom-color: #16202a; }
 .bubble-below::after { bottom: auto; top: -7px; border-width: 0 8px 8px; border-bottom-color: #fff; }
 .bubble-name { display: none; }
+.bubble-quiet { border-style: dashed; border-color: #4b3c8c; background: #f3f0fb; font-style: italic; }
+.bubble-quiet::after { border-top-color: #f3f0fb; }
+.bubble-quiet.bubble-below::after { border-bottom-color: #f3f0fb; }
 .bubble-new { animation: bubble-pop 0.18s ease-out; }
 @keyframes bubble-pop { from { opacity: 0; transform: translateY(6px) scale(0.9); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bubble-new { animation: none; } }
@@ -994,7 +1053,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
    colours (a validated palette) and the grade colours always read the same.
    Narrow screens: a row of its own under the move text (meter, graph, coach); the accuracy, the move
    list and the counts open as a sheet. Wide screens: a column next to the table with everything. */
-.replay.with-analysis { grid-template-rows: auto auto auto auto 1fr auto auto auto; }
+.game.with-analysis { grid-template-rows: auto auto auto auto 1fr auto auto auto; }
 .replay-top-buttons { display: flex; gap: 6px; }
 .analysis {
   --analysis-ink: #191919; --analysis-muted: #666666; --analysis-line: #e6e6e6;
@@ -1035,7 +1094,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .analysis-swatch { width: 14px; height: 3px; border-radius: 2px; background: var(--player); }
 
 /* grades: a round icon with the classic annotation sign, always next to the name of the grade */
-.replay {
+.replay, .analysis {
   --grade-brilliant: #0f9e9a; --grade-great: #1f84c6; --grade-best: #2b9348; --grade-good: #5d8f3c; --grade-inaccuracy: #efb100;
   --grade-mistake: #e06a1b; --grade-blunder: #d1342b; --grade-forced: #8a929b;
 }
@@ -1129,12 +1188,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 
 /* wide screens: the review is a column next to the table, as high as the game */
 @media (min-width: 1100px) {
-  .replay.with-analysis {
+  .game.with-analysis {
     max-width: 1480px; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 18px;
     grid-template-rows: auto auto auto 1fr auto auto auto;
   }
-  .replay.with-analysis > * { grid-column: 1; }
-  .replay.with-analysis > .analysis {
+  .game.with-analysis > * { grid-column: 1; }
+  .game.with-analysis > .analysis {
     grid-column: 2; grid-row: 1 / -1; contain: size; min-height: 560px; overflow: hidden; padding: 12px 14px; gap: 8px;
   }
   .review-top:not(.review-top-busy) { display: flex; }
@@ -1158,6 +1217,123 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .recent-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .recent-game { display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 8px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); }
+/* ---- around the table (Settings → Seats; app.js roundTable): the seats on an oval around the table ---- */
+.round-spot { position: absolute; transform: translate(-50%, -50%); z-index: 3; }
+.round-spot .seat { width: 104px; padding: 5px 4px; gap: 2px; }
+.round-spot .seat-avatar .avatar { width: 42px; height: 42px; }
+.round-spot .seat-info { font-size: 0.75rem; line-height: 1.15; }
+.round-spot .seat-me { background: rgba(255, 255, 255, 0.18); }
+.round-table { position: relative; --seat-half-w: 56px; --seat-half-h: 54px; padding: 116px 124px; min-height: 0; }
+.round-table > .table { height: 100%; }
+.seat-spacer { height: 0; margin: -5px 0; }
+/* me at the round table: a bright pill with my picture (and role icon) and my name */
+.seat-mine {
+  display: flex; align-items: center; gap: 8px; padding: 4px 14px 4px 4px; border-radius: 999px; white-space: nowrap;
+  background: var(--surface); color: var(--text); font-weight: 700;
+  border: 3px solid var(--highlight); box-shadow: 0 0 0 4px color-mix(in srgb, var(--highlight) 35%, transparent), 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.seat-mine .avatar { width: 38px; height: 38px; border-radius: 50%; display: block; }
+.seat-mine { position: relative; padding-right: 26px; }
+/* my role: a big badge on the pill's lower right corner, overlapping its rim (like the icons on the other seats) */
+.seat-mine-role {
+  position: absolute; right: -18px; bottom: -14px; width: 42px; height: 42px; padding: 5px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+/* attacking or defending (me and the others around the table): a thicker, glowing rim in the role's colour
+   (box-shadow, not border: the seats keep their size) */
+.round-spot .seat-attack, .seat-mine-attack {
+  border-color: var(--attack);
+  box-shadow: 0 0 0 2px var(--attack), 0 0 14px 3px color-mix(in srgb, var(--attack) 75%, transparent);
+}
+.round-spot .seat-defend, .seat-mine-defend {
+  border-color: var(--defend);
+  box-shadow: 0 0 0 2px var(--defend), 0 0 14px 3px color-mix(in srgb, var(--defend) 75%, transparent);
+}
+.seat-mine-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+
+/* watching or out of cards: a player's hand right below their seat, the cards overlapping */
+.seat-hand {
+  position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+  display: flex; padding: 2px; border-radius: 6px; background: rgba(0, 0, 0, 0.25); z-index: 4;
+}
+.seat-hand .card-img { width: 46px; height: auto; border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
+.seat-hand .card-img + .card-img { margin-left: -24px; }
+/* ---- around the table: the game always fits the screen, no scrolling (.fit, app.js buildGame) ----
+   Not on phones held upright: those fit already (see small screens).
+   The card size comes from the height that is left: --fit-fixed is everything that is not a card
+   (top bar, notes, my bar, paddings, the seats above and below the table); the table and the hand are
+   each about 1.45 cards high. */
+@media (min-width: 721px) {
+.screen.game.fit {
+  height: 100dvh; min-height: 0; overflow: hidden; gap: 8px;
+  padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom));
+  /* a column in which only the table stretches (grid rows would depend on which parts are shown) */
+  display: flex; flex-direction: column;
+  --fit-extra: 0px;
+  /* the cards in my hand are a fifth bigger than those on the table */
+  --fit-card: clamp(34px, min(calc(var(--avail-w) * 0.09), calc((100dvh - var(--fit-fixed) - var(--fit-extra)) / 3.2)), 96px);
+  --card-w: var(--fit-card);
+}
+.screen.game.fit.tutorial { --fit-extra: 84px; }
+.fit > * { flex: none; }
+.fit > .round-table { flex: 1 1 0; min-height: 0; }
+.fit > .coach { align-self: center; }
+.fit .round-table > .table { height: 100%; min-height: 0; }
+/* the cards on the table fill the table: as big as its height allows (a slot is 1.45 cards + 24 px, the table
+   has 16 px padding), and 8 cards wide fit next to each other (deck + 6 slots and the gaps) */
+.fit .round-table { container-type: size; }
+.fit .round-table > .table { --card-w: max(var(--fit-card), clamp(34px, min(calc((100cqh - 32px - 24px) / 1.45), calc((100cqw - 230px) / 8)), 110px)); }
+.fit .hand { --card-w: calc(var(--fit-card) * 1.2); padding-top: 14px; min-height: calc(var(--card-w) * 1.45 + 18px); }
+/* smaller seats than in a scrolling page */
+.screen.game.fit { --fit-fixed: 470px; }
+.fit .round-table { --seat-half-w: 50px; --seat-half-h: 42px; padding: 86px 112px; }
+.fit .round-spot .seat { width: 96px; padding: 3px 2px; gap: 0; }
+.fit .round-spot .seat-avatar .avatar { width: 34px; height: 34px; }
+/* out of cards or watching (.hands-around): the hands under the seats need room. My empty hand row goes,
+   the seats in the lower half move up by one hand, and the table leaves a hand's height above and below */
+.fit.hands-around > .hand { display: none; }
+.fit.hands-around .round-table {
+  --hand-lift: calc(46px * 1.45 + 9px);
+  padding-top: calc(86px + var(--hand-lift)); padding-bottom: calc(86px + var(--hand-lift));
+}
+}
+/* around the table on wide screens, with the live analysis open (app.js livePanel): the table keeps fitting the
+   screen (.fit is a column, not the replay's grid), the analysis is a column on the right, and the cards size
+   themselves from the width that is left (like with the chat open) */
+@media (min-width: 1100px) {
+  .screen.game.fit.with-analysis { max-width: none; padding-right: 404px; --avail-w: calc(100vw - 404px); }
+  .screen.game.fit.with-analysis > .analysis {
+    position: absolute; top: max(8px, env(safe-area-inset-top)); bottom: max(8px, env(safe-area-inset-bottom)); right: 12px;
+    width: 380px; min-height: 0; overflow-y: auto;
+  }
+}
+/* very short screens (a phone on its side): only what is needed to play */
+@media (min-width: 721px) and (max-height: 520px) {
+  .fit .turn-hint, .fit .hint, .fit .seat-info .seat-role { display: none; }
+  .screen.game.fit { --fit-fixed: 400px; }
+  /* Learn to play: only the title of the hint (it names the move), the explanation needs more room */
+  .fit .coach-line { display: none; }
+  .fit .coach { padding: 3px 10px; }
+  .screen.game.fit.tutorial { --fit-extra: 34px; }
+  .fit .round-spot .seat-avatar .avatar { width: 26px; height: 26px; }
+  .fit .round-table { padding: 64px 112px; --seat-half-h: 32px; }
+  /* the seats lie down: avatar left, name and cards right, half as high */
+  .fit .round-spot .seat { grid-template-columns: auto auto; grid-template-rows: auto auto; align-items: center; column-gap: 4px; min-width: 0; width: auto; }
+  .fit .round-spot .seat-avatar { grid-row: span 2; }
+  .fit .round-spot .seat-name, .fit .round-spot .seat-info { justify-self: start; }
+  /* out of cards or watching: no room for a hand under every seat, so it goes beside the seat, towards the
+     table (the seats in the middle keep it below) */
+  .fit.hands-around .round-table { --hand-lift: 0px; padding: 64px 196px; }
+  .fit.hands-around .spot-left .seat-hand, .fit.hands-around .spot-middle .seat-hand { top: 50%; left: calc(100% + 3px); transform: translateY(-50%); }
+  .fit.hands-around .spot-right .seat-hand { top: 50%; left: auto; right: calc(100% + 3px); transform: translateY(-50%); }
+  .fit .seat-hand .card-img { width: 32px; }
+  .fit .seat-hand .card-img + .card-img { margin-left: -17px; }
+}
+
+/* Settings → Seats */
+.seat-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.seat-option { display: grid; gap: 2px; text-align: left; }
+
 .recent-text { display: grid; gap: 2px; min-width: 0; }
 .recent-text .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -1177,6 +1353,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .topbar > .muted { display: none; } /* the room code, it is in the lobby */
   .game .status-text { order: 0; flex: 1 1 auto; font-size: 0.9rem; line-height: 1.2; text-align: left; }
   .game .topbar .btn { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; }
+  .game .stop-game-label { display: none; } /* just 🤝 next to Leave (the button has an aria-label) */
+  /* Learn to play: one row more for the coach, the cards a bit smaller so that everything still fits */
+  .screen.game.tutorial {
+    --card-w: clamp(30px, min(16vw, calc((100dvh - 500px) / 5.9)), 66px);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto;
+  }
+  .coach { padding: 6px 10px; }
+  .coach-line { font-size: 0.82rem; margin-top: 2px; }
+  .coach-line + .coach-line ~ .coach-line { display: none; } /* phones: the first two lines */
+  .stop-vote { top: calc(54px + env(safe-area-inset-top)); } /* below the top bar: Leave stays reachable */
 
   /* all seats in one line without scrolling: small avatars, the card count, the role by border and icon */
   .game .opponents { overflow: visible; gap: 1px; padding: 8px 6px 0 0; align-items: stretch; } /* right: room for the last role icon */
@@ -1197,6 +1383,17 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
     border: 1.5px solid currentColor; border-radius: 2px;
   }
   .game .seat .tag { font-size: 0.6rem; padding: 0 4px; }
+  /* around the table: small seats */
+  .round-spot .seat { width: 58px; padding: 2px 1px; border-width: 1.5px; }
+  .round-spot .seat-avatar .avatar { width: 24px; height: 24px; }
+  .seat-mine { gap: 5px; padding: 2px 9px 2px 2px; border-width: 2px; font-size: 0.8rem; }
+  .seat-mine .avatar { width: 26px; height: 26px; }
+  .seat-mine { padding-right: 16px; }
+  .seat-mine-role { width: 28px; height: 28px; padding: 3px; right: -12px; bottom: -10px; }
+  .seat-mine-name { max-width: 90px; }
+  .round-table { --seat-half-w: 30px; --seat-half-h: 27px; padding: 56px 62px; }
+  .seat-hand .card-img { width: 30px; }
+  .seat-hand .card-img + .card-img { margin-left: -16px; }
   .game .seat-done { top: -8px; right: -4px; width: 17px; height: 17px; padding: 0; display: grid; place-items: center; font-size: 0.65rem; }
   .game .seat-done-word { display: none; }
   .game .turn-arrow { font-size: 0.75rem; flex: none; width: 6px; text-align: center; }
@@ -1223,6 +1420,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .me .btn { min-height: 34px; padding: 4px 12px; }
   .game .chat { flex: 1 1 100%; max-width: none; order: 3; }
   .game .chat-input { padding: 5px 8px; }
+  .game .chat-quiet-label { display: none; } /* just 📢 / 🤫: the row is narrow (the state is also in the colour and the placeholder) */
   .chat-panel {
     top: auto; left: 0; width: auto; height: min(62dvh, 520px);
     border-left: 0; border-top: 1.5px solid var(--line); border-radius: 16px 16px 0 0;
@@ -1232,12 +1430,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .hint { display: none; }
   /* with the analysis: one row more, and smaller cards so that everything still fits */
   /* on short screens the review and the table do not both fit: the screen scrolls, the table keeps its size */
-  .replay.with-analysis {
+  .game.with-analysis {
     grid-template-rows: auto auto auto auto minmax(min-content, 1fr) auto auto;
     --card-w: clamp(34px, min(15vw, calc((100dvh - 560px) / 5.9)), 64px);
     overflow-y: auto;
   }
-  .replay.with-analysis .table { min-height: min-content; }
+  .game.with-analysis .table { min-height: min-content; }
   .analysis { padding: 4px 8px; gap: 3px; }
   .analysis-plot { height: 56px; }
   .review-meter { height: 6px; }
@@ -1340,4 +1538,121 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 /* very narrow phones with 8 players: smaller avatars, so that all seats fit */
 @media (max-width: 340px) {
   .game .seat-avatar .avatar { width: 22px; height: 22px; }
+}
+
+/* ---------- what happened this round: stays on the seat as long as it counts (app.js seatNotice) ---------- */
+.seat-takes { background: var(--toast-bg); color: var(--toast-text); font-weight: 700; z-index: 1; }
+.seat-mine .seat-takes { bottom: -11px; }
+.seat-mine .seat-done { top: -10px; right: 18px; }
+.seat-taking { outline: 3px dashed var(--toast-bg); outline-offset: 3px; }
+.seat-is-done { opacity: 0.85; }
+.table-note-take {
+  padding: 2px 10px; border-radius: 999px; max-width: 12em;
+  background: var(--toast-bg); color: var(--toast-text);
+}
+/* the defender takes these: the cards lean towards being picked up */
+.slots-taking .slot .card-img { filter: saturate(0.8); }
+.slots-taking .slot:not(.slot-empty) { border-color: var(--slot-line); border-style: dashed; }
+
+/* ---------- card motion (web/js/motion.js) ---------- */
+/* copies of the cards fly in a fixed layer outside #app, which render() never rebuilds */
+.motion-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.motion-card { position: fixed; transform-style: preserve-3d; will-change: transform, opacity; }
+.motion-card > * { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+.motion-card .card-back.motion-back { left: 0; top: 0; transform: none; font-size: 0; }
+.motion-flip > * { backface-visibility: hidden; }
+.motion-flip > .motion-face { transform: rotateY(180deg); }
+/* the real card waits until its copy has landed */
+.motion-pending { visibility: hidden; }
+/* "Done", "Picks up", "Reflects" on a seat for a moment */
+.motion-callout {
+  position: fixed; padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+  font-weight: 800; font-size: 0.95rem; letter-spacing: 0.01em;
+  background: var(--toast-bg); color: var(--toast-text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.callout-take { font-size: 1.05rem; border: 2px solid var(--toast-text); }
+.callout-pass { border: 2px dashed var(--toast-text); }
+@media (max-width: 720px) {
+  .motion-callout { font-size: 0.8rem; padding: 3px 9px; }
+  .table-note-take { font-size: 0.75rem; }
+}
+
+/* Rankings: players or bots (app.js rankingsPage) */
+.rankings-page { display: grid; gap: 12px; }
+
+/* Puzzles tab (web/js/puzzles.js) */
+.puzzle-note { margin: 0; }
+.puzzle-progress, .puzzle-card, .puzzle-road {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.puzzle-card { grid-template-columns: 1fr auto; align-items: center; }
+.puzzle-training { grid-template-columns: 1fr; }
+.puzzle-training .btn { justify-self: start; }
+.puzzle-stage { display: flex; align-items: center; gap: 12px; }
+.puzzle-stage-number, .road-dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.puzzle-stage-number { width: 40px; height: 40px; font-size: 1.2rem; }
+.puzzle-bar { height: 10px; border-radius: 5px; background: var(--accent-tint); overflow: hidden; }
+.puzzle-bar span { display: block; height: 100%; background: var(--accent); }
+.puzzle-road h3 { margin: 0; font-size: 1.1rem; }
+.road { list-style: none; margin: 0; padding: 0; display: grid; }
+.road-stage { position: relative; display: grid; grid-template-columns: 28px 1fr; gap: 4px 10px; align-items: center; padding: 6px 0; }
+/* the path between the stages */
+.road-stage:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 30px;
+  bottom: -8px;
+  border-left: 2px dashed var(--line);
+}
+.road-dot { width: 28px; height: 28px; font-size: 0.85rem; position: relative; z-index: 1; }
+.road-ahead .road-dot { background: var(--accent-tint); color: var(--accent-deep); }
+.road-ahead .road-text { opacity: 0.7; }
+.road-mine .road-dot { box-shadow: 0 0 0 4px var(--accent-tint); }
+.road-people { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+.road-people:empty { display: none; }
+.road-person {
+  font-size: 0.8rem;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.road-me { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+.puzzle-friends { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; }
+.puzzle-friends li { display: flex; justify-content: space-between; gap: 8px; }
+.puzzle-friends li.mine { font-weight: 700; }
+
+.puzzle-board-box { display: grid; gap: 8px; --card-w: clamp(40px, 10vw, 64px); }
+.puzzle-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.puzzle-side { margin: 0; }
+.puzzle-hand { display: flex; flex-wrap: wrap; gap: 4px; min-height: calc(var(--card-w) * 1.45); }
+.puzzle-table { padding: 10px; gap: 10px; }
+.puzzle-table .deck .card-img { width: calc(var(--card-w) * 0.8); }
+.puzzle-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.puzzle-message { margin: 0; min-height: 1.4em; font-weight: 600; }
+.puzzle-solved { color: var(--accent-deep); font-size: 1.1rem; }
+.puzzle-hand-mine { --avail-w: min(100vw, 600px); }
+.puzzle-hand-mine .hand-card:disabled { cursor: default; }
+.puzzle-hand-mine .hand-card:disabled:hover { transform: none; }
+@media (max-width: 520px) {
+  .puzzle-card { grid-template-columns: 1fr; }
+  .puzzle-card .btn { justify-self: start; }
 }

@@ -1,5 +1,9 @@
 #include "ws_util.hpp"
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <algorithm>
+
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -110,5 +114,50 @@ namespace WsUtil {
         if(b == std::string::npos) return "";
         size_t e = s.find_last_not_of(" \t\r\n");
         return s.substr(b, e - b + 1);
+    }
+
+    std::string etagOf(const std::string& body) {
+        static const char* digits = "0123456789abcdef";
+        const auto hash = sha1(body);
+        std::string tag = "\"";
+        for(size_t i = 0; i < 8; ++i) { // 64 bits: plenty to tell two versions of one file apart
+            tag.push_back(digits[hash[i] >> 4]);
+            tag.push_back(digits[hash[i] & 0x0f]);
+        }
+        return tag + "\"";
+    }
+
+    bool etagMatches(const std::string& if_none_match, const std::string& etag) {
+        if(etag.size() < 3) return false;
+        const std::string mine = etag.substr(1, etag.size() - 2); // without the quotes
+        size_t start = 0;
+        while(start <= if_none_match.size()) {
+            size_t comma = if_none_match.find(',', start);
+            if(comma == std::string::npos) comma = if_none_match.size();
+            std::string tag = trim(if_none_match.substr(start, comma - start));
+            start = comma + 1;
+            if(tag == "*") return true;
+            if(tag.rfind("W/", 0) == 0) tag = tag.substr(2);
+            if(tag.size() < 2 || tag.front() != '"' || tag.back() != '"') continue;
+            tag = tag.substr(1, tag.size() - 2);
+            // "abc" or a proxy's "abc-gzip"; the suffix is only letters
+            if(tag == mine) return true;
+            if(tag.size() > mine.size() + 1 && tag.compare(0, mine.size(), mine) == 0 && tag[mine.size()] == '-' &&
+               tag.find_first_not_of("abcdefghijklmnopqrstuvwxyz", mine.size() + 1) == std::string::npos) return true;
+        }
+        return false;
+    }
+
+    std::string addressKey(const std::string& ip) {
+        in6_addr v6{};
+        if(inet_pton(AF_INET6, ip.c_str(), &v6) != 1) return ip; // IPv4 (or not an address): counted as it is
+        char buffer[INET6_ADDRSTRLEN] = {0};
+        if(IN6_IS_ADDR_V4MAPPED(&v6)) {
+            inet_ntop(AF_INET, &v6.s6_addr[12], buffer, sizeof(buffer));
+            return buffer;
+        }
+        std::fill(v6.s6_addr + 8, v6.s6_addr + 16, 0); // keep the network, drop the machine's own 64 bits
+        inet_ntop(AF_INET6, &v6, buffer, sizeof(buffer));
+        return std::string(buffer) + "/64";
     }
 }

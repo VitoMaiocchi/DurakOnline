@@ -35,10 +35,14 @@ const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not 
 const SCENES = {
   login: { screen: 'login', must: { '#name': 1 } },
   lobby: { screen: 'lobby', must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
-  game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.opponents': 1 } },
-  game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.opponents': 1 } },
-  durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1 } },
-  gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1 } },
+  // a watcher back in the lobby after the game: the "Last game" card with its fun facts
+  lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1 } },
+  game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
+  game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
+  // watching a running game, with its live analysis open (only a few moves: the smoke tests stay fast)
+  game_watch: { screen: 'game', click: ['.live-analysis-button'], must: { '.slot': 6, '.round-table .round-spot': 4, '.analysis .analysis-plot': 1, '.analysis .review-meter': 1 } },
+  durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
+  gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
   // Settings, opened during a game (changing the design there redraws the table)
   settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1 } },
   // a recorded game (tools/test/fixtures/replay.json), as opened from a link or the History tab
@@ -48,7 +52,11 @@ const SCENES = {
   rankings: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings'], must: { '.rank-row': 2 }, none: TAB_ERROR },
   friends: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-friends'], must: { '.friend-add': 1, '.friend-text': 1 }, none: TAB_ERROR },
   profile: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-profile'], must: { '.profile-summary': 1, '.chart-plot': 1 }, none: TAB_ERROR },
-  bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-bots'], must: { '.arena-table': 1 }, none: TAB_ERROR },
+  // the bot arena: the second part of Rankings
+  bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings', '.rankings-parts .chip:nth-child(2)'], must: { '.arena-table': 1 }, none: TAB_ERROR },
+  // Puzzles: the road with you and your friend, then a puzzle (solved by its worker before you can play)
+  puzzles: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles'], must: { '.puzzle-progress': 1, '.road-stage': 3, '.road-person': 2 }, none: { ...TAB_ERROR, '.puzzle-note': 1 } },
+  puzzle_board: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-card .btn'], must: { '.puzzle-slots .slot': 6, '.puzzle-hand-mine .hand-card:not([disabled])': 1, '.puzzle-actions .btn': 1 }, none: TAB_ERROR },
 };
 const SIZES = [{ name: 'laptop', width: 1280, height: 900 }, { name: 'phone', width: 390, height: 844 }];
 const WAIT_MS = 10000; // for the must-haves to appear

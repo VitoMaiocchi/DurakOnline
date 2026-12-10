@@ -44,11 +44,12 @@ without this gate a single crafted message could crash the whole server.
 */
 class Room {
 public:
-    Room(std::string code, bool ranked, bool open = false);
+    Room(std::string code, bool ranked, bool open = false, bool tutorial = false);
 
     const std::string& code() const { return code_; }
     bool ranked() const { return ranked_; }
     bool open() const { return open_; } // listed on everybody's home screen, anyone can join
+    bool tutorial() const { return tutorial_; } // "Learn to play" (see below)
     std::vector<std::string> playerNames() const; // in seating order
     bool hasAccount(const std::string& user_id) const;
     ClientID clientOfAccount(const std::string& user_id) const; // 0 if the account is not in the room
@@ -85,13 +86,20 @@ public:
 
     void handleAction(ClientID client, const ClientActionEvent& event);
     void edit(ClientID client, const ClientRoomEditEvent& event); // add / remove a bot, casual / ranked (lobby only)
-    void chat(ClientID client, const std::string& text); // text is already checked (msg_handler.cpp)
+    // text is already checked (msg_handler.cpp). quiet: only for the people who are not playing (any more)
+    void chat(ClientID client, const std::string& text, bool quiet = false);
     void handlePlayCard(ClientID client, std::unique_ptr<Message> message);
 
 private:
     std::string code_;
     bool ranked_;
     bool open_;
+    // "Learn to play": the first player gets TUTORIAL_BOTS bots and the game starts right away. The bots
+    // wait TUTORIAL_BOT_SECONDS between their moves, so a new player can follow (and read the hints that
+    // their app shows). Otherwise a normal casual room: Play again, Leave, adding a friend all work.
+    bool tutorial_ = false;
+    int bot_pause_ = 0; // ticks until the bots of a tutorial move again
+    void startTutorial(ClientID learner);
     std::map<ClientID, Player> players_;
     std::set<ClientID> ready_;
     std::set<ClientID> offline_;
@@ -105,12 +113,30 @@ private:
     void setShowCards(ClientID client, bool show);
     std::unique_ptr<Game> game_;
     Replays::Recorder recorder_; // records the running game (see replay.hpp)
+    // records a move (if it changed anything) and sends it to the live analysis
+    void recordMove(ClientID by, const Replays::Move& move, bool force = false);
+
+    // Live analysis: watchers and players who are out get the running game so far (the recording),
+    // so their browser can analyse it while it goes on. Only while they may see every hand: in
+    // casual rooms always, in ranked rooms while every player still in the game shows their hand
+    // (otherwise they are told it is paused, and by whom).
+    std::map<ClientID, std::size_t> live_sent_; // viewer -> how many steps they have
+    std::set<ClientID> live_paused_;            // viewers who were told it is paused
+    std::vector<ClientID> live_hiding_;         // ... and by whom
+    bool live_watched_ = false;                 // somebody got the live analysis in this game (players see a notice)
+    std::set<ClientID> liveViewers() const;
+    std::vector<ClientID> liveHiding() const;   // ranked: players still in the game who hide their hand
+    void syncLiveAnalysis();                    // sends every viewer what they do not have yet
+    void resetLiveAnalysis();
 
     // the durak of the last game, shown on the game over screens (also when they already left)
     ClientID last_durak_ = 0;
     // who starts: in a rematch with exactly the same players (and so the same seating) the player after
     // the last durak attacks first, otherwise the lowest trump does (see firstAttacker() in room.cpp)
     std::set<ClientID> current_lineup_;    // players of the running game
+    // games in a row in this room: positive = without losing (a draw counts), negative = lost (the Durak).
+    // Sent with the player update, for the fun facts at the end of a game (web/js/fun-facts.js)
+    std::map<ClientID, int> streaks_;
     std::set<ClientID> rematch_lineup_;    // players of the last finished game
     ClientID rematch_durak_ = 0;           // its durak (0 = draw or no game yet)
     std::string last_durak_name_;
@@ -121,6 +147,18 @@ private:
     std::map<ClientID, std::string> game_accounts_; // every player who started the game -> Durak Ranked user id
     // ranked game: players who lost the connection -> when they lose the game if they are not back
     std::map<ClientID, std::chrono::steady_clock::time_point> return_deadline_;
+
+    // Ending the game together: when every player of the game who is here agrees within
+    // STOP_VOTE_SECONDS, the game ends without a result (nobody is the durak, no Elo, no replay), e.g. to
+    // start again with someone who is waiting. One "no" or the time running out and the game goes on.
+    std::set<ClientID> stop_votes_; // who agreed (empty = no vote running)
+    std::chrono::steady_clock::time_point stop_deadline_;
+    std::chrono::steady_clock::time_point stop_blocked_until_; // after a failed vote, a short pause
+    std::set<ClientID> stopVoters() const;
+    void voteStop(ClientID client, bool yes);
+    void checkStopVote(std::chrono::steady_clock::time_point now);
+    void clearStopVote();
+    void broadcastRoomUpdate();
 
     template<typename M> void sendTo(ClientID client, const M& message) {
         Network::sendMessage(std::make_unique<M>(message), client);

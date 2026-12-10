@@ -44,7 +44,7 @@ export function rememberReplay(entry) {
 const isCard = (c) => Number.isInteger(c) && c >= 0 && c < 52;
 
 // the file comes from our own server, but it is checked anyway: the view must never break on it
-function checkReplay(data) {
+export function checkReplay(data) {
   if (!data || typeof data !== 'object' || !Array.isArray(data.players) || !Array.isArray(data.steps)) return null;
   const players = data.players
     .filter((p) => p && Number.isInteger(p.id) && typeof p.name === 'string')
@@ -104,7 +104,7 @@ const ROLE_ICON = { attack: 'attack.png', defend: 'defend.png', watch: 'watch.pn
 
 const RANK_SHORT = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const SUIT_SHORT = { clubs: '♣', spades: '♠', diamonds: '♦', hearts: '♥' };
-const short = (card) => `${RANK_SHORT[cardRank(card)]}${SUIT_SHORT[SUITS[cardSuit(card)]]}`;
+export const short = (card) => `${RANK_SHORT[cardRank(card)]}${SUIT_SHORT[SUITS[cardSuit(card)]]}`;
 const list = (cards) => cards.map(short).join(' ');
 
 /**

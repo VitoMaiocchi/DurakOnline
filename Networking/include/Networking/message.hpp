@@ -56,6 +56,7 @@ enum MessageType {
     MESSAGETYPE_CLIENT_PRESENCE_EVENT, // Client to Server: my Durak Ranked friends (user ids)
     MESSAGETYPE_PRESENCE_UPDATE, // Server to Client: which of my friends are online, and what they do
     MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT, // Client to Server: add / remove a bot, switch the room casual / ranked
+    MESSAGETYPE_LIVE_ANALYSIS_UPDATE, // Server to Client: the running game so far, for the live analysis of watchers
     MESSAGETYPE_count // keep last
 };
 
@@ -147,6 +148,8 @@ struct PlayerUpdate : public Message {
     std::set<ClientID> accounts; // players signed in with a Durak Ranked account (the others are guests)
     std::set<ClientID> bots;
     std::set<ClientID> watchers; // joined during the running game: they watch it, then play the next one
+    bool live_analysis = false; // during a game: somebody watching (or out) sees every hand and the live analysis
+    std::map<ClientID, int> streaks; // games in a row in this room: positive = without losing, negative = lost
     std::set<ClientID> shown_hands; // ranked: players who show their hand to watchers (casual: everybody)     // players that are bots of the server (casual rooms only)
 };
 
@@ -159,6 +162,8 @@ struct BattleStateUpdate : public Message {
     ClientID defender; //there is only one defender
     std::list<ClientID> attackers; //list of attackers
     std::list<ClientID> idle; //list of observers/spectators
+    std::list<ClientID> done; // attackers whose "Done" counts right now
+    bool picked_up = false;   // the defender picked up, the attackers may still throw in
 };
 
 
@@ -217,6 +222,7 @@ struct ClientConnectEvent : public Message {
     std::string room; // invite code of the room to join, empty = create a new room
     bool ranked = false; // only when creating a room: ranked rooms are for signed-in Durak Ranked accounts only
     bool open = false;   // only when creating a room: open rooms are listed on everybody's home screen
+    bool tutorial = false; // only when creating a room: "Learn to play", a game against 4 slow bots (Room)
 };
 
 // tells the client which room it is in (the invite code)
@@ -228,6 +234,11 @@ struct RoomUpdate : public Message {
     std::string code;
     bool ranked = false;
     bool open = false;
+    bool tutorial = false; // "Learn to play": the client shows hints
+    // a vote to end the running game without a result (Room::voteStop); stop_seconds 0 = no vote
+    unsigned int stop_seconds = 0;  // left until the vote fails
+    std::set<ClientID> stop_voters; // who has to agree
+    std::set<ClientID> stop_votes;  // who agreed
 };
 
 // tells the clients which players currently have no connection (they may come back)
@@ -340,6 +351,7 @@ struct ClientChatEvent : public Message {
     void fromJson(const rapidjson::Value& obj);
 
     std::string text;
+    bool quiet = false; // only for the people who are not playing (any more): finished players and watchers
 };
 
 // server -> client: a player in the room said something
@@ -350,6 +362,7 @@ struct ChatNotify : public Message {
 
     ClientID player = 0;
     std::string text;
+    bool quiet = false; // was sent to the finished players and watchers only (see ClientChatEvent)
 };
 
 // client -> server: upload one of my bots (the same name replaces it)
@@ -435,6 +448,18 @@ struct ClientRoomEditEvent : public Message {
 
     RoomEdit edit = ROOMEDIT_ADD_BOT;
     ClientID player = 0;
+};
+
+// server -> client: the running game so far, for the live analysis of people who watch it (watchers
+// and players who are out, Room::syncLiveAnalysis). Only sent while they may see every hand.
+struct LiveAnalysisUpdate : public Message {
+    LiveAnalysisUpdate();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string data;            // JSON text (Replays::Recorder::live): the head and the new steps, "" with paused
+    bool paused = false;         // ranked: a player still in the game hides their hand, nothing is sent
+    std::vector<ClientID> hiding; // ... who
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

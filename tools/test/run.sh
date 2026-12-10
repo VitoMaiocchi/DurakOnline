@@ -49,10 +49,12 @@ cpp_tests() {
 if [ "$MODE" != --server ]; then
   step "static check (syntax, imports)" node tools/test/static-check.mjs
   step "protocol contract (client vs server numbers)" node tools/test/contract.mjs
+  step "fun facts (end of game)" node tools/test/fun-facts.mjs
   step "browser smoke tests" node tools/test/smoke.mjs ${SMOKE_OUT:+--out "$SMOKE_OUT"}
 fi
 if [ "$MODE" != --fast ]; then
   step "C++ server tests" cpp_tests
+  step "server limits (HTTP caching, waiting sessions)" node tools/test/server-limits.mjs --server "$BUILD_DIR/Server/DurakServer"
   step "a real game, end to end" node tools/test/e2e.mjs --server "$BUILD_DIR/Server/DurakServer" ${E2E_OUT:+--out "$E2E_OUT"}
 fi
 

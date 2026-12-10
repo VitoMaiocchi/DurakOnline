@@ -30,7 +30,8 @@ namespace {
     }
 }
 
-Room::Room(std::string code, bool ranked, bool open) : code_(std::move(code)), ranked_(ranked), open_(open) {}
+Room::Room(std::string code, bool ranked, bool open, bool tutorial)
+    : code_(std::move(code)), ranked_(ranked), open_(open), tutorial_(tutorial) {}
 
 ClientID Room::clientOfAccount(const std::string& user_id) const {
     if(user_id.empty()) return 0;
@@ -81,7 +82,18 @@ void Room::sendRoomUpdate(ClientID client) {
     update.code = code_;
     update.ranked = ranked_;
     update.open = open_;
+    update.tutorial = tutorial_;
+    if(game_ && !stop_votes_.empty()) {
+        const auto left = std::chrono::ceil<std::chrono::seconds>(stop_deadline_ - std::chrono::steady_clock::now()).count();
+        update.stop_seconds = static_cast<unsigned int>(std::max<long long>(1, left));
+        update.stop_voters = stopVoters();
+        update.stop_votes = stop_votes_;
+    }
     sendTo(client, update);
+}
+
+void Room::broadcastRoomUpdate() {
+    for(const auto& entry : players_) sendRoomUpdate(entry.first);
 }
 
 void Room::broadcastPlayerUpdate() {
@@ -96,6 +108,8 @@ void Room::broadcastPlayerUpdate() {
     update.player_count = players_.size();
     update.durak = last_durak_;
     update.durak_name = last_durak_name_;
+    update.live_analysis = game_ && live_watched_;
+    update.streaks = streaks_;
     broadcast(update);
 }
 
@@ -133,6 +147,16 @@ void Room::join(ClientID client, const std::string& name, const std::string& use
     broadcastReadyUpdate();
     broadcastConnectionUpdate();
     if(game_) game_->resync(); // the table for the new watcher
+    syncLiveAnalysis();         // ... and the game so far, for the live analysis
+    if(tutorial_ && !game_ && bots_.empty() && players_.size() == 1) startTutorial(client);
+}
+
+// "Learn to play": the bots sit down and the game starts, nobody has to press anything
+void Room::startTutorial(ClientID learner) {
+    for(int i = 0; i < DurakServer::TUTORIAL_BOTS && !isFull(); i++) addBot(learner);
+    ready_.insert(learner);
+    broadcastReadyUpdate();
+    tryStartGame();
 }
 
 void Room::leave(ClientID client) {
@@ -145,6 +169,7 @@ void Room::leave(ClientID client) {
     players_.erase(it);
     ready_.erase(client);
     show_cards_.erase(client);
+    streaks_.erase(client);
     if(watchers_.erase(client)) syncWatchers();
     offline_.erase(client);
     return_deadline_.erase(client);
@@ -180,7 +205,7 @@ void Room::leave(ClientID client) {
         game_->removePlayer(client);
         Replays::Move move;
         move.type = "leave";
-        recorder_.record(*game_, client, move, true);
+        recordMove(client, move, true);
         checkGameStillPlayable();
     } else {
         broadcastReadyUpdate();
@@ -226,6 +251,10 @@ void Room::reconnected(ClientID client) {
     broadcastReadyUpdate();
     broadcastConnectionUpdate();
     if(game_) game_->resync();
+    // the page may have been reloaded: the live analysis starts again from the deal
+    live_sent_.erase(client);
+    live_paused_.erase(client);
+    syncLiveAnalysis();
     if(takeLeaveWarning(it->second.user_id)) {
         popup(client, LEAVE_WARNING);
     }
@@ -233,6 +262,7 @@ void Room::reconnected(ClientID client) {
 
 void Room::tick(std::chrono::steady_clock::time_point now) {
     playBots();
+    checkStopVote(now);
     for(auto it = return_deadline_.begin(); it != return_deadline_.end(); ++it) {
         if(now < it->second) {
             continue;
@@ -272,6 +302,7 @@ void Room::tryStartGame() {
     last_durak_name_.clear();
     game_accounts_.clear();
     return_deadline_.clear();
+    clearStopVote();
     if(ranked_) {
         game_ref_ = SecureRandom::hex(16);
         game_started_at_ = utcNow();
@@ -284,7 +315,8 @@ void Room::tryStartGame() {
     update.state = GAMESTATE_GAME;
     broadcast(update);
     game_ = std::make_unique<Game>(player_ids, names, first_attacker);
-    recorder_.start(*game_, names, ranked_);
+    recorder_.start(*game_, names, ranked_, ranked_ ? game_ref_ : ""); // ranked: under its game_ref (Durak Ranked history)
+    resetLiveAnalysis();
     syncWatchers(); // whose hands may be shown (see room.hpp)
 }
 
@@ -311,17 +343,24 @@ void Room::endGame(ClientID durak) {
     if(ranked_) {
         recordRankedResult(durak);
     }
+    for(ClientID id : current_lineup_) {
+        if(!players_.count(id)) continue; // left the room (also a ranked forfeit): their streak is gone
+        int& streak = streaks_[id];
+        streak = id == durak ? std::min(streak, 0) - 1 : std::max(streak, 0) + 1;
+    }
     // the watchers go to the lobby, ready to play the next game
     const std::set<ClientID> watchers = watchers_;
     watchers_.clear();
     syncWatchers();
     broadcastPlayerUpdate();
 
-    const std::string replay = recorder_.finish(durak, ranked_ ? game_ref_ : ""); // ranked: under its game_ref (Durak Ranked history)
+    const std::string replay = recorder_.finish(durak);
+    resetLiveAnalysis();
     for(const auto& entry : players_) {
         if(watchers.count(entry.first)) {
             GameStateUpdate lobby;
             lobby.state = GAMESTATE_LOBBY;
+            lobby.replay = replay; // they watched it: they can watch the replay (with the live analysis they saw)
             sendTo(entry.first, lobby);
             popup(entry.first, last_durak_name_.empty() ? "The game is over: nobody is the Durak. You can play the next one."
                                                         : "The game is over: " + last_durak_name_ + " is the Durak. You can play the next one.");
@@ -337,6 +376,10 @@ void Room::endGame(ClientID durak) {
     broadcastReadyUpdate();
     game_.reset();
     return_deadline_.clear();
+    if(!stop_votes_.empty()) { // the game ended during a vote: the vote is over too
+        clearStopVote();
+        broadcastRoomUpdate();
+    }
 }
 
 // A player is still in the game while they hold cards or can still draw some. Players who
@@ -361,7 +404,7 @@ void Room::forfeit(ClientID client, const std::string& name, const std::string& 
     if(game_) {
         Replays::Move move;
         move.type = "forfeit";
-        recorder_.record(*game_, client, move, true);
+        recordMove(client, move, true);
     }
     endGame(client);
 }
@@ -403,9 +446,12 @@ void Room::recordRankedResult(ClientID durak) {
 void Room::backToLobby() {
     rematch_durak_ = 0; // a cancelled game: the next one starts with the lowest trump again
     recorder_.discard(); // a cancelled game (not enough players) is not kept
+    resetLiveAnalysis();
     watchers_.clear();
     game_.reset();
     return_deadline_.clear();
+    clearStopVote();
+    broadcastRoomUpdate();
     ready_.clear();
     readyBots();
     GameStateUpdate lobby;
@@ -442,6 +488,11 @@ void Room::handleAction(ClientID client, const ClientActionEvent& event) {
             return;
         }
 
+        case CLIENTACTION_STOP_YES:
+        case CLIENTACTION_STOP_NO:
+            voteStop(client, event.action == CLIENTACTION_STOP_YES);
+            return;
+
         case CLIENTACTION_OK:
         case CLIENTACTION_PASS_ON:
         case CLIENTACTION_PICK_UP:
@@ -450,7 +501,7 @@ void Room::handleAction(ClientID client, const ClientActionEvent& event) {
             {
                 Replays::Move move;
                 move.type = event.action == CLIENTACTION_OK ? "ok" : event.action == CLIENTACTION_PICK_UP ? "pick_up" : "pass_on";
-                recorder_.record(*game_, client, move);
+                recordMove(client, move);
             }
             endGameIfOver(); // the game can also end with Done / Pick up (e.g. the last defence was the last card)
             return;
@@ -477,7 +528,7 @@ void Room::handlePlayCard(ClientID client, std::unique_ptr<Message> message) {
     for(const Card& card : event->cards) move.cards.push_back(card.toInt());
     move.slot = static_cast<int>(event->slot);
     game_->handleClientCardEvent(std::move(message), client);
-    recorder_.record(*game_, client, move);
+    recordMove(client, move);
     endGameIfOver();
 }
 
@@ -490,13 +541,27 @@ void Room::endGameIfOver() {
     if(outcome) endGame(*outcome);
 }
 
-// a chat message goes to everybody in the room, the sender included (their client shows it the same way)
-void Room::chat(ClientID client, const std::string& text) {
+// a chat message goes to everybody in the room, the sender included (their client shows it the same way).
+// A quiet message (during a game) is hidden from the players who still play: only the watchers and the
+// players who are out (no cards left, nothing to draw) get it, and the sender.
+void Room::chat(ClientID client, const std::string& text, bool quiet) {
     if(!players_.count(client)) return;
     ChatNotify message;
     message.player = client;
     message.text = text;
-    broadcast(message);
+    message.quiet = quiet && game_;
+    if(!message.quiet) {
+        broadcast(message);
+        return;
+    }
+    CardManager* cards = game_->getCardManager();
+    const bool deck_empty = cards->getNumberOfCardsOnDeck() == 0;
+    for(const auto& entry : players_) {
+        const ClientID id = entry.first;
+        const bool playing = cards->getPlayers().count(id) && !watchers_.count(id)
+                             && !(deck_empty && cards->getPlayerHand(id).empty());
+        if(id == client || !playing) sendTo(id, message);
+    }
 }
 
 ////////////////////
@@ -545,7 +610,85 @@ void Room::setShowCards(ClientID client, bool show) {
     if(game_) {
         syncWatchers();
         game_->getCardManager()->cardUpdate(); // the watchers see (or stop seeing) the hand right away
+        syncLiveAnalysis(); // ... and the live analysis pauses or goes on
     }
+}
+
+////////////////////
+// live analysis
+////////////////////
+
+void Room::recordMove(ClientID by, const Replays::Move& move, bool force) {
+    if(!game_) return;
+    recorder_.record(*game_, by, move, force);
+    syncLiveAnalysis();
+}
+
+std::set<ClientID> Room::liveViewers() const {
+    std::set<ClientID> viewers;
+    if(!game_) return viewers;
+    const std::set<ClientID>& playing = game_->getCardManager()->getPlayers();
+    for(const auto& entry : players_) {
+        const ClientID id = entry.first;
+        if(bots_.count(id)) continue;
+        if(watchers_.count(id) || (playing.count(id) && !stillInGame(id))) viewers.insert(id);
+    }
+    return viewers;
+}
+
+std::vector<ClientID> Room::liveHiding() const {
+    std::vector<ClientID> hiding;
+    if(!ranked_ || !game_) return hiding;
+    for(ClientID id : game_->getCardManager()->getPlayers()) {
+        if(stillInGame(id) && !show_cards_.count(id)) hiding.push_back(id);
+    }
+    return hiding;
+}
+
+void Room::syncLiveAnalysis() {
+    if(!game_ || !recorder_.active()) return;
+    const std::set<ClientID> viewers = liveViewers();
+    // forget the viewers who are gone (they get everything again if they come back)
+    for(auto it = live_sent_.begin(); it != live_sent_.end();) it = viewers.count(it->first) ? std::next(it) : live_sent_.erase(it);
+    for(auto it = live_paused_.begin(); it != live_paused_.end();) it = viewers.count(*it) ? std::next(it) : live_paused_.erase(it);
+    if(viewers.empty()) return;
+
+    const std::vector<ClientID> hiding = liveHiding();
+    if(!hiding.empty()) {
+        const bool changed = hiding != live_hiding_;
+        live_hiding_ = hiding;
+        for(ClientID viewer : viewers) {
+            if(!live_paused_.insert(viewer).second && !changed) continue; // already told
+            LiveAnalysisUpdate update;
+            update.paused = true;
+            update.hiding = hiding;
+            sendTo(viewer, update);
+        }
+        return;
+    }
+
+    const std::size_t steps = recorder_.size();
+    for(ClientID viewer : viewers) {
+        const bool resumed = live_paused_.erase(viewer) > 0;
+        const auto sent = live_sent_.find(viewer);
+        const std::size_t from = sent == live_sent_.end() ? 0 : sent->second;
+        if(sent != live_sent_.end() && from >= steps && !resumed) continue; // nothing new
+        LiveAnalysisUpdate update;
+        update.data = recorder_.live(from);
+        sendTo(viewer, update);
+        live_sent_[viewer] = steps;
+    }
+    if(!live_watched_) { // the players see a notice that somebody can see every hand and the analysis
+        live_watched_ = true;
+        broadcastPlayerUpdate();
+    }
+}
+
+void Room::resetLiveAnalysis() {
+    live_sent_.clear();
+    live_paused_.clear();
+    live_hiding_.clear();
+    live_watched_ = false;
 }
 
 void Room::addBot(ClientID by) {
@@ -665,7 +808,7 @@ bool Room::tryBotCard(ClientID bot, const Card& card, CardSlot slot) {
     move.type = "play";
     move.cards.push_back(card.toInt());
     move.slot = static_cast<int>(slot);
-    recorder_.record(*game_, bot, move);
+    recordMove(bot, move);
     endGameIfOver();
     return true;
 }
@@ -682,7 +825,7 @@ bool Room::tryBotAction(ClientID bot, ClientAction action) {
     if(!moved) return false;
     Replays::Move move;
     move.type = action == CLIENTACTION_OK ? "ok" : action == CLIENTACTION_PICK_UP ? "pick_up" : "pass_on";
-    recorder_.record(*game_, bot, move);
+    recordMove(bot, move);
     endGameIfOver();
     return true;
 }
@@ -690,6 +833,17 @@ bool Room::tryBotAction(ClientID bot, ClientAction action) {
 // every bot gets one move per second (if it has one)
 void Room::playBots() {
     if(!game_ || bots_.empty()) return;
+    if(tutorial_) { // slower, and one bot at a time: the learner can follow every move
+        if(bot_pause_ > 0) { bot_pause_--; return; }
+        for(ClientID bot : std::set<ClientID>(bots_)) {
+            if(!game_) return;
+            if(game_->getCardManager()->getPlayers().count(bot) && botMove(bot)) { // a move the game took
+                bot_pause_ = DurakServer::TUTORIAL_BOT_SECONDS - 1;
+                return;
+            }
+        }
+        return;
+    }
     const std::set<ClientID> bots = bots_;
     for(ClientID bot : bots) {
         if(!game_) return; // the game ended
@@ -771,4 +925,90 @@ bool Room::botMove(ClientID bot) {
     // nothing more to give: Done, once the defender is finished (or picks up)
     if((!open || battle->pickedUp()) && !battle->donePressed(role)) return tryBotAction(bot, CLIENTACTION_OK);
     return false;
+}
+
+////////////////////
+// ending a game together (see room.hpp)
+////////////////////
+
+// everybody who plays (or played) this game and is here: not the bots, not the watchers, not who is
+// offline (they can not answer; a ranked player who does not come back loses anyway)
+std::set<ClientID> Room::stopVoters() const {
+    std::set<ClientID> voters;
+    if(!game_) return voters;
+    for(ClientID id : game_->getCardManager()->getPlayers()) {
+        if(players_.count(id) && !bots_.count(id) && !watchers_.count(id) && !offline_.count(id)) voters.insert(id);
+    }
+    return voters;
+}
+
+void Room::clearStopVote() {
+    stop_votes_.clear();
+}
+
+void Room::voteStop(ClientID client, bool yes) {
+    if(!game_ || !stopVoters().count(client)) return;
+    const auto now = std::chrono::steady_clock::now();
+    const std::string name = players_.at(client).name;
+
+    if(!yes) {
+        if(stop_votes_.empty()) return;
+        clearStopVote();
+        stop_blocked_until_ = now + std::chrono::seconds(DurakServer::STOP_VOTE_PAUSE_SECONDS);
+        broadcastPopup(name + " wants to play on: the game continues.");
+        broadcastRoomUpdate();
+        return;
+    }
+
+    if(stop_votes_.empty()) { // a new vote
+        if(now < stop_blocked_until_) {
+            popup(client, "The last vote just failed. Wait a few seconds before asking again.");
+            return;
+        }
+        stop_deadline_ = now + std::chrono::seconds(DurakServer::STOP_VOTE_SECONDS);
+        stop_votes_.insert(client);
+        std::cout << "room " << code_ << ": vote to end the game" << std::endl;
+        for(const auto& entry : players_) {
+            if(entry.first == client) continue;
+            popup(entry.first, name + " wants to end the game without a result (nobody loses Elo). Everyone has " +
+                               std::to_string(DurakServer::STOP_VOTE_SECONDS) + " seconds to agree.");
+        }
+    } else if(!stop_votes_.insert(client).second) {
+        return; // agreed already
+    }
+    checkStopVote(now);
+    if(!stop_votes_.empty()) broadcastRoomUpdate();
+}
+
+// called after every vote and once per second: everybody agreed, or the time is up
+void Room::checkStopVote(std::chrono::steady_clock::time_point now) {
+    if(stop_votes_.empty()) return;
+    if(!game_) {
+        clearStopVote();
+        return;
+    }
+    const std::set<ClientID> voters = stopVoters();
+    // who left or went offline does not count any more (and their earlier "yes" neither)
+    const std::size_t votes_before = stop_votes_.size();
+    for(auto it = stop_votes_.begin(); it != stop_votes_.end();) {
+        if(voters.count(*it)) ++it;
+        else it = stop_votes_.erase(it);
+    }
+    if(stop_votes_.empty()) {
+        broadcastRoomUpdate();
+        return;
+    }
+    if(stop_votes_.size() != votes_before) broadcastRoomUpdate();
+    if(std::includes(stop_votes_.begin(), stop_votes_.end(), voters.begin(), voters.end())) {
+        std::cout << "room " << code_ << ": game ended by agreement, no result" << std::endl;
+        broadcastPopup("Everybody agreed: the game ends without a result. Nobody loses Elo.");
+        backToLobby(); // no durak, nothing booked, the replay is dropped; watchers join the lobby
+        return;
+    }
+    if(now >= stop_deadline_) {
+        clearStopVote();
+        stop_blocked_until_ = now + std::chrono::seconds(DurakServer::STOP_VOTE_PAUSE_SECONDS);
+        broadcastPopup("Not everybody agreed in time: the game continues.");
+        broadcastRoomUpdate();
+    }
 }

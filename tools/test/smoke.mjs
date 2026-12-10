@@ -55,7 +55,7 @@ const SCENES = {
   // the bot arena: the second part of Rankings
   bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings', '.rankings-parts .chip:nth-child(2)'], must: { '.arena-table': 1 }, none: TAB_ERROR },
   // Puzzles: the road with you and your friend, then a puzzle (solved by its worker before you can play)
-  puzzles: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles'], must: { '.puzzle-progress': 1, '.road-stage': 3, '.road-person': 2 }, none: { ...TAB_ERROR, '.puzzle-note': 1 } },
+  puzzles: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles'], must: { '.puzzle-progress': 1, '.road-stage': 12, '.road-track': 11, '.road-markers': 2 }, none: { ...TAB_ERROR, '.puzzle-note': 1 } },
   puzzle_board: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-card .btn'], must: { '.puzzle-slots .slot': 6, '.puzzle-hand-mine .hand-card:not([disabled])': 1, '.puzzle-actions .btn': 1 }, none: TAB_ERROR },
   // a puzzle with hidden cards (the first Hard one always has some): face down, with the cards they can be
   puzzle_hidden: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-training .chip:nth-child(3)', '.puzzle-training .btn-primary'], must: { '.puzzle-back': 1, '.puzzle-candidate-cards .card-img': 2, '.puzzle-hand-mine .hand-card:not([disabled])': 1 }, none: TAB_ERROR },

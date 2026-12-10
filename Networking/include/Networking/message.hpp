@@ -149,6 +149,7 @@ struct PlayerUpdate : public Message {
     std::set<ClientID> bots;
     std::set<ClientID> watchers; // joined during the running game: they watch it, then play the next one
     bool live_analysis = false; // during a game: somebody watching (or out) sees every hand and the live analysis
+    std::map<ClientID, int> streaks; // games in a row in this room: positive = without losing, negative = lost
     std::set<ClientID> shown_hands; // ranked: players who show their hand to watchers (casual: everybody)     // players that are bots of the server (casual rooms only)
 };
 

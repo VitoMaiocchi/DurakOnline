@@ -266,6 +266,17 @@ The core and a real game end to end are done (`tools/test/`, see its README). Wo
 - **ESLint via `npx`** (about 30 min, no `package.json`): `no-use-before-define`, `no-undef`, unused variables,
   without running the code. Mostly overlaps with the smoke tests, but also covers code paths no scene reaches.
 
+### End-of-game fun facts, later
+The fun facts on the end screen (`web/js/fun-facts.js`) only use what is cheap: counts from the recording, the luck
+of the deal and the streaks in the room. Left for later:
+- **Blunders, accuracy, great moves** ("Nami made 3 blunders", "Zoro played at 94% accuracy"): wait until the move
+  grades (`web/js/analysis.js`) are reworked. They need the whole analysis: about 10 s on a PC, longer on phones.
+- **Comebacks** ("Luffy was 85% likely to be the Durak after move 20 and still got out"): needs the Durak chance
+  after every move (the review's graph), roughly 5–10× the work of the deal luck.
+- **Ranked streaks across rooms and days** ("Zoro hasn't lost a ranked game in 7 games"): needs a new function in the
+  Durak Ranked project that returns the current streak of every player of a game by user id. The web client can
+  only read the signed-in player's own history (`rpc/my_game_history`).
+
 ---
 
 ## Done

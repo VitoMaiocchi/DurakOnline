@@ -23,7 +23,7 @@ const CACHE_INDEX = 'durak.analysisIndex';
 const CACHE_MAX = 15;
 const GRAPH_ROLLOUTS = 200;
 const RATE_ROLLOUTS = 200;
-const LUCK_ROLLOUTS = 2000; // a draw moves the chances by a few points: more games, so the noise does not add up
+export const LUCK_ROLLOUTS = 2000; // a draw moves the chances by a few points: more games, so the noise does not add up
 const MAX_WORKERS = 6;
 
 // categorical colours in a fixed order, one per seat (validated palette, light surface)
@@ -94,6 +94,20 @@ function storeCached(id, chances, ratings, draws, luck, partial = false) {
     localStorage.setItem(CACHE_PREFIX + id, JSON.stringify(data));
     localStorage.setItem(CACHE_INDEX, JSON.stringify(index));
   } catch { /* storage full or blocked: the analysis is just not kept */ }
+}
+
+/** One result of the luck (step 0: the deal) from the analysis kept in this browser: undefined if not known. */
+export function cachedDraw(id, step) {
+  return loadCached(id)?.draws?.[step] ?? undefined;
+}
+
+/** Keeps one result of the luck (fun facts at the end of a game), so the review does not compute it again. */
+export function rememberDraw(id, step, draw) {
+  const cached = loadCached(id);
+  if (cached && !cached.partial) return; // already complete
+  const draws = cached?.draws ?? [];
+  draws[step] = draw;
+  storeCached(id, cached?.chances ?? [], cached?.ratings ?? [], draws, null, true);
 }
 
 /////////////////////////

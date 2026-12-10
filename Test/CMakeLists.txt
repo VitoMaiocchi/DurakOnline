@@ -84,15 +84,15 @@ add_executable(test_bots test_bots.cpp ${CMAKE_SOURCE_DIR}/Server/src/bots.cpp)
 target_link_libraries(test_bots gtest_main durak_networking)
 gtest_discover_tests(test_bots)
 
-# the live analysis of watchers: who gets the running game, pausing in ranked rooms (Server/src/room.cpp)
+# the Room (Server/src/room.cpp): the live analysis of watchers, streaks for the fun facts
 # the network is a stub in the test (it keeps the messages), so only the message library is linked
-add_executable(test_live_analysis
-    test_live_analysis.cpp
+add_executable(test_room
+    test_room.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/room.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/replay.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/game.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/battle.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/card_manager.cpp
 )
-target_link_libraries(test_live_analysis gtest_main durak_messages)
-gtest_discover_tests(test_live_analysis)
+target_link_libraries(test_room gtest_main durak_messages)
+gtest_discover_tests(test_room)

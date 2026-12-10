@@ -3,8 +3,10 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>
-  scene: login | lobby | game | game_defend | game_watch | durak | gameover | ranked
+  scene: login | lobby | lobby_facts | game | game_defend | game_watch | durak | gameover | ranked
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
+  durak, gameover, lobby_facts: the game that ended is the test recording, with a streak of one of its players
+  (so there is a fun fact); lobby_facts: you watched it, the lobby shows its "Last game" card
   ranked: the home screen, signed in with Durak Ranked; this server also plays Durak Ranked (sample
   ratings, history, friends) at its own address, so the tabs History, Rankings, Friends, Profile and Bots work.
 Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
@@ -27,6 +29,7 @@ def card(suit, rank):  # suit: clubs0 spades1 diamonds2 hearts3; rank 0='2' .. 1
     return suit * 13 + rank
 
 PLAYERS = {"1": "Luffy", "2": "Zoro", "3": "Nami", "4": "Danil"}
+STREAKS = {"3000000000": 4}  # Bot Ivan of the test recording: "hasn't lost in 4 games"
 
 def msgs():
     out = [(12, {"code": "K7QF3M", "ranked": False, "open": True}),
@@ -56,8 +59,14 @@ def msgs():
             live['from'], live['steps'] = 0, live['steps'][:4]
             out += [(33, {"data": json.dumps(live), "paused": False, "hiding": []})]
     elif SCENARIO in ('durak', 'gameover'):
-        out[1] = (3, {"player_names": PLAYERS, "durak": 1 if SCENARIO == 'durak' else 2, "durak_name": "Zoro", "accounts": []})
-        out += [(6, {"state": 4 if SCENARIO == 'durak' else 3})]
+        out[1] = (3, {"player_names": PLAYERS, "durak": 1 if SCENARIO == 'durak' else 2, "durak_name": "Zoro", "accounts": [], "streaks": STREAKS})
+        out += [(6, {"state": 4 if SCENARIO == 'durak' else 3, "replay": REPLAY_ID})]
+    elif SCENARIO == 'lobby_facts':
+        out[1] = (3, {"player_names": PLAYERS, "durak": 2, "durak_name": "Zoro", "accounts": [], "watchers": [4], "streaks": STREAKS})
+        # like the real server at the end (Room::endGame): first the watchers are cleared, then the lobby comes
+        out += [(6, {"state": 1}), ('sleep', 0.3),
+                (3, {"player_names": PLAYERS, "durak": 2, "durak_name": "Zoro", "accounts": [], "streaks": STREAKS}),
+                (6, {"state": 0, "replay": REPLAY_ID})]
     return out
 
 # ---------- a fake Durak Ranked (scene ranked): fixed sample data, nothing is stored ----------

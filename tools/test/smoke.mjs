@@ -35,12 +35,14 @@ const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not 
 const SCENES = {
   login: { screen: 'login', must: { '#name': 1 } },
   lobby: { screen: 'lobby', must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
+  // a watcher back in the lobby after the game: the "Last game" card with its fun facts
+  lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.opponents': 1 } },
   game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.opponents': 1 } },
   // watching a running game, with its live analysis open (only a few moves: the smoke tests stay fast)
   game_watch: { screen: 'game', click: ['.live-analysis-button'], must: { '.slot': 6, '.opponents': 1, '.analysis .analysis-plot': 1, '.analysis .review-meter': 1 } },
-  durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1 } },
-  gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1 } },
+  durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
+  gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
   // Settings, opened during a game (changing the design there redraws the table)
   settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1 } },
   // a recorded game (tools/test/fixtures/replay.json), as opened from a link or the History tab

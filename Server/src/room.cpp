@@ -97,6 +97,7 @@ void Room::broadcastPlayerUpdate() {
     update.durak = last_durak_;
     update.durak_name = last_durak_name_;
     update.live_analysis = game_ && live_watched_;
+    update.streaks = streaks_;
     broadcast(update);
 }
 
@@ -147,6 +148,7 @@ void Room::leave(ClientID client) {
     players_.erase(it);
     ready_.erase(client);
     show_cards_.erase(client);
+    streaks_.erase(client);
     if(watchers_.erase(client)) syncWatchers();
     offline_.erase(client);
     return_deadline_.erase(client);
@@ -317,6 +319,11 @@ void Room::endGame(ClientID durak) {
     }
     if(ranked_) {
         recordRankedResult(durak);
+    }
+    for(ClientID id : current_lineup_) {
+        if(!players_.count(id)) continue; // left the room (also a ranked forfeit): their streak is gone
+        int& streak = streaks_[id];
+        streak = id == durak ? std::min(streak, 0) - 1 : std::max(streak, 0) + 1;
     }
     // the watchers go to the lobby, ready to play the next game
     const std::set<ClientID> watchers = watchers_;

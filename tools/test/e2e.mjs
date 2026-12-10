@@ -238,6 +238,15 @@ try {
   // the end screen
   await waitFor(browser, `!!document.querySelector('#app > .screen.gameover .gameover-panel h1')`, 15000, 'the end screen');
   const verdict = await browser.evaluate(`document.querySelector('.gameover-panel h1').textContent`);
+  // the watcher goes to the lobby (with the fun facts of the game, if any were notable)
+  await waitFor(watcher, `!!document.querySelector('.screen.lobby')`, 15000, 'the watcher back in the lobby after the game');
+  const FACTS = `[...document.querySelectorAll('.fun-fact')].map((f) => f.textContent).join(' / ')`;
+  const facts = await browser.evaluate(FACTS);
+  // the same game: when the player sees a fact, the watcher's "Last game" card shows facts too
+  if (facts) await waitFor(watcher, `!!document.querySelector('.last-game .fun-fact')`, 15000, `the watcher's "Last game" card (the player sees: ${facts})`);
+  const watcherFacts = await watcher.evaluate(FACTS);
+  const watcherProblems = await pageProblems(watcher);
+  if (watcherProblems.length) throw new Error(`the watcher's page after the game: ${watcherProblems[0]}`);
 
   // the replay of this game, and its analysis (loads the analysis worker)
   await waitFor(browser, `[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Watch replay')`, 15000, 'the Watch replay button');
@@ -267,6 +276,7 @@ try {
   console.log(`e2e: a whole game played (${gameSeconds} s): ${verdict}`);
   console.log(`  the browser made ${stats.moves} moves: ${stats.attacks} attacks, ${stats.defended} defences, ${stats.pickedUp} pick-ups, ${stats.done} × Done`);
   console.log(`  a watcher joined and followed the live analysis (${livePoints} points on the graph)`);
+  console.log(`  fun facts: ${facts || 'none notable'}${watcherFacts ? ` (the watcher's lobby: ${watcherFacts})` : ''}`);
   console.log(`  replay opened, analysis done in ${analysisSeconds} s, recording matches the rules engine`);
   if (stats.toasts.size) console.log(`  notices shown: ${[...stats.toasts].join(' / ')}`);
 } catch (error) {

@@ -49,6 +49,7 @@ cpp_tests() {
 if [ "$MODE" != --server ]; then
   step "static check (syntax, imports)" node tools/test/static-check.mjs
   step "protocol contract (client vs server numbers)" node tools/test/contract.mjs
+  step "fun facts (end of game)" node tools/test/fun-facts.mjs
   step "browser smoke tests" node tools/test/smoke.mjs ${SMOKE_OUT:+--out "$SMOKE_OUT"}
 fi
 if [ "$MODE" != --fast ]; then

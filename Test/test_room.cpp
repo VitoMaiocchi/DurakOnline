@@ -1,5 +1,7 @@
-// The live analysis of watchers (Room::syncLiveAnalysis): who gets the running game, when it pauses,
-// and that the players are told. The network is replaced by a stub that keeps every message.
+// The Room, with the network replaced by a stub that keeps every message:
+// - the live analysis of watchers (Room::syncLiveAnalysis): who gets the running game, when it pauses,
+//   and that the players are told
+// - the streaks for the fun facts at the end of a game (games in a row without losing / lost)
 #include <gtest/gtest.h>
 #include "../Server/include/room.hpp"
 #include "../Server/include/accounts.hpp"
@@ -55,7 +57,7 @@ void showCards(Room& room, ClientID client) {
     room.edit(client, event);
 }
 
-class LiveAnalysisTest : public ::testing::Test {
+class RoomTest : public ::testing::Test {
 protected:
     fs::path dir;
     void SetUp() override {
@@ -74,7 +76,7 @@ protected:
 }
 
 // casual: a late joiner gets the game from the deal on, then only the new steps; the players are told
-TEST_F(LiveAnalysisTest, CasualWatcherGetsTheGameSoFarThenNewSteps) {
+TEST_F(RoomTest, CasualWatcherGetsTheGameSoFarThenNewSteps) {
     Room room("ABCD", false);
     for(ClientID id : {1u, 2u, 3u, 4u}) room.join(id, "P" + std::to_string(id), "");
     for(ClientID id : {1u, 2u, 3u, 4u}) ready(room, id);
@@ -110,7 +112,7 @@ TEST_F(LiveAnalysisTest, CasualWatcherGetsTheGameSoFarThenNewSteps) {
 }
 
 // ranked: paused while a player still in the game hides their hand, and by whom; goes on when all show
-TEST_F(LiveAnalysisTest, RankedPausesUntilEveryPlayerShowsTheirHand) {
+TEST_F(RoomTest, RankedPausesUntilEveryPlayerShowsTheirHand) {
     Room room("EFGH", true);
     room.join(1, "A", "00000000-0000-0000-0000-000000000001");
     room.join(2, "B", "00000000-0000-0000-0000-000000000002");
@@ -143,4 +145,36 @@ TEST_F(LiveAnalysisTest, RankedPausesUntilEveryPlayerShowsTheirHand) {
     ASSERT_TRUE(data.IsObject());
     EXPECT_EQ(data["from"].GetUint(), 0u) << "the whole game so far";
     EXPECT_TRUE(lastLiveAnalysisFlag(1));
+}
+
+namespace {
+std::map<ClientID, int> lastStreaks(ClientID client) {
+    std::map<ClientID, int> streaks;
+    for(const auto& [id, message] : sent) {
+        if(id != client) continue;
+        if(auto* update = dynamic_cast<PlayerUpdate*>(message.get())) streaks = update->streaks;
+    }
+    return streaks;
+}
+const std::string USER = "00000000-0000-0000-0000-00000000000";
+}
+
+// a ranked player who leaves (or does not come back in time) loses the game: the others count one more game
+// without losing, the loser one more loss, and a player who left the room has no streak any more
+TEST_F(RoomTest, StreaksCountGamesWithoutLosingAndLossesInARow) {
+    Room room("STRK", true);
+    for(ClientID id : {1u, 2u, 3u, 4u}) room.join(id, "P" + std::to_string(id), USER + std::to_string(id));
+    for(ClientID id : {1u, 2u, 3u, 4u}) ready(room, id);
+    ASSERT_TRUE(room.gameRunning());
+    room.leave(4); // counts as the Durak, the game ends
+    ASSERT_FALSE(room.gameRunning());
+    EXPECT_EQ(lastStreaks(1), (std::map<ClientID, int>{{1, 1}, {2, 1}, {3, 1}})) << "the one who left has no streak";
+
+    // the next game: player 3 loses the connection and does not come back in time
+    for(ClientID id : {1u, 2u, 3u}) ready(room, id);
+    ASSERT_TRUE(room.gameRunning());
+    room.connectionLost(3);
+    room.tick(std::chrono::steady_clock::now() + std::chrono::hours(1));
+    ASSERT_FALSE(room.gameRunning()) << "the game should end when player 3 does not come back";
+    EXPECT_EQ(lastStreaks(1), (std::map<ClientID, int>{{1, 2}, {2, 2}, {3, -1}})) << "two games without losing, one loss";
 }

@@ -12,7 +12,9 @@ import { markScreen } from './screen-marks.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h } from './dom.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId, checkReplay, short } from './replay.js';
-import { analysisPanel } from './replay-analysis.js';
+import { analysisPanel, cachedDraw, rememberDraw, LUCK_ROLLOUTS } from './replay-analysis.js';
+import { drawLuck } from './analysis.js';
+import { factsOf } from './fun-facts.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
 import { arenaTab, receiveBotList } from './arena-tab.js';
 import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
@@ -61,6 +63,9 @@ const state = {
   // { raw (the recording so far, as sent), replay (as replay.js reads it), panel, open, paused, viewing }
   live: null,
   liveNoticeShown: false,    // players: "people watching can see every hand…" was shown in this game
+  streaks: {},               // id -> games in a row in this room: positive = without losing, negative = lost
+  // the fun facts of the game that just ended (see startFacts): { id, raw, dealLuck, watcher, worker, seen, shown }
+  facts: null,
   ready: new Set(),
   offline: new Set(),
   durak: 0,
@@ -197,6 +202,7 @@ document.addEventListener('visibilitychange', requestRoomList);
 
 function resetGame() {
   closeLive();
+  stopFacts();
   state.liveNoticeShown = false;
   Object.assign(state, {
     hand: [], middle: new Map(), drawPile: 0, cardCounts: new Map(), defender: 0,
@@ -384,15 +390,12 @@ function handleMessage({ message_type: type, content: c }) {
       const next = screens[c.state];
       if (!next) break;
       if (next !== 'game') closeLive(); // keeps what it computed for the replay
+      // the fun facts of the game that just ended: the players' end screen, the watchers' lobby
+      // (only people who watched the game get the lobby with a replay id: the server has already taken
+      // them off the watchers when it comes, so that can not be asked here)
+      if ((next === 'gameover' || next === 'durak') && validReplayId(c.replay)) startFacts(c.replay, false);
+      if (next === 'lobby' && validReplayId(c.replay)) startFacts(c.replay, true); // also keeps it in their recent games
       if (next === 'game') state.lastReplay = '';
-      // people who watched the game go back to the lobby: the replay is in their recent games
-      if (next === 'lobby' && state.screen === 'game' && state.watchers.has(state.myId) && validReplayId(c.replay)) {
-        rememberReplay({
-          id: c.replay, at: Date.now(), me: 0, ranked: state.rankedRoom,
-          players: [...state.players.keys()].filter((id) => !state.watchers.has(id)).sort((a, b) => a - b).map(nameOf),
-          durak: state.durakName || (state.durak ? nameOf(state.durak) : ''),
-        });
-      }
       if ((next === 'gameover' || next === 'durak') && validReplayId(c.replay) && c.replay !== state.lastReplay) {
         state.lastReplay = c.replay;
         rememberReplay({
@@ -430,6 +433,7 @@ function handleMessage({ message_type: type, content: c }) {
       state.bots = new Set(Array.isArray(c.bots) ? c.bots : []);
       state.watchers = new Set(Array.isArray(c.watchers) ? c.watchers : []);
       state.shownHands = new Set(Array.isArray(c.shown_hands) ? c.shown_hands : []);
+      state.streaks = c.streaks && typeof c.streaks === 'object' ? c.streaks : {};
       // somebody watching (or out) now sees every hand and the live analysis: tell the players, once a game
       if (c.live_analysis === true && !state.liveNoticeShown && stillPlaying()) {
         state.liveNoticeShown = true;
@@ -1517,6 +1521,7 @@ function buildLobby() {
         h('div', { class: 'lobby-head-buttons' },
           h('button', { type: 'button', class: 'btn btn-secondary', onclick: copyInvite }, 'Copy invite link'),
           leaveButton())),
+      lastGameCard(),
       list,
       roomButtons,
       chatBox(),
@@ -1621,6 +1626,83 @@ function showCardsToggle() {
       : 'People watching do not see your cards (nor a live analysis of the game). Click to show them.',
     onclick: () => send(outgoing.roomEdit(shown ? RoomEdit.HIDE_CARDS : RoomEdit.SHOW_CARDS)),
   }, shown ? 'My cards: shown' : 'My cards: hidden');
+}
+
+/////////////////////////
+// fun facts (fun-facts.js): a few notable things about the game that just ended. Everything comes from
+// the recording at once, except the luck of the deal: one short simulation in a worker (or the analysis
+// this browser already has). It is kept with the analysis, so the review does not compute it again.
+/////////////////////////
+
+async function startFacts(id, watcher) {
+  if (state.facts?.id === id) return;
+  stopFacts();
+  const facts = { id, raw: null, dealLuck: null, watcher, worker: null, seen: new Set(), shown: false };
+  state.facts = facts;
+  let raw;
+  try {
+    const response = await fetch(`/replays/${id}.json`);
+    raw = response.ok ? await response.json() : null;
+  } catch { raw = null; }
+  if (state.facts !== facts || !raw || !Array.isArray(raw.players) || !Array.isArray(raw.steps)) return;
+  facts.raw = raw;
+  if (watcher) { // the game they watched is in their recent games, like the players' own games
+    const nameIn = (pid) => raw.players.find((p) => p.id === pid)?.name ?? '';
+    rememberReplay({
+      id, at: Date.now(), me: 0, ranked: raw.ranked === true,
+      players: raw.players.map((p) => p.name), durak: raw.durak ? nameIn(raw.durak) : '',
+    });
+  }
+  const ids = raw.players.map((p) => p.id);
+  const useDraw = (draw) => { if (draw) facts.dealLuck = drawLuck(draw, ids); };
+  const known = cachedDraw(id, 0);
+  if (known !== undefined) {
+    useDraw(known);
+  } else {
+    // the luck of the deal: the same task (and seed) as the review's, so the result can be kept for it
+    const worker = new Worker(new URL('./analysis-worker.js', import.meta.url), { type: 'module' });
+    facts.worker = worker;
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'ready') { worker.postMessage({ type: 'draw', step: 0 }); return; }
+      if (data.type === 'draw') { useDraw(data.draw); rememberDraw(id, 0, data.draw); }
+      worker.terminate(); // done, or an error: the facts without the deal
+      facts.worker = null;
+      if (state.facts === facts) render();
+    };
+    worker.onerror = () => { worker.terminate(); facts.worker = null; };
+    worker.postMessage({ type: 'init', id, luckRollouts: LUCK_ROLLOUTS });
+  }
+  render();
+}
+
+function stopFacts() {
+  state.facts?.worker?.terminate();
+  state.facts = null;
+}
+
+// the list, or nothing when no fact is notable. A fact that comes later (the deal) fades in once.
+function funFacts() {
+  const facts = state.facts;
+  if (!facts?.raw) return null;
+  const names = new Map(facts.raw.players.map((p) => [p.id, p.name]));
+  const list = factsOf(facts.raw, {
+    nameOf: (id) => names.get(id) ?? 'Someone', me: state.myId, dealLuck: facts.dealLuck, streaks: state.streaks,
+  });
+  if (!list.length) return null;
+  const later = facts.shown; // the first list appears with the screen, only what comes later fades in
+  facts.shown = true;
+  return h('ul', { class: 'fun-facts', 'aria-label': 'Fun facts' }, list.map(({ text }) => {
+    const fresh = later && !facts.seen.has(text);
+    facts.seen.add(text);
+    return h('li', { class: `fun-fact${fresh ? ' fun-fact-new' : ''}` }, text);
+  }));
+}
+
+// watchers: the facts of the game they watched, in the lobby until the next game starts
+function lastGameCard() {
+  if (!state.facts?.watcher) return null;
+  const list = funFacts();
+  return list ? h('section', { class: 'last-game' }, h('h2', { class: 'last-game-title' }, 'Last game'), list) : null;
 }
 
 /////////////////////////
@@ -1893,6 +1975,7 @@ function buildGameOver() {
       h('h1', {}, iAmDurak ? t('youDurak', 'You are the Durak!')
         : state.durak ? t('otherDurak', '{name} is the Durak!', { name: durakName }) : t('draw', 'Draw! Nobody is the Durak.')),
       h('p', { class: 'muted' }, iAmDurak ? 'Better luck next time.' : 'Well played, you made it out.'),
+      funFacts(),
       h('div', { class: 'login-buttons' },
         h('button', {
           type: 'button',

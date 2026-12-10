@@ -351,6 +351,12 @@ void PlayerUpdate::getContent(rapidjson::Value &content, Allocator &allocator) c
     for(const auto id : shown_hands) shownJson.PushBack(id, allocator);
     content.AddMember("shown_hands", shownJson, allocator);
     content.AddMember("live_analysis", live_analysis, allocator);
+    rapidjson::Value streaksJson(rapidjson::kObjectType);
+    for(const auto& [id, streak] : streaks) {
+        const std::string key = std::to_string(id);
+        streaksJson.AddMember(rapidjson::Value(key.c_str(), allocator), rapidjson::Value(streak), allocator);
+    }
+    content.AddMember("streaks", streaksJson, allocator);
 };
 
 void PlayerUpdate::fromJson(const rapidjson::Value& obj) {

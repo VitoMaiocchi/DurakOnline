@@ -126,6 +126,9 @@ private:
     // who starts: in a rematch with exactly the same players (and so the same seating) the player after
     // the last durak attacks first, otherwise the lowest trump does (see firstAttacker() in room.cpp)
     std::set<ClientID> current_lineup_;    // players of the running game
+    // games in a row in this room: positive = without losing (a draw counts), negative = lost (the Durak).
+    // Sent with the player update, for the fun facts at the end of a game (web/js/fun-facts.js)
+    std::map<ClientID, int> streaks_;
     std::set<ClientID> rematch_lineup_;    // players of the last finished game
     ClientID rematch_durak_ = 0;           // its durak (0 = draw or no game yet)
     std::string last_durak_name_;

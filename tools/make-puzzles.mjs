@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Makes the puzzles of the Puzzles tab: web/puzzles/bank.json.
 //
-//   node tools/make-puzzles.mjs [count per level, e.g. 150,150,120,80,60]
+//   node tools/make-puzzles.mjs [count per level, e.g. 150,150,120,60,40]
 //
 // Every puzzle is a random endgame of two players that you can win whatever the opponent does,
 // graded by web/js/puzzles-engine.js (how many of your moves have a losing alternative, whether
@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { randomPuzzle, LEVELS } from '../web/js/puzzles-engine.js';
 import { seeded } from '../web/js/analysis.js';
 
-const DEFAULT_COUNTS = [30, 30, 25, 15, 10];
+const DEFAULT_COUNTS = [30, 30, 30, 20, 15];
 const MAX_TRIES = 20_000;
 const MAX_THREADS = 6;
 const WORKER_MB = 1536;
@@ -28,9 +28,12 @@ const WORKER_MB = 1536;
 // the seed of try `t` of puzzle `n` of `level`: the same on every machine
 const seedOf = (level, n, t) => (Math.imul(level, 0x9e3779b1) ^ Math.imul(n + 1, 0x85ebca6b) ^ Math.imul(t + 1, 0xc2b2ae35)) >>> 0;
 
+// whether puzzle n of a level hides cards: the level's share (LEVELS[level].hidden), spread evenly
+const hiddenOf = (level, n) => (n * 0.6180339887) % 1 < LEVELS[level].hidden;
+
 function makeOne(level, n) {
   for (let t = 0; t < MAX_TRIES; t++) {
-    const puzzle = randomPuzzle(level, seeded(seedOf(level, n, t)));
+    const puzzle = randomPuzzle(level, seeded(seedOf(level, n, t)), hiddenOf(level, n));
     if (puzzle) return puzzle;
   }
   return null;
@@ -99,17 +102,19 @@ if (!isMainThread) {
   let missing = 0;
   for (const { level, n } of [...jobs].sort((a, b) => a.level - b.level || a.n - b.n)) {
     const p = results.get(`${level}-${n}`);
-    const same = p && JSON.stringify([p.trump, [...p.me].sort(), [...p.opponent].sort(), p.attacker, p.lead]);
+    const same = p && JSON.stringify([p.trump, [...p.me].sort(), [...p.opponent].sort(), p.attacker, p.lead, p.hidden]);
     if (!p || seen.has(same)) { missing++; continue; }
     seen.add(same);
     puzzles.push({
-      id: `${level}-${String(n + 1).padStart(3, '0')}`,
+      // four digits: the first bank (ids 1-001 ...) was different, and XP once given stays given
+      id: `${level}-${1001 + n}`,
       level,
       trump: p.trump,
       me: p.me,
       opponent: p.opponent,
       attacker: p.attacker,
       ...(p.lead ? { lead: p.lead } : {}),
+      ...(p.hidden ? { hidden: p.hidden } : {}), // { count, candidates }: opponent holds the known cards and `count` of these
       moves: p.grade.line, // your moves in the shortest win
     });
   }

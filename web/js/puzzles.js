@@ -279,38 +279,90 @@ export function puzzlesTab(ctx) {
     if (focusDaily) dailyButton.focus();
   }
 
-  // the stages from the top down, with you and your friends where you are
+  // Each chapter has two spaces on the way to the next one.
   function road(myStage) {
+    const progress = (xp, chapter) => {
+      const next = STAGES[chapter + 1];
+      return next ? (xp - STAGES[chapter].xp) / (next.xp - STAGES[chapter].xp) : 0;
+    };
+    const groups = new Map();
     const people = [{ name: 'You', xp: me.xp, mine: true }, ...friends];
-    const at = new Map();
-    for (const p of people) {
-      const s = stageOf(p.xp);
-      if (!at.has(s)) at.set(s, []);
-      at.get(s).push(p);
+    const roster = h('ul', {
+      id: 'road-roster', class: 'road-roster', 'aria-label': 'Players on the selected space', 'aria-live': 'polite',
+    });
+    let selectedMarker;
+    let mySpace;
+
+    people.forEach((person, i) => {
+      const chapter = stageOf(person.xp);
+      const space = chapter * 3 + Math.ceil(progress(person.xp, chapter) * 2);
+      const group = groups.get(space) ?? [];
+      group.push({ ...person, chapter, color: (i * 137.5 + 200) % 360 });
+      groups.set(space, group);
+      if (person.mine) mySpace = space;
+    });
+
+    function pawn(person) {
+      const initial = person.mine ? 'Y' : (Array.from(person.name.trim())[0] ?? '?').toLocaleUpperCase();
+      const token = h('span', { class: `road-person${person.mine ? ' road-me' : ''}`, 'aria-hidden': 'true' }, initial);
+      token.style.setProperty('--pawn-hue', person.color);
+      return token;
     }
-    const shown = Math.min(STAGES.length - 1, Math.max(myStage + 2, ...[...at.keys()]));
-    const rows = [];
-    for (let s = shown; s >= 0; s--) {
-      const here = (at.get(s) ?? []).sort((a, b) => b.xp - a.xp);
-      rows.push(h('li', { class: `road-stage${s === myStage ? ' road-mine' : ''}${s > myStage ? ' road-ahead' : ''}` },
-        h('span', { class: 'road-dot', 'aria-hidden': 'true' }, String(s + 1)),
-        h('div', { class: 'road-text' },
-          h('strong', {}, STAGES[s].name),
-          h('span', { class: 'muted small' }, ` ${STAGES[s].xp.toLocaleString()} XP`)),
-        h('div', { class: 'road-people' }, here.map((p) => h('span', {
-          class: `road-person${p.mine ? ' road-me' : ''}`,
-          title: `${p.name}: ${p.xp.toLocaleString()} XP`,
-        }, p.name)))));
+
+    function select(space, marker) {
+      selectedMarker?.setAttribute('aria-pressed', 'false');
+      selectedMarker = marker;
+      marker.setAttribute('aria-pressed', 'true');
+      roster.replaceChildren(...groups.get(space).map((person) => {
+        const next = STAGES[person.chapter + 1];
+        return h('li', {}, pawn(person), h('div', {},
+          h('strong', {}, person.name),
+          h('span', { class: 'muted small' }, `${person.xp.toLocaleString()} XP · ${next
+            ? `${(next.xp - person.xp).toLocaleString()} XP to ${next.name}` : 'Reached Durak grandmaster'}`)));
+      }));
     }
-    const ranking = friends.length
-      ? h('ol', { class: 'puzzle-friends' }, [...people].sort((a, b) => b.xp - a.xp).map((p) => h('li', { class: p.mine ? 'mine' : '' },
-        h('span', {}, p.name),
-        h('span', { class: 'muted small' }, `${STAGES[stageOf(p.xp)].name} · ${p.xp.toLocaleString()} XP`))))
-      : h('p', { class: 'muted small' }, signedIn ? 'Add friends in the Friends tab to see them on the road.' : '');
-    return h('section', { class: 'puzzle-road', 'aria-label': 'The road' },
-      h('h3', {}, 'The road'),
-      h('ol', { class: 'road' }, rows),
-      ranking);
+
+    function marker(space) {
+      const group = groups.get(space);
+      if (!group) return null;
+      const names = group.map((person) => person.name).join(', ');
+      const button = h('button', {
+        type: 'button', class: 'road-markers', 'aria-label': names, 'aria-controls': 'road-roster', 'aria-pressed': 'false', title: names,
+        onclick: () => { select(space, button); roster.scrollIntoView({ block: 'nearest' }); },
+      }, pawn(group[0]), group.length > 1 ? h('span', { class: 'road-more', 'aria-hidden': 'true' }, `+${group.length - 1}`) : null);
+      if (space === mySpace) select(space, button);
+      return button;
+    }
+
+    const chapters = STAGES.map((stage, i) => {
+      const row = Math.floor(i / 3);
+      const inRow = i % 3;
+      const column = row % 2 ? 3 - inRow : inRow + 1;
+      const finish = i === STAGES.length - 1;
+      const direction = finish ? 'finish' : inRow === 2 ? 'turn' : row % 2 ? 'left' : 'right';
+      const track = finish ? null : h('div', { class: 'road-track' },
+        h('span', { class: 'road-track-fill', 'aria-hidden': 'true' }),
+        h('div', { class: 'road-space road-first' }, marker(i * 3 + 1)),
+        h('div', { class: 'road-space road-second' }, marker(i * 3 + 2)));
+      const tile = h('li', {
+        class: `road-stage road-${direction}${i === myStage ? ' road-mine' : ''}${i < myStage ? ' road-reached' : ''}`,
+        'aria-current': i === myStage ? 'step' : null,
+      },
+        h('div', { class: 'road-chapter' },
+          h('span', { class: 'road-dot' }, String(i + 1)),
+          marker(i * 3)),
+        h('div', { class: 'road-text' }, h('strong', {}, stage.name), h('span', {}, `${stage.xp.toLocaleString()} XP`)),
+        track);
+      tile.style.gridArea = `${row + 1} / ${column}`;
+      tile.style.setProperty('--road-progress', `${100 * (i < myStage ? 1 : i === myStage ? progress(me.xp, i) : 0)}%`);
+      return tile;
+    });
+
+    return h('section', { class: 'puzzle-road', 'aria-labelledby': 'puzzle-road-title' },
+      h('h3', { id: 'puzzle-road-title' }, 'Puzzle roadmap'),
+      h('ol', { class: 'road', role: 'list' }, chapters),
+      roster,
+      signedIn && !friends.length ? h('p', { class: 'muted small' }, 'Add friends in the Friends tab to see them on the board.') : null);
   }
 
   /////////////////////////

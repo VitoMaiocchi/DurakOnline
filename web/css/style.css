@@ -1595,7 +1595,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .puzzle-training { grid-template-columns: 1fr; }
 .puzzle-training .btn { justify-self: start; }
 .puzzle-stage { display: flex; align-items: center; gap: 12px; }
-.puzzle-stage-number, .road-dot {
+.puzzle-stage-number {
   flex: none;
   display: grid;
   place-items: center;
@@ -1608,37 +1608,111 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .puzzle-bar { height: 10px; border-radius: 5px; background: var(--accent-tint); overflow: hidden; }
 .puzzle-bar span { display: block; height: 100%; background: var(--accent); }
 .puzzle-road h3 { margin: 0; font-size: 1.1rem; }
-.road { list-style: none; margin: 0; padding: 0; display: grid; }
-.road-stage { position: relative; display: grid; grid-template-columns: 28px 1fr; gap: 4px 10px; align-items: center; padding: 6px 0; }
-/* the path between the stages */
-.road-stage:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: 13px;
-  top: 30px;
-  bottom: -8px;
-  border-left: 2px dashed var(--line);
-}
-.road-dot { width: 28px; height: 28px; font-size: 0.85rem; position: relative; z-index: 1; }
-.road-ahead .road-dot { background: var(--accent-tint); color: var(--accent-deep); }
-.road-ahead .road-text { opacity: 0.7; }
-.road-mine .road-dot { box-shadow: 0 0 0 4px var(--accent-tint); }
-.road-people { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; }
-.road-people:empty { display: none; }
-.road-person {
-  font-size: 0.8rem;
-  padding: 1px 8px;
-  border-radius: 999px;
+
+.puzzle-road > p { margin: 0; }
+.road {
+  --road-crossing: 61px;
+  --road-rail: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  list-style: none;
+  margin: 0;
+  padding: 16px 8px 4px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 132px;
   border: 1px solid var(--line);
-  max-width: 14ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(circle, var(--line) 0.8px, transparent 1px) 0 0 / 14px 14px,
+    linear-gradient(155deg, var(--accent-tint), var(--surface));
 }
-.road-me { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
-.puzzle-friends { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; }
-.puzzle-friends li { display: flex; justify-content: space-between; gap: 8px; }
-.puzzle-friends li.mine { font-weight: 700; }
+.road-stage { position: relative; min-width: 0; }
+.road-track {
+  position: absolute;
+  top: calc(var(--road-crossing) - 4px);
+  left: 50%; width: 100%; height: 8px;
+  background: var(--road-rail);
+}
+.road-left .road-track { left: auto; right: 50%; }
+.road-turn .road-track { top: var(--road-crossing); left: calc(50% - 4px); width: 8px; height: 100%; }
+.road-track-fill { position: absolute; inset: 0 auto 0 0; width: var(--road-progress); background: var(--accent); }
+.road-left .road-track-fill { left: auto; right: 0; }
+.road-turn .road-track-fill { width: 100%; height: var(--road-progress); bottom: auto; }
+.road-space, .road-chapter {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+}
+.road-space {
+  z-index: 1;
+  top: 50%; left: var(--road-offset);
+  width: 12px; height: 12px;
+  border: 2px solid var(--road-rail);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.road-first { --road-offset: 33%; }
+.road-second { --road-offset: 67%; }
+.road-left .road-space { left: calc(100% - var(--road-offset)); }
+.road-turn .road-space { top: var(--road-offset); left: 50%; }
+.road-chapter { z-index: 2; top: var(--road-crossing); left: 50%; }
+.road-dot {
+  display: grid; place-items: center;
+  width: 34px; height: 34px;
+  border-radius: 50%; border: 2px solid var(--road-rail);
+  background: var(--surface); color: var(--text);
+  font-size: 0.88rem; font-weight: 800;
+}
+.road-reached .road-dot, .road-mine .road-dot { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.road-mine .road-dot { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+.road-finish .road-dot { outline: 1px dashed var(--accent); outline-offset: 3px; }
+.road-text {
+  position: absolute;
+  inset: calc(var(--road-crossing) + 23px) 3px auto;
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.road-text strong { font-size: 0.81rem; }
+.road-text > span { color: var(--muted); font-size: 0.71rem; font-variant-numeric: tabular-nums; }
+.road-turn .road-text { top: auto; bottom: calc(100% - var(--road-crossing) + 22px); }
+.road-markers {
+  position: absolute;
+  top: 50%; left: 50%;
+  translate: -50% -50%;
+  display: inline-flex; align-items: center;
+  padding: 2px; border: 0; border-radius: 20px;
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 1px 3px #0004;
+  cursor: pointer;
+}
+.road-chapter:has(.road-markers) .road-dot { width: 38px; height: 38px; color: transparent; }
+.road-markers[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.road-markers:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.road-person {
+  display: grid; place-items: center; flex: none;
+  width: 23px; height: 23px;
+  border-radius: 50%;
+  background: hsl(var(--pawn-hue) 48% 34%); color: #fff;
+  font-size: 0.7rem; font-weight: 800;
+}
+.road-me { background: var(--accent); color: var(--on-accent); }
+.road-more {
+  position: absolute; top: -7px; left: 70%;
+  padding: 1px 3px; border-radius: 7px;
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 1px 3px #0004;
+  font: 700 0.61rem/1.2 system-ui, sans-serif;
+}
+.road-roster { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.road-roster li {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.road-roster li div { display: grid; gap: 2px; }
 
 .puzzle-board-box { display: grid; gap: 8px; --card-w: clamp(40px, 10vw, 64px); }
 .puzzle-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

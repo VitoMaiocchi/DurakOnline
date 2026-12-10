@@ -25,7 +25,8 @@ tests below fail on exactly that.
 | Protocol contract | `contract.mjs` | a number the client uses differs from the C++ enum: `MessageType`, `GameState`, `ClientAction`, `RoomEdit`, suits (`protocol.js`), roles, battle phases and types (`engine.js`), rank count, `SLOT_COUNT` | < 1 s |
 | Fun facts | `fun-facts.mjs` | a fact at the end of a game appears below its threshold or not just past it, wrong words for "You", more than three facts, two about one player while others have some | < 1 s |
 | Browser smoke tests | `smoke.mjs` | on any screen, design and size: a JS error or unhandled rejection, a CSP violation, a required file that doesn't load, a screen the app is on but didn't draw, a missing must-have element, an error note on a tab | ~2 min |
-| C++ server tests | `Test/*.cpp` (GoogleTest, `ctest`) | the game rules on the server: battles, roles, the game, bots, networking, earlier bug fixes, the room: who gets the live analysis, the streaks (`test_room.cpp`, with a stub network) | build + < 1 s |
+| C++ server tests | `Test/*.cpp` (GoogleTest, `ctest`) | the game rules on the server: battles, roles, the game, bots, networking, earlier bug fixes, the room: who gets the live analysis, the streaks (`test_room.cpp`, with a stub network) | build + a few s |
+| Server limits | `server-limits.mjs` | the real server, without a browser: a file the browser already has doesn't come back as `304 Not Modified` (ETag); one address that connects and drops again and again keeps more than 8 sessions waiting for a reconnect, or the limit ends more than the oldest | ~6 s |
 | A real game | `e2e.mjs` | see below: anything on the way from the home screen through a whole game to the replay's analysis | ~1 min |
 
 The smoke tests use the mock server (`tools/screenshots/mock_server.py`): it sends scripted messages, so no
@@ -61,6 +62,7 @@ Single steps and narrower runs:
 node tools/test/static-check.mjs
 node tools/test/contract.mjs
 node tools/test/smoke.mjs --scenes game,lobby --designs classic,onepiece --out /tmp/smoke
+node tools/test/server-limits.mjs --server build_test/Server/DurakServer
 node tools/test/e2e.mjs --server build_test/Server/DurakServer --out /tmp/e2e
 ```
 

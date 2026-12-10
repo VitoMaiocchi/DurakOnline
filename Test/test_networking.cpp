@@ -251,3 +251,16 @@ TEST(HttpCaching, IfNoneMatchAcceptsWhatBrowsersAndProxiesSend) {
     EXPECT_FALSE(WsUtil::etagMatches("\"" + bare.substr(0, 10) + "\"", tag)) << "only part of the tag";
     EXPECT_FALSE(WsUtil::etagMatches("\"" + bare + "-1\"", tag)) << "a suffix that is not an encoding name";
 }
+
+// The per-address limits count an IPv6 /64 as one address: one machine or home gets a whole /64, and before, every
+// one of its millions of addresses had its own limits.
+TEST(AddressLimits, Ipv6CountsByItsSlash64Network) {
+    EXPECT_EQ(WsUtil::addressKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::/64");
+    EXPECT_EQ(WsUtil::addressKey("2001:db8:1:2::1"), WsUtil::addressKey("2001:db8:1:2:ffff:ffff:ffff:ffff"))
+        << "two machines in one /64 must share their limits";
+    EXPECT_NE(WsUtil::addressKey("2001:db8:1:2::1"), WsUtil::addressKey("2001:db8:1:3::1"))
+        << "different /64 networks are different addresses";
+    EXPECT_EQ(WsUtil::addressKey("::ffff:198.51.100.7"), "198.51.100.7") << "IPv4 written as IPv6 is the IPv4 address";
+    EXPECT_EQ(WsUtil::addressKey("198.51.100.7"), "198.51.100.7");
+    EXPECT_EQ(WsUtil::addressKey("not an address"), "not an address");
+}

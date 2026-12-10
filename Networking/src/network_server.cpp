@@ -62,6 +62,13 @@ constexpr int SEND_TIMEOUT_S = 5;        // a client that does not read is dropp
 constexpr int MAX_INVALID_MESSAGES = 20; // malformed / forbidden messages before we kick the socket
 constexpr double HANDSHAKE_RATE_PER_IP = 0.2; // new websocket sessions per second and ip (sustained)
 constexpr double HANDSHAKE_BURST_PER_IP = 10;
+// the per-address handshake limits are kept for this many addresses; above it, addresses whose limit has fully
+// recovered are forgotten (they carry no information). Only if that is not enough are new addresses refused.
+constexpr size_t MAX_HANDSHAKE_BUCKETS = 10000;
+constexpr size_t MAX_HANDSHAKE_BUCKETS_HARD = 100000; // ~10 MB
+// sessions of dropped connections that wait for a reconnect, per address: more and the oldest one ends early.
+// Otherwise one address could connect and drop again and again, and fill the server with waiting sessions.
+constexpr size_t MAX_DORMANT_PER_IP = 8;
 constexpr size_t MAX_STATIC_BYTES = 64 * 1024 * 1024;
 
 enum Opcode : uint8_t { OP_CONT = 0x0, OP_TEXT = 0x1, OP_BINARY = 0x2, OP_CLOSE = 0x8, OP_PING = 0x9, OP_PONG = 0xA };
@@ -112,6 +119,10 @@ struct TokenBucket {
     double tokens, rate, burst;
     Clock::time_point last;
     TokenBucket(double rate = 1, double burst = 1) : tokens(burst), rate(rate), burst(burst), last(Clock::now()) {}
+    // full again: the same as a new bucket, so it can be forgotten
+    bool recovered(Clock::time_point now) const {
+        return tokens + std::chrono::duration<double>(now - last).count() * rate >= burst;
+    }
     bool take() {
         const auto now = Clock::now();
         tokens = std::min(burst, tokens + std::chrono::duration<double>(now - last).count() * rate);
@@ -137,6 +148,7 @@ struct Session {
     std::string token;
     ConnPtr conn; // nullptr while the player is disconnected (dormant)
     Clock::time_point dormant_since;
+    std::string ip; // address key (WsUtil::addressKey) of the last connection, for MAX_DORMANT_PER_IP
 };
 
 struct StaticFile {
@@ -561,6 +573,7 @@ bool attachSession(const ConnPtr& c, ClientID& id) {
             Session& session = sessions[it->second];
             replaced = session.conn; // same player opened a second tab / old socket still half open
             session.conn = c;
+            session.ip = c->ip;
             id = session.id;
             resumed = true;
         } else {
@@ -570,7 +583,7 @@ bool attachSession(const ConnPtr& c, ClientID& id) {
             }
             id = next_id++;
             token = SecureRandom::hex(32); // 256 bit, never derived from anything the client sent
-            sessions[id] = Session{id, token, c, {}};
+            sessions[id] = Session{id, token, c, {}, c->ip};
             token_index[token] = id;
         }
         ws_conns.insert(c);
@@ -583,6 +596,27 @@ bool attachSession(const ConnPtr& c, ClientID& id) {
     }
     if(replaced) closeConnection(*replaced, CLOSE_POLICY, "session resumed in another tab");
     return true;
+}
+
+// at most MAX_DORMANT_PER_IP waiting sessions per address: the oldest ones end now (as if their reconnect time ran
+// out). A real player reconnects into their newest session, so this only hurts someone who connects and drops
+// again and again. Called with state_mut held.
+void endOldestDormant(const std::string& ip) {
+    while(true) {
+        size_t dormant = 0;
+        auto oldest = sessions.end();
+        for(auto it = sessions.begin(); it != sessions.end(); ++it) {
+            if(it->second.conn || it->second.ip != ip) continue;
+            ++dormant;
+            if(oldest == sessions.end() || it->second.dormant_since < oldest->second.dormant_since) oldest = it;
+        }
+        if(dormant <= MAX_DORMANT_PER_IP) return;
+        const ClientID id = oldest->first;
+        std::cerr << "session " << id << " ended early: too many waiting sessions from one address" << std::endl;
+        token_index.erase(oldest->second.token);
+        sessions.erase(oldest);
+        pushEvent(id, std::make_unique<RemoteDisconnectEvent>());
+    }
 }
 
 void websocketLoop(const ConnPtr& c) {
@@ -695,6 +729,7 @@ void websocketLoop(const ConnPtr& c) {
         it->second.conn = nullptr;
         it->second.dormant_since = Clock::now();
         pushEvent(id, std::make_unique<ClientConnectionLostEvent>());
+        endOldestDormant(it->second.ip);
     }
 }
 
@@ -729,6 +764,7 @@ void connectionThread(ConnPtr c, std::string peer_ip) {
             forwarded = WsUtil::trim(forwarded);
             if(!forwarded.empty() && forwarded.size() < 64) ip = forwarded;
         }
+        ip = WsUtil::addressKey(ip); // IPv6: the /64 network counts as one address
         c->ip = ip;
         slot.ip = ip;
 
@@ -759,9 +795,19 @@ void connectionThread(ConnPtr c, std::string peer_ip) {
         }
         {
             std::lock_guard<std::mutex> lock(state_mut);
-            if(handshake_buckets.size() > 10000) handshake_buckets.clear(); // bound memory
-            auto it = handshake_buckets.try_emplace(ip, HANDSHAKE_RATE_PER_IP, HANDSHAKE_BURST_PER_IP).first;
-            if(!it->second.take()) {
+            // bound memory without forgetting the addresses that are still limited (clearing the whole table, as
+            // before, gave every address a fresh limit, also on purpose by an attacker with many addresses)
+            if(handshake_buckets.size() >= MAX_HANDSHAKE_BUCKETS && !handshake_buckets.count(ip)) {
+                const auto now = Clock::now();
+                for(auto b = handshake_buckets.begin(); b != handshake_buckets.end();) {
+                    if(b->second.recovered(now)) b = handshake_buckets.erase(b);
+                    else ++b;
+                }
+            }
+            const bool refuse_new = handshake_buckets.size() >= MAX_HANDSHAKE_BUCKETS_HARD && !handshake_buckets.count(ip);
+            auto it = refuse_new ? handshake_buckets.end()
+                                 : handshake_buckets.try_emplace(ip, HANDSHAKE_RATE_PER_IP, HANDSHAKE_BURST_PER_IP).first;
+            if(refuse_new || !it->second.take()) {
                 std::lock_guard<std::mutex> write_lock(c->write_mut);
                 const std::string busy = "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                 sendAll(c->fd, busy.data(), busy.size());

@@ -22,6 +22,12 @@ namespace WsUtil {
     // compressing proxy adds ("...-gzip", Caddy's encode), or "*"
     bool etagMatches(const std::string& if_none_match, const std::string& etag);
 
+    // the address that the per-address limits count (network_server.cpp): an IPv4 address as it is, an IPv6 address
+    // by its /64 network ("2001:db8:1:2::/64"), because one machine or home gets a whole /64 and could otherwise
+    // use millions of addresses. IPv4 written as IPv6 (::ffff:1.2.3.4) counts as the IPv4 address. Anything that is
+    // not an address is returned unchanged.
+    std::string addressKey(const std::string& ip);
+
     std::string toLower(std::string s);
     std::string trim(const std::string& s);
 }

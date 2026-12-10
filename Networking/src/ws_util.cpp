@@ -1,5 +1,9 @@
 #include "ws_util.hpp"
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <algorithm>
+
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -142,5 +146,18 @@ namespace WsUtil {
                tag.find_first_not_of("abcdefghijklmnopqrstuvwxyz", mine.size() + 1) == std::string::npos) return true;
         }
         return false;
+    }
+
+    std::string addressKey(const std::string& ip) {
+        in6_addr v6{};
+        if(inet_pton(AF_INET6, ip.c_str(), &v6) != 1) return ip; // IPv4 (or not an address): counted as it is
+        char buffer[INET6_ADDRSTRLEN] = {0};
+        if(IN6_IS_ADDR_V4MAPPED(&v6)) {
+            inet_ntop(AF_INET, &v6.s6_addr[12], buffer, sizeof(buffer));
+            return buffer;
+        }
+        std::fill(v6.s6_addr + 8, v6.s6_addr + 16, 0); // keep the network, drop the machine's own 64 bits
+        inet_ntop(AF_INET6, &v6, buffer, sizeof(buffer));
+        return std::string(buffer) + "/64";
     }
 }

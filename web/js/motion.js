@@ -310,14 +310,16 @@ function deal(now, view, before, after) {
 // ---- callouts on a seat: what a player just did ----
 
 const callouts = []; // waiting for the next render (the seat may not be drawn yet)
+const CALLOUT_FALLBACK_MS = 100; // no render came (it is drawn once per frame, about 16 ms): show them anyway
 
 /** Shows `text` on the seat of `id` for a moment. kind: done | take | pass (colours, see style.css). */
 export function callout(id, text, kind) {
   callouts.push({ id, text, kind });
-  queueMicrotask(showCallouts);
+  setTimeout(showCallouts, CALLOUT_FALLBACK_MS);
 }
 
-function showCallouts() {
+/** Shows the waiting callouts; render() calls it once the new screen is drawn. */
+export function showCallouts() {
   while (callouts.length) {
     const { id, text, kind } = callouts.shift();
     const seat = document.querySelector(`#app .screen.game .seat[data-player="${id}"], #app .screen.game .seat-mine[data-player="${id}"]`);

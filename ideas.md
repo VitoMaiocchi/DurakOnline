@@ -1,30 +1,42 @@
-# One Piece Theme
+# Durak Online: ideas and to-dos
 
-A One Piece design for Durak Online: custom cards, a sea and ship board, a Trafalgar Law lobby ("ROOM"), and a
-template so anyone can build a design from images. Design only: **no changes to the game logic**.
-Target: the web client (`web/`) on `origin/transition-to-web-app`. Must work on laptop and phone.
+Everything planned for Durak Online, grouped by theme. The biggest part is the One Piece design (custom cards, a sea
+and ship board, a Trafalgar Law lobby "ROOM", and a template so anyone can build a design from images). Target: the
+web client (`web/`) on `origin/transition-to-web-app`. Must work on laptop and phone.
 
-**How to make a design, and how this one was made, step by step:** [`tools/README.md`](tools/README.md).
+**How to make a design, and how the One Piece one was made, step by step:** [`tools/README.md`](tools/README.md).
 
-- [TODO](#todo): being worked on, small fixes, things that are half done (finished items are checked off and stay
-  until the next clean-up; everything finished is also listed under Done)
-- [Ideas](#ideas): not started yet
-- [Done](#done) and [reference](#reference): decisions, ground rules, how the client works, the test checklist
+- `[ ]` open, `[x]` finished. Finished items move to [Done](#done) at the next clean-up.
+- Items without a box are ideas that are not started yet.
 
-*Last updated: 2026-12-07.*
+*Last updated: 2026-12-10 (regrouped by theme; checked against the code of `live-analysis`, which contains
+everything of `origin/transition-to-web-app`).*
+
+**Contents**
+1. [One Piece design](#1-one-piece-design): the Law lobby (current work), getting it to the friends, cards, pictures,
+   effects, easter eggs
+2. [Designs for everyone](#2-designs-for-everyone): the theme engine, animations, sound
+3. [Game screens and layout](#3-game-screens-and-layout)
+4. [Analysis, replays and fun facts](#4-analysis-replays-and-fun-facts)
+5. [Performance, battery and page load](#5-performance-battery-and-page-load)
+6. [Security](#6-security)
+7. [Testing](#7-testing)
+8. [Done](#done) and [Reference](#reference): decisions, ground rules, how the client works, the checklist
 
 ---
 
-## TODO
+## 1. One Piece design
 
-### Current work: Law creates the ROOM (lobby intro, laptop) ← start here tomorrow
+Design only: **no changes to the game logic** (see [Ground rules](#ground-rules)).
+
+### Current work: Law creates the ROOM (lobby intro, laptop)
 **What it does.** The first time you enter a room in a browser tab, Trafalgar Law rises in at the bottom left with a
 small ROOM sphere in his hand. The sphere flares, grows out of his hand into the big ROOM, and the lobby panel fades in
 as it passes (about 2 s). After that Law and the ROOM keep breathing: chest, head and arm move a little, each slightly
 later than the one before. Coming back from a game or reloading skips the intro. Phones (under 1000 × 600 px) and
 servers without the pictures keep the old ROOM. Reduced motion: no movement.
 
-**Where it is** (merged upstream with PR #4):
+**Where it is** (merged upstream with PR #4; the late-load fix `1db1bc8` is on `OnePieceTheme` and `live-analysis`):
 - Engine, usable by any design:
   - `theme.json` → `"decor"`, checked in `web/js/theme.js` (`cleanDecor`, `checkDecor`, `themeDecor`)
   - `web/js/screen-marks.js` → `.theme-decor > i.decor-<name>`, `.has-decor`, `.room-first` + `--first-since`
@@ -36,9 +48,13 @@ servers without the pictures keep the old ROOM. Reduced motion: no movement.
   - excluded only locally in `.git/info/exclude`
   - the script that makes them: `Pictures\Durak_Online_Theme\OnePiece\Law_Room_v2\make_layers.py`
   - reference pictures: `Pictures\Durak_Online_Theme\OnePiece\References\`
+- **In progress, not committed (2026-12-10):** the Heart Pirates crew around Law in the lobby decor (Shachi,
+  Penguin, Ikkaku, Bepo, Uni, Clione, Jean Bart): `theme.json` decor parts `crew-*`, about 90 lines in `theme.css`,
+  pictures in `web/themes/onepiece/img/heart/`.
 
-**Try it:** start the server, press Ctrl+Shift+R (browsers keep CSS and JS for a day), Settings → Design → One Piece, then open a
-new room or a new tab. Frames without players: `tools/screenshots/frames.mjs` (see `tools/README.md`, section 8).
+**Try it:** start the server, press Ctrl+Shift+R (browsers keep pictures for a day), Settings → Design → One Piece,
+then open a new room or a new tab. Frames without players: `tools/screenshots/frames.mjs` (see `tools/README.md`,
+section 8).
 
 **Saved versions** (annotated git tags plus a picture folder in `Pictures\Durak_Online_Theme\OnePiece\`):
 
@@ -52,15 +68,7 @@ new room or a new tab. Frames without players: `tools/screenshots/frames.mjs` (s
 Compare: `git diff law-room-v3 law-room-v4 -- web/`, or frames of two versions on one sheet (`tools/screenshots/sheet.py`).
 Restore: `git checkout law-room-v1 -- web/`, then copy that version's pictures to `web/themes/onepiece/img/law/`.
 
-**Next steps, in order:**
-1. [x] **Hardening** (2026-12-07, saved as `law-room-v4`):
-   - [x] **Late theme load.** On a direct invite link the lobby can show before `theme.json` and the picture check
-     are done; the intro then started as the old ROOM and switched to Law halfway. Now the intro starts again from
-     the beginning when the decor appears within 1 s of entering the room (`web/js/screen-marks.js`,
-     `LATE_DECOR_MS`); later than that it just continues.
-   - [x] ~~Stale cached JS~~ and ~~a version tag for `theme.css`~~: **not needed.** The server sends `.js`, `.css`
-     and `.json` with `Cache-Control: no-cache` (`Networking/src/network_server.cpp`, `mimeType`), so browsers
-     always load them fresh. Only pictures and fonts are kept for a day (hence the `?v=` tags for cards).
+**Next steps, in order** (step 1, the hardening, is done: see [Done](#done)):
 2. [ ] **Your own Law** (replaces the placeholders):
    - **Layers:** transparent PNGs, **all on the same canvas**, about 2× the size shown (the placeholder canvas is
      1230 × 721, Law about 420–800 px wide on screen):
@@ -79,41 +87,15 @@ Restore: `git checkout law-room-v1 -- web/`, then copy that version's pictures t
    - timing tuned together, each version compared with the saved ones
 4. [ ] **Phone:** choose a version (hidden as now, a small Law at the bottom, or only the hand with the sphere), then
    test on a real phone.
-5. [ ] **Ship:**
-   - push
-   - PR description: add the decor engine and the Law intro
-   - instructions for Friend 2: Law pictures in the zip or in git
-   - deploy and test
+5. [ ] **Ship** (the push and the PR with the decor engine and the Law intro are done, PR #4):
+   - [ ] instructions for Friend 2: Law pictures in the zip or in git
+   - [ ] deploy and test
 
 ### Get it to the friends
-- [x] **Sync with the web app branch** (2026-12-06: rebased onto `origin/transition-to-web-app` with replays).
-- [x] **Push** the branch (you push; Claude's shell has no SSH key).
-- [x] **Pull request** `OnePieceTheme` → `transition-to-web-app` is open; description written 2026-12-06.
-- [x] **Card zip + instructions** for Friend 2: `Downloads\onepiece-cards.zip` and `onepiece-cards-INSTRUCTIONS.md`
-  (unpack into `web/themes/onepiece/`, rebuild; `tools/README.md`, Part 1, section 7).
-- [ ] **Friend 2 merges and deploys**, then a test game on the real server.
-- [ ] **Later pushes:** the commits of 2026-12-07 (Law intro, tools, notes) are local; push them after the hardening.
+- [ ] **Deploy and a test game on the real server.** The design is merged upstream (PR #4); the cards reach the
+  server through the card zip (`Downloads\onepiece-cards.zip` and `onepiece-cards-INSTRUCTIONS.md`).
 
-### Testing
-- [ ] **Real phone:** play a round from a phone (`http://<your-ip>:42069`). Under WSL the phone needs a Windows port
-  proxy first; the commands are in `tools/README.md`, Part 1, section 8. So far the phone layout was only checked in
-  headless Chrome. If possible also on an **older Android phone**: that is where card memory and animations would
-  show problems first.
-- [x] **Every card at 32 px** in `tools/card-art/preview.html`, for both decks (`cards/` and `cards-wanted/`).
-  Done 2026-12-06: both decks opened with the preview's one-click buttons, rendered at phone pixel density (3×).
-  All 56 files found, all 500 × 726; every rank and suit readable in the 32 px hand, also on the wanted deck's tabs.
-
-### Card polish (main theme, portrait deck)
-- [x] **Jacks show their whole figure** (2026-12-06): `"whole": true` in `faces.json` fits the whole cut-out into the
-  card window instead of placing it by the face, so Law's sword, Ace's necklace and Zorro's swords are on the card.
-- [x] **One background per rank** (2026-12-06): kings on a gold sunset, queens on a rose dusk, jacks on a blue night,
-  each with manga sun rays in the sky ("A + B" of a sample sheet with five options). `"rank_moods": true` and
-  `"rays": true` in `_settings` of `faces.json`; colours in `MOODS` in `build_cards.py`.
-- [x] **New pictures from `Backups`** (2026-12-06): Hancock, Robin, Whitebeard, Shanks, Ace.
-  - Hancock and Shanks were cropped out of bigger scenes before the cut-out
-  - Robin's light shirt came out see-through: fixed with the new `keep` option, buildings removed with `erase`
-  - Ace: first a transparent close-up (placed by his face), then replaced by `Ace2.jpg`, a waist-up figure on white,
-    so he is a whole figure like the other jacks (`scale` 1.25; Zorro got 1.2 too, both were smaller than Law and Sanji)
+### Cards (main theme, portrait deck)
 - [ ] **Big Mom:** her splash art keeps glow and lightning around her after the cut-out. A calmer picture would help.
 - [ ] **Law:** his picture is cropped at both sides and the waist, so as a whole figure he fills the window and fades
   out at the sides. A picture with his whole figure (head to at least the hips, nothing cut off) would match Zorro and
@@ -121,129 +103,43 @@ Restore: `git checkout law-room-v1 -- web/`, then copy that version's pictures t
 
   For each new picture: put it in `MainTheme`, then measure its face box (or use `"whole": true`) and rebuild
   (`tools/card-art/onepiece/README.md`).
-
-### New screens from upstream
-- [ ] **One Piece look for the game analysis (replays, `web/js/replay.js`).** Added upstream after this design was
-  made; it already shows the chosen card deck, but has no One Piece styling yet. Ideas: the move list as a ship's log on
-  parchment, the replay table as the same deck as in the game, the controls as wooden or brass buttons. Check it at
-  laptop and phone size, and that Classic, Cards and Light blue stay unchanged.
-
-### Half done
-- [ ] **Theme template (old Phase 7).** Done: the guide (`tools/README.md`, Part 1), the screenshot tools, the card
-  tools, card sets. Still open:
-  - `web/themes/_template/` with a documented `theme.json` and placeholder images
-  - a checker for designs (`tools/check-theme.mjs` or Python): `theme.json` valid, all card files there with the right
-    sizes, total size within budget, text contrast
-
-### Performance, battery and updates (from the check on 2026-12-06)
-Measured: portrait deck 2.0 MB, wanted deck 2.4 MB (default cards: 4.3 MB), the rest of the design ~75 KB,
-server memory ~16 of 64 MB. Fine overall; these are the improvements worth making:
-- [ ] **Smaller card images: 300 × 436 instead of 500 × 726.** Browsers unpack every card at full size (~1.45 MB of
-  memory each, up to ~80 MB for a whole deck) although a card is never shown wider than 96 px (≈ 288 real pixels
-  on a sharp phone screen). At 300 × 436: about 64% less memory and roughly half the file size, no visible difference.
-  Change `W`/`H` in `build_cards.py`, the size check in `preview.html` and `SPEC.md` (the ratio stays the same).
-- [x] **Version tag on the card pictures** (2026-12-06): `theme.json` → `cardSets` now uses `cards/{key}.jpg?v=2`.
-  Browsers keep card images for a day; a test run showed Hancock's old placeholder until three refreshes. **After
-  every card rebuild, raise `v=`** (2 → 3) in `theme.json` and commit it, so every browser loads the new cards at once.
-  The server ignores everything after `?`; `theme.js` accepts only `?v=<letters, digits, dots, dashes>`.
-- [ ] **Lobby animation stops after a while:** the ROOM sphere "breathes" endlessly while someone waits in the lobby.
-  Cheap (graphics chip only), but it never stops; e.g. stop after a few breaths.
-- [ ] **Sea background on its own layer:** `background-attachment: fixed` on the page makes desktop browsers redraw
-  it while scrolling the home screen. Move it to a fixed layer (e.g. `body::before`) instead.
-- [ ] **Warning when the card folders are missing:** the cards are not in git; a server built without them silently
-  shows the default cards. A line in the deploy checklist and/or a warning when the server starts.
-- [ ] **Logos out of git?** The two redrawn logos (Straw Hat and Heart Pirates Jolly Rogers) are in the public repo.
-  Low risk, but they are symbols of a trademarked series; they could be kept out of git like the cards.
-
-### Minor fixes
-- [ ] **Phone sideways:** the game screen scrolls on phones in landscape (wider than 720 px but very short). This was
-  there before the theme and is the same in every design; the One Piece design doesn't make it worse.
-
----
-
-## Ideas
-
-### Animations (old Phase 5): generic, for every design
-**Done (2026-12-09, not committed yet):** `web/js/motion.js`. Cards fly hand/seat → table, table → defender or off the
-table, deck → players in the server's draw order (first attacker, around the table, defender last), and the deal at the
-start. Settings → Animations (on/off, off by default with reduce motion). What a player did stays on the seat while it
-counts (server: `done` and `picked_up` in BATTLE_STATE_UPDATE), plus a short callout ("✓ Done", "Picks up!", "↪ Reflects").
-Still open from the plan below: the persistent `#scene` layer for ambient effects, and hooks for designs on these events.
-
-1. **Persistent layer:** a `#scene` element next to `#app` in `index.html` that `render()` never rebuilds,
-   for ambient effects that must not restart on every move.
-2. **Card motion (FLIP):** before `render()` replaces the screen, save where every card is on screen (by card id);
-   afterwards animate each card from its old place to the new one with `element.animate()` (allowed by the CSP).
-   Hand → table, a defence landing on top, deck → hand when drawing, table → away when a battle ends.
-3. **Event detector:** compares the state before and after each `CARD_UPDATE` / `BATTLE_STATE_UPDATE`:
-   card played, attack beaten, defender picked up, cards discarded, cards drawn, trump revealed, game over.
-   Only in the client, no protocol change. Designs hook their effects onto these events.
-4. **Settings:** always follow `prefers-reduced-motion`; an "Effects: on / reduced / off" switch in Settings, next to Design.
-5. **Performance:** animate only `transform` and `opacity`, no animated full-screen blur, 60 fps on a mid-range phone.
-
-### One Piece effects (old Phase 6), needs the animations first
-- **Ambient:** moving waves along the bottom, a waving Jolly Roger near the deck, drifting clouds (desktop only).
-- **Events:** a splash or slash when a card is played, a "clash" flash when an attack is beaten, cards pulled in
-  when the defender picks up, a trump reveal at the start.
-- **Game over:** a wanted-poster moment for the Durak after the 4-second "Game over" pause; a crown or straw hat for
-  everyone else.
-
-### Screen changes
-- [x] **Change the Durak end screen** (2026-12-07, not committed yet). Everyone now sees a wanted poster of the Durak:
-  Robin's poster from `Pictures\...\OnePiece\Wanted\Robin.jpg` with her photo, name and bounty erased, the
-  `durak_end.png` drawing in the frame (bigger, cut off at the bottom). The name and the bounty are written on it by
-  `web/js/end-poster.js`: the bounty is the Durak's Total rating, or 1200 for guests, bots, players who are not signed
-  in, or when Durak Ranked can't be reached. Files: `img/wanted-durak.jpg` (+ `-mask.png`, `ink-mask.png`), CSS block
-  "The Durak's wanted poster" in `theme.css`. The user chose to keep the poster in git.
-  - [ ] Test the rating with real accounts (the mock server has none, so only the 1200 fallback was seen).
-  - Drafts: `Pictures\...\OnePiece\Durak_Poster_Drafts\`; the empty poster is made by
-    `tools/card-art/onepiece/make_wanted_poster.py`.
-- **Change the layout of the players.** How the players are placed around the table in the game. Check it with 2 to 6
-  players, at laptop and phone size.
-  - **Spectator view: players in a circle around the boat.** When spectating (joined late or finished early), the
-    players are shown in a line along the top today. Instead, place them in a circle around the boat, in playing
-    order, so the circle shows who comes after whom.
-  - **Later: a spectators' island** next to the boat, with everyone who is watching.
-  - Some of this may only fit on laptop; on phones the table fills almost the whole screen.
-- **Make trump cards stand out in your own hand** (One Piece only). Today they only get a thin yellow outline.
-  Tried on 2026-12-07 and rejected: a small Gomu Gomu no Mi (`Pictures\...\OnePiece\Logos\gomugomunomi.jpg`) on each
-  trump, at the picture's center, lower center, top edge, or the center of the visible part. Keep in mind:
-  - on phones the cards overlap, so only the left strip with rank and suit is visible on most cards
-  - anything on the picture covers the characters' faces
-- **Rating changes as a Big News Morgans newspaper.** After a ranked game, show the changes in rating and in the
-  rankings as a front page of the World Economy News Paper (Big News Morgans' paper): a headline about the Durak,
-  everyone's rating change (+/−), and who moved up or down in the rankings. Needs the ratings after the game from
-  Durak Ranked (like the bounty on the wanted poster, `web/js/end-poster.js`), so only for signed-in players.
-
-### Sound and music (old Phase 8)
-- Needs a small server change (file serving only, not game logic): `.mp3` / `.ogg` in `mimeType()` in
-  `Networking/src/network_server.cpp`.
-- Audio starts only after the first tap (browser rules), mute switch per device, short effects on the animation
-  events, optional quiet music. Small files (the server's 64 MB limit is shared).
-
-### Designs for everyone
-- **Room-wide design:** the room host picks a design for everyone in the room; each player's own setting stays the
-  default. Needs one extra field in `ROOM_UPDATE` (`message.hpp`, `message.cpp`, `msg_handler.cpp`, `protocol.js`):
-  a protocol change, not a game logic change.
-- **Upload a design in the browser:** pictures or a zip picked in the app, stored only on that device (IndexedDB).
-  Pictures must be shown as `data:` URLs (the CSP blocks `blob:`), or the CSP has to be widened.
-  Could be combined with the repo folders that exist now.
-- **`.webp` support:** one line in `mimeType()`; card files 30–50% smaller.
-
-### Pictures
 - **Card backgrounds, maybe change later.** Today: a colour mood per rank plus sun rays (picked "for now"). Other
   options from the sample sheet: only the rank colours without rays, only rays on the blue sky, or an illustrated scene
   (cartoon clouds, an island, waves with foam; mostly hidden behind the figures, needs more work). Also possible: a
   faint crew Jolly Roger behind each character (more logos to redraw), or one painted background picture (not in git).
   Tuning is cheap: colours in `MOODS`, ray count and strength in `sun_rays()` in `build_cards.py`, then rebuild.
+- **AI-generated pictures** for the face cards, in one consistent style, instead of pictures from the web.
+  Still possible with the existing script (cut-out + face box), and the result could go into the public repo if
+  the pictures are your own.
+- **Make trump cards stand out in your own hand.** Today they only get a thin yellow outline.
+  Tried on 2026-12-07 and rejected: a small Gomu Gomu no Mi (`Pictures\...\OnePiece\Logos\gomugomunomi.jpg`) on each
+  trump, at the picture's center, lower center, top edge, or the center of the visible part. Keep in mind:
+  - on phones the cards overlap, so only the left strip with rank and suit is visible on most cards
+  - anything on the picture covers the characters' faces
+- Smaller card files: see [Performance](#5-performance-battery-and-page-load).
+
+### Screens
+- [ ] **One Piece look for the game analysis (replays, `web/js/replay.js`, `replay-analysis.js`).** Added upstream
+  after this design was made; it already shows the chosen card deck, but has no One Piece styling yet (checked
+  2026-12-10: `theme.css` has no rules for it). Ideas: the move list as a ship's log on parchment, the replay table as
+  the same deck as in the game, the controls as wooden or brass buttons. Check it at laptop and phone size, and that
+  Classic, Cards and Light blue stay unchanged. The live analysis panel next to the game (on `live-analysis`) uses
+  the same styles.
+- [ ] **Durak wanted poster: test the rating with real accounts** (the mock server has none, so only the 1200
+  fallback was seen). The poster itself is done (see [Done](#done)). Drafts: `Pictures\...\OnePiece\Durak_Poster_Drafts\`;
+  the empty poster is made by `tools/card-art/onepiece/make_wanted_poster.py`.
+- **Rating changes as a Big News Morgans newspaper.** After a ranked game, show the changes in rating and in the
+  rankings as a front page of the World Economy News Paper (Big News Morgans' paper): a headline about the Durak,
+  everyone's rating change (+/−), and who moved up or down in the rankings. Needs the ratings after the game from
+  Durak Ranked (like the bounty on the wanted poster, `web/js/end-poster.js`), so only for signed-in players.
 - **Game screen background.** Today: blue gradient with drawn waves, plain wooden table. A sample sheet (2026-12-06)
   with a sea-and-sky scene with a distant ship, a faint sea chart with a compass, a lawn deck, planks with nails and a
   rope rim, and a faint Jolly Roger on the table was rejected ("not satisfied"). Start again from something else.
-- **A living character beside the table (laptop only at first).** *Started 2026-12-07 as the Law lobby intro, see TODO
-  "Current work". The notes below are the original analysis; the decoration lives inside the rebuilt screen and uses
-  the `--clock` / `--first-since` marks instead of a separate element.* The user makes the character (Blender, Krita, ...),
-  delivered as **separate transparent PNG layers of the same size** (body, head, arms, eyelids, maybe hair or coat).
-  Claude animates it with CSS: breathing (chest scales from the waist, head follows), blinking, a slight sway.
+- **A living character beside the table (laptop only at first).** *Started 2026-12-07 as the Law lobby intro, see
+  "Current work" above. The notes below are the original analysis; the decoration lives inside the rebuilt screen and
+  uses the `--clock` / `--first-since` marks instead of a separate element.* The user makes the character (Blender,
+  Krita, ...), delivered as **separate transparent PNG layers of the same size** (body, head, arms, eyelids, maybe hair
+  or coat). Claude animates it with CSS: breathing (chest scales from the waist, head follows), blinking, a slight sway.
   - **Most performance-friendly option:** only `transform` and `opacity` (graphics card, almost no processor), 4–6
     layers, about 100–300 KB, slow loops with slightly different timings, still with reduced motion.
   - **Laptop only:** the image paths sit inside `@media (min-width: 1000px)`, so phones don't even download them.
@@ -255,37 +151,201 @@ Still open from the plan below: the persistent `#scene` layer for ambient effect
     extra library, Rive's `.riv` would need a server change). The server only serves PNG, JPG and SVG images.
   - **Copyright:** an own character can go into git; a recognisable One Piece character stays out, like the cards.
     Replacing a picture later needs a new file name or version tag (one-day browser cache).
-- **AI-generated pictures** for the face cards, in one consistent style, instead of pictures from the web.
-  Still possible with the existing script (cut-out + face box), and the result could go into the public repo if
-  the pictures are your own.
+
+### One Piece effects (old Phase 6)
+The card motion they need exists now (`web/js/motion.js`); the hooks for designs do not yet (see
+[Animations](#animations-old-phase-5-the-rest)).
+- **Ambient:** moving waves along the bottom, a waving Jolly Roger near the deck, drifting clouds (desktop only).
+- **Events:** a splash or slash when a card is played, a "clash" flash when an attack is beaten, cards pulled in
+  when the defender picks up, a trump reveal at the start.
+- **Game over:** a wanted-poster moment for the Durak after the 4-second "Game over" pause; a crown or straw hat for
+  everyone else.
 
 ### Easter eggs
 - Straw Hat avatars for players with matching names (like the existing `AVATARS` map in `app.js`).
 - A Gear 5 effect when someone beats an attack with a trump 2.
 
-### Testing (later)
-The core and a real game end to end are done (`tools/test/`, see its README). Worth adding next:
+### Rights
+- [ ] **Logos out of git?** The two redrawn logos (Straw Hat and Heart Pirates Jolly Rogers,
+  `web/themes/onepiece/img/straw-hat-jolly-roger.svg`, `heart-pirates.svg`) are in the public repo. Low risk, but they
+  are symbols of a trademarked series; they could be kept out of git like the cards.
+
+---
+
+## 2. Designs for everyone
+
+### Theme engine
+- [ ] **Theme template (old Phase 7).** Done: the guide (`tools/README.md`, Part 1), the screenshot tools, the card
+  tools, card sets. Still open:
+  - `web/themes/_template/` with a documented `theme.json` and placeholder images
+  - a checker for designs (`tools/check-theme.mjs` or Python): `theme.json` valid, all card files there with the right
+    sizes, total size within budget, text contrast
+- [ ] **Warning when the card folders are missing:** the cards are not in git; a server built without them silently
+  shows the default cards. A line in the deploy checklist and/or a warning when the server starts.
+- **Room-wide design:** the room host picks a design for everyone in the room; each player's own setting stays the
+  default. Needs one extra field in `ROOM_UPDATE` (`message.hpp`, `message.cpp`, `msg_handler.cpp`, `protocol.js`):
+  a protocol change, not a game logic change.
+- **Upload a design in the browser:** pictures or a zip picked in the app, stored only on that device (IndexedDB).
+  Pictures must be shown as `data:` URLs (the CSP blocks `blob:`), or the CSP has to be widened.
+  Could be combined with the repo folders that exist now.
+- **`.webp` support:** one line in `mimeType()` (`Networking/src/network_server.cpp`); card files 30–50% smaller.
+
+### Animations (old Phase 5): the rest
+The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done)). Still open from the plan:
+- **Persistent layer:** a `#scene` element next to `#app` in `index.html` that `render()` never rebuilds,
+  for ambient effects that must not restart on every move.
+- **Event hooks for designs:** the event detector exists inside `motion.js`; designs can't hook their own effects
+  onto its events yet (card played, attack beaten, defender picked up, cards discarded, cards drawn, trump revealed,
+  game over).
+- **Settings:** always follow `prefers-reduced-motion` (done); an "Effects: on / reduced / off" switch in Settings,
+  next to Design (today: Animations on/off).
+- **Performance:** animate only `transform` and `opacity`, no animated full-screen blur, 60 fps on a mid-range phone.
+
+### Sound and music (old Phase 8)
+- Needs a small server change (file serving only, not game logic): `.mp3` / `.ogg` in `mimeType()` in
+  `Networking/src/network_server.cpp`.
+- Audio starts only after the first tap (browser rules), mute switch per device, short effects on the animation
+  events, optional quiet music. Small files (the server's 64 MB limit is shared).
+
+---
+
+## 3. Game screens and layout
+
+- [ ] **Card slots overlap on the round table at about 1000 px wide** (seen 2026-12-10, with and without the live
+  analysis): the six empty slots are drawn over each other. From the round table's own layout (`.fit`), not from a
+  design.
+- [ ] **Phone sideways, row layout:** the game used to scroll on phones in landscape (wider than 720 px but very
+  short). Fixed for the default seats around the table (`.fit`: the game always fits the screen). Still to check: the
+  row layout (Settings → Seats: row), which doesn't use `.fit`.
+- **A spectators' island** next to the table, with everyone who is watching. (Players around the table, also for
+  spectators, is done.) Some of this may only fit on laptop; on phones the table fills almost the whole screen.
+
+---
+
+## 4. Analysis, replays and fun facts
+
+### Live analysis (branch `live-analysis`), follow-ups
+- [ ] **Ranked pause only tested on the server.** The live analysis pauses in ranked rooms while a player hides their
+  cards; only `Test/test_room.cpp` covers it, not a browser (the real-game test uses a casual room with bots).
+- **A replay with part of its analysis done opens with the panel closed.** It could open with the analysis on and
+  compute only the missing moves.
+- **A "Watch replay" button in the lobby** for people who watched the game.
+
+### End-of-game fun facts
+- [ ] **Tune the thresholds** (constants at the top of `web/js/fun-facts.js`). In 10 test games against bots:
+  "held 7 of the 13 trumps" appeared in 3, probably too often with 3 players (almost the whole deck passes through the
+  hands; 8 would be rarer). The deal-luck fact (+10 for the Durak, −15 for a player who got out) never appeared.
+- The fun facts only use what is cheap: counts from the recording, the luck of the deal and the streaks in the room.
+  Left for later:
+  - **Blunders, accuracy, great moves** ("Nami made 3 blunders", "Zoro played at 94% accuracy"): wait until the move
+    grades (`web/js/analysis.js`) are reworked. They need the whole analysis: about 10 s on a PC, longer on phones.
+  - **Comebacks** ("Luffy was 85% likely to be the Durak after move 20 and still got out"): needs the Durak chance
+    after every move (the review's graph), roughly 5–10× the work of the deal luck.
+  - **Ranked streaks across rooms and days** ("Zoro hasn't lost a ranked game in 7 games"): needs a new function in
+    the Durak Ranked project that returns the current streak of every player of a game by user id. The web client can
+    only read the signed-in player's own history (`rpc/my_game_history`).
+
+---
+
+## 5. Performance, battery and page load
+
+From the check on 2026-12-06 (portrait deck 2.0 MB, wanted deck 2.4 MB, default cards 4.3 MB, the rest of the
+design ~75 KB, server memory ~16 of 64 MB) and the audit of 2026-12-10 (on `origin/transition-to-web-app`).
+In order of what they bring:
+- [x] **Draw once per frame, not once per message (phones: battery, smoothness).** *Done 2026-12-10 on
+  `audit-efficiency-security` (`scheduleRender` in `app.js`): in a whole game the screen is now rebuilt about 0.2 times
+  per server message instead of 1.05 (109 instead of 653 times). A new screen is still drawn at once (so the deal
+  flies), and callouts wait for the redraw. `e2e.mjs` fails if it goes above 0.6.* A single move sends about 3
+  messages (cards, roles, buttons: `CARD_UPDATE`, `BATTLE_STATE_UPDATE`, `AVAILABLE_ACTION_UPDATE`). Each one
+  rebuilds the whole game screen in `render()` (`web/js/app.js`, end of `handleMessage`), measures where every card is
+  (`captureScene` in `motion.js`, forced layout) and starts the card animations. Fix: collect the messages that arrive
+  together and draw once in `requestAnimationFrame`. About two thirds less work per move, and the cards fly once
+  instead of starting over. Touches every screen: needs the full test run.
+- [x] **JS and CSS are downloaded in full on every visit (page load).** *Done 2026-12-10 on
+  `audit-efficiency-security`: every static file has an `ETag` (the start of its SHA-1); a file the browser already
+  has comes back as `304 Not Modified` with 0 bytes instead of ~99 KB for `app.js`. Checked by
+  `tools/test/server-limits.mjs` and the `HttpCaching` tests.* They are sent with `Cache-Control: no-cache`
+  but without an `ETag` or `Last-Modified` (`sendHttp` in `Networking/src/network_server.cpp`), so the browser can't
+  ask "has it changed?" and loads all 23 modules and the CSS again every time. The server already holds every file
+  in memory (`loadStaticFiles`): give each a hash as `ETag` and answer `If-None-Match` with `304 Not Modified`.
+  Repeat visits then download almost nothing; `no-cache` stays, so updates still arrive at once.
+- [ ] **Smaller card images: 300 × 436 instead of 500 × 726** (all decks, also the default cards in
+  `Client/resources/cards`, up to 285 KB each). Browsers unpack every card at full size (~1.45 MB of memory each, up
+  to ~80 MB for a whole deck) although a card is never shown wider than about 110 px (≈ 300 real pixels on a sharp
+  phone screen). At 300 × 436: about 64% less memory and roughly half the file size, no visible difference.
+  - One Piece decks: change `W`/`H` in `build_cards.py`, the size check in `preview.html` and `SPEC.md` (the ratio
+    stays the same), then raise `?v=` in `theme.json`.
+  - Default cards and end screens: resize once. `durak_end.png` and `king_end.png` in `Client/resources/icons` are
+    1172 × 1566 and 1.1 MB each; the avatars in `Client/resources/skins` up to 510 KB.
+  - Together with `.webp` support (see [Theme engine](#theme-engine)) even smaller.
+- [ ] **Lobby animation stops after a while:** the ROOM sphere "breathes" endlessly while someone waits in the lobby
+  (`op-room-breathe … infinite` in `theme.css`). Cheap (graphics chip only), but it never stops; e.g. stop after a
+  few breaths.
+- [ ] **Sea background on its own layer:** `background-attachment: fixed` on the page (`background: … fixed` at the
+  top of `theme.css`) makes desktop
+  browsers redraw it while scrolling the home screen. Move it to a fixed layer (e.g. `body::before`) instead.
+- **Server: each message is turned into text once per recipient.** The battle sends the same update to every player
+  and serialises it each time (`Server/src/battle.cpp`, the `BattleStateUpdate` loops). Server CPU is low anyway;
+  only worth doing together with other server work.
+
+---
+
+## 6. Security
+
+From the audit of 2026-12-10 (on `origin/transition-to-web-app`). Checked and fine: message size and rate limits,
+the limits on sign-ins, invites, chat, uploads and room code guessing; no HTML from outside (`dom.js`, only text
+nodes); the content security policy; replay file names (32 hex characters only); hidden hands (only sent when a player
+shows them); sign-in tokens never logged; the bot arena (no network, Node permission model, no imports, frozen
+between moves, C++ includes and inline assembly checked); the Docker setup (read-only, no capabilities, own user).
+- [x] **The deal can be worked out from your own cards (cheating, ranked).** *Fixed 2026-12-10 on
+  `audit-efficiency-security`: seeded with 256 bits from `SecureRandom`. Test `ShuffleSecurity` (300,000 deals, none
+  repeated; with the old seed it found 8).* `CardManager::shuffleCards`
+  (`Server/src/card_manager.cpp`) seeds `std::mt19937` with a single 32-bit `random_device` value, so there are only
+  about 4 billion possible decks. A player who knows their 6 cards and the trump card can try every seed and recover
+  everyone's hands and the draw order: hours on one core, minutes with more. Fix: seed with 256 bits
+  (`std::seed_seq` of 8 `random_device` values) or shuffle with `SecureRandom`. A few lines, nothing visible changes;
+  a C++ test can check that two games never share a deal.
+- [x] **The server can be filled up from a few machines (taking it down).** *Fixed 2026-12-10 on
+  `audit-efficiency-security`: IPv6 counts by /64, at most 8 waiting sessions per address (the oldest ends early,
+  logged), and the limit table forgets only addresses whose limit has fully recovered (new addresses are refused only
+  above 100,000). Kept on purpose: 32 open connections per address (decided 2026-12-10, so groups behind one router
+  never notice), which means about 13 different addresses can still fill the 512 places; a smaller limit per address
+  or more places would be the next step if that ever happens. Tests: `AddressLimits`, `server-limits.mjs`. Not
+  tested: the limit table above 10,000 addresses.* Original finding: A dropped connection's session waits 90 s
+  for a reconnect and still counts towards the limit of 512 (`attachSession`, `Networking/src/network_server.cpp`).
+  One address can open about 28 such sessions in 90 s (10 at once, then one every 5 s), so about 20 addresses fill
+  the server and everyone else sees "server full". With IPv6 one machine has millions of addresses, and all
+  per-address limits treat each one separately. And when 10,000 addresses have been seen, the whole table of
+  new-connection limits is cleared (`handshake_buckets.clear()`), which resets everyone's limit. Fix:
+  - count IPv6 addresses by their /64 block;
+  - limit waiting (dormant) sessions per address, or drop the oldest waiting session when the server is full;
+  - remove the oldest entries of the limit table instead of clearing it.
+- [ ] **Cloudflare tunnel: read the client address from `CF-Connecting-IP`** (minor). With `DURAK_TRUST_PROXY` the
+  server takes the last `X-Forwarded-For` entry. Behind Caddy that is right; behind the tunnel it should be too, but
+  `CF-Connecting-IP` is the header Cloudflare documents for it. A one-line change for the tunnel setup only
+  (`deploy/docker-compose.tunnel.yml`).
+
+---
+
+## 7. Testing
+
+The core and a real game end to end are done (`tools/test/`, see its README).
+- [ ] **Real phone:** play a round from a phone (`http://<your-ip>:42069`). Under WSL the phone needs a Windows port
+  proxy first; the commands are in `tools/README.md`, Part 1, section 8. So far the phone layout was only checked in
+  headless Chrome. If possible also on an **older Android phone**: that is where card memory and animations would
+  show problems first.
 - **JS unit tests** (about 1 h for a small set): `node --test` for the card ↔ number mapping and messages of
-  `protocol.js` and a few rules of `engine.js` (beating, reflecting, who attacks next).
+  `protocol.js` and a few rules of `engine.js` (beating, reflecting, who attacks next). (`contract.mjs` already checks
+  that the client's and the server's numbers match; `fun-facts.mjs` on `live-analysis` is the first unit test.)
 - **ESLint via `npx`** (about 30 min, no `package.json`): `no-use-before-define`, `no-undef`, unused variables,
   without running the code. Mostly overlaps with the smoke tests, but also covers code paths no scene reaches.
-
-### End-of-game fun facts, later
-The fun facts on the end screen (`web/js/fun-facts.js`) only use what is cheap: counts from the recording, the luck
-of the deal and the streaks in the room. Left for later:
-- **Blunders, accuracy, great moves** ("Nami made 3 blunders", "Zoro played at 94% accuracy"): wait until the move
-  grades (`web/js/analysis.js`) are reworked. They need the whole analysis: about 10 s on a PC, longer on phones.
-- **Comebacks** ("Luffy was 85% likely to be the Durak after move 20 and still got out"): needs the Durak chance
-  after every move (the review's graph), roughly 5–10× the work of the deal luck.
-- **Ranked streaks across rooms and days** ("Zoro hasn't lost a ranked game in 7 games"): needs a new function in the
-  Durak Ranked project that returns the current streak of every player of a game by user id. The web client can
-  only read the signed-in player's own history (`rpc/my_game_history`).
 
 ---
 
 ## Done
 
-Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`](tools/README.md), Part 2.
+Everything built on the branch `OnePieceTheme` and merged upstream with PRs #3 and #4; how and why:
+[`tools/README.md`](tools/README.md), Part 2.
 
 - **Theme engine** (old Phase 1): designs as folders in `web/themes/`, `theme.json` + `theme.css`, image fallbacks,
   labels, animation marks, card sets. Built-in designs unchanged.
@@ -300,6 +360,55 @@ Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`]
   - Wanted-poster deck: kings Luffy, Shanks, Roger, Whitebeard; queens Hancock, Bonney, Robin, Big Mom; jacks Law,
     Doflamingo, Zorro, Usopp. Paper tinted to one colour. Players switch under Settings → Cards; portraits are the default.
   - Pictures and built cards kept out of git; a server without them shows the default cards.
+- **Card polish** (2026-12-06):
+  - **Jacks show their whole figure:** `"whole": true` in `faces.json` fits the whole cut-out into the card window
+    instead of placing it by the face, so Law's sword, Ace's necklace and Zorro's swords are on the card.
+  - **One background per rank:** kings on a gold sunset, queens on a rose dusk, jacks on a blue night, each with manga
+    sun rays in the sky ("A + B" of a sample sheet with five options). `"rank_moods": true` and `"rays": true` in
+    `_settings` of `faces.json`; colours in `MOODS` in `build_cards.py`.
+  - **New pictures from `Backups`:** Hancock, Robin, Whitebeard, Shanks, Ace. Hancock and Shanks were cropped out of
+    bigger scenes before the cut-out; Robin's light shirt came out see-through (fixed with the new `keep` option,
+    buildings removed with `erase`); Ace: first a transparent close-up, then replaced by `Ace2.jpg`, a waist-up figure
+    on white, so he is a whole figure like the other jacks (`scale` 1.25; Zorro got 1.2 too, both were smaller than
+    Law and Sanji).
+  - **Version tag on the card pictures:** `theme.json` → `cardSets` uses `cards/{key}.jpg?v=2`. Browsers keep card
+    images for a day; a test run showed Hancock's old placeholder until three refreshes. **After every card rebuild,
+    raise `v=`** (2 → 3) in `theme.json` and commit it, so every browser loads the new cards at once. The server
+    ignores everything after `?`; `theme.js` accepts only `?v=<letters, digits, dots, dashes>`.
+- **Every card at 32 px** checked in `tools/card-art/preview.html` (2026-12-06), for both decks (`cards/` and
+  `cards-wanted/`), opened with the preview's one-click buttons and rendered at phone pixel
+  density (3×); all 56 files found, all 500 × 726; every rank and suit readable in the 32 px hand, also on the wanted
+  deck's tabs.
+- **Getting it to the friends** (2026-12-06/07): synced with the web app branch, pushed, PR `OnePieceTheme` →
+  `transition-to-web-app` merged (PR #4, with the decor engine and the Law intro). Card zip + instructions for Friend 2:
+  `Downloads\onepiece-cards.zip` and `onepiece-cards-INSTRUCTIONS.md` (unpack into `web/themes/onepiece/`, rebuild;
+  `tools/README.md`, Part 1, section 7).
+- **Decor engine** (2026-12-07): `theme.json` → `"decor"` adds empty elements to a screen for the design's CSS
+  (left out when the pictures it `needs` are missing), and `.room-first` marks the first visit of a room.
+  Used by the Law lobby intro.
+- **Law ROOM hardening** (2026-12-07, `law-room-v4`, commit `1db1bc8`):
+  - **Late theme load:** on a direct invite link the lobby can show before `theme.json` and the picture check are
+    done; the intro then started as the old ROOM and switched to Law halfway. Now the intro starts again from the
+    beginning when the decor appears within 1 s of entering the room (`web/js/screen-marks.js`, `LATE_DECOR_MS`).
+  - ~~Stale cached JS~~ and ~~a version tag for `theme.css`~~: **not needed.** The server sends `.js`, `.css` and
+    `.json` with `Cache-Control: no-cache`, so browsers always load them fresh. Only pictures and fonts are kept for a
+    day (hence the `?v=` tags for cards).
+- **Durak end screen: a wanted poster** (2026-12-07, merged with PR #4). Everyone sees a wanted poster of the Durak:
+  Robin's poster from `Pictures\...\OnePiece\Wanted\Robin.jpg` with her photo, name and bounty erased, the
+  `durak_end.png` drawing in the frame (bigger, cut off at the bottom). The name and the bounty are written on it by
+  `web/js/end-poster.js`: the bounty is the Durak's Total rating, or 1200 for guests, bots, players who are not signed
+  in, or when Durak Ranked can't be reached. Files: `img/wanted-durak.jpg` (+ `-mask.png`, `ink-mask.png`), CSS block
+  "The Durak's wanted poster" in `theme.css`. The user chose to keep the poster in git.
+- **Card motion** (2026-12-09, merged with PR #13): `web/js/motion.js`. Cards fly hand/seat → table, table →
+  defender or off the table, deck → players in the server's draw order (first attacker, around the table, defender
+  last), and the deal at the start. Settings → Animations (on/off, off by default with reduce motion). What a player
+  did stays on the seat while it counts (server: `done` and `picked_up` in BATTLE_STATE_UPDATE), plus a short callout
+  ("✓ Done", "Picks up!", "↪ Reflects").
+- **Players around the table** (PRs #10–#12): seats around the table in playing order, also for spectators (who
+  joined late or finished early), checked with 2 to 6 players at laptop and phone size; the game fits the screen
+  without scrolling (also on phones held sideways).
+- **Animation tools** (2026-12-07): `tools/screenshots/frames.mjs` (frames in real time), `inspect.mjs` (computed
+  styles), `sheet.py` (frames or versions side by side).
 - **Tools and docs:**
   - `tools/README.md`: the guide for new designs and how this design was made
   - `tools/screenshots/`: mock server and screenshots of every screen, also per card set (`CARD_SET=wanted`)
@@ -307,11 +416,7 @@ Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`]
     - spec and build script (cut-outs, face boxes, whole figures, poster mode)
     - an `overview.jpg` of the 12 face cards after every build
     - `preview.html` with one-click buttons for the default cards and both One Piece decks
-- **Decor engine** (2026-12-07): `theme.json` → `"decor"` adds empty elements to a screen for the design's CSS
-  (left out when the pictures it `needs` are missing), and `.room-first` marks the first visit of a room.
-  Used by the Law lobby intro (TODO "Current work").
-- **Animation tools** (2026-12-07): `tools/screenshots/frames.mjs` (frames in real time), `inspect.mjs` (computed
-  styles), `sheet.py` (frames or versions side by side).
+  - `tools/test/`: static check, protocol contract, smoke tests of every screen, C++ tests, a real game end to end
 - **Checked:**
   - played on the laptop with the real server in guest mode (no accounts, no Elo)
   - every card of both decks readable at 32 px
@@ -349,7 +454,7 @@ Everything built on the branch `OnePieceTheme`; how and why: [`tools/README.md`]
 | Static files | `Networking/src/network_server.cpp` | Loaded into memory at startup (restart to add files), 64 MB in total. Only `.png .jpg .jpeg .svg .woff2 .ttf .json .css .js`. |
 | Security | CSP in `network_server.cpp` | Only files from the server itself: no external fonts or images, no `blob:` images. |
 | Deployment | `Dockerfile` | `COPY web` deploys everything in `web/`, including git-ignored files that are present when building. |
-| Tests | `Test/` | C++ only. For the web: screenshots (`tools/screenshots/`) and the checklist below. |
+| Tests | `Test/`, `tools/test/` | C++ tests, plus the web tests (`tools/test/run.sh`: static check, contract, smoke tests of every screen in every design, a real game). Screenshots for designs: `tools/screenshots/` and the checklist below. |
 
 ### Checklist for every change
 - [ ] Classic, Cards and Light blue unchanged (screenshots before and after).

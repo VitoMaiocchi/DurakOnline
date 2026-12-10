@@ -1,5 +1,7 @@
 // Regression tests for bugs found by playing many bot games against the server.
 #include <gtest/gtest.h>
+#include <string>
+#include <unordered_set>
 #include "../Server/include/server.hpp"
 #include "../Server/include/battle.hpp"
 #include "../Server/include/card_manager.hpp"
@@ -403,4 +405,27 @@ TEST(BugFixes, CoAttackerThrowsInAfterTwoPassOns) {
     battle.handleCardEvent(seven, 1, CARDSLOT_4);
     EXPECT_TRUE(cm.getMiddleSlot(3).has_value());
     EXPECT_EQ(cm.getNumberOfCardsInHand(1), 2u);
+}
+
+// The shuffle was seeded with one 32-bit number: only ~4.3 billion possible decks, so a player could try them all
+// against their own cards and learn everyone's hand. With so few decks, 300,000 games contain about 10 identical
+// deals (birthday paradox: n^2 / 2^33); the chance of none is about e^-10. With 256 random bits there are none.
+TEST(ShuffleSecurity, NoTwoGamesGetTheSameDeal) {
+    constexpr int GAMES = 300000;
+    std::unordered_set<std::string> deals;
+    deals.reserve(GAMES);
+    int repeated = 0;
+    for(int i = 0; i < GAMES; ++i) {
+        CardManager cards({1, 2});
+        std::string deal;
+        for(ClientID player : {1u, 2u}) {
+            for(const Card& card : cards.getPlayerHand(player)) {
+                deal.push_back(static_cast<char>(card.rank));
+                deal.push_back(static_cast<char>(card.suit));
+            }
+        }
+        if(!deals.insert(deal).second) ++repeated;
+    }
+    EXPECT_EQ(repeated, 0) << repeated << " of " << GAMES << " games got a deal that an earlier game already had: "
+                           << "the shuffle has too few possible decks (is it seeded with only 32 bits?)";
 }

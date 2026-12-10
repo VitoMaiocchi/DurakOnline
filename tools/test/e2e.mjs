@@ -32,6 +32,25 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const GAME_MS = 8 * 60 * 1000; // a whole game (the bots make one move per second)
 const STALL_MS = 45 * 1000; // nothing changed on the table, in the hand or in the buttons: stuck
 const ANALYSIS_MS = 4 * 60 * 1000;
+// A move brings about three messages at once; the screen is drawn once per frame, not once per message (app.js,
+// scheduleRender). Measured in a whole game: 0.2 screens per message (before the fix: 1.05).
+const MAX_SCREENS_PER_MESSAGE = 0.6;
+// counts the server's game messages and the times the screen (#app) is rebuilt
+const RENDER_COUNTER = `(() => {
+  const counts = window.__renders = { messages: 0, screens: 0 };
+  const Native = window.WebSocket;
+  window.WebSocket = class extends Native {
+    constructor(...args) {
+      super(...args);
+      this.addEventListener('message', (event) => {
+        try { if (JSON.parse(event.data).message_type !== undefined) counts.messages++; } catch { /* not JSON */ }
+      });
+    }
+  };
+  new MutationObserver((records) => {
+    for (const r of records) if (r.target.id === 'app' && r.addedNodes.length) counts.screens++;
+  }).observe(document, { childList: true, subtree: true });
+})();`;
 
 const args = process.argv.slice(2);
 const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -175,6 +194,7 @@ try {
   browser = await launch(1280, 900);
   await browser.send('Page.enable');
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: COLLECTOR });
+  await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: RENDER_COUNTER });
   await browser.send('Page.navigate', { url: `${base}/` });
 
   // home screen -> a new room
@@ -235,6 +255,12 @@ try {
   const livePoints = await live;
   if (liveError) throw new Error(`watcher: ${liveError.message}`);
   if (![...stats.toasts].some((t) => /live analysis/.test(t))) throw new Error('the player was not told that a watcher sees the live analysis (no notice)');
+  const renders = await browser.evaluate('window.__renders');
+  stats.screensPerMessage = renders.screens / Math.max(1, renders.messages);
+  if (stats.screensPerMessage > MAX_SCREENS_PER_MESSAGE) {
+    throw new Error(`the screen was rebuilt ${renders.screens} times for ${renders.messages} messages from the server `
+      + `(${stats.screensPerMessage.toFixed(2)} per message, at most ${MAX_SCREENS_PER_MESSAGE}): it should be drawn once per frame`);
+  }
 
   // the end screen
   await waitFor(browser, `!!document.querySelector('#app > .screen.gameover .gameover-panel h1')`, 15000, 'the end screen');
@@ -278,6 +304,7 @@ try {
   console.log(`  the browser made ${stats.moves} moves: ${stats.attacks} attacks, ${stats.defended} defences, ${stats.pickedUp} pick-ups, ${stats.done} × Done`);
   console.log(`  a watcher joined and followed the live analysis (${livePoints} points on the graph)`);
   console.log(`  fun facts: ${facts || 'none notable'}${watcherFacts ? ` (the watcher's lobby: ${watcherFacts})` : ''}`);
+  console.log(`  the screen was drawn ${stats.screensPerMessage.toFixed(2)} times per server message (at most ${MAX_SCREENS_PER_MESSAGE})`);
   console.log(`  replay opened, analysis done in ${analysisSeconds} s, recording matches the rules engine`);
   if (stats.toasts.size) console.log(`  notices shown: ${[...stats.toasts].join(' / ')}`);
 } catch (error) {

@@ -9,8 +9,8 @@
 // From Medium on, some puzzles hide some of the opponent's cards: you only know they are some of
 // a few candidates, and your plan has to work whatever they are (HiddenSolver).
 //
-// Every solved puzzle gives XP (more for harder ones, twice for the daily puzzle, half after a
-// mistake or a hint, more for a streak of first-try solves). The XP moves you along a road of
+// Harder puzzles and daily puzzles give more XP. Mistakes and hints reduce the reward, and a
+// streak of first-try solves increases it. The XP moves you along a road of
 // stages where you also see your friends.
 // XP is kept in Durak Ranked (puzzle_solves, see its migration 202612100001_puzzle_xp.sql), read
 // and written with the player's own sign-in. Guests can play, but get no XP.
@@ -21,8 +21,8 @@ import { h } from './dom.js';
 import { rankedRequest, currentUserId } from './accounts.js';
 import { loadFriends } from './tabs.js';
 import { cardImage, cardLabel, cardSuit, cardRank, suitLabel, trumpImage, SLOT_COUNT } from './protocol.js';
-import { DEFENDER, EMPTY, PHASE_OPEN } from './engine.js';
-import { Solver, Play, startPosition, toMove, ME, OPPONENT } from './puzzles-engine.js';
+import { DEFENDER, EMPTY } from './engine.js';
+import { Solver, Play, startPosition, toMove, ME, OPPONENT, DAILY_LEVELS } from './puzzles-engine.js';
 
 // the road: the XP you need for each stage
 export const STAGES = [
@@ -40,7 +40,6 @@ export const STAGES = [
   { xp: 1900, name: 'Durak grandmaster' },
 ];
 const LEVEL_XP = [0, 10, 15, 20, 30, 40];
-const DAILY_LEVEL = [5, 1, 2, 2, 3, 3, 4]; // Sunday .. Saturday: harder towards the weekend
 const OPPONENT_DELAY_MS = 650;
 
 export const stageOf = (xp) => {
@@ -71,9 +70,12 @@ function localDay(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-// the daily puzzle: the same for everyone on the same day
+// the daily puzzle: the same for everyone on the same day. A new one from the calendar
+// (bank.daily, made by tools/make-puzzles.mjs); a bank puzzle only when the calendar has run out.
 function dailyPuzzle(bank, day) {
-  const level = DAILY_LEVEL[new Date(`${day}T12:00:00`).getDay()];
+  const fresh = (bank.daily ?? []).find((p) => p.date === day);
+  if (fresh) return { ...fresh, trainingId: fresh.id, id: `daily-${day}`, daily: true };
+  const level = DAILY_LEVELS[new Date(`${day}T12:00:00`).getDay()];
   const pool = bank.puzzles.filter((p) => p.level === level);
   let hash = 2166136261;
   for (const ch of day) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
@@ -90,12 +92,44 @@ const sessionSolves = new Map(); // id -> xp
 const STREAK_KEY = 'durak.puzzleStreak';
 const MAX_STREAK_BONUS = 5;
 const MAX_XP = 80; // the most one puzzle gives (Durak Ranked refuses more)
+const MISTAKES_FOR_ZERO_XP = 3;
+
+function reducedXp(base, mistakes, hinted) {
+  const remaining = Math.max(0, MISTAKES_FOR_ZERO_XP - mistakes);
+  const afterMistakes = Math.round(base * remaining / MISTAKES_FOR_ZERO_XP);
+  return hinted ? Math.min(afterMistakes, Math.round(base / 2)) : afterMistakes;
+}
+
 let streak = (() => {
   try { return Math.max(0, Number.parseInt(localStorage.getItem(STREAK_KEY) ?? '0', 10) || 0); } catch { return 0; }
 })();
 function saveStreak(value) {
   streak = value;
   try { localStorage.setItem(STREAK_KEY, String(value)); } catch { /* storage blocked: only for this page */ }
+}
+
+// the cap: at most DAILY_CAP new puzzles in 24 hours (the daily puzzle does not count), then the
+// training locks. Durak Ranked keeps to the same rule (record_puzzle_solve). When you solved them
+// comes from Durak Ranked, and is also kept on this device (for guests, and when saving failed).
+const DAILY_CAP = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const timesKey = () => `durak.puzzleTimes.${currentUserId() ?? 'guest'}`;
+function deviceTimes() {
+  try {
+    const list = JSON.parse(localStorage.getItem(timesKey()) ?? '[]');
+    return Array.isArray(list) ? list.filter((t) => typeof t?.id === 'string' && Number.isFinite(t.at)) : [];
+  } catch { return []; }
+}
+function rememberTime(id, at) {
+  const list = deviceTimes().filter((t) => Date.now() - t.at < DAY_MS && t.id !== id);
+  list.push({ id, at });
+  try { localStorage.setItem(timesKey(), JSON.stringify(list)); } catch { /* storage blocked: only for this page */ }
+}
+// "3 h 12 min", "12 min", "1 min"
+function waitText(ms) {
+  const minutes = Math.max(1, Math.ceil(ms / 60000));
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
 
 /////////////////////////
@@ -105,12 +139,21 @@ function saveStreak(value) {
 export function puzzlesTab(ctx) {
   const signedIn = !!ctx.signedIn && !!currentUserId();
   const root = h('section', { class: 'tab-page puzzles' });
-  const me = { xp: 0, solved: new Map() }; // puzzle id -> xp
+  const me = { xp: 0, solved: new Map(), times: new Map() }; // puzzle id -> xp; new puzzle id -> when solved (ms)
   let friends = []; // [{ id, name, xp }]
   let saving = signedIn; // false once Durak Ranked failed: XP only for this session
   let bank = null;
   let level = null; // the level picked for training (null: the one of your stage)
   let loadError = '';
+  let unlockTimer = 0; // shows the home page again when the training unlocks
+
+  // the new puzzles of the last 24 hours: { left, free: when the next place comes back (ms) or 0 }
+  function cap() {
+    const now = Date.now();
+    const recent = [...me.times.values()].filter((at) => now - at < DAY_MS).sort((a, b) => a - b);
+    const left = Math.max(0, DAILY_CAP - recent.length);
+    return { left, free: left ? 0 : recent[recent.length - DAILY_CAP] + DAY_MS };
+  }
 
   const head = () => h('header', { class: 'tab-head' },
     h('h2', {}, 'Puzzles'),
@@ -120,6 +163,9 @@ export function puzzlesTab(ctx) {
     root.replaceChildren(head(), h('p', { class: 'empty-note muted' }, 'Loading…'));
     try {
       bank = await loadBank();
+      // the daily puzzles of the days that are over join the training (today's and later ones stay hidden)
+      const today = localDay();
+      bank = { ...bank, puzzles: [...bank.puzzles, ...(bank.daily ?? []).filter((p) => p.date < today)] };
     } catch (error) {
       root.replaceChildren(head(), h('p', { class: 'empty-note muted', role: 'alert' }, errorText(error)));
       return;
@@ -127,7 +173,11 @@ export function puzzlesTab(ctx) {
     if (signedIn) {
       try {
         const [solves, list] = await Promise.all([rpc('my_puzzle_solves', {}), loadFriends()]);
-        for (const s of solves ?? []) me.solved.set(s.puzzle_id, Number(s.xp));
+        for (const s of solves ?? []) {
+          me.solved.set(s.puzzle_id, Number(s.xp));
+          const at = Date.parse(s.solved_at);
+          if (!s.puzzle_id.startsWith('daily-') && Number.isFinite(at)) me.times.set(s.puzzle_id, at);
+        }
         const ids = [currentUserId(), ...list.map((f) => f.id)];
         const rows = await rpc('puzzle_progress', { p_users: ids }) ?? [];
         const xpOf = new Map(rows.map((r) => [r.user_id, Number(r.xp)]));
@@ -138,6 +188,9 @@ export function puzzlesTab(ctx) {
       }
     }
     for (const [id, xp] of sessionSolves) if (!me.solved.has(id)) me.solved.set(id, xp);
+    // a daily puzzle you solved on its day is solved in training too (its XP counts once)
+    for (const p of bank.daily ?? []) if (me.solved.has(`daily-${p.date}`) && !me.solved.has(p.id)) me.solved.set(p.id, 0);
+    for (const t of deviceTimes()) if (!me.times.has(t.id)) me.times.set(t.id, t.at);
     me.xp = [...me.solved.values()].reduce((a, b) => a + b, 0);
     showHome();
   }
@@ -146,7 +199,8 @@ export function puzzlesTab(ctx) {
   // home: the road, the daily puzzle, training
   /////////////////////////
 
-  function showHome() {
+  function showHome(focusDaily = false) {
+    clearTimeout(unlockTimer);
     const stage = stageOf(me.xp);
     const next = STAGES[stage + 1];
     const daily = dailyPuzzle(bank, localDay());
@@ -176,13 +230,15 @@ export function puzzlesTab(ctx) {
       }, filled) : null);
 
     const dailyDone = me.solved.has(daily.id);
+    const dailyButton = h('button', {
+      type: 'button', class: `btn ${dailyDone ? 'btn-ghost' : 'btn-primary'}`, onclick: () => play(daily),
+    }, dailyDone ? 'Play again' : 'Play');
     const dailyCard = h('div', { class: 'puzzle-card' },
       h('div', {},
         h('strong', {}, 'Daily puzzle'),
         h('div', { class: 'muted small' },
           `${bank.levels[daily.level - 1]} · ${dailyDone ? `solved, +${me.solved.get(daily.id)} XP` : `+${xpFor(daily)} XP`} · the same for everyone today`)),
-      h('button', { type: 'button', class: `btn ${dailyDone ? 'btn-ghost' : 'btn-primary'}`, onclick: () => play(daily) },
-        dailyDone ? 'Play again' : 'Play'));
+      dailyButton);
 
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Level' },
       bank.levels.map((name, i) => h('button', {
@@ -192,22 +248,35 @@ export function puzzlesTab(ctx) {
         onclick: () => { level = i + 1; showHome(); },
       }, name)));
     const nextPuzzle = levelPuzzles.find((p) => !me.solved.has(p.id));
+    const solvedOnes = levelPuzzles.filter((p) => me.solved.has(p.id));
+    const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
+    const { left, free } = cap();
+    // locked: new puzzles again when the oldest of the last 5 is 24 hours old (the page updates itself)
+    if (!left) unlockTimer = setTimeout(() => { if (root.isConnected && root.contains(training)) showHome(); }, free - Date.now() + 1000);
     const training = h('div', { class: 'puzzle-card puzzle-training' },
       h('div', {},
         h('strong', {}, 'Training'),
         h('div', { class: 'muted small' },
           `${bank.levels[picked - 1]}: ${solvedHere} of ${levelPuzzles.length} solved · +${LEVEL_XP[picked]} XP each`,
-          level === null ? ' · fits your stage' : '')),
+          level === null ? ' · fits your stage' : ''),
+        h('div', { class: `small puzzle-cap${left ? '' : ' puzzle-cap-done'}` },
+          left
+            ? `${left} of ${DAILY_CAP} new puzzles left today`
+            : `You solved ${DAILY_CAP} new puzzles today. More in ${waitText(free - Date.now())}; the daily puzzle is still open.`)),
       chips,
-      h('button', {
-        type: 'button',
-        class: 'btn btn-primary',
-        onclick: () => play(nextPuzzle ?? levelPuzzles[Math.floor(Math.random() * levelPuzzles.length)]),
-      }, nextPuzzle ? 'Next puzzle' : 'All solved: play one again (no XP)'));
+      h('div', { class: 'actions' },
+        left && nextPuzzle ? h('button', { type: 'button', class: 'btn btn-primary', onclick: () => play(nextPuzzle) }, 'Next puzzle') : null,
+        !left && nextPuzzle ? h('button', { type: 'button', class: 'btn btn-primary', disabled: true }, `New puzzles in ${waitText(free - Date.now())}`) : null,
+        solvedOnes.length ? h('button', {
+          type: 'button',
+          class: `btn ${nextPuzzle ? 'btn-ghost' : 'btn-primary'}`,
+          onclick: () => play(randomOf(solvedOnes)),
+        }, nextPuzzle ? 'Play a solved one again (no XP)' : 'All solved: play one again (no XP)') : null));
 
     root.replaceChildren(head(),
       ...notes.map((text) => h('p', { class: 'muted small puzzle-note' }, text)),
       progress, dailyCard, training, road(stage));
+    if (focusDaily) dailyButton.focus();
   }
 
   // the stages from the top down, with you and your friends where you are
@@ -249,10 +318,14 @@ export function puzzlesTab(ctx) {
   /////////////////////////
 
   function play(puzzle) {
+    // a new puzzle needs a free place (the button is locked, this is for "Next puzzle" and old pages)
+    if (!puzzle.daily && !me.solved.has(puzzle.id) && !cap().left) { showHome(); return; }
+    clearTimeout(unlockTimer);
     let game = null; // the position as drawn (one of the worlds)
     let session = null; // Play, once the puzzle is solved and can be played
     let selected = null; // a card picked to play onto a spot of the table
     let message = '';
+    let warning = '';
     let hintMove = null;
     let mistakes = 0;
     let hinted = false;
@@ -261,6 +334,7 @@ export function puzzlesTab(ctx) {
     let moved = false;
     const box = h('div', { class: 'puzzle-board-box' });
     const already = me.solved.has(puzzle.id);
+    const base = xpFor(puzzle);
 
     function ready(solver) {
       session = new Play(puzzle, solver);
@@ -308,6 +382,12 @@ export function puzzlesTab(ctx) {
       if (!already) saveStreak(0);
     }
 
+    function warn(text) {
+      warning = text;
+      draw();
+      box.querySelector('.puzzle-warning').scrollIntoView({ block: 'nearest' });
+    }
+
     function makeMove(option) {
       if (busy || finished) return;
       selected = null;
@@ -315,11 +395,13 @@ export function puzzlesTab(ctx) {
       if (!session.wins(option.worlds)) {
         mistakes++;
         breakStreak();
-        const why = puzzle.hidden ? 'your opponent can get away with some of the cards they might hold' : 'your opponent gets away';
-        message = `${describe(game, ME, option.move).replace(/\.$/, '')}? Then ${why}. Try something else.`;
-        draw();
+        const why = puzzle.hidden ? 'Your opponent can get away with some of their possible hands.' : 'Your opponent can get away.';
+        const reward = already ? '' : ` Solve reward now: ${reducedXp(base, mistakes, hinted)} XP.`;
+        message = 'Try a different move.';
+        warn(`Mistake ${mistakes}. ${why} Your move was taken back.${reward}`);
         return;
       }
+      warning = '';
       message = describe(game, ME, option.move);
       session.worlds = option.worlds;
       game = session.game;
@@ -343,22 +425,45 @@ export function puzzlesTab(ctx) {
       }, OPPONENT_DELAY_MS);
     }
 
+    function showDailyComplete() {
+      const dialog = h('dialog', {
+        class: 'sheet puzzle-complete',
+        'aria-labelledby': 'puzzle-complete-title',
+        'aria-describedby': 'puzzle-complete-message',
+        onclose: () => { if (box.isConnected) showHome(true); },
+      },
+        h('div', { class: 'sheet-head' }, h('h2', { id: 'puzzle-complete-title' }, 'Daily puzzle solved!')),
+        h('div', { class: 'sheet-body' },
+          h('p', { id: 'puzzle-complete-message' }, 'Congrats on solving the daily puzzle! Come back tomorrow for a new one.'),
+          h('p', { class: 'muted small' }, message),
+          h('button', { type: 'button', class: 'btn btn-primary', autofocus: true, onclick: () => dialog.close() }, 'Back to Puzzles')));
+      root.append(dialog);
+      dialog.showModal();
+    }
+
     async function solved() {
       finished = true;
       const clean = !mistakes && !hinted;
-      const base = xpFor(puzzle);
       const bonus = clean ? Math.round(base * Math.min(streak, MAX_STREAK_BONUS) / 10) : 0;
-      const xp = already ? 0 : Math.min(MAX_XP, clean ? base + bonus : Math.max(1, Math.round(base / 2)));
+      const xp = already ? 0 : Math.min(MAX_XP, reducedXp(base, mistakes, hinted) + bonus);
       if (!already && clean) saveStreak(streak + 1);
       const how = mistakes ? ` after ${mistakes} ${mistakes === 1 ? 'mistake' : 'mistakes'}` : hinted ? ' with a hint' : ' at the first try';
-      message = xp
-        ? `Solved${how}! +${xp} XP${bonus ? ` (streak bonus +${bonus})` : ''}${clean && streak > 1 ? ` · streak ${streak}` : ''}`
-        : `Solved${how}! (solved before: no XP)`;
+      message = already
+        ? `Solved${how}! (solved before: no XP)`
+        : `Solved${how}! ${xp ? '+' : ''}${xp} XP${bonus ? ` (streak bonus +${bonus})` : ''}${clean && streak > 1 ? ` · streak ${streak}` : ''}`;
       draw();
-      if (!xp) return;
+      if (puzzle.daily) showDailyComplete();
+      if (already) return;
       sessionSolves.set(puzzle.id, xp);
       me.solved.set(puzzle.id, xp);
+      if (!puzzle.daily) {
+        const at = Date.now();
+        me.times.set(puzzle.id, at);
+        rememberTime(puzzle.id, at);
+        if (!cap().left) message += ` That was your ${DAILY_CAP}th new puzzle today: more in ${waitText(cap().free - Date.now())}.`;
+      }
       me.xp += xp;
+      const expectedTotal = me.xp;
       const stageBefore = stageOf(me.xp - xp);
       if (saving) {
         try {
@@ -369,10 +474,12 @@ export function puzzlesTab(ctx) {
         }
       }
       if (stageOf(me.xp) > stageBefore) ctx.toast?.(`New stage: ${STAGES[stageOf(me.xp)].name}!`);
-      draw();
+      if (!puzzle.daily) draw();
+      else if (me.xp !== expectedTotal && root.isConnected && root.querySelector('.puzzle-progress')) showHome();
     }
 
     function nextAfter() {
+      if (!cap().left) return null;
       const pool = bank.puzzles.filter((p) => p.level === puzzle.level && !me.solved.has(p.id));
       return pool[0] ?? null;
     }
@@ -381,30 +488,34 @@ export function puzzlesTab(ctx) {
       const shown = game ?? startPosition(puzzle);
       const mine = !busy && !finished && session && toMove(game) === ME;
       const options = mine ? session.myOptions() : [];
-      const phase = shown.battle?.phase;
-      const iDefend = shown.currentRoles().get(ME) === DEFENDER && phase === PHASE_OPEN;
+      const iDefend = shown.currentRoles().get(ME) === DEFENDER;
       const trump = shown.cm.trump;
       const sorted = (cards) => [...cards].sort((a, b) =>
         (cardSuit(a) === trump) - (cardSuit(b) === trump) || cardSuit(a) - cardSuit(b) || cardRank(a) - cardRank(b));
       const glowCard = hintMove?.type === 'play' ? hintMove.cards[0] : null;
+      const glowSlot = selected !== null && selected === glowCard
+        ? (iDefend ? hintMove.slot : shown.cm.middle.findIndex(([bottom]) => bottom === EMPTY)) : null;
 
-      const playsOf = (card) => options.filter((o) => o.move.type === 'play' && o.move.cards[0] === card);
       function pickCard(card) {
-        const plays = playsOf(card);
-        if (!plays.length) { message = 'That card can not be played now.'; selected = null; draw(); return; }
-        if (plays.length === 1 && !iDefend) { makeMove(plays[0]); return; }
-        if (plays.length === 1 && shown.cm.middle.filter(([a, d]) => a !== EMPTY && d === EMPTY).length === 1) { makeMove(plays[0]); return; }
         selected = selected === card ? null : card;
-        message = selected === null ? goal() : 'Now pick a card on the table to beat, or an empty spot to reflect.';
+        if (selected === null) message = goal();
+        else message = iDefend ? 'Pick a card on the table to beat, or an empty spot to reflect.' : 'Tap the table to play the selected card.';
         draw();
       }
       function pickSlot(slot) {
         if (selected === null) return;
-        const plays = playsOf(selected);
+        const plays = options.filter(({ move }) => move.type === 'play' && move.cards[0] === selected);
         const empty = shown.cm.middle[slot][0] === EMPTY;
-        const option = plays.find((o) => (empty ? shown.cm.middle[o.move.slot][0] === EMPTY : o.move.slot === slot))
-          ?? (iDefend ? null : plays[0]);
-        if (!option) { message = empty ? 'You can not reflect with that card.' : 'That card does not beat this one.'; draw(); return; }
+        const option = iDefend
+          ? plays.find(({ move }) => empty ? shown.cm.middle[move.slot][0] === EMPTY : move.slot === slot)
+          : plays[0];
+        if (!option) {
+          const reason = !iDefend ? 'That card cannot be played now.'
+            : empty ? 'You cannot reflect with that card.' : 'You cannot beat this spot with that card.';
+          message = 'Choose a different card or spot.';
+          warn(reason);
+          return;
+        }
         makeMove(option);
       }
 
@@ -428,7 +539,7 @@ export function puzzlesTab(ctx) {
           const [bottom, top] = shown.cm.middle[slot];
           return h('button', {
             type: 'button',
-            class: `slot${bottom === EMPTY ? ' slot-empty' : ''}`,
+            class: `slot${bottom === EMPTY ? ' slot-empty' : ''}${glowSlot === slot ? ' coach-glow' : ''}`,
             'aria-label': bottom === EMPTY ? `Empty spot ${slot + 1}` : `${cardLabel(bottom)}${top === EMPTY ? ', not beaten yet' : `, beaten by ${cardLabel(top)}`}`,
             onclick: () => pickSlot(slot),
           },
@@ -446,7 +557,7 @@ export function puzzlesTab(ctx) {
       const hand = h('div', { class: 'hand puzzle-hand-mine', role: 'group', 'aria-label': 'Your hand' },
         myCards.map((card) => h('button', {
           type: 'button',
-          class: `hand-card${selected === card ? ' selected' : ''}${cardSuit(card) === trump ? ' is-trump' : ''}${glowCard === card ? ' coach-glow' : ''}`,
+          class: `hand-card${selected === card ? ' selected' : ''}${cardSuit(card) === trump ? ' is-trump' : ''}${glowCard === card && selected !== card ? ' coach-glow' : ''}`,
           'aria-pressed': selected === card ? 'true' : 'false',
           'aria-label': cardLabel(card),
           disabled: !mine,
@@ -462,7 +573,7 @@ export function puzzlesTab(ctx) {
           onclick: () => makeMove(option),
         }, label) : null;
       };
-      const next = finished ? nextAfter() : null;
+      const next = finished && !puzzle.daily ? nextAfter() : null;
       const buttons = h('div', { class: 'actions puzzle-actions' },
         action('ok', 'Done', 'btn-primary'),
         action('pick_up', 'Pick up', 'btn-danger'),
@@ -476,20 +587,21 @@ export function puzzlesTab(ctx) {
             hintMove = best.move;
             hinted = true;
             breakStreak();
-            message = best.move.type === 'play' ? 'Hint: play the glowing card.' : 'Hint: use the glowing button.';
+            message = best.move.type === 'play' ? 'Hint: select the glowing card, then tap the glowing spot.' : 'Hint: use the glowing button.';
             draw();
           },
         }, 'Hint') : null,
         !finished && session && (mistakes || moved) ? h('button', {
           type: 'button',
           class: 'btn btn-ghost',
-          onclick: () => { session.restart(); game = session.game; moved = false; selected = null; hintMove = null; message = goal(); draw(); },
+          onclick: () => { session.restart(); game = session.game; moved = false; selected = null; hintMove = null; warning = ''; message = goal(); draw(); },
         }, 'Start over') : null,
         finished && next ? h('button', { type: 'button', class: 'btn btn-primary', onclick: () => play(next) }, 'Next puzzle') : null,
-        finished ? h('button', { type: 'button', class: `btn ${next ? 'btn-ghost' : 'btn-primary'}`, onclick: () => showHome() }, 'Back to the road') : null);
+        finished && !puzzle.daily ? h('button', { type: 'button', class: `btn ${next ? 'btn-ghost' : 'btn-primary'}`, onclick: () => showHome() }, 'Back to the road') : null);
 
       const title = puzzle.daily ? `Daily puzzle · ${new Date(`${puzzle.id.slice(6)}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : `Puzzle ${puzzle.id}`;
-      const reward = already ? 'solved' : `+${xpFor(puzzle)} XP`;
+      const availableXp = reducedXp(base, mistakes, hinted);
+      const reward = already ? 'solved' : `${availableXp ? '+' : ''}${availableXp} XP`;
       box.replaceChildren(
         h('header', { class: 'puzzle-top' },
           h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => showHome() }, '← Back'),
@@ -502,6 +614,7 @@ export function puzzlesTab(ctx) {
         opponentRow,
         candidates,
         table,
+        warning ? h('p', { class: 'puzzle-warning', role: 'alert' }, warning) : null,
         h('p', { class: `puzzle-message${finished ? ' puzzle-solved' : ''}`, 'aria-live': 'polite' },
           session ? message || goal() : message || 'Shuffling the cards…'),
         buttons,

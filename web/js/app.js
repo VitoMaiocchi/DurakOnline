@@ -1530,13 +1530,13 @@ function rankingsPage(ctx) {
   return h('div', { class: 'rankings-page' }, h('div', { class: 'chips rankings-parts', role: 'group', 'aria-label': 'Rankings of' }, buttons), part);
 }
 
-const TABS = [ // the order of Durak Ranked: Home, History, Rankings, Friends, Profile; then the puzzles (only here)
+const TABS = [
   { id: 'play', label: 'Play' },
+  { id: 'puzzles', label: 'Puzzles', build: puzzlesTab, guests: true }, // guests play too, without XP
   { id: 'history', label: 'History', build: historyTab, signedOut: 'your game history' },
   { id: 'rankings', label: 'Rankings', build: rankingsPage, signedOut: 'the rankings and the bot arena' },
   { id: 'friends', label: 'Friends', build: friendsTab, signedOut: 'your friends' },
   { id: 'profile', label: 'Profile', build: profileTab, signedOut: 'your ratings and rating chart' },
-  { id: 'puzzles', label: 'Puzzles', build: puzzlesTab, guests: true }, // guests play too, without XP
 ];
 
 function buildHome() {

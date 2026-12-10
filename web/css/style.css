@@ -1648,6 +1648,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .puzzle-table .deck .card-img { width: calc(var(--card-w) * 0.8); }
 .puzzle-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .puzzle-message { margin: 0; min-height: 1.4em; font-weight: 600; }
+.puzzle-warning {
+  margin: 0; padding: 8px 12px; border: 1px solid var(--danger); border-left-width: 4px;
+  border-radius: 8px; color: var(--danger); background: var(--danger-tint); font-weight: 700;
+}
 .puzzle-solved { color: var(--accent-deep); font-size: 1.1rem; }
 .puzzle-hand-mine { --avail-w: min(100vw, 600px); }
 .puzzle-hand-mine .hand-card:disabled { cursor: default; }
@@ -1669,3 +1673,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .puzzle-candidate-cards { display: flex; flex-wrap: wrap; gap: 3px; }
 .puzzle-candidate-cards .card-img { width: calc(var(--card-w) * 0.6); opacity: 0.85; }
 .puzzle-streak { color: var(--accent-deep); font-weight: 600; }
+/* the 5 new puzzles a day (puzzles.js) */
+.puzzle-cap { margin-top: 2px; font-weight: 600; }
+.puzzle-cap-done { color: var(--danger, inherit); }
+.puzzle-training .actions .btn { justify-self: start; }
+.puzzle-complete { width: min(360px, calc(100vw - 24px)); }
+.puzzle-complete .btn { justify-self: start; }

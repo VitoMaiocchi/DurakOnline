@@ -102,11 +102,12 @@ class RoleMap {
 /////////////////////////
 
 class CardManager {
-  constructor() {
+  // empty = false: for clone(), which fills in the table itself
+  constructor(empty = true) {
     this.players = []; // sorted ids, never changes (left players stay, with an empty hand)
     this.hands = new Map();
     this.deck = []; // front is drawn first, the last card is the trump card
-    this.middle = Array.from({ length: 6 }, () => [EMPTY, EMPTY]);
+    this.middle = empty ? Array.from({ length: 6 }, () => [EMPTY, EMPTY]) : null;
     this.trump = 0;
     this.trumpCard = 0;
     // the rules of the server that recorded the game (replay.cpp), so that old games still replay:
@@ -117,7 +118,7 @@ class CardManager {
   }
 
   clone() {
-    const copy = new CardManager();
+    const copy = new CardManager(false);
     copy.players = this.players;
     for (const [id, hand] of this.hands) copy.hands.set(id, [...hand]);
     copy.deck = [...this.deck];
@@ -651,6 +652,22 @@ export class Game {
     if (firstAttacker && cm.players.includes(firstAttacker)) starter = firstAttacker;
     if (!starter) starter = cm.players[Math.floor(random() * cm.players.length)];
     game.startRoles(starter);
+    return game;
+  }
+
+  /**
+   * Two players at the end of a game (the deck is empty), for the puzzles (puzzles-engine.js).
+   * hands: { [id]: cards }; attacker: the id that attacks next. The first card played starts an
+   * endgame battle (createBattle), like on the server once only two players hold cards.
+   */
+  static endgame(hands, trumpSuit, attacker) {
+    const game = new Game();
+    const cm = game.cm;
+    cm.players = Object.keys(hands).map(Number).sort((a, b) => a - b);
+    for (const id of cm.players) cm.hands.set(id, [...hands[id]]);
+    cm.trump = trumpSuit;
+    cm.trumpCard = UNKNOWN; // drawn long ago: never used without a deck
+    game.roles = new RoleMap(cm.players.map((id) => [id, id === attacker ? ATTACKER : DEFENDER]));
     return game;
   }
 

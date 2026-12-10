@@ -20,3 +20,6 @@ web/themes/*/cards*/
 
 # rembg for cutting out card pictures (tools/card-art/build_cards.py), local only
 tools/card-art/.venv/
+
+# puzzles made so far by tools/make-puzzles.mjs (it goes on from there)
+tools/.make-puzzles-cache.jsonl

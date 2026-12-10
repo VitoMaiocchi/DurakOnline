@@ -8,7 +8,7 @@ usage: python3 mock_server.py <repo> <port> <scene>
   durak, gameover, lobby_facts: the game that ended is the test recording, with a streak of one of its players
   (so there is a fun fact); lobby_facts: you watched it, the lobby shows its "Last game" card
   ranked: the home screen, signed in with Durak Ranked; this server also plays Durak Ranked (sample
-  ratings, history, friends) at its own address, so the tabs History, Rankings, Friends, Profile and Bots work.
+  ratings, history, friends) at its own address, so the tabs History, Rankings (with the bots), Friends, Profile and Puzzles work.
 Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
 /set-card-set/<design>/<set> the deck (Settings → Cards) of that card set, /set-session a fake Durak Ranked
 sign-in (scene ranked). Always served: the test recording tools/test/fixtures/replay.json as
@@ -95,12 +95,17 @@ ARENA = {"min_games": 200, "bots": [
     {"rank": 1, "name": "Careful", "owner": "Zoro", "games": 1200, "durak_rate": 0.21, "margin": 0.02},
     {"rank": 0, "name": "Simple", "example": True, "games": 1200, "durak_rate": 0.33, "margin": 0.03}]}
 
+PUZZLE_SOLVES = [{"puzzle_id": "1-001", "xp": 10, "solved_at": "2026-12-09T20:00:00Z"}]
+PUZZLE_PROGRESS = [{"user_id": ME, "xp": 10, "solved": 1}, {"user_id": ZORO, "xp": 130, "solved": 9}]
+
 def ranked_answer(path):
     """The answer of the fake Durak Ranked to /rest/v1/… and /auth/v1/…"""
     if path.startswith('/rest/v1/rpc/'):
         name = path[len('/rest/v1/rpc/'):]
         return {"my_game_history": HISTORY, "friend_game_history": HISTORY,
-                "my_rating_history": RATING_HISTORY, "friend_rating_history": RATING_HISTORY}.get(name, [])
+                "my_rating_history": RATING_HISTORY, "friend_rating_history": RATING_HISTORY,
+                "my_puzzle_solves": PUZZLE_SOLVES, "puzzle_progress": PUZZLE_PROGRESS,
+                "record_puzzle_solve": 10 + 15}.get(name, [])
     if path.startswith('/rest/v1/'):
         return {"profiles": PROFILES, "ratings": RATINGS,
                 "friendships": [{"user_a": ZORO, "user_b": ME, "status": "accepted", "requested_by": ZORO}]}.get(path[len('/rest/v1/'):], [])

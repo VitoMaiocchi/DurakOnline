@@ -19,6 +19,7 @@ import { drawLuck } from './analysis.js';
 import { factsOf } from './fun-facts.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
 import { arenaTab, receiveBotList } from './arena-tab.js';
+import { puzzlesTab } from './puzzles.js';
 import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
 import {
   loadAccountConfig, accountsAvailable, signupUrl, hasStoredSession,
@@ -1494,13 +1495,34 @@ function buildLogin() {
 
 // Home screen: Play (create / join a room) and the Durak Ranked tabs. The tabs are only shown when
 // this server has Durak Ranked accounts switched on; their pages need a signed-in player.
-const TABS = [ // the order of Durak Ranked: Home, History, Rankings, Friends, Profile; then the bot arena (only here)
+// Rankings has two parts: the players (Durak Ranked) and the bots of the bot arena
+let rankingsPart = 'players';
+function rankingsPage(ctx) {
+  const part = h('div', {});
+  const parts = [
+    { id: 'players', label: 'Players', build: rankingsTab },
+    { id: 'bots', label: 'Bots', build: arenaTab },
+  ];
+  const buttons = parts.map((p) => h('button', {
+    type: 'button',
+    class: 'chip',
+    onclick: () => { rankingsPart = p.id; show(); },
+  }, p.label));
+  function show() {
+    parts.forEach((p, i) => buttons[i].setAttribute('aria-pressed', p.id === rankingsPart ? 'true' : 'false'));
+    part.replaceChildren(parts.find((p) => p.id === rankingsPart).build(ctx));
+  }
+  show();
+  return h('div', { class: 'rankings-page' }, h('div', { class: 'chips rankings-parts', role: 'group', 'aria-label': 'Rankings of' }, buttons), part);
+}
+
+const TABS = [ // the order of Durak Ranked: Home, History, Rankings, Friends, Profile; then the puzzles (only here)
   { id: 'play', label: 'Play' },
   { id: 'history', label: 'History', build: historyTab, signedOut: 'your game history' },
-  { id: 'rankings', label: 'Rankings', build: rankingsTab, signedOut: 'the rankings' },
+  { id: 'rankings', label: 'Rankings', build: rankingsPage, signedOut: 'the rankings and the bot arena' },
   { id: 'friends', label: 'Friends', build: friendsTab, signedOut: 'your friends' },
   { id: 'profile', label: 'Profile', build: profileTab, signedOut: 'your ratings and rating chart' },
-  { id: 'bots', label: 'Bots', build: arenaTab, signedOut: 'the bot arena' },
+  { id: 'puzzles', label: 'Puzzles', build: puzzlesTab, guests: true }, // guests play too, without XP
 ];
 
 function buildHome() {
@@ -1589,7 +1611,7 @@ function buildHome() {
         if (box.right > bar.right) tabBar.scrollLeft += box.right - bar.right + 4;
         else if (box.left < bar.left) tabBar.scrollLeft -= bar.left - box.left + 4;
         if (tab.id === 'play') content.replaceChildren(loginView.root);
-        else content.replaceChildren(signedIn ? tab.build({ toast, send, openReplay: (id) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0) }) : signedOutPage(tab));
+        else content.replaceChildren(signedIn || tab.guests ? tab.build({ toast, send, signedIn, openReplay: (id) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0) }) : signedOutPage(tab));
         shownTab = state.tab;
         shownSignedIn = signedIn;
       }

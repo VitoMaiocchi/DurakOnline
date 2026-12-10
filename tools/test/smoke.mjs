@@ -52,7 +52,11 @@ const SCENES = {
   rankings: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings'], must: { '.rank-row': 2 }, none: TAB_ERROR },
   friends: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-friends'], must: { '.friend-add': 1, '.friend-text': 1 }, none: TAB_ERROR },
   profile: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-profile'], must: { '.profile-summary': 1, '.chart-plot': 1 }, none: TAB_ERROR },
-  bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-bots'], must: { '.arena-table': 1 }, none: TAB_ERROR },
+  // the bot arena: the second part of Rankings
+  bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings', '.rankings-parts .chip:nth-child(2)'], must: { '.arena-table': 1 }, none: TAB_ERROR },
+  // Puzzles: the road with you and your friend, then a puzzle (solved by its worker before you can play)
+  puzzles: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles'], must: { '.puzzle-progress': 1, '.road-stage': 3, '.road-person': 2 }, none: { ...TAB_ERROR, '.puzzle-note': 1 } },
+  puzzle_board: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-card .btn'], must: { '.puzzle-slots .slot': 6, '.puzzle-hand-mine .hand-card:not([disabled])': 1, '.puzzle-actions .btn': 1 }, none: TAB_ERROR },
 };
 const SIZES = [{ name: 'laptop', width: 1280, height: 900 }, { name: 'phone', width: 390, height: 844 }];
 const WAIT_MS = 10000; // for the must-haves to appear

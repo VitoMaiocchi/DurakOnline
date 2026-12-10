@@ -113,12 +113,30 @@ private:
     void setShowCards(ClientID client, bool show);
     std::unique_ptr<Game> game_;
     Replays::Recorder recorder_; // records the running game (see replay.hpp)
+    // records a move (if it changed anything) and sends it to the live analysis
+    void recordMove(ClientID by, const Replays::Move& move, bool force = false);
+
+    // Live analysis: watchers and players who are out get the running game so far (the recording),
+    // so their browser can analyse it while it goes on. Only while they may see every hand: in
+    // casual rooms always, in ranked rooms while every player still in the game shows their hand
+    // (otherwise they are told it is paused, and by whom).
+    std::map<ClientID, std::size_t> live_sent_; // viewer -> how many steps they have
+    std::set<ClientID> live_paused_;            // viewers who were told it is paused
+    std::vector<ClientID> live_hiding_;         // ... and by whom
+    bool live_watched_ = false;                 // somebody got the live analysis in this game (players see a notice)
+    std::set<ClientID> liveViewers() const;
+    std::vector<ClientID> liveHiding() const;   // ranked: players still in the game who hide their hand
+    void syncLiveAnalysis();                    // sends every viewer what they do not have yet
+    void resetLiveAnalysis();
 
     // the durak of the last game, shown on the game over screens (also when they already left)
     ClientID last_durak_ = 0;
     // who starts: in a rematch with exactly the same players (and so the same seating) the player after
     // the last durak attacks first, otherwise the lowest trump does (see firstAttacker() in room.cpp)
     std::set<ClientID> current_lineup_;    // players of the running game
+    // games in a row in this room: positive = without losing (a draw counts), negative = lost (the Durak).
+    // Sent with the player update, for the fun facts at the end of a game (web/js/fun-facts.js)
+    std::map<ClientID, int> streaks_;
     std::set<ClientID> rematch_lineup_;    // players of the last finished game
     ClientID rematch_durak_ = 0;           // its durak (0 = draw or no game yet)
     std::string last_durak_name_;

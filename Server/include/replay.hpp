@@ -14,6 +14,8 @@ there: after every move it takes a snapshot of everything on the table (all hand
 deck, the roles, who pressed Done, whether the defender picked up). A move that changed nothing
 (an illegal move) is not recorded. When the game ends, the whole recording is written as one JSON
 file named after a random id; the players get that id and can watch the replay in the web client.
+While the game runs, watchers and players who are out get the recording so far (live(), for their
+live analysis, see Room::syncLiveAnalysis); the id is fixed when the game starts for that reason.
 
 The id is the only key: 128 random bits, so nobody can guess the replays of other people. A
 replay holds the player names and all cards, never account ids.
@@ -43,8 +45,14 @@ namespace Replays {
 
     class Recorder {
     public:
-        /** @brief Starts recording a new game (the players in seating order, as the game uses them). */
-        void start(Game& game, const std::map<ClientID, std::string>& names, bool ranked);
+        /**
+         * @brief Starts recording a new game (the players in seating order, as the game uses them).
+         * @param id the replay id to use (32 hex characters): a ranked game uses its game_ref, so that
+         *           the Durak Ranked game history can link to it; "" for a new random id. The id is
+         *           fixed now (not at the end), so the live analysis of watchers can be kept under
+         *           the id the replay will have.
+         */
+        void start(Game& game, const std::map<ClientID, std::string>& names, bool ranked, const std::string& id = "");
 
         /** @brief Records the state after a move, if it changed anything (or always, with force). */
         void record(Game& game, ClientID by, const Move& move, bool force = false);
@@ -52,11 +60,23 @@ namespace Replays {
         /**
          * @brief Writes the recording of the finished game.
          * @param durak the durak, 0 for a draw
-         * @param id the replay id to use (32 hex characters): a ranked game uses its game_ref, so that
-         *           the Durak Ranked game history can link to it; "" for a new random id
          * @return the replay id, or "" if nothing was written
          */
-        std::string finish(ClientID durak, const std::string& id = "");
+        std::string finish(ClientID durak);
+
+        /** @brief Whether a game is being recorded right now. */
+        bool active() const { return active_; }
+        /** @brief The id the replay of the running game will have ("" when nothing is recorded). */
+        const std::string& id() const { return id_; }
+        /** @brief How many steps are recorded so far (the deal is the first). */
+        std::size_t size() const { return steps_.size(); }
+
+        /**
+         * @brief The running game so far, for the live analysis of watchers (Room::syncLiveAnalysis):
+         * the same JSON as the replay file, without the end (no ended_at, no durak), with the steps
+         * from `from` on and "from": the number of the first step in the list.
+         */
+        std::string live(std::size_t from) const;
 
         /** @brief Forgets the game without writing it (it was cancelled). */
         void discard();
@@ -78,8 +98,12 @@ namespace Replays {
         };
 
         static Snapshot snapshot(Game& game);
+        // the JSON of the replay file: the head (everything before "durak") and the steps from `from` on
+        template<typename Writer> void writeHead(Writer& w, bool finished) const;
+        template<typename Writer> void writeSteps(Writer& w, std::size_t from) const;
 
         bool active_ = false;
+        std::string id_;
         bool ranked_ = false;
         std::string started_at_;
         std::map<ClientID, std::string> names_;

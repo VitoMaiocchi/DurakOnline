@@ -56,6 +56,7 @@ enum MessageType {
     MESSAGETYPE_CLIENT_PRESENCE_EVENT, // Client to Server: my Durak Ranked friends (user ids)
     MESSAGETYPE_PRESENCE_UPDATE, // Server to Client: which of my friends are online, and what they do
     MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT, // Client to Server: add / remove a bot, switch the room casual / ranked
+    MESSAGETYPE_LIVE_ANALYSIS_UPDATE, // Server to Client: the running game so far, for the live analysis of watchers
     MESSAGETYPE_count // keep last
 };
 
@@ -147,6 +148,8 @@ struct PlayerUpdate : public Message {
     std::set<ClientID> accounts; // players signed in with a Durak Ranked account (the others are guests)
     std::set<ClientID> bots;
     std::set<ClientID> watchers; // joined during the running game: they watch it, then play the next one
+    bool live_analysis = false; // during a game: somebody watching (or out) sees every hand and the live analysis
+    std::map<ClientID, int> streaks; // games in a row in this room: positive = without losing, negative = lost
     std::set<ClientID> shown_hands; // ranked: players who show their hand to watchers (casual: everybody)     // players that are bots of the server (casual rooms only)
 };
 
@@ -445,6 +448,18 @@ struct ClientRoomEditEvent : public Message {
 
     RoomEdit edit = ROOMEDIT_ADD_BOT;
     ClientID player = 0;
+};
+
+// server -> client: the running game so far, for the live analysis of people who watch it (watchers
+// and players who are out, Room::syncLiveAnalysis). Only sent while they may see every hand.
+struct LiveAnalysisUpdate : public Message {
+    LiveAnalysisUpdate();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string data;            // JSON text (Replays::Recorder::live): the head and the new steps, "" with paused
+    bool paused = false;         // ranked: a player still in the game hides their hand, nothing is sent
+    std::vector<ClientID> hiding; // ... who
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

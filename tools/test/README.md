@@ -23,8 +23,9 @@ tests below fail on exactly that.
 |---|---|---|---|
 | Static check | `static-check.mjs` | a JS file doesn't parse (modules are checked as modules: `node --check` alone passes them silently); an import points to a missing file or a name the file doesn't export (a blank app, or a dead worker); `new Worker(...)` points to a missing file | 1 s |
 | Protocol contract | `contract.mjs` | a number the client uses differs from the C++ enum: `MessageType`, `GameState`, `ClientAction`, `RoomEdit`, suits (`protocol.js`), roles, battle phases and types (`engine.js`), rank count, `SLOT_COUNT` | < 1 s |
+| Fun facts | `fun-facts.mjs` | a fact at the end of a game appears below its threshold or not just past it, wrong words for "You", more than three facts, two about one player while others have some | < 1 s |
 | Browser smoke tests | `smoke.mjs` | on any screen, design and size: a JS error or unhandled rejection, a CSP violation, a required file that doesn't load, a screen the app is on but didn't draw, a missing must-have element, an error note on a tab | ~2 min |
-| C++ server tests | `Test/*.cpp` (GoogleTest, `ctest`) | the game rules on the server: battles, roles, the game, bots, networking, earlier bug fixes | build + < 1 s |
+| C++ server tests | `Test/*.cpp` (GoogleTest, `ctest`) | the game rules on the server: battles, roles, the game, bots, networking, earlier bug fixes, the room: who gets the live analysis, the streaks (`test_room.cpp`, with a stub network) | build + < 1 s |
 | A real game | `e2e.mjs` | see below: anything on the way from the home screen through a whole game to the replay's analysis | ~1 min |
 
 The smoke tests use the mock server (`tools/screenshots/mock_server.py`): it sends scripted messages, so no
@@ -42,6 +43,11 @@ browser plays a whole game against two of the server's bots through the real UI:
 **+ Add bot** twice, **I'm ready**, then it plays like a careful beginner (beats with its cheapest card or picks up,
 attacks with its cheapest card, otherwise **Done**) until the end screen. Then it opens **Watch replay**, runs the
 **Analysis** (the analysis worker) and checks the recording with `tools/check-replays.mjs`.
+Meanwhile a second browser joins the running game with the room code, opens the live **Analysis** and waits for
+its graph, a rated move and the graph to grow with the game (and that it never names a better move); the
+player must have seen the notice that a watcher sees the live analysis. After the game the watcher must be in the
+lobby, with a "Last game" card when the player's end screen shows fun facts. Its Chrome starts before the game, because
+a cold start can take longer than the game.
 
 It fails on a JS error, CSP violation or missing file; a step that doesn't come in time; a game where nothing
 changes for 45 s (stuck); the server exiting; a recording the rules engine doesn't accept. So it catches what the

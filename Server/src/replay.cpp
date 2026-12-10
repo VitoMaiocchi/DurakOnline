@@ -115,10 +115,13 @@ Recorder::Snapshot Recorder::snapshot(Game& game) {
     return s;
 }
 
-void Recorder::start(Game& game, const std::map<ClientID, std::string>& names, bool ranked) {
+void Recorder::start(Game& game, const std::map<ClientID, std::string>& names, bool ranked, const std::string& wanted_id) {
     steps_.clear();
+    id_.clear();
     active_ = enabled();
     if(!active_) return;
+    // the id is the file name: only 32 lowercase hex characters are taken
+    id_ = validId(wanted_id) ? wanted_id : SecureRandom::hex(16);
     ranked_ = ranked;
     names_ = names;
     started_at_ = utcNow();
@@ -141,28 +144,15 @@ void Recorder::record(Game& game, ClientID by, const Move& move, bool force) {
 
 void Recorder::discard() {
     active_ = false;
+    id_.clear();
     steps_.clear();
 }
 
-std::string Recorder::finish(ClientID durak, const std::string& wanted_id) {
-    if(!active_ || !enabled()) {
-        discard();
-        return "";
-    }
-    active_ = false;
-    // the id is the file name: only 32 lowercase hex characters are taken
-    const bool valid = wanted_id.size() == 32 && std::all_of(wanted_id.begin(), wanted_id.end(), [](char c) {
-        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-    });
-    const std::string id = valid ? wanted_id : SecureRandom::hex(16);
-
-    rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> w(buffer);
-    w.StartObject();
+template<typename Writer> void Recorder::writeHead(Writer& w, bool finished) const {
     w.Key("version"); w.Uint(3); // 2: the attack limit after a pass on with 3 players is right; 3: a round that can not get more cards ends without Done, Done only counts when the button is shown (battle.cpp)
-    w.Key("id"); w.String(id.c_str());
+    w.Key("id"); w.String(id_.c_str());
     w.Key("started_at"); w.String(started_at_.c_str());
-    w.Key("ended_at"); w.String(utcNow().c_str());
+    if(finished) { w.Key("ended_at"); w.String(utcNow().c_str()); }
     w.Key("ranked"); w.Bool(ranked_);
     w.Key("players");
     w.StartArray();
@@ -175,10 +165,13 @@ std::string Recorder::finish(ClientID durak, const std::string& wanted_id) {
     w.EndArray();
     w.Key("trump_card"); w.Uint(trump_card_);
     w.Key("trump_suit"); w.Uint(trump_suit_);
-    w.Key("durak"); w.Uint(durak);
+}
+
+template<typename Writer> void Recorder::writeSteps(Writer& w, std::size_t from) const {
     w.Key("steps");
     w.StartArray();
-    for(const Step& step : steps_) {
+    for(std::size_t i = from; i < steps_.size(); i++) {
+        const Step& step = steps_[i];
         w.StartObject();
         w.Key("by"); w.Uint(step.by);
         w.Key("move");
@@ -216,8 +209,34 @@ std::string Recorder::finish(ClientID durak, const std::string& wanted_id) {
         w.EndObject();
     }
     w.EndArray();
+}
+
+std::string Recorder::live(std::size_t from) const {
+    if(!active_) return "";
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> w(buffer);
+    w.StartObject();
+    writeHead(w, false);
+    w.Key("from"); w.Uint64(from);
+    writeSteps(w, from);
     w.EndObject();
-    steps_.clear();
+    return std::string(buffer.GetString(), buffer.GetSize());
+}
+
+std::string Recorder::finish(ClientID durak) {
+    if(!active_ || !enabled()) {
+        discard();
+        return "";
+    }
+    const std::string id = id_;
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> w(buffer);
+    w.StartObject();
+    writeHead(w, true);
+    w.Key("durak"); w.Uint(durak);
+    writeSteps(w, 0);
+    w.EndObject();
+    discard();
 
     // written to a temporary file first, so a half written file is never served
     const fs::path target = fs::path(replay_dir) / (id + ".json");

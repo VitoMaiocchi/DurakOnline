@@ -21,6 +21,10 @@ import { themeDecor } from './theme.js';
 
 const MARK_MS = 1600;  // longest animation that uses these marks
 const FIRST_MS = 3000; // longest animation that uses room-first
+// the design (or the check for its pictures) can arrive just after the room opened, e.g. on an invite link:
+// if its decor appears within this time, the room-first intro starts again from the beginning, instead of
+// switching from the plain intro to the design's halfway
+const LATE_DECOR_MS = 1000;
 const ROOMS_KEY = 'durak.roomsSeen'; // sessionStorage: rooms this tab has been in
 
 let screen = null;
@@ -28,6 +32,7 @@ let enteredAt = 0;
 let players = null; // ids in the lobby at the last render (null: not in the lobby)
 let ready = null;
 let firstAt = null; // when the lobby of a room new to this tab opened
+let hadDecor = false; // this screen already had its decor (so a later appearance is "late")
 const joinedAt = new Map();
 const readyAt = new Map();
 
@@ -46,11 +51,17 @@ export function markScreen(root, state) {
     joinedAt.clear();
     readyAt.clear();
     firstAt = screen === 'lobby' && firstVisit(state.room) ? now : null;
+    hadDecor = false;
   }
 
   // the home screen is built once and kept: mark it once only, a second time would restart its animations
   if (!root.dataset.marked) {
     root.dataset.marked = '1';
+    const decor = themeDecor(state.screen);
+    if (decor.length && !hadDecor) {
+      hadDecor = true;
+      if (firstAt !== null && now - firstAt > 0 && now - firstAt < LATE_DECOR_MS) firstAt = now;
+    }
     root.style.setProperty('--clock', `${-Math.round(now)}ms`);
     if (now - enteredAt < MARK_MS) {
       root.classList.add('screen-enter');
@@ -60,7 +71,7 @@ export function markScreen(root, state) {
       root.classList.add('room-first');
       root.style.setProperty('--first-since', `${-Math.round(now - firstAt)}ms`);
     }
-    addDecor(root, themeDecor(state.screen));
+    addDecor(root, decor);
   }
 
   if (state.screen !== 'lobby') return;

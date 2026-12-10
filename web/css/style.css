@@ -747,6 +747,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 
 .gameover-panel { text-align: center; }
 .gameover-img { width: min(220px, 60vw); margin: 0 auto; }
+/* fun facts of the game that just ended (app.js funFacts): the end screen, and the watchers' "Last game" card */
+.fun-facts { list-style: none; margin: 4px auto 0; padding: 0; display: grid; gap: 6px; max-width: 460px; text-align: left; }
+.fun-fact { padding: 7px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); font-size: 0.95rem; line-height: 1.3; }
+.fun-fact::before { content: '★ '; color: var(--accent); }
+.fun-fact-new { animation: fun-fact-in 0.6s ease-out; }
+@keyframes fun-fact-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .fun-fact-new { animation: none; } }
+.last-game { display: grid; gap: 6px; }
+.last-game-title { margin: 0; font-size: 1rem; }
+.last-game .fun-facts { margin: 0; max-width: none; }
 
 /* ---------- banner + toasts ---------- */
 
@@ -1043,7 +1053,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
    colours (a validated palette) and the grade colours always read the same.
    Narrow screens: a row of its own under the move text (meter, graph, coach); the accuracy, the move
    list and the counts open as a sheet. Wide screens: a column next to the table with everything. */
-.replay.with-analysis { grid-template-rows: auto auto auto auto 1fr auto auto auto; }
+.game.with-analysis { grid-template-rows: auto auto auto auto 1fr auto auto auto; }
 .replay-top-buttons { display: flex; gap: 6px; }
 .analysis {
   --analysis-ink: #191919; --analysis-muted: #666666; --analysis-line: #e6e6e6;
@@ -1084,7 +1094,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .analysis-swatch { width: 14px; height: 3px; border-radius: 2px; background: var(--player); }
 
 /* grades: a round icon with the classic annotation sign, always next to the name of the grade */
-.replay {
+.replay, .analysis {
   --grade-brilliant: #0f9e9a; --grade-great: #1f84c6; --grade-best: #2b9348; --grade-good: #5d8f3c; --grade-inaccuracy: #efb100;
   --grade-mistake: #e06a1b; --grade-blunder: #d1342b; --grade-forced: #8a929b;
 }
@@ -1178,12 +1188,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 
 /* wide screens: the review is a column next to the table, as high as the game */
 @media (min-width: 1100px) {
-  .replay.with-analysis {
+  .game.with-analysis {
     max-width: 1480px; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 18px;
     grid-template-rows: auto auto auto 1fr auto auto auto;
   }
-  .replay.with-analysis > * { grid-column: 1; }
-  .replay.with-analysis > .analysis {
+  .game.with-analysis > * { grid-column: 1; }
+  .game.with-analysis > .analysis {
     grid-column: 2; grid-row: 1 / -1; contain: size; min-height: 560px; overflow: hidden; padding: 12px 14px; gap: 8px;
   }
   .review-top:not(.review-top-busy) { display: flex; }
@@ -1286,6 +1296,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   --hand-lift: calc(46px * 1.45 + 9px);
   padding-top: calc(86px + var(--hand-lift)); padding-bottom: calc(86px + var(--hand-lift));
 }
+}
+/* around the table on wide screens, with the live analysis open (app.js livePanel): the table keeps fitting the
+   screen (.fit is a column, not the replay's grid), the analysis is a column on the right, and the cards size
+   themselves from the width that is left (like with the chat open) */
+@media (min-width: 1100px) {
+  .screen.game.fit.with-analysis { max-width: none; padding-right: 404px; --avail-w: calc(100vw - 404px); }
+  .screen.game.fit.with-analysis > .analysis {
+    position: absolute; top: max(8px, env(safe-area-inset-top)); bottom: max(8px, env(safe-area-inset-bottom)); right: 12px;
+    width: 380px; min-height: 0; overflow-y: auto;
+  }
 }
 /* very short screens (a phone on its side): only what is needed to play */
 @media (min-width: 721px) and (max-height: 520px) {
@@ -1410,12 +1430,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .hint { display: none; }
   /* with the analysis: one row more, and smaller cards so that everything still fits */
   /* on short screens the review and the table do not both fit: the screen scrolls, the table keeps its size */
-  .replay.with-analysis {
+  .game.with-analysis {
     grid-template-rows: auto auto auto auto minmax(min-content, 1fr) auto auto;
     --card-w: clamp(34px, min(15vw, calc((100dvh - 560px) / 5.9)), 64px);
     overflow-y: auto;
   }
-  .replay.with-analysis .table { min-height: min-content; }
+  .game.with-analysis .table { min-height: min-content; }
   .analysis { padding: 4px 8px; gap: 3px; }
   .analysis-plot { height: 56px; }
   .review-meter { height: 6px; }

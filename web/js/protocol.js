@@ -35,6 +35,7 @@ export const MessageType = Object.freeze({
   CLIENT_PRESENCE_EVENT: 30,
   PRESENCE_UPDATE: 31,
   CLIENT_ROOM_EDIT_EVENT: 32,
+  LIVE_ANALYSIS_UPDATE: 33,
 });
 
 export const GameState = Object.freeze({

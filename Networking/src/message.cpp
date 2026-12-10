@@ -151,6 +151,9 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
             message = std::make_unique<ClientRoomEditEvent>();
         break;
+        case MESSAGETYPE_LIVE_ANALYSIS_UPDATE:
+            message = std::make_unique<LiveAnalysisUpdate>();
+        break;
         case MESSAGETYPE_count:
         break;
     }
@@ -347,6 +350,7 @@ void PlayerUpdate::getContent(rapidjson::Value &content, Allocator &allocator) c
     rapidjson::Value shownJson(rapidjson::kArrayType);
     for(const auto id : shown_hands) shownJson.PushBack(id, allocator);
     content.AddMember("shown_hands", shownJson, allocator);
+    content.AddMember("live_analysis", live_analysis, allocator);
 };
 
 void PlayerUpdate::fromJson(const rapidjson::Value& obj) {
@@ -809,4 +813,19 @@ void ClientRoomEditEvent::fromJson(const rapidjson::Value& obj) {
         if(!obj["player"].IsUint()) throw std::runtime_error("'player' is not an unsigned int");
         player = obj["player"].GetUint();
     }
+}
+
+LiveAnalysisUpdate::LiveAnalysisUpdate() {messageType = MESSAGETYPE_LIVE_ANALYSIS_UPDATE;}
+void LiveAnalysisUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("data", rapidjson::Value(data.c_str(), static_cast<rapidjson::SizeType>(data.size()), allocator), allocator);
+    content.AddMember("paused", paused, allocator);
+    rapidjson::Value list(rapidjson::kArrayType);
+    for(ClientID id : hiding) list.PushBack(id, allocator);
+    content.AddMember("hiding", list, allocator);
+}
+void LiveAnalysisUpdate::fromJson(const rapidjson::Value& obj) {
+    data = obj["data"].GetString();
+    paused = obj["paused"].GetBool();
+    hiding.clear();
+    for(const auto& id : obj["hiding"].GetArray()) hiding.push_back(id.GetUint());
 }

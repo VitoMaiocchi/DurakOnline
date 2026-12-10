@@ -11,7 +11,8 @@ import { installSettingsButton, settingsButton } from './settings.js';
 import { markScreen } from './screen-marks.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h } from './dom.js';
-import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId } from './replay.js';
+import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId, checkReplay, short } from './replay.js';
+import { analysisPanel } from './replay-analysis.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
 import { arenaTab, receiveBotList } from './arena-tab.js';
 import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
@@ -56,6 +57,10 @@ const state = {
   watchers: new Set(),       // joined during the running game: they watch it and play the next one
   openHands: new Map(),      // id -> cards: every hand, only sent to watchers and players who are out
   shownHands: new Set(),     // ranked: players who show their hand to watchers (casual: everybody does)
+  // the live analysis of the running game, for watchers and players who are out (see receiveLive):
+  // { raw (the recording so far, as sent), replay (as replay.js reads it), panel, open, paused, viewing }
+  live: null,
+  liveNoticeShown: false,    // players: "people watching can see every hand…" was shown in this game
   ready: new Set(),
   offline: new Set(),
   durak: 0,
@@ -191,6 +196,8 @@ setInterval(requestRoomList, ROOM_LIST_INTERVAL_MS);
 document.addEventListener('visibilitychange', requestRoomList);
 
 function resetGame() {
+  closeLive();
+  state.liveNoticeShown = false;
   Object.assign(state, {
     hand: [], middle: new Map(), drawPile: 0, cardCounts: new Map(), defender: 0,
     attackers: [], idle: [], actions: { ok: false, pick_up: false, pass_on: false },
@@ -376,7 +383,16 @@ function handleMessage({ message_type: type, content: c }) {
       };
       const next = screens[c.state];
       if (!next) break;
+      if (next !== 'game') closeLive(); // keeps what it computed for the replay
       if (next === 'game') state.lastReplay = '';
+      // people who watched the game go back to the lobby: the replay is in their recent games
+      if (next === 'lobby' && state.screen === 'game' && state.watchers.has(state.myId) && validReplayId(c.replay)) {
+        rememberReplay({
+          id: c.replay, at: Date.now(), me: 0, ranked: state.rankedRoom,
+          players: [...state.players.keys()].filter((id) => !state.watchers.has(id)).sort((a, b) => a - b).map(nameOf),
+          durak: state.durakName || (state.durak ? nameOf(state.durak) : ''),
+        });
+      }
       if ((next === 'gameover' || next === 'durak') && validReplayId(c.replay) && c.replay !== state.lastReplay) {
         state.lastReplay = c.replay;
         rememberReplay({
@@ -414,6 +430,15 @@ function handleMessage({ message_type: type, content: c }) {
       state.bots = new Set(Array.isArray(c.bots) ? c.bots : []);
       state.watchers = new Set(Array.isArray(c.watchers) ? c.watchers : []);
       state.shownHands = new Set(Array.isArray(c.shown_hands) ? c.shown_hands : []);
+      // somebody watching (or out) now sees every hand and the live analysis: tell the players, once a game
+      if (c.live_analysis === true && !state.liveNoticeShown && stillPlaying()) {
+        state.liveNoticeShown = true;
+        toast('People watching can see all hands and a live analysis of this game.');
+      }
+      break;
+
+    case MessageType.LIVE_ANALYSIS_UPDATE:
+      receiveLive(c);
       break;
 
     case MessageType.READY_UPDATE:
@@ -1592,9 +1617,105 @@ function showCardsToggle() {
     class: `btn btn-ghost btn-small show-cards${shown ? ' is-on' : ''}`,
     'aria-pressed': shown ? 'true' : 'false',
     title: shown ? 'People watching (and players who are out) see your cards. Click to hide them.'
-      : 'People watching do not see your cards. Click to show them.',
+      + ' While every player shows their cards, they also see a live analysis of the game.'
+      : 'People watching do not see your cards (nor a live analysis of the game). Click to show them.',
     onclick: () => send(outgoing.roomEdit(shown ? RoomEdit.HIDE_CARDS : RoomEdit.SHOW_CARDS)),
   }, shown ? 'My cards: shown' : 'My cards: hidden');
+}
+
+/////////////////////////
+// live analysis: the game review (replay-analysis.js) of the running game, for people watching it
+// and players who are out. The server sends the recording so far, then every new move, only while
+// they may see every hand (ranked: while every player still in the game shows their hand).
+/////////////////////////
+
+// I still have cards (or can still draw): I am playing, not watching
+function stillPlaying() {
+  return state.screen === 'game' && !state.watchers.has(state.myId) && (state.hand.length > 0 || state.drawPile > 0);
+}
+
+// the game is over (or I left): the analysis stops, what it computed stays for the replay
+function closeLive() {
+  state.live?.panel?.destroy();
+  state.live = null;
+}
+
+const liveNames = (ids) => {
+  const names = ids.map(nameOf);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? 'A player';
+};
+
+function receiveLive(c) {
+  if (state.screen !== 'game') return;
+  const live = state.live ??= { raw: null, replay: null, panel: null, open: false, paused: '', viewing: 0 };
+  if (c.paused === true) {
+    const hiding = Array.isArray(c.hiding) ? c.hiding : [];
+    live.paused = `Paused: ${liveNames(hiding)} ${hiding.length === 1 ? 'hides their' : 'hide their'} cards.`;
+    live.panel?.pause(live.paused);
+    return;
+  }
+  let data;
+  try { data = JSON.parse(c.data); } catch { return; }
+  if (!data || !validReplayId(data.id) || !Array.isArray(data.steps)) return;
+  live.paused = '';
+  live.panel?.resume();
+  if (!data.steps.length) return; // it goes on (ranked: everybody shows their cards again), nothing new yet
+  const checked = checkReplay(data);
+  if (!checked) return;
+  if (data.from === 0 || !live.raw || live.raw.id !== data.id) {
+    // the game so far (on joining, after a reconnect, or a new game): a fresh panel
+    live.panel?.destroy();
+    live.panel = null;
+    live.raw = data;
+    live.replay = checked;
+    if (!live.replay.players.some((p) => p.id === live.viewing)) live.viewing = state.myId;
+    if (live.open) openLivePanel();
+  } else if (data.from === live.raw.steps.length) {
+    live.raw.steps.push(...data.steps);
+    if (live.panel) live.panel.append(data.steps, checked.steps); // it adds them to live.replay
+    else live.replay.steps.push(...checked.steps);
+  } // else: a gap (should not happen), the next reconnect sends everything again
+}
+
+function openLivePanel() {
+  const live = state.live;
+  const ids = live.replay.players.map((p) => p.id).sort((a, b) => a - b);
+  const names = new Map(live.replay.players.map((p) => [p.id, p.name]));
+  if (!ids.includes(live.viewing)) live.viewing = ids.includes(state.myId) ? state.myId : ids[0];
+  live.panel ??= analysisPanel({
+    live: true, raw: live.raw, replay: live.replay, ids, short,
+    nameOf: (id) => (id === state.myId ? 'You' : names.get(id) ?? 'Someone'),
+    onView: (id) => { live.viewing = id; render(); },
+  });
+  if (live.paused) live.panel.pause(live.paused);
+  live.panel.start();
+}
+
+function toggleLive() {
+  const live = state.live;
+  if (!live) return;
+  live.open = !live.open;
+  if (live.open && live.raw) openLivePanel();
+  else live.panel?.stop(); // computes only while it is open
+  render();
+}
+
+function liveButton() {
+  if (!state.live || stillPlaying()) return null;
+  return h('button', {
+    type: 'button', class: `btn ${state.live.open ? 'btn-secondary' : 'btn-ghost'} live-analysis-button`,
+    'aria-pressed': state.live.open ? 'true' : 'false', title: 'Who is likely to become the Durak, and how good every move is',
+    onclick: toggleLive,
+  }, 'Analysis');
+}
+
+// the panel under the move text (phones) or next to the table (wide screens); a note while there is nothing yet
+function livePanel() {
+  const live = state.live;
+  if (!live?.open || stillPlaying()) return null;
+  if (!live.panel) return h('section', { class: 'analysis' }, h('p', { class: 'small' }, live.paused || 'Waiting for the game…'));
+  live.panel.update(0, live.viewing);
+  return live.panel.el;
 }
 
 // the cards of everyone still playing: for people watching and for players who are already out
@@ -1707,10 +1828,11 @@ function buildGame() {
   hand.style.setProperty('--count', String(Math.max(handCards.length, 1)));
 
   const myName = state.players.get(me) ?? 'You';
-  return h('main', { class: 'screen game' },
+  return h('main', { class: `screen game${state.live?.open && !stillPlaying() ? ' with-analysis' : ''}` },
     h('header', { class: 'topbar' },
       h('span', { class: 'muted small' }, `Room ${state.room}`),
       h('span', { class: 'status-text' }, myStatusText()),
+      liveButton(),
       settingsButton(),
       leaveButton()),
     // the whole table in turn order. We play counter-clockwise: the player after me sits to my right,
@@ -1722,6 +1844,7 @@ function buildGame() {
         seat(id, id === me ? 'You' : nameOf(id), id === me),
       ])),
     h('div', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? '', watchersLine()),
+    livePanel(),
     h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
     openHands(ids),
     watching ? h('section', { class: 'me' },

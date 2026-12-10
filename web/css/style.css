@@ -994,7 +994,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
    colours (a validated palette) and the grade colours always read the same.
    Narrow screens: a row of its own under the move text (meter, graph, coach); the accuracy, the move
    list and the counts open as a sheet. Wide screens: a column next to the table with everything. */
-.replay.with-analysis { grid-template-rows: auto auto auto auto 1fr auto auto auto; }
+.game.with-analysis { grid-template-rows: auto auto auto auto 1fr auto auto auto; }
 .replay-top-buttons { display: flex; gap: 6px; }
 .analysis {
   --analysis-ink: #191919; --analysis-muted: #666666; --analysis-line: #e6e6e6;
@@ -1035,7 +1035,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .analysis-swatch { width: 14px; height: 3px; border-radius: 2px; background: var(--player); }
 
 /* grades: a round icon with the classic annotation sign, always next to the name of the grade */
-.replay {
+.replay, .analysis {
   --grade-brilliant: #0f9e9a; --grade-great: #1f84c6; --grade-best: #2b9348; --grade-good: #5d8f3c; --grade-inaccuracy: #efb100;
   --grade-mistake: #e06a1b; --grade-blunder: #d1342b; --grade-forced: #8a929b;
 }
@@ -1129,12 +1129,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 
 /* wide screens: the review is a column next to the table, as high as the game */
 @media (min-width: 1100px) {
-  .replay.with-analysis {
+  .game.with-analysis {
     max-width: 1480px; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 18px;
     grid-template-rows: auto auto auto 1fr auto auto auto;
   }
-  .replay.with-analysis > * { grid-column: 1; }
-  .replay.with-analysis > .analysis {
+  .game.with-analysis > * { grid-column: 1; }
+  .game.with-analysis > .analysis {
     grid-column: 2; grid-row: 1 / -1; contain: size; min-height: 560px; overflow: hidden; padding: 12px 14px; gap: 8px;
   }
   .review-top:not(.review-top-busy) { display: flex; }
@@ -1232,12 +1232,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .hint { display: none; }
   /* with the analysis: one row more, and smaller cards so that everything still fits */
   /* on short screens the review and the table do not both fit: the screen scrolls, the table keeps its size */
-  .replay.with-analysis {
+  .game.with-analysis {
     grid-template-rows: auto auto auto auto minmax(min-content, 1fr) auto auto;
     --card-w: clamp(34px, min(15vw, calc((100dvh - 560px) / 5.9)), 64px);
     overflow-y: auto;
   }
-  .replay.with-analysis .table { min-height: min-content; }
+  .game.with-analysis .table { min-height: min-content; }
   .analysis { padding: 4px 8px; gap: 3px; }
   .analysis-plot { height: 56px; }
   .review-meter { height: 6px; }

@@ -96,6 +96,7 @@ void Room::broadcastPlayerUpdate() {
     update.player_count = players_.size();
     update.durak = last_durak_;
     update.durak_name = last_durak_name_;
+    update.live_analysis = game_ && live_watched_;
     broadcast(update);
 }
 
@@ -133,6 +134,7 @@ void Room::join(ClientID client, const std::string& name, const std::string& use
     broadcastReadyUpdate();
     broadcastConnectionUpdate();
     if(game_) game_->resync(); // the table for the new watcher
+    syncLiveAnalysis();         // ... and the game so far, for the live analysis
 }
 
 void Room::leave(ClientID client) {
@@ -180,7 +182,7 @@ void Room::leave(ClientID client) {
         game_->removePlayer(client);
         Replays::Move move;
         move.type = "leave";
-        recorder_.record(*game_, client, move, true);
+        recordMove(client, move, true);
         checkGameStillPlayable();
     } else {
         broadcastReadyUpdate();
@@ -226,6 +228,10 @@ void Room::reconnected(ClientID client) {
     broadcastReadyUpdate();
     broadcastConnectionUpdate();
     if(game_) game_->resync();
+    // the page may have been reloaded: the live analysis starts again from the deal
+    live_sent_.erase(client);
+    live_paused_.erase(client);
+    syncLiveAnalysis();
     if(takeLeaveWarning(it->second.user_id)) {
         popup(client, LEAVE_WARNING);
     }
@@ -284,7 +290,8 @@ void Room::tryStartGame() {
     update.state = GAMESTATE_GAME;
     broadcast(update);
     game_ = std::make_unique<Game>(player_ids, names, first_attacker);
-    recorder_.start(*game_, names, ranked_);
+    recorder_.start(*game_, names, ranked_, ranked_ ? game_ref_ : ""); // ranked: under its game_ref (Durak Ranked history)
+    resetLiveAnalysis();
     syncWatchers(); // whose hands may be shown (see room.hpp)
 }
 
@@ -317,11 +324,13 @@ void Room::endGame(ClientID durak) {
     syncWatchers();
     broadcastPlayerUpdate();
 
-    const std::string replay = recorder_.finish(durak, ranked_ ? game_ref_ : ""); // ranked: under its game_ref (Durak Ranked history)
+    const std::string replay = recorder_.finish(durak);
+    resetLiveAnalysis();
     for(const auto& entry : players_) {
         if(watchers.count(entry.first)) {
             GameStateUpdate lobby;
             lobby.state = GAMESTATE_LOBBY;
+            lobby.replay = replay; // they watched it: they can watch the replay (with the live analysis they saw)
             sendTo(entry.first, lobby);
             popup(entry.first, last_durak_name_.empty() ? "The game is over: nobody is the Durak. You can play the next one."
                                                         : "The game is over: " + last_durak_name_ + " is the Durak. You can play the next one.");
@@ -361,7 +370,7 @@ void Room::forfeit(ClientID client, const std::string& name, const std::string& 
     if(game_) {
         Replays::Move move;
         move.type = "forfeit";
-        recorder_.record(*game_, client, move, true);
+        recordMove(client, move, true);
     }
     endGame(client);
 }
@@ -403,6 +412,7 @@ void Room::recordRankedResult(ClientID durak) {
 void Room::backToLobby() {
     rematch_durak_ = 0; // a cancelled game: the next one starts with the lowest trump again
     recorder_.discard(); // a cancelled game (not enough players) is not kept
+    resetLiveAnalysis();
     watchers_.clear();
     game_.reset();
     return_deadline_.clear();
@@ -450,7 +460,7 @@ void Room::handleAction(ClientID client, const ClientActionEvent& event) {
             {
                 Replays::Move move;
                 move.type = event.action == CLIENTACTION_OK ? "ok" : event.action == CLIENTACTION_PICK_UP ? "pick_up" : "pass_on";
-                recorder_.record(*game_, client, move);
+                recordMove(client, move);
             }
             endGameIfOver(); // the game can also end with Done / Pick up (e.g. the last defence was the last card)
             return;
@@ -477,7 +487,7 @@ void Room::handlePlayCard(ClientID client, std::unique_ptr<Message> message) {
     for(const Card& card : event->cards) move.cards.push_back(card.toInt());
     move.slot = static_cast<int>(event->slot);
     game_->handleClientCardEvent(std::move(message), client);
-    recorder_.record(*game_, client, move);
+    recordMove(client, move);
     endGameIfOver();
 }
 
@@ -545,7 +555,85 @@ void Room::setShowCards(ClientID client, bool show) {
     if(game_) {
         syncWatchers();
         game_->getCardManager()->cardUpdate(); // the watchers see (or stop seeing) the hand right away
+        syncLiveAnalysis(); // ... and the live analysis pauses or goes on
     }
+}
+
+////////////////////
+// live analysis
+////////////////////
+
+void Room::recordMove(ClientID by, const Replays::Move& move, bool force) {
+    if(!game_) return;
+    recorder_.record(*game_, by, move, force);
+    syncLiveAnalysis();
+}
+
+std::set<ClientID> Room::liveViewers() const {
+    std::set<ClientID> viewers;
+    if(!game_) return viewers;
+    const std::set<ClientID>& playing = game_->getCardManager()->getPlayers();
+    for(const auto& entry : players_) {
+        const ClientID id = entry.first;
+        if(bots_.count(id)) continue;
+        if(watchers_.count(id) || (playing.count(id) && !stillInGame(id))) viewers.insert(id);
+    }
+    return viewers;
+}
+
+std::vector<ClientID> Room::liveHiding() const {
+    std::vector<ClientID> hiding;
+    if(!ranked_ || !game_) return hiding;
+    for(ClientID id : game_->getCardManager()->getPlayers()) {
+        if(stillInGame(id) && !show_cards_.count(id)) hiding.push_back(id);
+    }
+    return hiding;
+}
+
+void Room::syncLiveAnalysis() {
+    if(!game_ || !recorder_.active()) return;
+    const std::set<ClientID> viewers = liveViewers();
+    // forget the viewers who are gone (they get everything again if they come back)
+    for(auto it = live_sent_.begin(); it != live_sent_.end();) it = viewers.count(it->first) ? std::next(it) : live_sent_.erase(it);
+    for(auto it = live_paused_.begin(); it != live_paused_.end();) it = viewers.count(*it) ? std::next(it) : live_paused_.erase(it);
+    if(viewers.empty()) return;
+
+    const std::vector<ClientID> hiding = liveHiding();
+    if(!hiding.empty()) {
+        const bool changed = hiding != live_hiding_;
+        live_hiding_ = hiding;
+        for(ClientID viewer : viewers) {
+            if(!live_paused_.insert(viewer).second && !changed) continue; // already told
+            LiveAnalysisUpdate update;
+            update.paused = true;
+            update.hiding = hiding;
+            sendTo(viewer, update);
+        }
+        return;
+    }
+
+    const std::size_t steps = recorder_.size();
+    for(ClientID viewer : viewers) {
+        const bool resumed = live_paused_.erase(viewer) > 0;
+        const auto sent = live_sent_.find(viewer);
+        const std::size_t from = sent == live_sent_.end() ? 0 : sent->second;
+        if(sent != live_sent_.end() && from >= steps && !resumed) continue; // nothing new
+        LiveAnalysisUpdate update;
+        update.data = recorder_.live(from);
+        sendTo(viewer, update);
+        live_sent_[viewer] = steps;
+    }
+    if(!live_watched_) { // the players see a notice that somebody can see every hand and the analysis
+        live_watched_ = true;
+        broadcastPlayerUpdate();
+    }
+}
+
+void Room::resetLiveAnalysis() {
+    live_sent_.clear();
+    live_paused_.clear();
+    live_hiding_.clear();
+    live_watched_ = false;
 }
 
 void Room::addBot(ClientID by) {
@@ -665,7 +753,7 @@ bool Room::tryBotCard(ClientID bot, const Card& card, CardSlot slot) {
     move.type = "play";
     move.cards.push_back(card.toInt());
     move.slot = static_cast<int>(slot);
-    recorder_.record(*game_, bot, move);
+    recordMove(bot, move);
     endGameIfOver();
     return true;
 }
@@ -682,7 +770,7 @@ bool Room::tryBotAction(ClientID bot, ClientAction action) {
     if(!moved) return false;
     Replays::Move move;
     move.type = action == CLIENTACTION_OK ? "ok" : action == CLIENTACTION_PICK_UP ? "pick_up" : "pass_on";
-    recorder_.record(*game_, bot, move);
+    recordMove(bot, move);
     endGameIfOver();
     return true;
 }

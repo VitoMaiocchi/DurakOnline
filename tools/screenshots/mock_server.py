@@ -3,7 +3,8 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>
-  scene: login | lobby | game | game_defend | durak | gameover | ranked
+  scene: login | lobby | game | game_defend | game_watch | durak | gameover | ranked
+  game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
   ranked: the home screen, signed in with Durak Ranked; this server also plays Durak Ranked (sample
   ratings, history, friends) at its own address, so the tabs History, Rankings, Friends, Profile and Bots work.
 Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
@@ -44,6 +45,16 @@ def msgs():
                 (4, {"defender": 1 if me_defends else 2, "attackers": [4, 3] if me_defends else [1, 3], "idle": [4] if not me_defends else [2]}),
                 (5, {"ok": not me_defends, "pick_up": me_defends, "pass_on": False}),
                 (25, {"player": 2, "text": "Nothing happened."})]
+    elif SCENARIO == 'game_watch':
+        out[1] = (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": [], "watchers": [4]})
+        live = {k: v for k, v in json.load(open(REPLAY)).items() if k not in ('durak', 'ended_at')} if REPLAY_ID else None
+        out += [(6, {"state": 1}),
+                (2, {"hand": [], "middle_cards": {"0": card(0, 7)}, "draw_pile_cards": 18, "trump_card": card(3, 3), "trump_suit": 3,
+                     "opponent_cards": {"1": 6, "2": 5, "3": 6, "5": 6}}),
+                (4, {"defender": 2, "attackers": [1, 3], "idle": [5]})]
+        if live:
+            live['from'], live['steps'] = 0, live['steps'][:4]
+            out += [(33, {"data": json.dumps(live), "paused": False, "hiding": []})]
     elif SCENARIO in ('durak', 'gameover'):
         out[1] = (3, {"player_names": PLAYERS, "durak": 1 if SCENARIO == 'durak' else 2, "durak_name": "Zoro", "accounts": []})
         out += [(6, {"state": 4 if SCENARIO == 'durak' else 3})]

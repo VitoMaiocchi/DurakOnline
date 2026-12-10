@@ -2,6 +2,7 @@
 // A real game, end to end (tools/test/README.md): the C++ server in guest mode, one headless browser and two
 // of the server's bots play a whole game through the real UI, from the home screen to the end screen; then
 // the game's replay is opened and analysed, and the recording is checked against the rules engine.
+// Meanwhile a second browser joins the running game as a watcher and opens its live analysis.
 //
 //   node tools/test/e2e.mjs [--server build_test/Server/DurakServer] [--out <dir>] [--keep-replay <dir>]
 //
@@ -12,7 +13,8 @@
 // (role tag, the labels of the table spots and hand cards, the buttons) and clicks like a person would.
 //
 // Fails if: the page has a JS error, CSP violation or a required file that doesn't load; a step doesn't
-// happen in time (room, lobby, game start, end screen, replay, analysis); the game stops changing for
+// happen in time (room, lobby, game start, end screen, replay, analysis; for the watcher: joining, the
+// live analysis drawing its graph, rating moves and growing with the game, the player's notice); the game stops changing for
 // STALL_MS (stuck); the server exits; the recording doesn't match the rules engine (tools/check-replays.mjs).
 // On failure: a screenshot and the end of the server's log in --out.
 //
@@ -126,6 +128,29 @@ function decide(s) {
   return null;
 }
 
+// ---------- the watcher: joins the running game late and follows its live analysis ----------
+const LIVE_MS = 60 * 1000;
+const LIVE_POINTS = `Math.max(0, ...[...document.querySelectorAll('.analysis .analysis-line')].map((l) => (l.getAttribute('points') || '').trim().split(/\\s+/).filter(Boolean).length))`;
+async function watchLive(watcher, code) {
+  await watcher.send('Page.navigate', { url: `${base}/?room=${code}` });
+  await waitFor(watcher, `!!document.querySelector('#name')`, 15000, 'the watcher\'s home screen');
+  await watcher.evaluate(`(() => { const i = document.querySelector('#name'); i.value = 'Watcher'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await waitFor(watcher, `[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Join room' && !b.disabled)`, 15000, 'the watcher\'s Join room button');
+  await clickButton(watcher, 'Join room');
+  await waitFor(watcher, `!!document.querySelector('.screen.game .watching-note')`, 15000, 'the watcher to see the running game');
+  await waitFor(watcher, `[...document.querySelectorAll('.topbar button')].some((b) => b.textContent.trim() === 'Analysis')`, 15000, 'the Analysis button for the watcher (the live recording)');
+  await clickButton(watcher, 'Analysis');
+  await waitFor(watcher, `${LIVE_POINTS} >= 2`, LIVE_MS, 'the live analysis graph (two points on a Durak chance line)');
+  const first = await watcher.evaluate(LIVE_POINTS);
+  await waitFor(watcher, `!!document.querySelector('.analysis .review-moves .grade-icon')`, LIVE_MS, 'a rated move in the live analysis');
+  await waitFor(watcher, `${LIVE_POINTS} > ${first}`, LIVE_MS, `the live analysis to grow with the game (stuck at ${first} points)`);
+  const better = await watcher.evaluate(`!!document.querySelector('.analysis .review-coach-better')`);
+  if (better) throw new Error('the live analysis tells the watcher a better move (it must not: they could tell the player)');
+  const problems = await pageProblems(watcher);
+  if (problems.length) throw new Error(`the watcher's page: ${problems[0]}`);
+  return await watcher.evaluate(LIVE_POINTS);
+}
+
 // ---------- the run ----------
 const port = await freePort();
 const replayDir = mkdtempSync(join(tmpdir(), 'durak-e2e-replays-'));
@@ -142,6 +167,7 @@ const base = `http://127.0.0.1:${port}`;
 const started = Date.now();
 const stats = { moves: 0, defended: 0, pickedUp: 0, attacks: 0, done: 0, toasts: new Set() };
 let browser;
+let watcher;
 let failure = null;
 try {
   if (!(await waitForHttp(`${base}/`))) throw new Error('the server did not start');
@@ -162,9 +188,17 @@ try {
     await clickButton(browser, '+ Add bot');
     await waitFor(browser, `document.querySelectorAll('.lobby-players li').length >= ${n}`, 10000, `bot ${n - 1} in the lobby`);
   }
+  // the watcher's browser starts now: a cold Chrome can take long, it has to join early in the game
+  watcher = await launch(1280, 900);
+  await watcher.send('Page.enable');
+  await watcher.send('Page.addScriptToEvaluateOnNewDocument', { source: COLLECTOR });
   await waitFor(browser, `[...document.querySelectorAll('.screen.lobby button')].some((b) => /ready/i.test(b.textContent))`, 10000, 'the ready button');
   await browser.evaluate(`[...document.querySelectorAll('.screen.lobby button')].find((b) => /ready/i.test(b.textContent)).click()`);
   await waitFor(browser, `!!document.querySelector('.screen.game')`, 15000, 'the game to start');
+  const code = await browser.evaluate(`new URLSearchParams(location.search).get('room') || ''`);
+  if (!code) throw new Error('the room code is not in the address (?room=)');
+  let liveError = null;
+  const live = watchLive(watcher, code).catch((error) => { liveError = error; return 0; });
 
   // play until the end screen
   const deadline = Date.now() + GAME_MS;
@@ -197,6 +231,9 @@ try {
     await sleep(150);
   }
   const gameSeconds = Math.round((Date.now() - started) / 1000);
+  const livePoints = await live;
+  if (liveError) throw new Error(`watcher: ${liveError.message}`);
+  if (![...stats.toasts].some((t) => /live analysis/.test(t))) throw new Error('the player was not told that a watcher sees the live analysis (no notice)');
 
   // the end screen
   await waitFor(browser, `!!document.querySelector('#app > .screen.gameover .gameover-panel h1')`, 15000, 'the end screen');
@@ -229,6 +266,7 @@ try {
 
   console.log(`e2e: a whole game played (${gameSeconds} s): ${verdict}`);
   console.log(`  the browser made ${stats.moves} moves: ${stats.attacks} attacks, ${stats.defended} defences, ${stats.pickedUp} pick-ups, ${stats.done} × Done`);
+  console.log(`  a watcher joined and followed the live analysis (${livePoints} points on the graph)`);
   console.log(`  replay opened, analysis done in ${analysisSeconds} s, recording matches the rules engine`);
   if (stats.toasts.size) console.log(`  notices shown: ${[...stats.toasts].join(' / ')}`);
 } catch (error) {
@@ -248,6 +286,7 @@ try {
     console.log(serverLog.split('\n').slice(-15).map((l) => `  | ${l}`).join('\n'));
   }
   await browser?.close().catch(() => {});
+  await watcher?.close().catch(() => {});
   server.kill();
   rmSync(replayDir, { recursive: true, force: true }); // our own temporary folder
 }

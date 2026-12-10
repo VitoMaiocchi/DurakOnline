@@ -7,6 +7,12 @@
 //
 // The numbers come from analysis-worker.js (see analysis.js for the method). A finished analysis
 // is kept in this browser (localStorage), so a replay opens with it next time.
+//
+// Live (ctx.live): the same panel next to a running game, for watchers and players who are out
+// (app.js). It follows the latest move (no stepping back), grows with every move (append), never
+// says which move would have been better (a watcher could tell the player), and can pause (ranked:
+// a player hides their cards). What it computed is kept as a partial analysis under the id the
+// replay will have, so the replay only computes the rest.
 
 import { h, svg } from './dom.js';
 import { SLOT_COUNT } from './protocol.js';
@@ -52,27 +58,40 @@ export function gradeBadge(grade, extra = '') {
 // cache
 /////////////////////////
 
+// A partial analysis (partial: true, of a running game) has gaps: a result that is not known yet is
+// stored as MISSING, because null is a result too (no rating, no draw).
+const MISSING = 'x';
+
 function loadCached(id) {
   try {
     const data = JSON.parse(localStorage.getItem(CACHE_PREFIX + id) ?? 'null');
     if (!data || data.v !== ANALYSIS_VERSION || !Array.isArray(data.chances) || !Array.isArray(data.ratings) || !Array.isArray(data.draws)) return null;
+    if (data.partial) {
+      const holes = (list) => list.map((x) => (x === MISSING ? undefined : x));
+      data.chances = holes(data.chances);
+      data.ratings = holes(data.ratings);
+      data.draws = holes(data.draws);
+    }
     return data;
   } catch {
     return null;
   }
 }
 
-// luck: the luck scores of the game (luckScores), kept with it for statistics
-function storeCached(id, chances, ratings, draws, luck) {
+// luck: the luck scores of the game (luckScores), kept with it for statistics (null when partial)
+function storeCached(id, chances, ratings, draws, luck, partial = false) {
   try {
     const index = JSON.parse(localStorage.getItem(CACHE_INDEX) ?? '[]').filter((x) => x !== id);
     index.unshift(id);
     for (const old of index.splice(CACHE_MAX)) localStorage.removeItem(CACHE_PREFIX + old);
     const round = (x) => Math.round(x * 1000) / 1000;
-    const slim = chances.map((c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, round(v)])));
     const slimChances = (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, round(v)]));
-    const slimDraws = draws.map((d) => (d ? { expected: slimChances(d.expected), actual: slimChances(d.actual) } : null));
-    localStorage.setItem(CACHE_PREFIX + id, JSON.stringify({ v: ANALYSIS_VERSION, chances: slim, ratings, draws: slimDraws, luck }));
+    const gap = (list, f) => Array.from(list, (x) => (x === undefined ? (partial ? MISSING : null) : f(x)));
+    const slim = gap(chances, slimChances);
+    const slimDraws = gap(draws, (d) => (d ? { expected: slimChances(d.expected), actual: slimChances(d.actual) } : null));
+    const data = { v: ANALYSIS_VERSION, chances: slim, ratings: gap(ratings, (r) => r), draws: slimDraws, luck };
+    if (partial) data.partial = true;
+    localStorage.setItem(CACHE_PREFIX + id, JSON.stringify(data));
     localStorage.setItem(CACHE_INDEX, JSON.stringify(index));
   } catch { /* storage full or blocked: the analysis is just not kept */ }
 }
@@ -83,11 +102,14 @@ function storeCached(id, chances, ratings, draws, luck) {
 
 /**
  * ctx: { replay, ids (seating order), nameOf(id), short(card), onSeek(step), onView(id) }
+ *   live: a running game: also raw (the recording as the server sent it, for the workers)
  * Returns { el, done, start(), update(step, viewing), destroy() }
+ *   live also: append(rawSteps, steps), pause(text), resume(), stop() (the workers end, the results stay)
  */
 export function analysisPanel(ctx) {
   const { replay, ids, nameOf, short } = ctx;
-  const last = replay.steps.length - 1;
+  const live = ctx.live === true;
+  let last = replay.steps.length - 1;
   const colorOf = new Map(ids.map((id, i) => [id, SERIES[i % SERIES.length]]));
   // CSP: no inline style attributes, colours go through the CSSOM
   const tint = (el, id) => { el.style.setProperty('--player', colorOf.get(id)); return el; };
@@ -95,12 +117,16 @@ export function analysisPanel(ctx) {
   let chances = []; // per step: { [id]: chance }
   let ratings = []; // per step: rating or null
   let draws = [];   // per step: the luck of the deal (0) or of the cards drawn, { expected, actual } or null
-  let status = 'idle'; // idle | running | done | error
+  let status = 'idle'; // idle | running | done | error (live: idle, running or error, never done)
   let errorText = '';
+  let pausedText = ''; // live: why nothing new comes (ranked: a player hides their cards)
   let workers = [];
+  let idleWorkers = []; // live: waiting for the next move
+  let queue = [];
+  let queuedUpTo = -1; // the tasks of the steps up to this one are queued (or known)
   let finished = 0; // results received
   let progressTotal = 1;
-  let step = 0;
+  let step = live ? last : 0;
   let viewing = ids[0];
   let hoverStep = -1;
   let sheetOpen = false;
@@ -110,33 +136,47 @@ export function analysisPanel(ctx) {
     chances = cached.chances;
     ratings = cached.ratings;
     draws = cached.draws;
-    status = 'done';
+    if (cached.partial) {
+      // the live analysis of this game: the rest still has to be computed. In a finished game the
+      // last step is the end, its chance is the result and it has no luck of its own (start)
+      if (!live) { chances.length = Math.min(chances.length, last); draws.length = Math.min(draws.length, last); }
+    } else {
+      status = 'done';
+    }
   }
 
-  const el = h('section', { class: 'analysis', 'aria-label': 'Game review' });
+  const el = h('section', { class: 'analysis', 'aria-label': live ? 'Live analysis' : 'Game review' });
   const plot = h('div', { class: 'analysis-plot' });
   const resize = new ResizeObserver(() => drawGraph());
   resize.observe(plot);
 
+  // the tasks of steps from..to that are not known yet: the graph comes first, then the move
+  // ratings, then the luck (the deal, and every step in which cards were drawn from the deck; in a
+  // finished game not the last step, that is the result)
+  function queueSteps(from, to) {
+    const tasks = [];
+    for (let n = from; n <= to; n++) if (chances[n] === undefined) tasks.push({ type: 'chance', step: n });
+    for (let n = Math.max(1, from); n <= to; n++) if (ratings[n] === undefined) tasks.push({ type: 'rating', step: n });
+    for (let n = from; n <= to; n++) {
+      const drew = n === 0 || ((live || n < last) && replay.steps[n].deck < replay.steps[n - 1].deck);
+      if (drew && draws[n] === undefined) tasks.push({ type: 'draw', step: n });
+    }
+    queue.push(...tasks);
+    queuedUpTo = Math.max(queuedUpTo, to);
+    progressTotal += tasks.length;
+  }
+
   // the work is split over several workers (one per core, a few at most): the page hands out one
-  // step at a time to whichever worker is free. The graph comes first, then the move ratings.
+  // step at a time to whichever worker is free
   function start() {
     if (status === 'running' || status === 'done' || !replay.id) return;
     status = 'running';
-    chances = [];
-    ratings = [];
-    draws = [];
+    queue = [];
+    queuedUpTo = -1;
     finished = 0;
-    // the luck: the deal, and every step in which cards were drawn from the deck (not the last one,
-    // that is the result)
-    const drawSteps = [0];
-    for (let n = 1; n < last; n++) if (replay.steps[n].deck < replay.steps[n - 1].deck) drawSteps.push(n);
-    const queue = [
-      ...Array.from({ length: last + 1 }, (_, n) => ({ type: 'chance', step: n })),
-      ...Array.from({ length: last }, (_, n) => ({ type: 'rating', step: n + 1 })),
-      ...drawSteps.map((n) => ({ type: 'draw', step: n })),
-    ];
-    const total = queue.length;
+    progressTotal = 0;
+    queueSteps(0, last);
+    if (!queue.length && !live) { finish(); return; }
     const count = Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, MAX_WORKERS));
     const fail = (message) => {
       if (status !== 'running') return;
@@ -144,10 +184,6 @@ export function analysisPanel(ctx) {
       errorText = message;
       stopWorkers();
       draw();
-    };
-    const next = (worker) => {
-      const task = queue.shift();
-      if (task) worker.postMessage(task);
     };
     for (let i = 0; i < count; i++) {
       const worker = new Worker(new URL('./analysis-worker.js', import.meta.url), { type: 'module' });
@@ -158,19 +194,29 @@ export function analysisPanel(ctx) {
         if (data.type === 'chance') { chances[data.step] = data.chances; finished++; }
         else if (data.type === 'rating') { ratings[data.step] = data.rating; finished++; }
         else if (data.type === 'draw') { draws[data.step] = data.draw; finished++; }
-        if (finished === total) {
-          status = 'done';
-          storeCached(replay.id, chances, ratings, draws, luckScores(draws, ids));
-          stopWorkers();
-        } else {
-          next(worker);
-        }
+        if (!live && finished === progressTotal) finish();
+        else next(worker);
         scheduleDraw();
       };
       worker.onerror = () => fail('the analysis could not run in this browser');
-      worker.postMessage({ type: 'init', id: replay.id, graphRollouts: GRAPH_ROLLOUTS, rateRollouts: RATE_ROLLOUTS, luckRollouts: LUCK_ROLLOUTS });
+      const init = { graphRollouts: GRAPH_ROLLOUTS, rateRollouts: RATE_ROLLOUTS, luckRollouts: LUCK_ROLLOUTS };
+      // live: a copy of the recording (the worker adds the next steps to its own)
+      worker.postMessage(live ? { type: 'init', replay: { ...ctx.raw, steps: ctx.raw.steps.slice(0, last + 1) }, ...init }
+        : { type: 'init', id: replay.id, ...init });
     }
-    progressTotal = total;
+    draw();
+  }
+
+  function next(worker) {
+    const task = queue.shift();
+    if (task) worker.postMessage(task);
+    else if (!idleWorkers.includes(worker)) idleWorkers.push(worker);
+  }
+
+  function finish() {
+    status = 'done';
+    storeCached(replay.id, chances, ratings, draws, luckScores(draws, ids));
+    stopWorkers();
     draw();
   }
 
@@ -184,6 +230,32 @@ export function analysisPanel(ctx) {
   function stopWorkers() {
     for (const worker of workers) worker.terminate();
     workers = [];
+    idleWorkers = [];
+  }
+
+  // live: the next moves of the running game (raw for the workers, steps as the replay screen reads them)
+  function append(rawSteps, steps) {
+    if (!steps.length) return;
+    const from = last + 1;
+    replay.steps.push(...steps);
+    last = replay.steps.length - 1;
+    for (let i = from; i <= last; i++) roundOf.push(roundOf[i - 1] + (opensRound(i) ? 1 : 0));
+    step = last;
+    hoverStep = -1;
+    if (status === 'running') {
+      for (const worker of workers) worker.postMessage({ type: 'append', steps: rawSteps });
+      queueSteps(from, last);
+      for (const worker of idleWorkers.splice(0)) next(worker);
+    }
+    scheduleDraw();
+  }
+
+  // live: the workers end (the panel is closed), what they computed is kept, also for the replay
+  function stop() {
+    if (status !== 'running') return;
+    stopWorkers();
+    status = 'idle';
+    storeCached(replay.id, chances, ratings, draws, null, true);
   }
 
   /////////////////////////
@@ -256,13 +328,12 @@ export function analysisPanel(ctx) {
   }
 
   // the round every step belongs to: a new round starts with an attack on an empty table
-  const roundOf = [0];
-  for (let i = 1; i <= last; i++) {
+  function opensRound(i) {
     const prev = replay.steps[i - 1];
-    const s = replay.steps[i];
-    const opens = s.move.type === 'play' && !prev.middle.some((c) => c >= 0);
-    roundOf.push(roundOf[i - 1] + (opens ? 1 : 0));
+    return replay.steps[i].move.type === 'play' && !prev.middle.some((c) => c >= 0);
   }
+  const roundOf = [0];
+  for (let i = 1; i <= last; i++) roundOf.push(roundOf[i - 1] + (opensRound(i) ? 1 : 0));
 
   /////////////////////////
   // numbers
@@ -298,9 +369,10 @@ export function analysisPanel(ctx) {
   // the accuracy of every player; pick one to follow their moves
   const players = h('div', { class: 'review-players' });
   function drawPlayers() {
-    const luck = status === 'done' ? luckScores(draws, ids) : null;
+    const known = status === 'done' || live; // live: from the moves rated so far
+    const luck = known ? luckScores(draws, ids) : null;
     players.replaceChildren(...ids.map((id) => {
-      const a = status === 'done' ? accuracy(id) : null;
+      const a = known ? accuracy(id) : null;
       const l = luck?.[id];
       return tint(h('button', {
         type: 'button', class: `review-player${id === viewing ? ' review-player-viewing' : ''}`,
@@ -387,7 +459,7 @@ export function analysisPanel(ctx) {
       grid.flat(), lines, marks, hover, cursor, dots);
     chart.addEventListener('pointermove', (event) => { hoverStep = stepAt(event); drawGraph(); drawMeter(); });
     chart.addEventListener('pointerleave', () => { hoverStep = -1; drawGraph(); drawMeter(); });
-    chart.addEventListener('click', (event) => { hoverStep = -1; ctx.onSeek(stepAt(event)); });
+    if (!live) chart.addEventListener('click', (event) => { hoverStep = -1; ctx.onSeek(stepAt(event)); });
     plot.replaceChildren(chart);
   }
 
@@ -399,7 +471,7 @@ export function analysisPanel(ctx) {
     const moments = keyMoments();
     const before = moments.filter((s) => s < step).pop();
     const after = moments.find((s) => s > step);
-    const nav = status === 'done' ? h('div', { class: 'review-nav' },
+    const nav = live ? h('div', { class: 'review-nav' }, sheetButton) : status === 'done' ? h('div', { class: 'review-nav' },
       moments.length ? h('button', {
         type: 'button', class: 'btn btn-ghost btn-small', disabled: before === undefined,
         title: 'The previous inaccuracy, mistake or blunder', onclick: () => ctx.onSeek(before),
@@ -415,7 +487,7 @@ export function analysisPanel(ctx) {
       body = [h('p', { class: 'review-coach-text muted' }, 'Rating the moves…')];
     } else if (!r || !prev) {
       body = [h('p', { class: 'review-coach-text muted' }, step === 0
-        ? 'The cards are dealt. Step through the game, or jump to a key moment.'
+        ? (live ? 'The cards are dealt. Every move is rated as it is played.' : 'The cards are dealt. Step through the game, or jump to a key moment.')
         : 'Nothing to rate here.')];
     } else {
       const info = GRADE_INFO[r.grade];
@@ -423,8 +495,9 @@ export function analysisPanel(ctx) {
       // are not compared with each other
       const change = r.chance !== null && r.chance !== undefined
         ? h('p', { class: 'review-coach-chance' }, `Durak chance after this move, from what ${nameOf(r.player)} could see: `, h('b', {}, pct(r.chance))) : null;
-      // within the noise of the estimate (Best move) another move is not called better
-      const better = r.best && !['best', 'great', 'brilliant'].includes(r.grade)
+      // within the noise of the estimate (Best move) another move is not called better; live never
+      // (a watcher could tell the player what to play)
+      const better = !live && r.best && !['best', 'great', 'brilliant'].includes(r.grade)
         ? h('p', { class: 'review-coach-better' }, icon('best', ' grade-icon-small'), ` Best was to ${moveWords(r.best, prev, r.player)} (${pct(r.bestChance)}).`)
         : null;
       // the card weights (card-weights.js): the hand with the weight of every card, and the move
@@ -433,7 +506,7 @@ export function analysisPanel(ctx) {
         ? h('p', { class: 'review-coach-weights' }, 'Card weights: ',
           ...r.hand.flatMap(([card, weight], i) => [i ? ' · ' : '', h('b', {}, short(card)), ` ${pct(weight)}`]))
         : null;
-      const kept = r.valueBest
+      const kept = !live && r.valueBest
         ? h('p', { class: 'review-coach-weights' }, `The card weights favoured: ${moveWords(r.valueBest, prev, r.player)} (keeps a stronger hand).`)
         : null;
       body = [
@@ -446,7 +519,7 @@ export function analysisPanel(ctx) {
       if (bait) body.push(h('p', { class: 'review-coach-weights review-coach-bait' }, bait));
     }
     // the luck of the deal or of the cards drawn in this step, for every player
-    const draw = status === 'done' ? draws[step] : null;
+    const draw = status === 'done' || live ? draws[step] : null;
     if (draw) {
       const points = drawLuck(draw, ids);
       body.push(h('p', { class: 'review-coach-weights review-coach-luck' }, step === 0 ? 'Luck of the deal: ' : 'Luck of the draw: ',
@@ -460,7 +533,7 @@ export function analysisPanel(ctx) {
   let listBuiltFor = -1;
   let rows = [];
   function drawMoves() {
-    const version = status === 'done' ? Infinity : finished;
+    const version = status === 'done' ? Infinity : `${finished}/${last}`;
     if (listBuiltFor !== version) {
       listBuiltFor = version;
       rows = [];
@@ -470,7 +543,7 @@ export function analysisPanel(ctx) {
         const s = replay.steps[i];
         const r = ratingOf(i);
         const row = h('li', {},
-          h('button', { type: 'button', class: 'review-move', onclick: () => ctx.onSeek(i) },
+          h('button', { type: 'button', class: 'review-move', disabled: live, onclick: () => ctx.onSeek?.(i) },
             h('span', { class: 'review-move-n' }, String(i)),
             tint(h('span', { class: 'review-move-dot', 'aria-hidden': 'true' }), s.by),
             h('span', { class: 'review-move-who' }, nameOf(s.by)),
@@ -494,7 +567,7 @@ export function analysisPanel(ctx) {
   // how many moves of each grade every player made
   const table = h('div', { class: 'review-counts' });
   function drawCounts() {
-    if (status !== 'done') { table.replaceChildren(); return; }
+    if (status !== 'done' && !live) { table.replaceChildren(); return; }
     const all = new Map(ids.map((id) => [id, counts(id)]));
     table.replaceChildren(h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, h('span', { class: 'sr-only' }, 'Grade')),
@@ -512,8 +585,9 @@ export function analysisPanel(ctx) {
   const sheetButton = h('button', { type: 'button', class: 'btn btn-secondary btn-small review-open', onclick: () => { sheetOpen = true; draw(); } }, 'Review');
   const more = h('div', { class: 'review-more' });
 
+  const title = live ? 'Live analysis' : 'Game review';
   function draw() {
-    if (status === 'idle') {
+    if (status === 'idle' && !live) {
       el.replaceChildren(
         h('h2', { class: 'review-title' }, 'Game review'),
         h('p', { class: 'small' }, 'How accurate every player was, the Durak chance after every move, and a rating of every move. '
@@ -528,20 +602,24 @@ export function analysisPanel(ctx) {
       el.replaceChildren(h('p', { class: 'small' }, `The analysis failed: ${errorText}.`));
       return;
     }
-    const progress = status === 'running'
-      ? h('p', { class: 'analysis-progress muted small', role: 'status' }, `Analysing… ${Math.round((finished / progressTotal) * 100)}%`)
-      : null;
+    const progress = pausedText
+      ? h('p', { class: 'analysis-progress muted small', role: 'status' }, pausedText)
+      : status === 'running' && finished < progressTotal
+        ? h('p', { class: 'analysis-progress muted small', role: 'status' }, live
+          ? `Analysing… ${progressTotal - finished} left`
+          : `Analysing… ${Math.round((finished / progressTotal) * 100)}%`)
+        : null;
     more.classList.toggle('review-sheet-open', sheetOpen);
     more.replaceChildren(...[
       h('div', { class: 'review-sheet-head' },
-        h('h2', { class: 'review-title' }, 'Game review'),
+        h('h2', { class: 'review-title' }, title),
         h('button', { type: 'button', class: 'btn btn-ghost btn-small review-close', onclick: () => { sheetOpen = false; draw(); } }, 'Close')),
       players,
       moveList,
       table,
     ]);
     el.replaceChildren(...[
-      h('div', { class: `review-top${progress ? ' review-top-busy' : ''}` }, h('h2', { class: 'review-title review-title-wide' }, 'Game review'), progress),
+      h('div', { class: `review-top${progress ? ' review-top-busy' : ''}` }, h('h2', { class: 'review-title review-title-wide' }, title), progress),
       meter, legend, plot, coach, more,
     ].filter(Boolean));
     drawPlayers();
@@ -559,11 +637,16 @@ export function analysisPanel(ctx) {
     ratingAt: (s) => ratings[s],
     start,
     update(newStep, newViewing) {
-      step = newStep;
+      step = live ? last : newStep;
       viewing = newViewing;
       draw();
     },
+    append,
+    stop,
+    pause(text) { pausedText = text; scheduleDraw(); },
+    resume() { pausedText = ''; scheduleDraw(); },
     destroy() {
+      if (live) stop();
       stopWorkers();
       resize.disconnect();
     },

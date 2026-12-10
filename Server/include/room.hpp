@@ -44,11 +44,12 @@ without this gate a single crafted message could crash the whole server.
 */
 class Room {
 public:
-    Room(std::string code, bool ranked, bool open = false);
+    Room(std::string code, bool ranked, bool open = false, bool tutorial = false);
 
     const std::string& code() const { return code_; }
     bool ranked() const { return ranked_; }
     bool open() const { return open_; } // listed on everybody's home screen, anyone can join
+    bool tutorial() const { return tutorial_; } // "Learn to play" (see below)
     std::vector<std::string> playerNames() const; // in seating order
     bool hasAccount(const std::string& user_id) const;
     ClientID clientOfAccount(const std::string& user_id) const; // 0 if the account is not in the room
@@ -85,13 +86,20 @@ public:
 
     void handleAction(ClientID client, const ClientActionEvent& event);
     void edit(ClientID client, const ClientRoomEditEvent& event); // add / remove a bot, casual / ranked (lobby only)
-    void chat(ClientID client, const std::string& text); // text is already checked (msg_handler.cpp)
+    // text is already checked (msg_handler.cpp). quiet: only for the people who are not playing (any more)
+    void chat(ClientID client, const std::string& text, bool quiet = false);
     void handlePlayCard(ClientID client, std::unique_ptr<Message> message);
 
 private:
     std::string code_;
     bool ranked_;
     bool open_;
+    // "Learn to play": the first player gets TUTORIAL_BOTS bots and the game starts right away. The bots
+    // wait TUTORIAL_BOT_SECONDS between their moves, so a new player can follow (and read the hints that
+    // their app shows). Otherwise a normal casual room: Play again, Leave, adding a friend all work.
+    bool tutorial_ = false;
+    int bot_pause_ = 0; // ticks until the bots of a tutorial move again
+    void startTutorial(ClientID learner);
     std::map<ClientID, Player> players_;
     std::set<ClientID> ready_;
     std::set<ClientID> offline_;
@@ -139,6 +147,18 @@ private:
     std::map<ClientID, std::string> game_accounts_; // every player who started the game -> Durak Ranked user id
     // ranked game: players who lost the connection -> when they lose the game if they are not back
     std::map<ClientID, std::chrono::steady_clock::time_point> return_deadline_;
+
+    // Ending the game together: when every player of the game who is here agrees within
+    // STOP_VOTE_SECONDS, the game ends without a result (nobody is the durak, no Elo, no replay), e.g. to
+    // start again with someone who is waiting. One "no" or the time running out and the game goes on.
+    std::set<ClientID> stop_votes_; // who agreed (empty = no vote running)
+    std::chrono::steady_clock::time_point stop_deadline_;
+    std::chrono::steady_clock::time_point stop_blocked_until_; // after a failed vote, a short pause
+    std::set<ClientID> stopVoters() const;
+    void voteStop(ClientID client, bool yes);
+    void checkStopVote(std::chrono::steady_clock::time_point now);
+    void clearStopVote();
+    void broadcastRoomUpdate();
 
     template<typename M> void sendTo(ClientID client, const M& message) {
         Network::sendMessage(std::make_unique<M>(message), client);

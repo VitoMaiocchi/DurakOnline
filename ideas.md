@@ -164,7 +164,11 @@ server memory ~16 of 64 MB. Fine overall; these are the improvements worth makin
 ## Ideas
 
 ### Animations (old Phase 5): generic, for every design
-Recommended next big step: it makes the game feel alive in every design.
+**Done (2026-12-09, not committed yet):** `web/js/motion.js`. Cards fly hand/seat → table, table → defender or off the
+table, deck → players in the server's draw order (first attacker, around the table, defender last), and the deal at the
+start. Settings → Animations (on/off, off by default with reduce motion). What a player did stays on the seat while it
+counts (server: `done` and `picked_up` in BATTLE_STATE_UPDATE), plus a short callout ("✓ Done", "Picks up!", "↪ Reflects").
+Still open from the plan below: the persistent `#scene` layer for ambient effects, and hooks for designs on these events.
 
 1. **Persistent layer:** a `#scene` element next to `#app` in `index.html` that `render()` never rebuilds,
    for ambient effects that must not restart on every move.

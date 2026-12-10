@@ -7,10 +7,12 @@ import {
 import {
   readTheme, applyTheme, loadThemes, onThemeChange, themeAsset, t,
 } from './theme.js';
-import { installSettingsButton, settingsButton } from './settings.js';
+import { installSettingsButton, settingsButton, readSeats, onSeatsChange } from './settings.js';
 import { markScreen } from './screen-marks.js';
+import { captureScene, animateScene, forgetScene, callout } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h } from './dom.js';
+import { coachHint, introLines } from './coach.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId, checkReplay, short } from './replay.js';
 import { analysisPanel, cachedDraw, rememberDraw, LUCK_ROLLOUTS } from './replay-analysis.js';
 import { drawLuck } from './analysis.js';
@@ -49,10 +51,13 @@ const state = {
   chatLog: [],
   chatOpen: false,
   chatUnread: 0,
+  chatQuiet: false, // watchers and players who are out: messages only for them (see canChatQuietly)
+  // a vote to end the running game without a result (Room::voteStop): { voters, votes, until } or null
+  stopVote: null,
+  tutorial: false,           // "Learn to play": a game against bots, with hints (coach.js)
+  coachOff: false,           // the player hid the hints
   lastReplay: '',            // recording of the game that just ended (see replay.js)
   replayView: null,          // the replay being watched, shown instead of the screen
-  // "X pressed done": shown as a short mark on the player's seat instead of a notice: id -> time
-  doneMarks: new Map(),
   players: new Map(),        // id -> name
   accounts: new Set(),       // ids of players signed in with a Durak Ranked account
   bots: new Set(),           // ids of players that are bots of the server
@@ -83,6 +88,8 @@ const state = {
   defender: 0,
   attackers: [],
   idle: [],
+  done: new Set(),           // attackers whose Done counts right now (shown on their seat until it no longer counts)
+  pickedUp: false,           // the defender picked up: the attackers may still throw in, then press Done
   actions: { ok: false, pick_up: false, pass_on: false },
   selected: new Set(),
   sortByRank: false,
@@ -106,6 +113,7 @@ state.sortByRank = storage.get(SORT_KEY) === '1';
 // the skins of the original desktop client
 const AVATARS = {
   danil: 'player.png',
+  danilpolo: 'player.png',
   thomas: 'clown.png',
   vito: 'chad.jpg',
   eric: 'zauberlehrling.png',
@@ -176,8 +184,10 @@ function resetToLogin() {
     chatLog: [],
     chatOpen: false,
     chatUnread: 0,
-    doneMarks: new Map(),
     gameEnding: null,
+    stopVote: null,
+    tutorial: false,
+    coachOff: false,
   });
   chatLogList.replaceChildren();
   clearTimeout(gameEndTimer);
@@ -206,7 +216,7 @@ function resetGame() {
   state.liveNoticeShown = false;
   Object.assign(state, {
     hand: [], middle: new Map(), drawPile: 0, cardCounts: new Map(), defender: 0,
-    attackers: [], idle: [], actions: { ok: false, pick_up: false, pass_on: false },
+    attackers: [], idle: [], done: new Set(), pickedUp: false, actions: { ok: false, pick_up: false, pass_on: false },
     selected: new Set(), lastTable: null,
   });
   resetPoster();
@@ -323,15 +333,9 @@ function handleMessage({ message_type: type, content: c }) {
     case MessageType.SEND_POPUP: {
       if (typeof c.error !== 'string') break;
       state.joining = false;
-      // "X pressed done." would cover the cards on a phone: mark the seat instead
-      const done = state.screen === 'game' && /^(.+) pressed done\.$/.exec(c.error);
-      const doneId = done && [...state.players].find(([, name]) => name === done[1])?.[0];
-      if (doneId) {
-        state.doneMarks.set(doneId, Date.now());
-        setTimeout(render, DONE_MARK_MS + 50);
-        break;
-      }
+      if (state.screen === 'game' && seatNotice(c.error)) break;
       toast(c.error);
+      if (state.tutorial) explainNotice(c.error);
       break;
     }
 
@@ -342,6 +346,10 @@ function handleMessage({ message_type: type, content: c }) {
       }
       state.rankedRoom = c.ranked === true;
       state.openRoom = c.open === true;
+      state.tutorial = c.tutorial === true;
+      state.stopVote = c.stop_seconds > 0 && Array.isArray(c.stop_voters) && Array.isArray(c.stop_votes)
+        ? { voters: new Set(c.stop_voters), votes: new Set(c.stop_votes), until: Date.now() + c.stop_seconds * 1000 }
+        : null;
       break;
 
     case MessageType.CHAT_NOTIFY: {
@@ -349,10 +357,11 @@ function handleMessage({ message_type: type, content: c }) {
       const now = Date.now();
       const ms = Math.min(BUBBLE_MAX_MS, BUBBLE_MIN_MS + c.text.length * BUBBLE_MS_PER_CHAR);
       const text = c.text.slice(0, CHAT_MAX_CHARS);
-      state.bubbles.set(c.player, { text, at: now, until: now + ms });
+      const quiet = c.quiet === true;
+      state.bubbles.set(c.player, { text, quiet, at: now, until: now + ms });
       setTimeout(placeBubbles, ms + 50);
       placeBubbles();
-      addToChatLog(c.player, text, now);
+      addToChatLog(c.player, text, now, quiet);
       return; // only the bubbles change, the screen stays as it is
     }
 
@@ -420,6 +429,10 @@ function handleMessage({ message_type: type, content: c }) {
         break;
       }
       if (next === 'game' && state.screen !== 'game') resetGame();
+      if (next === 'game' && state.screen !== 'game' && state.tutorial && !introShown) {
+        introShown = true;
+        setTimeout(openTutorialIntro, 300); // once the table is drawn
+      }
       state.screen = next;
       state.joining = false;
       break;
@@ -475,11 +488,19 @@ function handleMessage({ message_type: type, content: c }) {
       state.selected = new Set([...state.selected].filter((card) => state.hand.includes(card)));
       break;
 
-    case MessageType.BATTLE_STATE_UPDATE:
+    case MessageType.BATTLE_STATE_UPDATE: {
+      const pickedUp = c.picked_up === true;
+      // the defender just picked up: everyone sees it on the seat (the server tells only the attackers)
+      if (pickedUp && !state.pickedUp && c.defender) {
+        callout(c.defender, c.defender === state.myId ? 'You pick up' : 'Picks up!', 'take');
+      }
       state.defender = c.defender ?? 0;
       state.attackers = c.attackers ?? [];
       state.idle = c.idle ?? [];
+      state.done = new Set(Array.isArray(c.done) ? c.done : []);
+      state.pickedUp = pickedUp;
       break;
+    }
 
     case MessageType.INVITE_NOTIFY:
       receiveInvite(c);
@@ -689,6 +710,79 @@ function openRules() {
   closeButton.focus();
 }
 
+// ---- "Learn to play": a game against 4 bots with hints (coach.js, Room on the server) ----
+let introShown = false; // the first lesson, once per page
+
+function startTutorial() {
+  if (state.status !== 'online') {
+    toast('Connecting to the server… try again in a moment.');
+    return;
+  }
+  if (state.joining) return;
+  const typed = document.getElementById('name')?.value.trim();
+  const name = state.account.signedIn ? state.account.username : (typed || storage.get(NAME_KEY) || 'Player');
+  state.joining = true;
+  send(outgoing.connect(name.slice(0, 20), '', false, false, true));
+  render();
+}
+
+function openTutorialIntro() {
+  if (state.screen !== 'game' || document.querySelector('.tutorial-intro')) return;
+  const go = h('button', { type: 'button', class: 'btn btn-primary btn-large' }, "Got it, let's play");
+  const dialog = h('dialog', { class: 'sheet tutorial-intro', 'aria-labelledby': 'tutorial-title' },
+    h('div', { class: 'sheet-head' }, h('h2', { id: 'tutorial-title' }, 'Durak in 1 minute')),
+    h('div', { class: 'sheet-body rules-body' },
+      h('ol', { class: 'tutorial-steps' }, introLines(state.trumpSuit).map((line) => h('li', {}, line))),
+      h('p', { class: 'muted small' }, 'You play against 4 bots. They wait 2 seconds between their moves, take your time.'),
+      go));
+  go.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  go.focus();
+}
+
+// Learn to play: the first time a notice names a rule the hints do not cover, a word on what it means
+const EXPLAINED = [
+  [/reflected\.$/, 'Reflect: the defender showed the trump of the same rank as the attack. The attack moves on to the next player, who has to defend now.'],
+  [/passed on\.$/, 'Pass on: the defender added a card of the same rank instead of beating it. Now the next player has to defend against all those cards.'],
+  [/picked up all cards\.$/, 'Picking up: whoever can not (or does not want to) defend takes all cards from the table, and does not attack next.'],
+];
+const explained = new Set();
+function explainNotice(text) {
+  for (const [pattern, explanation] of EXPLAINED) {
+    if (!pattern.test(text) || explained.has(pattern)) continue;
+    explained.add(pattern);
+    setTimeout(() => toast(`💡 ${explanation}`), 600);
+  }
+}
+
+// the coach box above the hand, and which card, spot and button glow
+function currentCoachHint() {
+  if (!state.tutorial || state.coachOff || state.gameEnding || state.watchers.has(state.myId)) return null;
+  return coachHint({
+    hand: state.hand, middle: state.middle, trump: state.trumpSuit, drawPile: state.drawPile,
+    me: state.myId, defender: state.defender, attackers: state.attackers, actions: state.actions,
+    name: (id) => (id === state.myId ? 'you' : nameOf(id)),
+  });
+}
+
+function coachBox(hint) {
+  if (!state.tutorial || state.watchers.has(state.myId) || state.gameEnding) return null;
+  if (!hint) {
+    return h('div', { class: 'coach coach-off' },
+      h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => { state.coachOff = false; render(); } }, '💡 Show hints'));
+  }
+  return h('section', { class: `coach coach-${hint.tone}`, 'aria-live': 'polite', 'aria-label': 'Hint' },
+    h('div', { class: 'coach-head' },
+      h('strong', { class: 'coach-title' }, hint.tone === 'act' ? '👉 ' : hint.tone === 'done' ? '' : '⏳ ', hint.title),
+      h('button', {
+        type: 'button', class: 'btn btn-ghost btn-small coach-hide', title: 'Hide the hints',
+        onclick: () => { state.coachOff = true; render(); },
+      }, 'Hide')),
+    hint.text.map((line) => h('p', { class: 'coach-line' }, line)));
+}
+
 /////////////////////////
 // replays (replay.js)
 /////////////////////////
@@ -758,6 +852,7 @@ function render() {
   updateChatUi();
   if (state.replayView) { // a replay is shown on top of everything; the room goes on behind it
     if (app.firstChild !== state.replayView.root) app.replaceChildren(state.replayView.root);
+    forgetScene();
     loginView = null;
     homeView = null;
     return;
@@ -771,6 +866,7 @@ function render() {
     }
     homeView.update();
     markScreen(homeView.root, state);
+    forgetScene();
     return;
   }
   loginView = null;
@@ -779,6 +875,7 @@ function render() {
   // the chat input is one element that moves into every new screen: keep its focus and cursor
   const chatFocused = document.activeElement === chatInput;
   const selection = [chatInput.selectionStart, chatInput.selectionEnd];
+  const scene = captureScene(app); // where the cards were, so they can fly to their new places (motion.js)
   app.replaceChildren(builders[state.screen]());
   updateChatUi();
   markScreen(app.firstElementChild, state);
@@ -797,6 +894,11 @@ function render() {
     }, { passive: true });
   }
   placeBubbles();
+  animateScene(scene, app, {
+    screen: state.screen, me: state.myId, hand: state.hand, middle: state.middle, counts: state.cardCounts,
+    drawPile: state.drawPile, attackers: state.attackers, defender: state.defender,
+    ids: [...state.players.keys()].filter((id) => !state.watchers.has(id)),
+  });
 }
 
 // ---- chat: type a message, it appears as a speech bubble over your head ----
@@ -815,9 +917,25 @@ function submitChat(event) {
   event.preventDefault();
   const text = chatInput.value.trim();
   if (!text) return;
-  send(outgoing.chat(text));
+  send(outgoing.chat(text, canChatQuietly() && state.chatQuiet));
   chatInput.value = '';
 }
+
+// Watchers and players who are out can hide their messages from the players who still play: talk about
+// the game without disturbing (or helping) them. The server decides who gets such a message (Room::chat).
+function canChatQuietly() {
+  return state.screen === 'game' && !state.replayView
+    && (state.watchers.has(state.myId) || (state.drawPile === 0 && state.hand.length === 0));
+}
+const QUIET_HINT = 'Hide from active players: only finished players and watchers see your messages';
+const quietToggle = h('button', {
+  type: 'button', class: 'btn btn-ghost btn-small chat-quiet-toggle', title: QUIET_HINT,
+  onclick: () => {
+    state.chatQuiet = !state.chatQuiet;
+    updateChatUi();
+    chatInput.focus({ preventScroll: true });
+  },
+});
 
 // ---- the chat panel: the whole chat since joining, for messages whose bubble was missed ----
 // It lives outside #app, so it survives the screen being rebuilt (scroll position included).
@@ -854,8 +972,8 @@ function setChatOpen(open) {
   }
 }
 
-function addToChatLog(player, text, at) {
-  const entry = { player, name: player === state.myId ? 'You' : nameOf(player), text, at };
+function addToChatLog(player, text, at, quiet = false) {
+  const entry = { player, name: player === state.myId ? 'You' : nameOf(player), text, at, quiet };
   state.chatLog.push(entry);
   const atBottom = chatLogList.scrollHeight - chatLogList.scrollTop - chatLogList.clientHeight < 40;
   chatLogList.append(chatLine(entry));
@@ -868,10 +986,11 @@ function addToChatLog(player, text, at) {
   updateChatUi();
 }
 
-function chatLine({ player, name, text, at }) {
+function chatLine({ player, name, text, at, quiet }) {
   const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  return h('li', { class: player === state.myId ? 'chat-line chat-line-mine' : 'chat-line' },
-    h('span', { class: 'chat-line-head' }, h('strong', {}, name), ' ', h('time', { class: 'muted' }, time)),
+  return h('li', { class: `chat-line${player === state.myId ? ' chat-line-mine' : ''}${quiet ? ' chat-line-quiet' : ''}` },
+    h('span', { class: 'chat-line-head' }, h('strong', {}, name), ' ', h('time', { class: 'muted' }, time),
+      quiet ? h('span', { class: 'chat-quiet-tag', title: 'Only finished players and watchers saw this' }, ' · 🤫 watchers only') : null),
     h('span', { class: 'chat-line-text' }, text));
 }
 
@@ -888,15 +1007,24 @@ function updateChatUi() {
   chatPanel.querySelector('.chat-empty').hidden = state.chatLog.length > 0;
   if (shown && chatInput.parentNode !== chatPanelForm) {
     const focused = document.activeElement === chatInput;
-    chatPanelForm.prepend(chatInput);
+    chatPanelForm.prepend(quietToggle, chatInput);
     if (focused) chatInput.focus({ preventScroll: true });
   }
+  const quietAllowed = canChatQuietly();
+  const quiet = quietAllowed && state.chatQuiet;
+  quietToggle.hidden = !quietAllowed;
+  quietToggle.classList.toggle('is-on', quiet);
+  quietToggle.setAttribute('aria-pressed', String(quiet));
+  quietToggle.setAttribute('aria-label', QUIET_HINT);
+  quietToggle.replaceChildren(quiet ? '🤫' : '📢', h('span', { class: 'chat-quiet-label' }, quiet ? ' Watchers only' : ' Everyone'));
+  chatInput.placeholder = quiet ? 'Only watchers and finished players see this…' : 'Say something…';
+  chatInput.classList.toggle('chat-input-quiet', quiet);
 }
 
 function chatBox() {
   if (state.chatOpen) return h('div', { class: 'chat' }, chatToggle);
   return h('form', { class: 'chat', onsubmit: submitChat },
-    chatToggle, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
+    chatToggle, quietToggle, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
 }
 
 // bubbles live in a layer on top of the screen, so the scrolling row of seats can not cut them off.
@@ -936,7 +1064,7 @@ function placeBubbles() {
   const placed = []; // rectangles in screen coordinates
   const overlap = (a, b) => a.left < b.right + 4 && b.left < a.right + 4 && a.top < b.bottom + 4 && b.top < a.bottom + 4;
   for (const { id, bubble, x, head, card } of items) {
-    const el = h('div', { class: `bubble${now - bubble.at < 400 ? ' bubble-new' : ''}` },
+    const el = h('div', { class: `bubble${now - bubble.at < 400 ? ' bubble-new' : ''}${bubble.quiet ? ' bubble-quiet' : ''}` },
       h('span', { class: 'sr-only' }, `${nameOf(id)} says: `),
       // on phones the bubbles stack under the seats, so they carry the name of the speaker
       h('span', { class: 'bubble-name', 'aria-hidden': 'true' }, id === state.myId ? 'You' : nameOf(id)),
@@ -972,6 +1100,58 @@ function renderBanner() {
   banner.hidden = !show;
   banner.textContent = show ? 'Connection lost. Reconnecting… your seat is kept for a bit.' : '';
   renderOfflineAlert();
+  renderStopVote();
+}
+
+// ---- ending the game together ----
+// Every player of the game has to agree within a minute, then it ends without a result: nobody is the
+// Durak and nobody loses Elo (Room::voteStop). Handy when someone is waiting to join: stop, then start
+// again with them. One "Keep playing" and the game goes on.
+const STOP_HINT = 'Ask everyone to end this game without a result: nobody loses Elo. Everyone has to agree within 60 s.';
+const stopVoteBar = h('div', { class: 'stop-vote', role: 'status', 'aria-live': 'polite', hidden: true });
+document.body.append(stopVoteBar);
+let stopVoteTicker = null;
+
+function stopGameButton() {
+  const me = state.myId;
+  // not in Learn to play: with only bots around it would just end the game
+  if (state.tutorial || state.watchers.has(me) || !state.players.has(me) || state.gameEnding || state.stopVote) return null;
+  return h('button', {
+    type: 'button', class: 'btn btn-ghost stop-game-button', title: STOP_HINT, 'aria-label': STOP_HINT,
+    onclick: () => send(outgoing.action(ClientAction.STOP_YES)),
+  }, '🤝 ', h('span', { class: 'stop-game-label' }, 'End together'));
+}
+
+function renderStopVote() {
+  const vote = state.stopVote;
+  const show = !!vote && state.screen === 'game' && !state.replayView;
+  stopVoteBar.hidden = !show;
+  if (show && !stopVoteTicker) stopVoteTicker = setInterval(renderStopVote, 1000); // the countdown
+  if (!show) {
+    clearInterval(stopVoteTicker);
+    stopVoteTicker = null;
+    return;
+  }
+  const me = state.myId;
+  const left = Math.max(0, Math.ceil((vote.until - Date.now()) / 1000));
+  const waiting = [...vote.voters].filter((id) => !vote.votes.has(id)).sort((a, b) => (b === me) - (a === me));
+  const list = waiting.map((id) => (id === me ? 'you' : nameOf(id)));
+  const names = () => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+  const canVote = vote.voters.has(me);
+  stopVoteBar.replaceChildren(
+    h('strong', { class: 'stop-vote-title' }, '🤝 End the game without a result?'),
+    h('p', { class: 'small' }, 'Nobody is the Durak, nobody loses Elo. ',
+      h('span', { class: 'stop-vote-count' }, `${vote.votes.size} of ${vote.voters.size} agree · ${left} s`)),
+    waiting.length ? h('p', { class: 'muted small' }, `Waiting for ${names()}.`) : null,
+    canVote ? h('div', { class: 'stop-vote-buttons' },
+      vote.votes.has(me) ? null : h('button', {
+        type: 'button', class: 'btn btn-primary btn-small',
+        onclick: () => send(outgoing.action(ClientAction.STOP_YES)),
+      }, 'Agree'),
+      h('button', {
+        type: 'button', class: 'btn btn-secondary btn-small',
+        onclick: () => send(outgoing.action(ClientAction.STOP_NO)),
+      }, 'Keep playing')) : null);
 }
 
 // ---- lost connection during a game: hard to miss ----
@@ -1378,7 +1558,9 @@ function buildHome() {
   const invitesBox = h('div', {});
   const root = h('main', { class: 'screen login' },
     h('div', { class: 'panel login-panel' }, logo(),
-      h('button', { type: 'button', class: 'rules-link', onclick: openRules, 'aria-haspopup': 'dialog' }, 'Rules'),
+      h('div', { class: 'rules-links' },
+        h('button', { type: 'button', class: 'rules-link', onclick: openRules, 'aria-haspopup': 'dialog' }, 'Rules'),
+        h('button', { type: 'button', class: 'rules-link', onclick: startTutorial }, 'Learn to play')),
       invitesBox, tabBar, content));
 
   return {
@@ -1549,11 +1731,19 @@ function myStatusText() {
     if (state.gameEnding === 'durak') return 'Game over: you are the Durak!';
     return state.durakName ? `Game over: ${state.durakName} is the Durak!` : 'Game over: nobody is the Durak!';
   }
+  const taker = state.pickedUp && state.defender ? nameOf(state.defender) : '';
   if (state.watchers.has(me)) {
+    if (taker) return `Watching: ${taker} picks up`;
     return `Watching: ${state.attackers.map(nameOf).join(' & ') || '…'} vs ${nameOf(state.defender)}`;
   }
   if (state.hand.length === 0 && state.drawPile === 0) return 'You are out of cards. You are safe!';
   const role = roleOf(me);
+  if (role === 'defend' && state.pickedUp) return 'You pick up: the attackers may still throw in cards';
+  if (role === 'attack' && state.done.has(me)) {
+    return taker ? `${taker} picks up. You pressed Done` : 'You pressed Done: waiting for the others';
+  }
+  if (role === 'attack' && taker) return `${taker} picks up: throw in more cards or press Done`;
+  if (taker) return `${taker} picks up`;
   if (role === 'defend') {
     const attackers = state.attackers.map(nameOf).join(' & ');
     return attackers ? `Defend against ${attackers}` : 'You are defending';
@@ -1591,14 +1781,106 @@ function nextRoundText(ids) {
     + `${name(after)} if ${name(state.defender)} pick${state.defender === state.myId ? '' : 's'} up.`;
 }
 
-const DONE_MARK_MS = 3000;
+// what a player did is not a notice that goes away: it stays on their seat as long as it counts
+// (Done until the next card or the end of the round, picking up until the end of the round), and a short
+// callout pops up on the seat when it happens (motion.js). Returns true if the notice needs no toast.
+function seatNotice(text) {
+  const idOf = (name) => [...state.players].find(([, n]) => n === name)?.[0];
+  const done = /^(.+) pressed done\.$/.exec(text);
+  if (done) {
+    const id = idOf(done[1]);
+    if (id) callout(id, '✓ Done', 'done');
+    return !!id;
+  }
+  if (/ picked up( all cards)?\.( You can now throw in or press done\.)?$/.test(text)) {
+    if (state.tutorial) explainNotice(text);
+    return true; // the seat and the table show it (BATTLE_STATE_UPDATE picked_up)
+  }
+  const moved = /^(.+) (reflected|passed on)\.$/.exec(text);
+  if (moved) {
+    if (state.tutorial) explainNotice(text);
+    const id = moved[1] === 'You' ? state.myId : idOf(moved[1]);
+    if (id) callout(id, moved[2] === 'reflected' ? '↪ Reflects' : '↪ Passes on', 'pass');
+    return true;
+  }
+  return false;
+}
+
+// ---- where the players sit (Settings → Seats, web/js/settings.js) ----
+// table: around the table, me at the bottom, play goes counter-clockwise (to my right, up, back down the left)
+// row:   everyone in one line, me on the far right (the first layout)
+
+// everyone at the table in turn order, starting with me (or, watching, with the first player)
+function seatOrder(me, watching, others) {
+  return [...(watching ? [] : [me]), ...others].filter((id) => state.players.has(id));
+}
+const seatName = (id, me) => (id === me ? 'You' : nameOf(id));
+// inline style attributes are blocked by the Content Security Policy: positions are set through the CSSOM
+function placed(el, styles) {
+  for (const [key, value] of Object.entries(styles)) el.style.setProperty(key, value);
+  return el;
+}
+
+// a point on a circle around the middle: me at the bottom, the next ones to my right and up
+// (angle in degrees: 90 = bottom, 0 = right, -90 = top, on screens y goes down)
+function circlePoint(index, count) {
+  const angle = (90 - (index * 360) / count) * (Math.PI / 180);
+  return { x: Math.cos(angle), y: Math.sin(angle) };
+}
+
+function seatArea(layout, me, watching, others) {
+  if (layout === 'table') return h('div', { class: 'seat-spacer', 'aria-hidden': 'true' }); // the seats are around the table
+  return h('section', { class: 'opponents', 'aria-label': 'Players in turn order, counter-clockwise' },
+    h('span', { class: 'turn-arrow turn-wrap', title: 'then back to you', 'aria-hidden': 'true' }, '↻'),
+    [...seatOrder(me, watching, others)].reverse().flatMap((id, i) => [
+      i > 0 ? h('span', { class: 'turn-arrow', 'aria-hidden': 'true' }, '‹') : null,
+      seat(id, seatName(id, me), id === me),
+    ]));
+}
+
+// the table layout: the seats on an oval around the table (me at the bottom)
+function roundTable(me, watching, others, table) {
+  const order = seatOrder(me, watching, others);
+  const n = order.length;
+  const spot = (id, styles, side = '') => {
+    // watching, or out of cards: their hand right below them
+    const cards = state.openHands.get(id) ?? [];
+    const handRow = cards.length ? h('div', { class: 'seat-hand', 'aria-label': `${nameOf(id)}'s cards` },
+      sortedHand(cards).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))) : null;
+    const mine = id === me ? mySeat(id) : null; // me: only my picture (with my role) and my name
+    return placed(h('div', { class: `round-spot${side}` }, mine ?? seat(id, seatName(id, me)), handRow), styles);
+  };
+  return h('section', { class: 'round-table', 'aria-label': 'The table, players around it counter-clockwise' },
+    table,
+    order.map((id, i) => {
+      const c = circlePoint(i, n);
+      const out = (v) => Math.sign(v) * Math.abs(v) ** 0.45; // towards the edges: the seats stay off the table
+      return spot(id, {
+        left: `calc(50% + ${out(c.x).toFixed(3)} * (50% - var(--seat-half-w)))`,
+        top: `calc(50% + ${out(c.y).toFixed(3)} * (50% - var(--seat-half-h))${c.y > 0.01 ? ' - var(--hand-lift, 0px)' : ''})`,
+      }, c.x > 0.01 ? ' spot-right' : c.x < -0.01 ? ' spot-left' : ' spot-middle'); // short screens: the hand beside the seat, towards the table
+    }));
+}
+
+// my place at the round table: small and bright, my picture with the role icon and my name
+function mySeat(id) {
+  const role = roleOf(id);
+  const takes = state.pickedUp && role === 'defend';
+  return h('div', { class: `seat-mine seat-mine-${role}${takes ? ' seat-taking' : ''}`, 'data-player': id, title: `You: ${roleText(id)}` },
+    avatar(nameOf(id)),
+    h('span', { class: 'seat-mine-name' }, nameOf(id)),
+    // my role: a bigger icon at the right end of the pill
+    ROLE_ICON[role] ? h('img', { class: 'seat-mine-role', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: roleText(id) }) : null,
+    state.done.has(id) ? h('span', { class: 'seat-done', title: 'you pressed done' }, '✓', h('span', { class: 'seat-done-word' }, ' done')) : null,
+    takes ? h('span', { class: 'tag seat-tag seat-takes' }, 'picks up') : null);
+}
 
 function seat(id, name, isMe = false) {
   const role = roleOf(id);
   const cards = state.cardCounts.get(id) ?? 0;
-  const doneAt = state.doneMarks.get(id);
-  const showDone = doneAt !== undefined && Date.now() - doneAt < DONE_MARK_MS;
-  return h('div', { class: `seat seat-${role}${isMe ? ' seat-me' : ''}${state.offline.has(id) ? ' seat-offline' : ''}`, 'data-player': id },
+  const showDone = state.done.has(id);
+  const takes = state.pickedUp && role === 'defend';
+  return h('div', { class: `seat seat-${role}${isMe ? ' seat-me' : ''}${takes ? ' seat-taking' : ''}${showDone ? ' seat-is-done' : ''}${state.offline.has(id) ? ' seat-offline' : ''}`, 'data-player': id },
     h('div', { class: 'seat-avatar' },
       avatar(name),
       ROLE_ICON[role] ? h('img', { class: 'role-icon', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: '' }) : null),
@@ -1609,6 +1891,7 @@ function seat(id, name, isMe = false) {
         String(cards), h('span', { class: 'seat-cards-word' }, cards === 1 ? ' card' : ' cards')),
       h('span', { class: 'seat-role' }, ` · ${roleText(id)}`)),
     showDone ? h('span', { class: 'seat-done', title: 'pressed done' }, '✓', h('span', { class: 'seat-done-word' }, ' done')) : null,
+    takes ? h('span', { class: 'tag seat-tag seat-takes', title: 'picks up the cards on the table' }, 'picks up') : null,
     state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null);
 }
 
@@ -1867,9 +2150,19 @@ function buildGame() {
       : h('img', { class: 'card-img', src: trumpImage(state.trumpSuit), alt: `Trump: ${suitLabel(state.trumpSuit)}` }),
     h('p', { class: 'small' }, `Trump: ${suitLabel(state.trumpSuit)}`),
     h('p', { class: 'muted small' }, `${state.drawPile} card${state.drawPile === 1 ? '' : 's'} left`),
-    lingering ? h('p', { class: 'small table-note', 'aria-live': 'polite' }, lingering.beaten ? 'Beaten: these cards are out' : 'Picked up') : null);
+    lingering ? h('p', { class: 'small table-note', 'aria-live': 'polite' }, lingering.beaten ? 'Beaten: these cards are out' : 'Picked up') : null,
+    state.pickedUp && !lingering && state.defender
+      ? h('p', { class: 'small table-note table-note-take', 'aria-live': 'polite' },
+        state.defender === me ? 'You pick these up' : `${nameOf(state.defender)} picks these up`)
+      : null);
 
-  const slots = h('div', { class: `slots${hasSelection ? ' slots-active' : ''}${lingering ? ' slots-leaving' : ''}` },
+  // Learn to play: the coach's suggestion glows. First the card, once it is selected the spot on the table
+  const coach = currentCoachHint();
+  const glow = (on) => (on ? ' coach-glow' : '');
+  const coachSlot = coach && coach.slot !== null && coach.cards.length
+    && coach.cards.every((card) => state.selected.has(card)) ? coach.slot : null;
+  const taking = !lingering && state.pickedUp && state.middle.size > 0;
+  const slots = h('div', { class: `slots${hasSelection ? ' slots-active' : ''}${lingering ? ' slots-leaving' : ''}${taking ? ' slots-taking' : ''}` },
     Array.from({ length: SLOT_COUNT }, (_, slot) => {
       const bottom = table.get(slot);
       const top = table.get(slot + SLOT_COUNT);
@@ -1878,17 +2171,17 @@ function buildGame() {
         : `${cardLabel(bottom)}${top === undefined ? ', not beaten yet' : `, beaten by ${cardLabel(top)}`}`;
       return h('button', {
         type: 'button',
-        class: `slot${bottom === undefined ? ' slot-empty' : ''}`,
+        class: `slot${bottom === undefined ? ' slot-empty' : ''}${glow(coachSlot === slot)}`,
         'aria-label': label,
         onclick: () => playSelected(slot),
       },
-      bottom !== undefined ? h('img', { class: 'card-img', src: cardImage(bottom), alt: '' }) : null,
-      top !== undefined ? h('img', { class: 'card-img card-top', src: cardImage(top), alt: '' }) : null);
+      bottom !== undefined ? h('img', { class: 'card-img', src: cardImage(bottom), alt: '', 'data-card': bottom }) : null,
+      top !== undefined ? h('img', { class: 'card-img card-top', src: cardImage(top), alt: '', 'data-card': top }) : null);
     }));
 
   const actions = h('div', { class: 'actions' },
-    state.actions.ok ? h('button', { type: 'button', class: 'btn btn-primary', onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', 'Done')) : null,
-    state.actions.pick_up ? h('button', { type: 'button', class: 'btn btn-danger', onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', 'Pick up')) : null,
+    state.actions.ok ? h('button', { type: 'button', class: `btn btn-primary${glow(coach?.button === 'ok')}`, onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', 'Done')) : null,
+    state.actions.pick_up ? h('button', { type: 'button', class: `btn btn-danger${glow(coach?.button === 'pick_up')}`, onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', 'Pick up')) : null,
     state.actions.pass_on ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, t('reflect', 'Reflect')) : null);
 
   const handCards = sortedHand();
@@ -1897,9 +2190,10 @@ function buildGame() {
       const selected = state.selected.has(card);
       return h('button', {
         type: 'button',
-        class: `hand-card${selected ? ' selected' : ''}${cardSuit(card) === state.trumpSuit ? ' is-trump' : ''}`,
+        class: `hand-card${selected ? ' selected' : ''}${cardSuit(card) === state.trumpSuit ? ' is-trump' : ''}${glow(!selected && coach?.cards.includes(card))}`,
         'aria-pressed': selected ? 'true' : 'false',
         'aria-label': cardLabel(card),
+        'data-card': card,
         onclick: () => {
           if (state.selected.has(card)) state.selected.delete(card);
           else state.selected.add(card);
@@ -1910,35 +2204,38 @@ function buildGame() {
   hand.style.setProperty('--count', String(Math.max(handCards.length, 1)));
 
   const myName = state.players.get(me) ?? 'You';
-  return h('main', { class: `screen game${state.live?.open && !stillPlaying() ? ' with-analysis' : ''}` },
+  const layout = readSeats();
+  // around the table, out of cards or watching: the others' hands under their seats, my empty hand row goes
+  const openHandsAround = layout === 'table' && state.openHands.size > 0 && (watching || state.hand.length === 0);
+  const withAnalysis = state.live?.open && !stillPlaying();
+  return h('main', { class: `screen game seats-${layout}${layout === 'table' ? ' fit' : ''}${openHandsAround ? ' hands-around' : ''}${state.tutorial && !watching ? ' tutorial' : ''}${withAnalysis ? ' with-analysis' : ''}` },
     h('header', { class: 'topbar' },
       h('span', { class: 'muted small' }, `Room ${state.room}`),
       h('span', { class: 'status-text' }, myStatusText()),
       liveButton(),
       settingsButton(),
+      stopGameButton(),
       leaveButton()),
     // the whole table in turn order. We play counter-clockwise: the player after me sits to my right,
     // so I am on the far right and play goes right to left, then wraps around to me
-    h('section', { class: 'opponents', 'aria-label': 'Players in turn order, counter-clockwise' },
-      h('span', { class: 'turn-arrow turn-wrap', title: 'then back to you', 'aria-hidden': 'true' }, '↻'),
-      [...(watching ? [] : [me]), ...others].filter((id) => state.players.has(id)).reverse().flatMap((id, i) => [
-        i > 0 ? h('span', { class: 'turn-arrow', 'aria-hidden': 'true' }, '‹') : null,
-        seat(id, id === me ? 'You' : nameOf(id), id === me),
-      ])),
+    seatArea(layout, me, watching, others),
     h('div', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? '', watchersLine()),
     livePanel(),
-    h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
-    openHands(ids),
+    layout === 'table'
+      ? roundTable(me, watching, others, h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots))
+      : h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
+    layout === 'table' ? null : openHands(ids), // around the table the hands are under the seats
     watching ? h('section', { class: 'me' },
       h('p', { class: 'muted small watching-note' }, 'You are watching this game. You play from the next one on.',
         state.rankedRoom && !state.openHands.size ? ' The players keep their cards hidden.' : ''),
       chatBox()) : null,
     watching ? null : h('section', { class: 'me' },
       h('div', { class: 'me-info' },
-        avatar(myName, 'avatar-small'),
-        h('span', {}, myName),
-        h('span', { class: `tag tag-role-${roleOf(me)}` }, roleText(me)),
-        h('button', {
+        // around the table my spot at the table shows me (mySeat): here only the buttons
+        layout === 'table' ? null : avatar(myName, 'avatar-small'),
+        layout === 'table' ? null : h('span', {}, myName),
+        layout === 'table' ? null : h('span', { class: `tag tag-role-${roleOf(me)}` }, roleText(me)),
+        openHandsAround ? null : h('button', {
           type: 'button',
           class: 'btn btn-ghost btn-small',
           onclick: () => {
@@ -1951,7 +2248,7 @@ function buildGame() {
         settingsButton('settings-phone')), // phones: here instead of the top row (web/css/settings.css)
       chatBox(),
       actions),
-    watching || !handCards.length ? null : h('p', { class: 'hint muted small' },
+    state.tutorial && !watching ? coachBox(coach) : watching || !handCards.length ? null : h('p', { class: 'hint muted small' },
       hasSelection
         ? `${state.selected.size} selected: click a spot on the table to play`
         : 'Select cards, then click a spot on the table'),
@@ -1975,11 +2272,22 @@ function buildGameOver() {
       h('h1', {}, iAmDurak ? t('youDurak', 'You are the Durak!')
         : state.durak ? t('otherDurak', '{name} is the Durak!', { name: durakName }) : t('draw', 'Draw! Nobody is the Durak.')),
       h('p', { class: 'muted' }, iAmDurak ? 'Better luck next time.' : 'Well played, you made it out.'),
+      state.tutorial ? h('p', { class: 'small' }, iAmDurak
+        ? 'Losing the first games is normal. Play again: the hints are still there.'
+        : 'You know how Durak works now! Play again, or create a room and invite your friends.') : null,
       funFacts(),
       h('div', { class: 'login-buttons' },
-        h('button', {
+        state.tutorial ? h('button', {
           type: 'button',
           class: 'btn btn-primary btn-large',
+          onclick: () => { // the bots are always ready: the next game starts right away
+            send(outgoing.action(ClientAction.LOBBY));
+            send(outgoing.action(ClientAction.READY));
+          },
+        }, 'Play again with the bots') : null,
+        h('button', {
+          type: 'button',
+          class: state.tutorial ? 'btn btn-secondary btn-large' : 'btn btn-primary btn-large',
           onclick: () => send(outgoing.action(ClientAction.LOBBY)),
         }, 'Back to the lobby'),
         state.lastReplay ? h('button', {
@@ -1997,6 +2305,9 @@ applyTheme(readTheme());
 installSettingsButton(); // the design, card faces and card back (web/js/settings.js)
 onThemeChange(() => {
   if (state.screen !== 'login') render();
+});
+onSeatsChange(() => {
+  if (state.screen === 'game') render();
 });
 const rankedSignInReturn = takeRankedSignInCode(); // before the first render: it restores ?room=…
 render();

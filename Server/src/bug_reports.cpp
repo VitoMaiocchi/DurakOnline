@@ -213,7 +213,11 @@ namespace {
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+#if LIBCURL_VERSION_NUM >= 0x075500
         curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, cfg.github_api.rfind("https://", 0) == 0 ? "https" : "https,http");
+#else
+        curl_easy_setopt(curl, CURLOPT_PROTOCOLS, cfg.github_api.rfind("https://", 0) == 0 ? CURLPROTO_HTTPS : (CURLPROTO_HTTPS | CURLPROTO_HTTP));
+#endif
         const CURLcode result = curl_easy_perform(curl);
         if(result == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response.status);
         curl_slist_free_all(headers);

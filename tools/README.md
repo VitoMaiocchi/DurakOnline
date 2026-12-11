@@ -282,7 +282,7 @@ identical except for the design picker, which shows the new option.
 | Straw Hat Jolly Roger | `img/straw-hat-jolly-roger.svg`, used as the logo on the home screen and on the card back. Redrawn as a vector from a reference picture (`Logos\Strwahats.jpg`), the same way as the Heart Pirates emblem (step 3): measured, drawn, then laid semi-transparently over the reference to correct the proportions. The reference itself is not in the repo. |
 | Pictures | `img/avatar.svg` (straw hat, default avatar), `img/wanted.svg` (game over for the Durak), `img/king.svg` (everyone else). All hand-written SVG, original drawings. |
 | Panels | Parchment gradient with a brown border. Text colours switched to dark ink inside `.panel`, `.seat`, `.sheet`, `.chat-input`. |
-| Labels | "I'm ready" → "ROOM!", "Ready ✓" → "Shambles ✓", game over: "WANTED: {name}, the Durak!" (`strings`). |
+| Labels | the ready button keeps the standard "I'm ready" / "Ready ✓" (it said "ROOM!" / "Shambles ✓" at first); game over: "WANTED: {name}, the Durak!" (`strings`). |
 
 **Fixes found by screenshots:** your own seat had light text on parchment (unreadable), and the "Pick up" button was
 dark red on the dark sea on phones. Both fixed in `theme.css`.

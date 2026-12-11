@@ -58,8 +58,6 @@
     "avatars": { "default": "img/avatar.svg" }
   },
   "strings": {
-    "ready": "ROOM!",
-    "readyDone": "Shambles ✓",
     "youDurak": "WANTED: you are the Durak!",
     "otherDurak": "WANTED: {name}, the Durak!",
     "draw": "Draw! Nobody is the Durak."

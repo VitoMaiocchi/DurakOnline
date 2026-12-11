@@ -176,7 +176,7 @@
   margin-right: 5px;
   background: url('img/heartbeat.svg') center / contain no-repeat;
 }
-/* the ready button says ROOM! */
+/* the ready button: the standard label, in the display font */
 :root[data-theme='onepiece'] .screen.lobby .btn-large {
   font-family: var(--font-display);
   font-size: 1.5rem;

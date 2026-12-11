@@ -122,13 +122,14 @@ export function replayView(replay, ctx) {
   const nameOf = (id) => (id === me ? 'You' : names.get(id) ?? 'Someone');
   const durakName = replay.durak ? (replay.durak === me ? 'You were' : `${names.get(replay.durak) ?? 'Someone'} was`) : '';
 
-  let step = 0;
+  // ctx.start: the step to open at (a record of the Records tab: the moment it happened), else the deal
+  let step = Math.max(0, Math.min(replay.steps.length - 1, Math.floor(Number(ctx.start) || 0)));
   let viewing = from; // whose hand is shown at the bottom
   let timer = null;
 
   const root = h('main', { class: 'screen game replay', tabindex: '-1' });
   const slider = h('input', {
-    type: 'range', min: '0', max: String(replay.steps.length - 1), value: '0', class: 'replay-slider',
+    type: 'range', min: '0', max: String(replay.steps.length - 1), value: String(step), class: 'replay-slider',
     'aria-label': 'Move', oninput: () => { stop(); go(Number(slider.value)); },
   });
 

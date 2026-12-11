@@ -793,19 +793,22 @@ function coachBox(hint) {
 /////////////////////////
 
 let replayLoading = '';
-async function openReplay(id, me = 0) {
+// step: the move to open at (0 = the deal); kept in the link as &step=, so a shared link opens there too
+async function openReplay(id, me = 0, step = 0) {
   if (!validReplayId(id) || replayLoading) return;
   replayLoading = id;
   try {
     const replay = await loadReplay(id);
     state.replayView?.destroy();
-    state.replayView = replayView(replay, { avatar, me, onClose: closeReplay });
+    state.replayView = replayView(replay, { avatar, me, onClose: closeReplay, start: step });
     setUrlParam('replay', id);
+    setUrlParam('step', step > 0 ? String(step) : '');
     render();
     state.replayView.root.focus({ preventScroll: true });
   } catch (error) {
     toast(error instanceof Error ? error.message : 'Could not load the replay.');
     setUrlParam('replay', '');
+    setUrlParam('step', '');
   } finally {
     replayLoading = '';
   }
@@ -815,6 +818,7 @@ function closeReplay() {
   state.replayView?.destroy();
   state.replayView = null;
   setUrlParam('replay', '');
+  setUrlParam('step', '');
   render();
 }
 
@@ -1625,7 +1629,7 @@ function buildHome() {
         if (box.right > bar.right) tabBar.scrollLeft += box.right - bar.right + 4;
         else if (box.left < bar.left) tabBar.scrollLeft -= bar.left - box.left + 4;
         if (tab.id === 'play') content.replaceChildren(loginView.root);
-        else content.replaceChildren(signedIn || tab.guests ? tab.build({ toast, send, signedIn, openReplay: (id) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0) }) : signedOutPage(tab));
+        else content.replaceChildren(signedIn || tab.guests ? tab.build({ toast, send, signedIn, openReplay: (id, step = 0) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0, step) }) : signedOutPage(tab));
         shownTab = state.tab;
         shownSignedIn = signedIn;
       }
@@ -2349,9 +2353,11 @@ const rankedSignInReturn = takeRankedSignInCode(); // before the first render: i
 render();
 connection.connect();
 {
-  // a replay link (?replay=…): open it, as the player you were if this browser played that game
-  const id = new URLSearchParams(location.search).get('replay');
-  if (validReplayId(id)) openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0);
+  // a replay link (?replay=…&step=…): open it, as the player you were if this browser played that game
+  const params = new URLSearchParams(location.search);
+  const id = params.get('replay');
+  const step = Math.max(0, Math.floor(Number(params.get('step')) || 0));
+  if (validReplayId(id)) openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0, step);
 }
 Promise.all([loadAccountConfig(), loadThemes()]).then(() => {
   state.account.available = accountsAvailable();

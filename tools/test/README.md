@@ -24,7 +24,7 @@ tests below fail on exactly that.
 | Static check | `static-check.mjs` | a JS file doesn't parse (modules are checked as modules: `node --check` alone passes them silently); an import points to a missing file or a name the file doesn't export (a blank app, or a dead worker); `new Worker(...)` points to a missing file | 1 s |
 | Protocol contract | `contract.mjs` | a number the client uses differs from the C++ enum: `MessageType`, `GameState`, `ClientAction`, `RoomEdit`, suits (`protocol.js`), roles, battle phases and types (`engine.js`), rank count, `SLOT_COUNT` | < 1 s |
 | Fun facts | `fun-facts.mjs` | a fact at the end of a game appears below its threshold or not just past it, wrong words for "You", more than three facts, two about one player while others have some | < 1 s |
-| Browser smoke tests | `smoke.mjs` | on any screen, design and size: a JS error or unhandled rejection, a CSP violation, a required file that doesn't load, a screen the app is on but didn't draw, a missing must-have element, an error note on a tab | ~2 min |
+| Browser smoke tests | `smoke.mjs` | on any screen, design and size: a JS error or unhandled rejection, a CSP violation, a required file that doesn't load, a screen the app is on but didn't draw, a missing must-have element, a button a design hid, an error note on a tab | ~2 min |
 | C++ server tests | `Test/*.cpp` (GoogleTest, `ctest`) | the game rules on the server: battles, roles, the game, bots, networking, earlier bug fixes, the room: who gets the live analysis, the streaks (`test_room.cpp`, with a stub network) | build + a few s |
 | Server limits | `server-limits.mjs` | the real server, without a browser: a file the browser already has doesn't come back as `304 Not Modified` (ETag); one address that connects and drops again and again keeps more than 8 sessions waiting for a reconnect, or the limit ends more than the oldest | ~6 s |
 | A real game | `e2e.mjs` | see below: anything on the way from the home screen through a whole game to the replay's analysis | ~1 min |
@@ -76,7 +76,10 @@ What makes a good test, and what to do when one fails: [`CLAUDE.md`](CLAUDE.md).
   (`{ 'CSS selector': minimum count }`); choose elements whose absence means the screen is broken. If a click
   leads there (a tab, a sheet), list it in `click`. A screen inside a room needs a scene in `msgs()` of
   `tools/screenshots/mock_server.py` (the messages that lead there); a Durak Ranked page may need sample data
-  in `ranked_answer()` there.
+  in `ranked_answer()` there. A scene name ending in `_ranked` (`lobby_ranked`, `game_ranked`) plays the same
+  scene in a ranked room, for the buttons only ranked rooms have.
+- **A button a design must not hide:** list it in `visible` of the scene (`['.show-cards']`): it must be on the page
+  and visible (not `display: none`, `visibility: hidden` or transparent) in every design. `must` only counts elements.
 - **A new recording** (after the replay format changes): `node tools/test/e2e.mjs --keep-replay <dir>`, then copy
   the file to `fixtures/replay.json`.
 - **A new design** is tested automatically once it is in `web/themes/index.json`. Pictures under

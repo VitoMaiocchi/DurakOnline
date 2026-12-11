@@ -7,6 +7,8 @@ usage: python3 mock_server.py <repo> <port> <scene>
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
   durak, gameover, lobby_facts: the game that ended is the test recording, with a streak of one of its players
   (so there is a fun fact); lobby_facts: you watched it, the lobby shows its "Last game" card
+  lobby_ranked, game_ranked, game_defend_ranked: the same in a ranked room (everybody signed in), with the buttons
+  only ranked rooms have (e.g. "My cards: hidden", whether watchers see your cards)
   ranked: the home screen, signed in with Durak Ranked; this server also plays Durak Ranked (sample
   ratings, history, friends) at its own address, so the tabs History, Rankings (with the bots), Friends, Profile and Puzzles work.
 Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
@@ -25,6 +27,8 @@ ASSETS = os.path.join(REPO, 'Client', 'resources')
 REPLAY = os.path.join(REPO, 'tools', 'test', 'fixtures', 'replay.json')
 REPLAY_ID = json.load(open(REPLAY))['id'] if os.path.isfile(REPLAY) else ''
 HOME_SCENES = ('login', 'ranked')  # no room: the home screen
+RANKED_ROOM = SCENARIO.endswith('_ranked')  # lobby_ranked, game_ranked, …: a ranked room
+SCENE = SCENARIO.removesuffix('_ranked') if RANKED_ROOM else SCENARIO
 # sample records (Server/src/records.cpp writes the real ones): a tie, a moment, records nobody holds yet
 def _holder(name, step, day):
     return {"name": name, "replay": REPLAY_ID, "step": step, "date": day}
@@ -44,14 +48,14 @@ PLAYERS = {"1": "Luffy", "2": "Zoro", "3": "Nami", "4": "Danil"}
 STREAKS = {"3000000000": 4}  # Bot Ivan of the test recording: "hasn't lost in 4 games"
 
 def msgs():
-    out = [(12, {"code": "K7QF3M", "ranked": False, "open": True}),
+    out = [(12, {"code": "K7QF3M", "ranked": RANKED_ROOM, "open": True}),
            (3, {"player_names": PLAYERS, "durak": 0, "accounts": []})]
-    if SCENARIO == 'lobby':
+    if SCENE == 'lobby':
         out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
         out += [('sleep', 1.0), (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": []}),
                 (7, {"players": [2, 3, 5]}), ('sleep', 0.3), (25, {"player": 3, "text": "Shambles!"})]
-    elif SCENARIO in ('game', 'game_defend'):
-        me_defends = SCENARIO == 'game_defend'
+    elif SCENE in ('game', 'game_defend'):
+        me_defends = SCENE == 'game_defend'
         out += [(6, {"state": 1}),
                 (2, {"hand": [card(3, 12), card(0, 4), card(1, 9), card(2, 2), card(3, 5), card(1, 0)],
                      "middle_cards": {"0": card(0, 7), "6": card(0, 10), "1": card(2, 5)},
@@ -60,7 +64,7 @@ def msgs():
                 (4, {"defender": 1 if me_defends else 2, "attackers": [4, 3] if me_defends else [1, 3], "idle": [4] if not me_defends else [2]}),
                 (5, {"ok": not me_defends, "pick_up": me_defends, "pass_on": False}),
                 (25, {"player": 2, "text": "Nothing happened."})]
-    elif SCENARIO == 'game_watch':
+    elif SCENE == 'game_watch':
         out[1] = (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": [], "watchers": [4]})
         live = {k: v for k, v in json.load(open(REPLAY)).items() if k not in ('durak', 'ended_at')} if REPLAY_ID else None
         out += [(6, {"state": 1}),
@@ -70,15 +74,17 @@ def msgs():
         if live:
             live['from'], live['steps'] = 0, live['steps'][:4]
             out += [(33, {"data": json.dumps(live), "paused": False, "hiding": []})]
-    elif SCENARIO in ('durak', 'gameover'):
-        out[1] = (3, {"player_names": PLAYERS, "durak": 1 if SCENARIO == 'durak' else 2, "durak_name": "Zoro", "accounts": [], "streaks": STREAKS})
-        out += [(6, {"state": 4 if SCENARIO == 'durak' else 3, "replay": REPLAY_ID})]
-    elif SCENARIO == 'lobby_facts':
+    elif SCENE in ('durak', 'gameover'):
+        out[1] = (3, {"player_names": PLAYERS, "durak": 1 if SCENE == 'durak' else 2, "durak_name": "Zoro", "accounts": [], "streaks": STREAKS})
+        out += [(6, {"state": 4 if SCENE == 'durak' else 3, "replay": REPLAY_ID})]
+    elif SCENE == 'lobby_facts':
         out[1] = (3, {"player_names": PLAYERS, "durak": 2, "durak_name": "Zoro", "accounts": [], "watchers": [4], "streaks": STREAKS})
         # like the real server at the end (Room::endGame): first the watchers are cleared, then the lobby comes
         out += [(6, {"state": 1}), ('sleep', 0.3),
                 (3, {"player_names": PLAYERS, "durak": 2, "durak_name": "Zoro", "accounts": [], "streaks": STREAKS}),
                 (6, {"state": 0, "replay": REPLAY_ID})]
+    if RANKED_ROOM:  # everybody is signed in with Durak Ranked
+        out = [(t, {**c, "accounts": [int(i) for i in c["player_names"]]}) if t == 3 else (t, c) for t, c in out]
     return out
 
 # ---------- a fake Durak Ranked (scene ranked): fixed sample data, nothing is stored ----------

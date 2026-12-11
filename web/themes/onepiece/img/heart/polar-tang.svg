@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 640">
+  <!-- The Polar Tang, the Heart Pirates' yellow submarine, at night. Background of the One Piece lobby (laptop).
+       Drawn for Durak Online: muted yellow hull, lit windows, a pale blue rim light from the ROOM, dark sea. -->
+  <defs>
+    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6b5a1f"/>
+      <stop offset="0.45" stop-color="#4f4216"/>
+      <stop offset="1" stop-color="#2a220a"/>
+    </linearGradient>
+    <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#75632a"/>
+      <stop offset="1" stop-color="#433710"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b2232" stop-opacity="0"/>
+      <stop offset="0.25" stop-color="#0b2232" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#050d14"/>
+    </linearGradient>
+    <radialGradient id="glass" cx="0.4" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#fff3c8"/>
+      <stop offset="0.6" stop-color="#ffcf6e"/>
+      <stop offset="1" stop-color="#d98d2a"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <!-- the sea fades out to both sides: the picture can be narrower than the screen -->
+    <linearGradient id="sides" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.1" stop-color="#fff"/>
+      <stop offset="0.9" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="fade-sides" maskUnits="userSpaceOnUse" x="0" y="0" width="1800" height="640">
+      <rect width="1800" height="640" fill="url(#sides)"/>
+    </mask>
+    <filter id="soft" x="-10%" y="-50%" width="120%" height="200%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+
+  <g stroke="#140f05" stroke-linejoin="round" stroke-linecap="round">
+    <!-- periscope and antenna -->
+    <path d="M1300 30 L1300 96 M1300 30 L1330 30" fill="none" stroke-width="10"/>
+    <path d="M1196 52 L1196 100" fill="none" stroke-width="5"/>
+    <circle cx="1196" cy="48" r="6" fill="#ffcf6e" stroke-width="3"/>
+
+    <!-- the conning tower -->
+    <path d="M1090 250 L1110 120 Q1118 88 1160 86 L1370 86 Q1412 88 1418 120 L1440 250 Z" fill="url(#deck)" stroke-width="7"/>
+    <path d="M1112 128 Q1120 98 1160 96 L1368 96" fill="none" stroke="#a9c6d6" stroke-width="4" opacity="0.75"/>
+    <path d="M1404 120 L1424 250 L1392 250 L1376 112 Z" fill="#4c3d10" stroke="none"/>
+    <!-- its arched windows, lit -->
+    <g stroke-width="5">
+      <path d="M1150 220 L1150 156 Q1150 128 1178 128 Q1206 128 1206 156 L1206 220 Z" fill="url(#glass)"/>
+      <path d="M1238 220 L1238 156 Q1238 128 1266 128 Q1294 128 1294 156 L1294 220 Z" fill="url(#glass)"/>
+      <path d="M1326 220 L1326 156 Q1326 128 1354 128 Q1382 128 1382 156 L1382 220 Z" fill="url(#glass)"/>
+      <path d="M1178 130 L1178 220 M1150 172 L1206 172 M1266 130 L1266 220 M1238 172 L1294 172 M1354 130 L1354 220 M1326 172 L1382 172" fill="none" stroke-width="3"/>
+    </g>
+    <g fill="#ffcf6e" stroke="none" opacity="0.45" filter="url(#glow)">
+      <rect x="1140" y="120" width="76" height="110"/>
+      <rect x="1228" y="120" width="76" height="110"/>
+      <rect x="1316" y="120" width="76" height="110"/>
+    </g>
+
+    <!-- the long upper deck with its portholes -->
+    <path d="M250 330 L290 252 Q300 236 326 236 L1560 236 Q1590 236 1600 256 L1640 330 Z" fill="url(#deck)" stroke-width="7"/>
+    <path d="M296 252 Q304 242 326 242 L1556 242" fill="none" stroke="#a9c6d6" stroke-width="4" opacity="0.7"/>
+    <!-- railing -->
+    <path d="M330 236 L330 206 L1080 206 L1080 236 M1450 236 L1450 206 L1560 206 L1560 236" fill="none" stroke-width="5"/>
+    <path d="M420 206 L420 236 M510 206 L510 236 M600 206 L600 236 M690 206 L690 236 M780 206 L780 236 M870 206 L870 236 M960 206 L960 236 M1050 206 L1050 236 M1500 206 L1500 236" fill="none" stroke-width="4"/>
+    <path d="M330 220 L1080 220 M1450 220 L1560 220" fill="none" stroke-width="2.5"/>
+    <!-- portholes -->
+    <g stroke-width="6">
+      <circle cx="400" cy="288" r="20" fill="url(#glass)"/>
+      <circle cx="500" cy="288" r="20" fill="url(#glass)"/>
+      <circle cx="600" cy="288" r="20" fill="#2a2410"/>
+      <circle cx="700" cy="288" r="20" fill="url(#glass)"/>
+      <circle cx="800" cy="288" r="20" fill="url(#glass)"/>
+      <circle cx="900" cy="288" r="20" fill="#2a2410"/>
+      <circle cx="1000" cy="288" r="20" fill="url(#glass)"/>
+      <circle cx="1100" cy="288" r="20" fill="url(#glass)"/>
+      <circle cx="1200" cy="288" r="20" fill="url(#glass)"/>
+      <circle cx="1300" cy="288" r="20" fill="#2a2410"/>
+      <circle cx="1400" cy="288" r="20" fill="url(#glass)"/>
+      <circle cx="1500" cy="288" r="20" fill="url(#glass)"/>
+    </g>
+    <g fill="#ffcf6e" stroke="none" opacity="0.4" filter="url(#glow)">
+      <circle cx="400" cy="288" r="26"/><circle cx="500" cy="288" r="26"/><circle cx="700" cy="288" r="26"/>
+      <circle cx="800" cy="288" r="26"/><circle cx="1000" cy="288" r="26"/><circle cx="1100" cy="288" r="26"/>
+      <circle cx="1200" cy="288" r="26"/><circle cx="1400" cy="288" r="26"/><circle cx="1500" cy="288" r="26"/>
+    </g>
+
+    <!-- the hull: a long rounded body with a ship's bow on the left -->
+    <path d="M40 360 Q150 326 300 326 L1600 326 Q1700 326 1760 380 Q1790 420 1760 470 L1700 520 L120 520 Q70 450 40 360 Z" fill="url(#hull)" stroke-width="8"/>
+    <path d="M60 360 Q160 334 300 334 L1600 334 Q1690 334 1744 380" fill="none" stroke="#b5d0de" stroke-width="5" opacity="0.65"/>
+    <!-- plates and the stripe -->
+    <path d="M90 410 Q400 392 900 392 L1760 404" fill="none" stroke="#2a220a" stroke-width="10"/>
+    <path d="M90 404 Q400 386 900 386 L1758 398" fill="none" stroke="#a88f36" stroke-width="3" opacity="0.6"/>
+    <path d="M420 340 L420 512 M760 336 L760 512 M1100 336 L1100 512 M1440 336 L1440 512" fill="none" stroke="#2a220a" stroke-width="3" opacity="0.6"/>
+    <!-- the Heart Pirates Jolly Roger on the hull, right of the lobby panel (left of it, Law's hand would hide it): the geometry of img/heart-pirates.svg (redrawn from the user's
+         logo), in black lines like the original, the inside of the face orange -->
+    <g transform="translate(1420 404) scale(0.72) translate(-100 -100)" stroke="none">
+      <clipPath id="hp-face"><circle cx="100" cy="100" r="61.2"/></clipPath>
+      <circle cx="100" cy="100" r="61.2" fill="#e8801e"/>
+      <g fill="none" stroke="#140f05" stroke-width="7.8" stroke-linecap="butt">
+        <path d="M72.33 29.75 A75.5 75.5 0 0 1 127.67 29.75 M147.00 40.91 A75.5 75.5 0 0 1 174.67 88.84 M174.67 111.16 A75.5 75.5 0 0 1 147.00 159.09 M127.67 170.25 A75.5 75.5 0 0 1 72.33 170.25 M25.33 88.84 A75.5 75.5 0 0 1 53.00 40.91 M53.00 159.09 A75.5 75.5 0 0 1 25.33 111.16"/>
+        <path d="M100.00 38.80 L100.00 24.50 M153.00 69.40 L165.38 62.25 M153.00 130.60 L165.38 137.75 M100.00 161.20 L100.00 175.50 M47.00 69.40 L34.62 62.25 M47.00 130.60 L34.62 137.75"/>
+        <circle cx="100" cy="100" r="61.2"/>
+        <path d="M36 97.6 Q100 114.6 164 97.6" clip-path="url(#hp-face)"/>
+      </g>
+      <g fill="#140f05">
+        <circle cx="75.9" cy="82.7" r="15.7"/>
+        <circle cx="124.1" cy="82.7" r="15.7"/>
+        <circle cx="100" cy="97.5" r="4.1"/>
+        <g clip-path="url(#hp-face)"><rect x="62.90" y="105" width="7.8" height="63"/><rect x="85.40" y="105" width="7.8" height="63"/><rect x="106.80" y="105" width="7.8" height="63"/><rect x="129.30" y="105" width="7.8" height="63"/></g>
+      </g>
+    </g>
+  </g>
+
+  <!-- the dark sea in front: waterline, warm reflections of the windows, wave crests -->
+  <rect x="0" y="440" width="1800" height="200" fill="url(#sea)" mask="url(#fade-sides)"/>
+  <g fill="#ffcf6e" opacity="0.16" filter="url(#soft)">
+    <rect x="1150" y="470" width="30" height="60" rx="20"/>
+    <rect x="1240" y="476" width="30" height="52" rx="20"/>
+    <rect x="1328" y="470" width="30" height="64" rx="20"/>
+    <rect x="390" y="478" width="22" height="60" rx="10"/>
+    <rect x="690" y="482" width="22" height="56" rx="10"/>
+    <rect x="990" y="478" width="22" height="64" rx="10"/>
+    <rect x="1490" y="480" width="22" height="58" rx="10"/>
+  </g>
+  <g fill="none" stroke="#5d8aa6" stroke-linecap="round" opacity="0.55" mask="url(#fade-sides)">
+    <path d="M20 486 Q70 474 120 486 T220 486 M300 500 Q350 488 400 500 T500 500 M640 492 Q690 480 740 492 T840 492 M960 506 Q1010 494 1060 506 T1160 506 M1300 494 Q1350 482 1400 494 T1500 494 M1600 504 Q1650 492 1700 504 T1790 504" stroke-width="4"/>
+    <path d="M80 540 Q140 526 200 540 T320 540 M460 556 Q520 542 580 556 T700 556 M860 546 Q920 532 980 546 T1100 546 M1240 560 Q1300 546 1360 560 T1480 560 M1560 548 Q1620 534 1680 548 T1790 548" stroke-width="3" opacity="0.7"/>
+  </g>
+</svg>

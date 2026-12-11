@@ -48,9 +48,17 @@ servers without the pictures keep the old ROOM. Reduced motion: no movement.
   - excluded only locally in `.git/info/exclude`
   - the script that makes them: `Pictures\Durak_Online_Theme\OnePiece\Law_Room_v2\make_layers.py`
   - reference pictures: `Pictures\Durak_Online_Theme\OnePiece\References\`
+- **The Polar Tang** (committed 2026-12-11): the Heart Pirates' submarine at night behind the ROOM
+  (`img/heart/polar-tang.svg`, drawn for this design), with the Heart Pirates Jolly Roger on its hull (black lines,
+  orange face; right of the panel, because Law's hand would hide it on the left). Fixed to the window like Law and the
+  ROOM: only the panel scrolls.
+- **Also 2026-12-11:** Law stands at the left edge on wide screens (his picture's left side is a straight cut), the
+  ROOM grows out of his hand as one circle, stays in front of him (under the panel) and is bigger on laptops
+  (`--room-size`); the panel is more solid; the ready button has the standard labels again.
 - **In progress, not committed (2026-12-10):** the Heart Pirates crew around Law in the lobby decor (Shachi,
-  Penguin, Ikkaku, Bepo, Uni, Clione, Jean Bart): `theme.json` decor parts `crew-*`, about 90 lines in `theme.css`,
-  pictures in `web/themes/onepiece/img/heart/`.
+  Penguin, Ikkaku, Bepo, Uni, Clione, Jean Bart): about 70 lines in `theme.css` and the pictures in
+  `web/themes/onepiece/img/heart/` (except the ship). Left out of the lobby for now: to show them again, put the decor
+  parts `crew-*` back into `theme.json`, before the `law-*` parts.
 
 **Try it:** start the server, press Ctrl+Shift+R (browsers keep pictures for a day), Settings → Design → One Piece,
 then open a new room or a new tab. Frames without players: `tools/screenshots/frames.mjs` (see `tools/README.md`,

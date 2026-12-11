@@ -129,7 +129,7 @@
 :root[data-theme='onepiece'] .screen.lobby .panel {
   position: relative;
   z-index: 1;
-  background: rgba(14, 17, 20, 0.9);
+  background: rgba(14, 17, 20, 0.96);
   border: 2px solid #f5c400;
   box-shadow: 0 0 0 1px #000, 0 0 40px rgba(110, 200, 255, 0.25);
 }
@@ -176,7 +176,7 @@
   margin-right: 5px;
   background: url('img/heartbeat.svg') center / contain no-repeat;
 }
-/* the ready button says ROOM! */
+/* the ready button: the standard label, in the display font */
 :root[data-theme='onepiece'] .screen.lobby .btn-large {
   font-family: var(--font-display);
   font-size: 1.5rem;
@@ -191,7 +191,7 @@
   left: 50%;
   top: 50%;
   z-index: 0;
-  width: min(150vmin, 1200px);
+  width: var(--room-size, min(150vmin, 1200px));
   aspect-ratio: 1;
   border-radius: 50%;
   transform: translate(-50%, -50%);
@@ -246,9 +246,19 @@
   :root[data-theme='onepiece'] .screen.lobby {
     --law-w: clamp(420px, 40vw, 800px);
     --law-h: calc(var(--law-w) * 0.5862);              /* canvas 1230 x 721 */
-    --law-left: calc(50vw - 260px - var(--law-w) * 0.665); /* the hand reaches just behind the panel */
+    /* the hand reaches just behind the panel; but the picture's left edge (a straight cut through Law and his sword)
+       always stays at or beyond the left of the screen, so on wide screens he stands at the left edge instead */
+    --law-left: min(0px, calc(50vw - 260px - var(--law-w) * 0.665));
     --orb-x: calc(var(--law-left) + var(--law-w) * 0.7463);
     --orb-y: calc(100vh - var(--law-h) * 0.2857);
+    --room-size: min(185vmin, 1500px);                 /* the finished ROOM (phones: 150vmin, at most 1200px) */
+  }
+  /* the Polar Tang at night, behind the ROOM (img/heart/, drawn for this design). Fixed to the window like Law and
+     the ROOM: when the page scrolls (a long player list, a low window), only the panel moves. */
+  :root[data-theme='onepiece'] .screen.lobby {
+    background:
+      url('img/heart/polar-tang.svg') 50% calc(100% + 1vh) / min(112vw, 1800px) auto no-repeat fixed,
+      radial-gradient(ellipse at 50% 35%, #123a52 0%, #0a1a26 55%, #05090d 100%) fixed;
   }
   :root[data-theme='onepiece'] .screen.lobby .theme-decor {
     left: var(--law-left);
@@ -311,6 +321,9 @@
   :root[data-theme='onepiece'] .screen.lobby.has-decor.room-first .panel {
     animation: op-panel-in 0.6s ease-out calc(var(--first-since, 0ms) + 1200ms) both;
   }
+  /* the ROOM in front of Law (it grows out of his hand, and stays a sphere around him), but under the panel:
+     z-index 1 like the panel, which comes later in the page, so the panel stays on top */
+  :root[data-theme='onepiece'] .screen.lobby.has-decor::before { z-index: 1; }
   /* back in a room (after a game, after a reload): the ROOM is simply there */
   :root[data-theme='onepiece'] .screen.lobby.has-decor.screen-enter:not(.room-first)::before {
     animation: op-room-breathe 5s ease-in-out var(--clock, 0ms) infinite;
@@ -320,17 +333,21 @@
   from { opacity: 0; transform: translateY(10%); }
   to { opacity: 1; transform: none; }
 }
+/* the orb flares, then hands over to the ROOM at 750 ms: it fades in 150 ms where it is, at its own size, while the
+   ROOM starts from exactly that circle (op-room-cast), so only one circle grows out of the hand */
 @keyframes op-law-orb {
   0% { opacity: 0; transform: scale(0.3); }
   25% { opacity: 1; transform: scale(1); }
   38% { opacity: 1; transform: scale(1.3); }
   50% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.8); }
+  60%, 100% { opacity: 0; transform: scale(1); }
 }
+/* the ROOM grows from the orb (same centre, same size: --orb-x/y, 22.44% of Law's canvas) to its full size in the
+   middle. Size and place are animated (not a transform), so the start matches the orb on every screen. */
 @keyframes op-room-cast {
-  from { transform: translate(calc(-50% + var(--orb-x) - 50vw), calc(-50% + var(--orb-y) - 50vh)) scale(0.09); opacity: 0; }
-  12% { opacity: 1; }
-  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  from { left: var(--orb-x); top: var(--orb-y); width: calc(var(--law-w) * 0.2244); opacity: 0; }
+  10% { opacity: 1; }
+  to { left: 50%; top: 50%; width: var(--room-size, min(150vmin, 1200px)); opacity: 1; }
 }
 @keyframes op-panel-in {
   from { opacity: 0; transform: scale(0.96); }

@@ -250,6 +250,13 @@
     --orb-x: calc(var(--law-left) + var(--law-w) * 0.7463);
     --orb-y: calc(100vh - var(--law-h) * 0.2857);
   }
+  /* the Polar Tang at night, behind the ROOM (img/heart/, drawn for this design). Fixed to the window like Law and
+     the ROOM: when the page scrolls (a long player list, a low window), only the panel moves. */
+  :root[data-theme='onepiece'] .screen.lobby {
+    background:
+      url('img/heart/polar-tang.svg') 50% calc(100% + 1vh) / min(112vw, 1800px) auto no-repeat fixed,
+      radial-gradient(ellipse at 50% 35%, #123a52 0%, #0a1a26 55%, #05090d 100%) fixed;
+  }
   :root[data-theme='onepiece'] .screen.lobby .theme-decor {
     left: var(--law-left);
     bottom: 0;

@@ -245,6 +245,16 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
     the Durak Ranked project that returns the current streak of every player of a game by user id. The web client can
     only read the signed-in player's own history (`rpc/my_game_history`).
 
+### Records (branch `records`, 2026-12-11)
+- **Built:** the Records tab on the start page (`web/js/records-tab.js`) with 13 records of ranked games (most trumps at
+  once, trump collector, Durak with the most trumps, biggest hand, biggest hand without losing, pick-ups, reflects,
+  longest 2-player endgame, biggest comeback in it, win and loss streaks, wins without trumps / with at most one). Everyone tied holds a record; "Watch" opens the replay at the moment
+  (`?replay=<id>&step=<n>`). The game server keeps them (`Server/src/records.cpp`): `records.json` (public, served as
+  `/records.json`) and `records-state.json` (private: user ids, running streaks) next to the replays; record replays
+  are never deleted. Only ranked games count (signed in, no bots); counting starts with this version.
+- **Ideas:** more records (biggest pick-up, longest game); a notice on the end screen when a game
+  sets a record; the fun fact "hasn't lost a ranked game in 7 games" (the server now knows ranked streaks across rooms).
+
 ---
 
 ## 5. Performance, battery and page load

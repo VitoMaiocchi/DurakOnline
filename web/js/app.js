@@ -18,6 +18,7 @@ import { analysisPanel, cachedDraw, rememberDraw, LUCK_ROLLOUTS } from './replay
 import { drawLuck } from './analysis.js';
 import { factsOf } from './fun-facts.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
+import { recordsTab } from './records-tab.js';
 import { arenaTab, receiveBotList } from './arena-tab.js';
 import { puzzlesTab } from './puzzles.js';
 import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
@@ -38,7 +39,7 @@ const state = {
   status: 'connecting',      // connection status
   myId: 0,
   screen: 'login',           // login | lobby | game | gameover | durak
-  tab: 'play',               // on the login screen: play | history | rankings | friends | profile
+  tab: 'play',               // on the login screen: play | puzzles | history | records | rankings | friends | profile
   joining: false,            // waiting for the server to accept create/join
   room: '',
   rankedRoom: false,         // ranked rooms: Durak Ranked accounts only
@@ -1538,6 +1539,7 @@ const TABS = [
   { id: 'play', label: 'Play' },
   { id: 'puzzles', label: 'Puzzles', build: puzzlesTab, guests: true }, // guests play too, without XP
   { id: 'history', label: 'History', build: historyTab, signedOut: 'your game history' },
+  { id: 'records', label: 'Records', build: recordsTab, guests: true }, // everyone may look
   { id: 'rankings', label: 'Rankings', build: rankingsPage, signedOut: 'the rankings and the bot arena' },
   { id: 'friends', label: 'Friends', build: friendsTab, signedOut: 'your friends' },
   { id: 'profile', label: 'Profile', build: profileTab, signedOut: 'your ratings and rating chart' },

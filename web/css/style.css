@@ -432,6 +432,15 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .rank-rating { font-family: var(--font-mono); font-weight: 700; font-size: 1.1rem; }
 .history-elo { display: grid; justify-items: end; font-family: var(--font-mono); flex: none; }
 .history-watch { flex: none; }
+/* the Records tab (web/js/records-tab.js): a history row per record, its holders below */
+.record-row { display: grid; align-items: stretch; gap: 6px; }
+.record-head { display: flex; align-items: center; gap: 12px; }
+.record-value { font-family: var(--font-mono); font-weight: 700; font-size: 1.1rem; white-space: nowrap; flex: none; }
+.record-holders { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.record-holder { display: flex; align-items: center; gap: 10px; }
+.record-holder-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
+.record-holder-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record-open { margin: 0; }
 .delta-up { color: #1d7a3f; }
 .delta-down { color: #b3261e; }
 

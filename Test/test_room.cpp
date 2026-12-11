@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include "../Server/include/room.hpp"
 #include "../Server/include/accounts.hpp"
+#include "../Server/include/records.hpp"
 
 #include <filesystem>
 #include <rapidjson/document.h>
@@ -177,4 +178,33 @@ TEST_F(RoomTest, StreaksCountGamesWithoutLosingAndLossesInARow) {
     room.tick(std::chrono::steady_clock::now() + std::chrono::hours(1));
     ASSERT_FALSE(room.gameRunning()) << "the game should end when player 3 does not come back";
     EXPECT_EQ(lastStreaks(1), (std::map<ClientID, int>{{1, 2}, {2, 2}, {3, -1}})) << "two games without losing, one loss";
+}
+
+// the records (Server/src/records.cpp): a finished ranked game counts, under its replay id; a casual one never
+TEST_F(RoomTest, RankedGamesCountForTheRecordsCasualGamesDoNot) {
+    ASSERT_TRUE(Records::configure(dir.string()));
+    Room casual("CASU", false);
+    for(ClientID id : {1u, 2u, 6u}) casual.join(id, "P" + std::to_string(id), USER + std::to_string(id));
+    for(ClientID id : {1u, 2u, 6u}) ready(casual, id);
+    ASSERT_TRUE(casual.gameRunning());
+    casual.leave(6);
+    casual.leave(2); // one player left: the game is over
+    ASSERT_FALSE(casual.gameRunning());
+    EXPECT_TRUE(Records::all().empty()) << "a casual game must not count";
+
+    Room ranked("RANK", true);
+    for(ClientID id : {3u, 4u, 5u}) ranked.join(id, "P" + std::to_string(id), USER + std::to_string(id));
+    for(ClientID id : {3u, 4u, 5u}) ready(ranked, id);
+    ASSERT_TRUE(ranked.gameRunning());
+    ranked.leave(5); // counts as the Durak, the game ends
+    ASSERT_FALSE(ranked.gameRunning());
+    const auto& records = Records::all();
+    ASSERT_TRUE(records.count("loss_streak"));
+    EXPECT_EQ(records.at("loss_streak").holders[0].name, "P5");
+    const std::string replay = records.at("loss_streak").holders[0].replay;
+    EXPECT_TRUE(fs::exists(dir / (replay + ".json"))) << "the record links to the replay of the game";
+    ASSERT_TRUE(records.count("win_streak"));
+    EXPECT_EQ(records.at("win_streak").holders.size(), 2u) << "both others won their first game: a tie";
+    EXPECT_TRUE(fs::exists(dir / "records.json"));
+    Records::configure("");
 }

@@ -1,5 +1,6 @@
 #include "../include/room.hpp"
 #include "../include/accounts.hpp"
+#include "../include/records.hpp"
 
 #include <Networking/secure_random.hpp>
 
@@ -354,7 +355,11 @@ void Room::endGame(ClientID durak) {
     syncWatchers();
     broadcastPlayerUpdate();
 
+    // the records (ranked games only): the recording is copied before finish() writes and forgets it
+    const bool counts = ranked_ && Records::enabled() && recorder_.active();
+    const Replays::Recording recording = counts ? recorder_.recording() : Replays::Recording{};
     const std::string replay = recorder_.finish(durak);
+    if(counts && !replay.empty()) Records::update(recording, replay, durak, game_accounts_);
     resetLiveAnalysis();
     for(const auto& entry : players_) {
         if(watchers.count(entry.first)) {

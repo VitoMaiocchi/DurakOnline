@@ -505,6 +505,19 @@ void serveLeaderboard(Connection& c, bool head) {
     sendHttp(c, 200, "OK", "application/json; charset=utf-8", body, head, false);
 }
 
+// The records of ranked games (written by the game server, Server/src/records.cpp, next to the replays):
+// change after every ranked game, never cached. Only the public file: records-state.json is never served.
+void serveRecords(Connection& c, bool head) {
+    constexpr std::size_t MAX_RECORDS_BYTES = 1024 * 1024;
+    const std::string empty = "{\"version\":1,\"records\":[]}";
+    if(cfg.replay_dir.empty()) return sendHttp(c, 200, "OK", "application/json; charset=utf-8", empty, head, false);
+    std::ifstream file(std::filesystem::path(cfg.replay_dir) / "records.json", std::ios::binary);
+    if(!file) return sendHttp(c, 200, "OK", "application/json; charset=utf-8", empty, head, false);
+    std::string body((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if(body.size() > MAX_RECORDS_BYTES) return sendError(c, 404, "Not Found");
+    sendHttp(c, 200, "OK", "application/json; charset=utf-8", body, head, false);
+}
+
 void serveStatic(Connection& c, const HttpRequest& request) {
     const bool head = request.method == "HEAD";
     if(request.method != "GET" && !head) return sendError(c, 405, "Method Not Allowed");
@@ -516,6 +529,7 @@ void serveStatic(Connection& c, const HttpRequest& request) {
     }
 
     if(request.path == "/arena/leaderboard.json") return serveLeaderboard(c, head);
+    if(request.path == "/records.json") return serveRecords(c, head);
 
     const std::string path = request.path == "/" ? "/index.html" : request.path;
     auto it = static_files.find(path);

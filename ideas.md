@@ -253,6 +253,24 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
     the Durak Ranked project that returns the current streak of every player of a game by user id. The web client can
     only read the signed-in player's own history (`rpc/my_game_history`).
 
+### Records (branch `records`, 2026-12-11)
+- **Built:** the Records tab on the start page (`web/js/records-tab.js`) with 13 records of ranked games (most trumps at
+  once, trump collector, Durak with the most trumps, biggest hand, biggest hand without losing, pick-ups, reflects,
+  longest 2-player endgame, biggest comeback in it, win and loss streaks, wins without trumps / with at most one). Everyone tied holds a record; "Watch" opens the replay at the moment
+  (`?replay=<id>&step=<n>`). The game server keeps them (`Server/src/records.cpp`): `records.json` (public, served as
+  `/records.json`) and `records-state.json` (private: user ids, running streaks) next to the replays; record replays
+  are never deleted. Only ranked games count (signed in, no bots); counting starts with this version.
+- **Ideas:** more records (biggest pick-up, longest game); a notice on the end screen when a game
+  sets a record; the fun fact "hasn't lost a ranked game in 7 games" (the server now knows ranked streaks across rooms).
+- [ ] **Recover older ranked games** (one-time import on the live server): records only count games from the version
+  that added them, because no single place has both moves and accounts: Durak Ranked has the accounts of every game
+  (`game_ref`, players, Durak, start) but no moves; the replay files have every move but only typed names, and are
+  deleted after 120 days. Both use the same id (`game_ref` = replay id), so the last 120 days could be imported:
+  match each replay to its Durak Ranked game, replay them in date order (for the streaks) through `Records::update`.
+  Open question first: does Durak Ranked keep the players in the order the server sends them (by seat, the same
+  order as in the replay)? If not, seats can only be matched by username, which fails when people typed another
+  name in the room. Check that in the Durak Ranked project before writing the import.
+
 ---
 
 ## 5. Performance, battery and page load
@@ -328,6 +346,61 @@ between moves, C++ includes and inline assembly checked); the Docker setup (read
   - count IPv6 addresses by their /64 block;
   - limit waiting (dormant) sessions per address, or drop the oldest waiting session when the server is full;
   - remove the oldest entries of the limit table instead of clearing it.
+### Second audit (2026-12-10, on `transition-to-web-app` at `5fb1d1d`: with live analysis, fun facts, puzzles)
+Ranked by priority. Tried against a local release build and blocked: attacking with cards you don't hold ("Illegal
+move: those cards are not in your hand", `Room::validatePlayCard`) and playing one card twice (placed once, the cards
+arrive as a set, `message.hpp:200`). No keys in the code or in any of the 813 commits of history.
+
+1. [ ] **Puzzle XP is whatever the browser says (cheating, puzzles). Do this first.**
+   - *Problem:* when a puzzle is solved, the browser works out the XP and sends it:
+     `rpc('record_puzzle_solve', { p_puzzle, p_xp })` (`web/js/puzzles.js:310`, `:321`). Any signed-in friend can
+     call it from DevTools with `p_xp: 99999` and jump to the end of the road, where all their friends see it. Even
+     with a correct value they can mark every puzzle solved without playing it, because only the browser checks the
+     solution.
+   - *Why fix it:* the road with your friends only means something if the XP is real. It takes one line in DevTools
+     and needs no skill. Not verified: the SQL function is in the Durak Ranked project
+     (`202612100001_puzzle_xp.sql`), so it may already limit the value.
+   - *How:* in Durak Ranked, `record_puzzle_solve` decides the XP itself:
+     - look up the puzzle's level (a small table of puzzle id → level, filled from `web/puzzles/bank.json`) and
+       ignore `p_xp`, or at least cap it at 80 (level 5 × 2 for the daily puzzle);
+     - accept each puzzle once per user (a unique key on user + puzzle);
+     - refuse unknown puzzle ids.
+
+     Claiming a solve without solving can only be stopped by checking the moves on a server, which isn't worth it for
+     a friends' leaderboard. Check: a call with `p_xp: 99999` stores at most 80. Effort: small, in the other project.
+2. [ ] **A missing card crashes the server instead of being refused (robustness).**
+   - *Problem:* `CardManager::attackCard` (`Server/src/card_manager.cpp`) only checks "is this card in the hand"
+     with `assert`. The release build (`-DNDEBUG`, Dockerfile) removes asserts, so if the card were missing,
+     `erase(end())` would corrupt memory and crash the server, ending every room at once.
+   - *Why fix it:* today nothing reaches it, because `Room::validatePlayCard` checks the hand first (both attacks
+     above failed). But it's one forgotten check away: a new path that plays cards (puzzles on the server, a bot, a
+     refactor of `battle.cpp`) would turn a cheat attempt into a crash for everyone.
+   - *How:* replace the assert with an `if` that logs and returns `false` (the same for the full-table case, where
+     `free_slot` stays −1 and `middle_[-1]` is written). A C++ test calls `attackCard` with a card that isn't in the
+     hand and checks the hand and table are unchanged. Effort: small.
+3. [ ] **Hidden ranked hands reach watchers afterwards (hidden information, ranked).**
+   - *Problem:*
+     - (a) A ranked player who hides their cards and later shows them gives watchers the whole game so far,
+       including their hands from the hidden part: the live analysis sends the full recording on (re)start
+       (`Room::syncLiveAnalysis`). A misclick on "show" is enough, as long as everyone else shows at that moment.
+     - (b) Since the live analysis, watchers get the replay id at the end of every game, and the replay holds every
+       hand of the whole game.
+   - *Why fix it:* it doesn't help anyone win (only past cards, never future draws), but it breaks what "hide my
+     cards" promises. Lower priority than 1 and 2.
+   - *How:*
+     - for (b), send watchers the replay id only in casual games, or when every player showed until the end;
+     - for (a), in ranked rooms start the live analysis from the moment everyone shows: send only the steps after
+       that, and the graph starts there.
+
+     A `test_room.cpp` case covers both. Effort: small.
+4. [ ] **Watchers can coach players through the chat (cheating, by design, minor).**
+   - *Problem:* people watching and players who are out can chat to everyone during the game. In casual rooms they
+     see all hands, and with the live analysis they see each player's Durak chance, so they can tell a player
+     "Zoro has two trumps" or "you're at 80% to lose".
+   - *Why fix it:* only if it actually happens. Among friends that's a social question more than a technical one,
+     and the analysis never suggests a move.
+   - *How:* while a game runs, chat from people watching goes to "watchers only" by default (the quiet chat that
+     already exists); they can still switch it. Effort: small.
 - [ ] **Cloudflare tunnel: read the client address from `CF-Connecting-IP`** (minor). With `DURAK_TRUST_PROXY` the
   server takes the last `X-Forwarded-For` entry. Behind Caddy that is right; behind the tunnel it should be too, but
   `CF-Connecting-IP` is the header Cloudflare documents for it. A one-line change for the tunnel setup only

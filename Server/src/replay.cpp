@@ -26,6 +26,8 @@ namespace {
         return buffer;
     }
 
+    std::set<std::string> kept; // replays that hold a record: never removed
+
     // removes recordings older than KEEP_DAYS, then the oldest ones above MAX_FILES
     void cleanup() {
         std::error_code ec;
@@ -36,6 +38,7 @@ namespace {
             const bool replay = name.size() == 37 && name.compare(32, 5, ".json") == 0;
             const bool leftover = name.size() > 4 && name.compare(name.size() - 4, 4, ".tmp") == 0;
             if(!replay && !leftover) continue; // never touch files that are not ours
+            if(replay && kept.count(name.substr(0, 32))) continue; // holds a record
             const auto time = fs::last_write_time(it->path(), ec);
             if(ec) continue;
             files.emplace_back(time, it->path());
@@ -79,6 +82,17 @@ bool configure(const std::string& dir) {
 }
 
 bool enabled() { return !replay_dir.empty(); }
+
+void keep(const std::set<std::string>& ids) { kept = ids; }
+
+Recording Recorder::recording() const {
+    Recording r;
+    r.trump_suit = trump_suit_;
+    r.names = names_;
+    r.steps.reserve(steps_.size());
+    for(const Step& step : steps_) r.steps.push_back(Frame{step.by, step.move.type, step.state.hands, step.state.deck});
+    return r;
+}
 
 bool validId(const std::string& id) {
     static const std::regex pattern("^[0-9a-f]{32}$");

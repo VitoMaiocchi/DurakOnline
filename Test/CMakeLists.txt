@@ -90,9 +90,22 @@ add_executable(test_room
     test_room.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/room.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/replay.cpp
+    ${CMAKE_SOURCE_DIR}/Server/src/records.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/game.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/battle.cpp
     ${CMAKE_SOURCE_DIR}/Server/src/card_manager.cpp
 )
 target_link_libraries(test_room gtest_main durak_messages)
 gtest_discover_tests(test_room)
+
+# the records of ranked games (Server/src/records.cpp) and that their replays survive the cleanup
+add_executable(test_records
+    test_records.cpp
+    ${CMAKE_SOURCE_DIR}/Server/src/records.cpp
+    ${CMAKE_SOURCE_DIR}/Server/src/replay.cpp
+    ${CMAKE_SOURCE_DIR}/Server/src/game.cpp
+    ${CMAKE_SOURCE_DIR}/Server/src/battle.cpp
+    ${CMAKE_SOURCE_DIR}/Server/src/card_manager.cpp
+)
+target_link_libraries(test_records gtest_main durak_messages)
+gtest_discover_tests(test_records)

@@ -12,7 +12,8 @@ usage: python3 mock_server.py <repo> <port> <scene>
 Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
 /set-card-set/<design>/<set> the deck (Settings → Cards) of that card set, /set-session a fake Durak Ranked
 sign-in (scene ranked). Always served: the test recording tools/test/fixtures/replay.json as
-/replays/<its id>.json (open /?replay=<id>), and a small bot arena leaderboard.
+/replays/<its id>.json (open /?replay=<id>), a small bot arena leaderboard and sample /records.json (Records tab,
+the replays link to the test recording).
 """
 import asyncio, base64, hashlib, json, mimetypes, os, sys
 
@@ -24,6 +25,17 @@ ASSETS = os.path.join(REPO, 'Client', 'resources')
 REPLAY = os.path.join(REPO, 'tools', 'test', 'fixtures', 'replay.json')
 REPLAY_ID = json.load(open(REPLAY))['id'] if os.path.isfile(REPLAY) else ''
 HOME_SCENES = ('login', 'ranked')  # no room: the home screen
+# sample records (Server/src/records.cpp writes the real ones): a tie, a moment, records nobody holds yet
+def _holder(name, step, day):
+    return {"name": name, "replay": REPLAY_ID, "step": step, "date": day}
+RECORDS = {"version": 1, "records": [
+    {"id": "trumps_at_once", "value": 6, "holders": [_holder("Tester", 41, "2026-12-08")]},
+    {"id": "durak_trumps", "value": 3, "holders": [_holder("Danil", 99, "2026-12-09")]},
+    {"id": "pick_ups", "value": 7, "holders": [_holder("Luffy", 0, "2026-12-05"), _holder("Zoro", 0, "2026-12-10")]},
+    {"id": "endgame", "value": 23, "holders": [_holder("Nami", 70, "2026-12-07"), _holder("Tester", 70, "2026-12-07")]},
+    {"id": "comeback", "value": 5, "holders": [_holder("Tester", 72, "2026-12-11")]},
+    {"id": "loss_streak", "value": 5, "holders": [_holder("Danil", 99, "2026-12-11")]},
+]} if REPLAY_ID else {"version": 1, "records": []}
 
 def card(suit, rank):  # suit: clubs0 spades1 diamonds2 hearts3; rank 0='2' .. 12='ace'
     return suit * 13 + rank
@@ -169,6 +181,8 @@ async def handle(reader, writer):
         body, mime = open(REPLAY, 'rb').read(), 'application/json'
     elif path == '/arena/leaderboard.json':
         body, mime = json.dumps(ARENA).encode(), 'application/json'
+    elif path == '/records.json':
+        body, mime = json.dumps(RECORDS).encode(), 'application/json'
     elif path == '/set-session':
         body = f'<script>localStorage.setItem("durak.account", {json.dumps(json.dumps(SESSION))})</script>'.encode()
         mime = 'text/html'

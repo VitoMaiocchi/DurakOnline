@@ -5,6 +5,7 @@
 #include "../include/server.hpp"
 #include "../include/accounts.hpp"
 #include "../include/replay.hpp"
+#include "../include/records.hpp"
 #include "../include/bots.hpp"
 
 #include <chrono>
@@ -33,7 +34,8 @@ Durak Ranked accounts (optional; without them everybody plays as a guest):
   DURAK_SUPABASE_KEY         its PUBLIC publishable/anon key (the one the Durak Ranked website uses).
                              Never put the service role key here.
   DURAK_RANKED_SIGNUP_URL    where guests can create an account (default https://durak-ranked.pages.dev)
-  DURAK_REPLAY_DIR           folder for game recordings (replays); empty = games are not recorded
+  DURAK_REPLAY_DIR           folder for game recordings (replays) and the records of ranked games
+                             (records.json, records-state.json); empty = games are not recorded, no records
   DURAK_BOTS_DIR             folder for the uploaded bots of the bot arena; empty = no bot arena
   DURAK_ARENA_DIR            folder the arena service writes its results to (served as /arena/leaderboard.json)
   DURAK_RANKED_RESULT_SECRET shared secret for booking ranked games into the Online rating
@@ -85,7 +87,10 @@ namespace {
         config.trust_proxy = env("DURAK_TRUST_PROXY") == "1";
         config.reconnect_grace_seconds = envUint("DURAK_RECONNECT_GRACE", 90);
         config.debug_log = env("DURAK_DEBUG") == "1";
+        // the records first: the replays that hold one must be known before the replay cleanup runs
+        Records::configure(env("DURAK_REPLAY_DIR"));
         if(Replays::configure(env("DURAK_REPLAY_DIR"))) config.replay_dir = env("DURAK_REPLAY_DIR");
+        else Records::configure(""); // records live next to the replays: off without them
         if(Bots::configure(env("DURAK_BOTS_DIR"), env("DURAK_ARENA_DIR"))) config.arena_dir = env("DURAK_ARENA_DIR");
 
         std::stringstream origins(env("DURAK_ALLOWED_ORIGINS"));

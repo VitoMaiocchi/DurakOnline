@@ -1730,22 +1730,31 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .road-roster li div { display: grid; gap: 2px; }
 
-.puzzle-board-box { display: grid; gap: 8px; --card-w: clamp(40px, 10vw, 64px); }
+/* a puzzle gets the whole screen, scrolled past the page header (puzzles.js scrolls it to the top) */
+.puzzle-board-box {
+  display: grid; gap: 8px; align-content: start; min-height: 100svh; scroll-margin-top: 8px;
+  --card-w: clamp(50px, 14vw, 72px);
+}
 .puzzle-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .puzzle-side { margin: 0; }
 .puzzle-hand { display: flex; flex-wrap: wrap; gap: 4px; min-height: calc(var(--card-w) * 1.45); }
-.puzzle-table { padding: 10px; gap: 10px; }
+/* the trump at the side of the cards on the table, also on phones: the whole board fits on one screen */
+.puzzle-table { padding: 10px; gap: 10px; flex-direction: row; align-items: center; }
+.puzzle-table .deck { grid-auto-flow: row; gap: 2px; width: calc(var(--card-w) * 1.5); }
 .puzzle-table .deck .card-img { width: calc(var(--card-w) * 0.8); }
-.puzzle-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+/* only the spots in use and the next free one are drawn (puzzles.js): left to right, wrapping */
+.puzzle-slots { flex: 1; width: auto; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; min-height: calc(var(--card-w) * 1.45 + 24px); }
 .puzzle-message { margin: 0; min-height: 1.4em; font-weight: 600; }
 .puzzle-warning {
   margin: 0; padding: 8px 12px; border: 1px solid var(--danger); border-left-width: 4px;
   border-radius: 8px; color: var(--danger); background: var(--danger-tint); font-weight: 700;
 }
 .puzzle-solved { color: var(--accent-deep); font-size: 1.1rem; }
-.puzzle-hand-mine { --avail-w: min(100vw, 600px); }
+/* your hand: the biggest cards on the board, they are what you tap */
+.puzzle-hand-mine { --avail-w: min(100vw, 600px); --card-w: clamp(62px, 19vw, 92px); padding-top: 18px; }
 .puzzle-hand-mine .hand-card:disabled { cursor: default; }
 .puzzle-hand-mine .hand-card:disabled:hover { transform: none; }
+@media (max-width: 720px) { .puzzle-board-box { gap: 6px; } }
 @media (max-width: 520px) {
   .puzzle-card { grid-template-columns: 1fr; }
   .puzzle-card .btn { justify-self: start; }
@@ -1761,7 +1770,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .puzzle-candidates { display: grid; gap: 4px; }
 .puzzle-candidate-cards { display: flex; flex-wrap: wrap; gap: 3px; }
-.puzzle-candidate-cards .card-img { width: calc(var(--card-w) * 0.6); opacity: 0.85; }
+.puzzle-candidate-cards .card-img { width: calc(var(--card-w) * 0.7); opacity: 0.85; }
 .puzzle-streak { color: var(--accent-deep); font-weight: 600; }
 /* the 5 new puzzles a day (puzzles.js) */
 .puzzle-cap { margin-top: 2px; font-weight: 600; }

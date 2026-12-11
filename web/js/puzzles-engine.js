@@ -461,7 +461,8 @@ export class Play {
   /**
    * The opponent's answer: { move, before } (before: the world it was played in, to describe it).
    * With open cards the one that holds out longest; with hidden cards the one that keeps you
-   * guessing most (it fits the most hands), then a pick-up last.
+   * guessing most (it fits the most hands), then a pick-up last. After a mistake of yours it is a
+   * move that gets them away (open cards: the quickest).
    */
   reply() {
     if (!this.hiddenSolver) {
@@ -470,8 +471,12 @@ export class Play {
     }
     const options = HiddenSolver.theirOptions(this.worlds);
     options.sort((a, b) => b.worlds.length - a.worlds.length || (a.move.type === 'pick_up') - (b.move.type === 'pick_up'));
-    return options[0];
+    // after a mistake: a move with which they get away (there is none while you still win)
+    return options.find((o) => !this.wins(o.worlds)) ?? options[0];
   }
+
+  /** A key of the position (all worlds), to see when a game goes round in circles. */
+  key() { return HiddenSolver.key(this.worlds); }
 
   /** undefined while it goes on, else the Durak (OPPONENT: you solved it) */
   result() { return this.game.result(); }

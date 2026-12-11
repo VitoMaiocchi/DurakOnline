@@ -3,8 +3,9 @@
 // Two players are left and the deck is empty, so every card can be counted: both hands are open.
 // You have to get rid of your cards before your opponent does, whatever they do. The puzzles come
 // from web/puzzles/bank.json (tools/make-puzzles.mjs); a worker solves the puzzle you open
-// (puzzle-worker.js), then every move you make is checked: a move that lets the opponent get away
-// is taken back and you try again. The opponent always defends as long as it can.
+// (puzzle-worker.js), then every move you make is checked. After a move that lets the opponent get
+// away, the game is played to the end (the opponent shows how it gets away), then it goes back to
+// the position before that move and you try again. The opponent always defends as long as it can.
 //
 // From Medium on, some puzzles hide some of the opponent's cards: you only know they are some of
 // a few candidates, and your plan has to work whatever they are (HiddenSolver).
@@ -13,7 +14,7 @@
 // streak of first-try solves increases it. The XP moves you along a road of
 // stages where you also see your friends.
 // XP is kept in Durak Ranked (puzzle_solves, see its migration 202612100001_puzzle_xp.sql), read
-// and written with the player's own sign-in. Guests can play, but get no XP.
+// and written with the player's own sign-in. Guest XP lasts for the current page session.
 //
 // Names from Durak Ranked are inserted as text only (h()).
 
@@ -41,6 +42,7 @@ export const STAGES = [
 ];
 const LEVEL_XP = [0, 10, 15, 20, 30, 40];
 const OPPONENT_DELAY_MS = 650;
+const REWIND_DELAY_MS = 2200; // how long the end of a game after a mistake stays before going back
 
 export const stageOf = (xp) => {
   let i = 0;
@@ -51,7 +53,6 @@ export const stageOf = (xp) => {
 const levelFor = (stage) => Math.min(5, 1 + Math.floor(stage / 2));
 
 const errorText = (error) => (error instanceof Error ? error.message : 'Something went wrong.');
-const rpc = (name, args) => rankedRequest(`rpc/${name}`, args);
 
 let bankPromise = null;
 function loadBank() {
@@ -84,12 +85,10 @@ function dailyPuzzle(bank, day) {
 
 const xpFor = (puzzle) => LEVEL_XP[puzzle.level] * (puzzle.daily ? 2 : 1);
 
-// the solves of this page session, for guests and when Durak Ranked can not be reached
-const sessionSolves = new Map(); // id -> xp
-
 // the streak: new puzzles solved in a row at the first try (no mistake, no hint). Each one before
-// gives 10% more XP, up to +50%. Kept on this device.
+// gives 10% more XP, up to +50%. Account streaks are kept on this device.
 const STREAK_KEY = 'durak.puzzleStreak';
+const sessionProgress = new Map(); // user id (empty for guests) -> local solves and streak
 const MAX_STREAK_BONUS = 5;
 const MAX_XP = 80; // the most one puzzle gives (Durak Ranked refuses more)
 const MISTAKES_FOR_ZERO_XP = 3;
@@ -100,30 +99,21 @@ function reducedXp(base, mistakes, hinted) {
   return hinted ? Math.min(afterMistakes, Math.round(base / 2)) : afterMistakes;
 }
 
-let streak = (() => {
-  try { return Math.max(0, Number.parseInt(localStorage.getItem(STREAK_KEY) ?? '0', 10) || 0); } catch { return 0; }
-})();
-function saveStreak(value) {
-  streak = value;
-  try { localStorage.setItem(STREAK_KEY, String(value)); } catch { /* storage blocked: only for this page */ }
-}
-
 // the cap: at most DAILY_CAP new puzzles in 24 hours (the daily puzzle does not count), then the
 // training locks. Durak Ranked keeps to the same rule (record_puzzle_solve). When you solved them
-// comes from Durak Ranked, and is also kept on this device (for guests, and when saving failed).
+// comes from Durak Ranked, and is also kept on this device for signed-in players when saving failed.
 const DAILY_CAP = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const timesKey = () => `durak.puzzleTimes.${currentUserId() ?? 'guest'}`;
-function deviceTimes() {
+function deviceTimes(key) {
   try {
-    const list = JSON.parse(localStorage.getItem(timesKey()) ?? '[]');
+    const list = JSON.parse(localStorage.getItem(key) ?? '[]');
     return Array.isArray(list) ? list.filter((t) => typeof t?.id === 'string' && Number.isFinite(t.at)) : [];
   } catch { return []; }
 }
-function rememberTime(id, at) {
-  const list = deviceTimes().filter((t) => Date.now() - t.at < DAY_MS && t.id !== id);
+function rememberTime(key, id, at) {
+  const list = deviceTimes(key).filter((t) => at - t.at < DAY_MS && t.id !== id);
   list.push({ id, at });
-  try { localStorage.setItem(timesKey(), JSON.stringify(list)); } catch { /* storage blocked: only for this page */ }
+  try { localStorage.setItem(key, JSON.stringify(list)); } catch { /* storage blocked: only for this page */ }
 }
 // "3 h 12 min", "12 min", "1 min"
 function waitText(ms) {
@@ -137,7 +127,31 @@ function waitText(ms) {
 /////////////////////////
 
 export function puzzlesTab(ctx) {
-  const signedIn = !!ctx.signedIn && !!currentUserId();
+  const userId = ctx.signedIn ? currentUserId() : '';
+  const signedIn = !!userId;
+  // The old unscoped streak could have belonged to any player on this device.
+  const streakKey = `${STREAK_KEY}.${userId}`;
+  const timesKey = `durak.puzzleTimes.${userId}`;
+  let local = sessionProgress.get(userId);
+  if (!local) {
+    let streak = 0;
+    try {
+      if (signedIn) streak = Math.max(0, Number.parseInt(localStorage.getItem(streakKey) ?? '0', 10) || 0);
+    } catch { /* storage blocked: only for this page */ }
+    local = { solves: new Map(), times: new Map(), streak };
+    sessionProgress.set(userId, local);
+  }
+
+  function saveStreak(value) {
+    local.streak = value;
+    if (!signedIn) return;
+    try { localStorage.setItem(streakKey, String(value)); } catch { /* storage blocked: only for this page */ }
+  }
+
+  async function rpc(name, args) {
+    if (currentUserId() !== userId) throw new Error('Please sign in again.');
+    return rankedRequest(`rpc/${name}`, args);
+  }
   const root = h('section', { class: 'tab-page puzzles' });
   const me = { xp: 0, solved: new Map(), times: new Map() }; // puzzle id -> xp; new puzzle id -> when solved (ms)
   let friends = []; // [{ id, name, xp }]
@@ -178,7 +192,7 @@ export function puzzlesTab(ctx) {
           const at = Date.parse(s.solved_at);
           if (!s.puzzle_id.startsWith('daily-') && Number.isFinite(at)) me.times.set(s.puzzle_id, at);
         }
-        const ids = [currentUserId(), ...list.map((f) => f.id)];
+        const ids = [userId, ...list.map((f) => f.id)];
         const rows = await rpc('puzzle_progress', { p_users: ids }) ?? [];
         const xpOf = new Map(rows.map((r) => [r.user_id, Number(r.xp)]));
         friends = list.map((f) => ({ ...f, xp: xpOf.get(f.id) ?? 0 }));
@@ -187,10 +201,13 @@ export function puzzlesTab(ctx) {
         loadError = errorText(error);
       }
     }
-    for (const [id, xp] of sessionSolves) if (!me.solved.has(id)) me.solved.set(id, xp);
+    for (const [id, xp] of local.solves) if (!me.solved.has(id)) me.solved.set(id, xp);
     // a daily puzzle you solved on its day is solved in training too (its XP counts once)
     for (const p of bank.daily ?? []) if (me.solved.has(`daily-${p.date}`) && !me.solved.has(p.id)) me.solved.set(p.id, 0);
-    for (const t of deviceTimes()) if (!me.times.has(t.id)) me.times.set(t.id, t.at);
+    for (const [id, at] of local.times) if (!me.times.has(id)) me.times.set(id, at);
+    if (signedIn) {
+      for (const t of deviceTimes(timesKey)) if (!me.times.has(t.id)) me.times.set(t.id, t.at);
+    }
     me.xp = [...me.solved.values()].reduce((a, b) => a + b, 0);
     showHome();
   }
@@ -209,7 +226,7 @@ export function puzzlesTab(ctx) {
     const solvedHere = levelPuzzles.filter((p) => me.solved.has(p.id)).length;
 
     const notes = [];
-    if (!signedIn) notes.push('Sign in with Durak Ranked to earn XP and see your friends on the road.');
+    if (!signedIn) notes.push('Guest progress lasts until you reload. Sign in before playing to save XP and see friends on the road.');
     else if (!saving) notes.push(`Your XP can not be saved right now (${loadError}). You can still play.`);
 
     // the width is set in the style object: the page's Content-Security-Policy refuses style="" attributes
@@ -222,8 +239,8 @@ export function puzzlesTab(ctx) {
           h('strong', {}, STAGES[stage].name),
           h('div', { class: 'muted small' }, `${me.xp.toLocaleString()} XP`,
             next ? ` · ${(next.xp - me.xp).toLocaleString()} XP to ${next.name}` : ' · the end of the road!'),
-          streak ? h('div', { class: 'small puzzle-streak' },
-            `Streak ${streak}: +${Math.min(streak, MAX_STREAK_BONUS) * 10}% XP on the next puzzle you solve at the first try`) : null)),
+          local.streak ? h('div', { class: 'small puzzle-streak' },
+            `Streak ${local.streak}: +${Math.min(local.streak, MAX_STREAK_BONUS) * 10}% XP on the next puzzle you solve at the first try`) : null)),
       next ? h('div', {
         class: 'puzzle-bar', role: 'progressbar', 'aria-label': `XP to ${next.name}`,
         'aria-valuemin': STAGES[stage].xp, 'aria-valuemax': next.xp, 'aria-valuenow': me.xp,
@@ -384,6 +401,11 @@ export function puzzlesTab(ctx) {
     let busy = true;
     let finished = false;
     let moved = false;
+    // after a mistake the game is played to the end: the position to go back to, and the positions
+    // seen since (a game that goes round in circles ends there)
+    let rewindTo = null;
+    let seen = null;
+    let epoch = 0; // a new one on Start over: timers of the game before do nothing
     const box = h('div', { class: 'puzzle-board-box' });
     const already = me.solved.has(puzzle.id);
     const base = xpFor(puzzle);
@@ -444,16 +466,17 @@ export function puzzlesTab(ctx) {
       if (busy || finished) return;
       selected = null;
       hintMove = null;
-      if (!session.wins(option.worlds)) {
+      if (!rewindTo && !session.wins(option.worlds)) {
+        // a mistake: play on to see how they get away, then back to this position
         mistakes++;
         breakStreak();
+        rewindTo = session.worlds;
+        seen = new Set();
         const why = puzzle.hidden ? 'Your opponent can get away with some of their possible hands.' : 'Your opponent can get away.';
-        const reward = already ? '' : ` Solve reward now: ${reducedXp(base, mistakes, hinted)} XP.`;
-        message = 'Try a different move.';
-        warn(`Mistake ${mistakes}. ${why} Your move was taken back.${reward}`);
-        return;
+        warning = `Mistake ${mistakes}. ${why} Play on to see how; then you go back to try a different move.`;
+      } else if (!rewindTo) {
+        warning = '';
       }
-      warning = '';
       message = describe(game, ME, option.move);
       session.worlds = option.worlds;
       game = session.game;
@@ -461,13 +484,40 @@ export function puzzlesTab(ctx) {
       afterMove();
     }
 
+    // the end of a game after a mistake: show it, then go back to the position before the mistake
+    function rewind(text) {
+      busy = true;
+      message = `${text} Going back to your mistake…`;
+      draw();
+      const at = epoch;
+      setTimeout(() => {
+        if (!box.isConnected || at !== epoch) return;
+        session.worlds = rewindTo;
+        game = session.game;
+        rewindTo = null;
+        seen = null;
+        busy = false;
+        const reward = already ? '' : ` Solve reward now: ${reducedXp(base, mistakes, hinted)} XP.`;
+        message = 'Try a different move.';
+        warn(`Mistake ${mistakes}: back to the position before it.${reward}`);
+      }, REWIND_DELAY_MS);
+    }
+
     function afterMove() {
-      if (session.result() !== undefined) { solved(); return; }
+      const result = session.result();
+      if (rewindTo) {
+        if (result === ME) { rewind('You are the Durak.'); return; }
+        if (result !== undefined) { rewind(result === OPPONENT ? 'You got out.' : 'Nobody is the Durak.'); return; }
+        const key = session.key();
+        if (seen.has(key)) { rewind('The game goes round in circles: nobody gets out.'); return; }
+        seen.add(key);
+      } else if (result !== undefined) { solved(); return; }
       if (toMove(game) !== OPPONENT) { draw(); return; }
       busy = true;
       draw();
+      const at = epoch;
       setTimeout(() => {
-        if (!box.isConnected) return;
+        if (!box.isConnected || at !== epoch) return;
         const answer = session.reply();
         message = describe(answer.before, OPPONENT, answer.move);
         session.worlds = answer.worlds;
@@ -496,22 +546,23 @@ export function puzzlesTab(ctx) {
     async function solved() {
       finished = true;
       const clean = !mistakes && !hinted;
-      const bonus = clean ? Math.round(base * Math.min(streak, MAX_STREAK_BONUS) / 10) : 0;
+      const bonus = clean ? Math.round(base * Math.min(local.streak, MAX_STREAK_BONUS) / 10) : 0;
       const xp = already ? 0 : Math.min(MAX_XP, reducedXp(base, mistakes, hinted) + bonus);
-      if (!already && clean) saveStreak(streak + 1);
+      if (!already && clean) saveStreak(local.streak + 1);
       const how = mistakes ? ` after ${mistakes} ${mistakes === 1 ? 'mistake' : 'mistakes'}` : hinted ? ' with a hint' : ' at the first try';
       message = already
         ? `Solved${how}! (solved before: no XP)`
-        : `Solved${how}! ${xp ? '+' : ''}${xp} XP${bonus ? ` (streak bonus +${bonus})` : ''}${clean && streak > 1 ? ` · streak ${streak}` : ''}`;
+        : `Solved${how}! ${xp ? '+' : ''}${xp} XP${bonus ? ` (streak bonus +${bonus})` : ''}${clean && local.streak > 1 ? ` · streak ${local.streak}` : ''}`;
       draw();
       if (puzzle.daily) showDailyComplete();
       if (already) return;
-      sessionSolves.set(puzzle.id, xp);
+      local.solves.set(puzzle.id, xp);
       me.solved.set(puzzle.id, xp);
       if (!puzzle.daily) {
         const at = Date.now();
         me.times.set(puzzle.id, at);
-        rememberTime(puzzle.id, at);
+        if (signedIn) rememberTime(timesKey, puzzle.id, at);
+        else local.times.set(puzzle.id, at);
         if (!cap().left) message += ` That was your ${DAILY_CAP}th new puzzle today: more in ${waitText(cap().free - Date.now())}.`;
       }
       me.xp += xp;
@@ -522,10 +573,10 @@ export function puzzlesTab(ctx) {
           const total = await rpc('record_puzzle_solve', { p_puzzle: puzzle.id, p_xp: xp });
           if (Number.isFinite(Number(total))) me.xp = Number(total);
         } catch (error) {
-          ctx.toast?.(`Your XP could not be saved: ${errorText(error)}`);
+          if (currentUserId() === userId) ctx.toast?.(`Your XP could not be saved: ${errorText(error)}`);
         }
       }
-      if (stageOf(me.xp) > stageBefore) ctx.toast?.(`New stage: ${STAGES[stageOf(me.xp)].name}!`);
+      if (root.isConnected && stageOf(me.xp) > stageBefore) ctx.toast?.(`New stage: ${STAGES[stageOf(me.xp)].name}!`);
       if (!puzzle.daily) draw();
       else if (me.xp !== expectedTotal && root.isConnected && root.querySelector('.puzzle-progress')) showHome();
     }
@@ -586,13 +637,17 @@ export function puzzlesTab(ctx) {
         h('div', { class: 'puzzle-candidate-cards', 'aria-label': view.candidates.map(cardLabel).join(', ') },
           sorted(view.candidates).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: '', title: cardLabel(card) })))) : null;
 
+      // the spots with cards and the first free one (where the next card goes): a small table on phones
+      const firstFree = shown.cm.middle.findIndex(([bottom]) => bottom === EMPTY);
+      const used = Array.from({ length: SLOT_COUNT }, (_, slot) => slot)
+        .filter((slot) => shown.cm.middle[slot][0] !== EMPTY || slot === firstFree);
       const slots = h('div', { class: `slots puzzle-slots${selected !== null ? ' slots-active' : ''}` },
-        Array.from({ length: SLOT_COUNT }, (_, slot) => {
+        used.map((slot) => {
           const [bottom, top] = shown.cm.middle[slot];
           return h('button', {
             type: 'button',
             class: `slot${bottom === EMPTY ? ' slot-empty' : ''}${glowSlot === slot ? ' coach-glow' : ''}`,
-            'aria-label': bottom === EMPTY ? `Empty spot ${slot + 1}` : `${cardLabel(bottom)}${top === EMPTY ? ', not beaten yet' : `, beaten by ${cardLabel(top)}`}`,
+            'aria-label': bottom === EMPTY ? 'Empty spot' : `${cardLabel(bottom)}${top === EMPTY ? ', not beaten yet' : `, beaten by ${cardLabel(top)}`}`,
             onclick: () => pickSlot(slot),
           },
           bottom !== EMPTY ? h('img', { class: 'card-img', src: cardImage(bottom), alt: '' }) : null,
@@ -601,8 +656,8 @@ export function puzzlesTab(ctx) {
       const table = h('section', { class: 'table puzzle-table', 'aria-label': 'Table' },
         h('div', { class: 'deck' },
           h('img', { class: 'card-img', src: trumpImage(trump), alt: `Trump: ${suitLabel(trump)}` }),
-          h('p', { class: 'small' }, `Trump: ${suitLabel(trump)}`),
-          h('p', { class: 'muted small' }, 'No cards left')),
+          h('p', { class: 'small' }, 'Trump'),
+          h('p', { class: 'small' }, suitLabel(trump))),
         slots);
 
       const myCards = sorted(shown.cm.hand(ME));
@@ -630,7 +685,7 @@ export function puzzlesTab(ctx) {
         action('ok', 'Done', 'btn-primary'),
         action('pick_up', 'Pick up', 'btn-danger'),
         action('pass_on', 'Reflect (show trump)', 'btn-secondary'),
-        mine ? h('button', {
+        mine && !rewindTo ? h('button', {
           type: 'button',
           class: 'btn btn-ghost',
           onclick: () => {
@@ -646,7 +701,20 @@ export function puzzlesTab(ctx) {
         !finished && session && (mistakes || moved) ? h('button', {
           type: 'button',
           class: 'btn btn-ghost',
-          onclick: () => { session.restart(); game = session.game; moved = false; selected = null; hintMove = null; warning = ''; message = goal(); draw(); },
+          onclick: () => {
+            epoch++;
+            session.restart();
+            game = session.game;
+            moved = false;
+            rewindTo = null;
+            seen = null;
+            busy = false;
+            selected = null;
+            hintMove = null;
+            warning = '';
+            message = goal();
+            draw();
+          },
         }, 'Start over') : null,
         finished && next ? h('button', { type: 'button', class: 'btn btn-primary', onclick: () => play(next) }, 'Next puzzle') : null,
         finished && !puzzle.daily ? h('button', { type: 'button', class: `btn ${next ? 'btn-ghost' : 'btn-primary'}`, onclick: () => showHome() }, 'Back to the road') : null);
@@ -654,7 +722,7 @@ export function puzzlesTab(ctx) {
       const title = puzzle.daily ? `Daily puzzle · ${new Date(`${puzzle.id.slice(6)}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : `Puzzle ${puzzle.id}`;
       const availableXp = reducedXp(base, mistakes, hinted);
       const reward = already ? 'solved' : `${availableXp ? '+' : ''}${availableXp} XP`;
-      box.replaceChildren(
+      box.replaceChildren(...[
         h('header', { class: 'puzzle-top' },
           h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => showHome() }, '← Back'),
           h('strong', {}, title),
@@ -662,7 +730,7 @@ export function puzzlesTab(ctx) {
           puzzle.hidden ? h('span', { class: 'tag tag-warn' }, 'hidden cards') : null,
           h('span', { class: 'muted small' }, reward)),
         h('div', { class: 'puzzle-side muted small' },
-          `Opponent · ${total} ${total === 1 ? 'card' : 'cards'}${view.hidden ? ` · ${view.hidden} hidden` : ''}`),
+          `Opponent · ${total} ${total === 1 ? 'card' : 'cards'}${view.hidden ? ` · ${view.hidden} hidden` : ''} · the deck is empty`),
         opponentRow,
         candidates,
         table,
@@ -670,11 +738,14 @@ export function puzzlesTab(ctx) {
         h('p', { class: `puzzle-message${finished ? ' puzzle-solved' : ''}`, 'aria-live': 'polite' },
           session ? message || goal() : message || 'Shuffling the cards…'),
         buttons,
-        hand);
+        hand,
+      ].filter(Boolean)); // replaceChildren would show a null as the text "null"
     }
 
-    root.replaceChildren(head(), box);
+    // while playing, the board fills the screen: no tab heading (the tab bar says Puzzles), scrolled to the top
+    root.replaceChildren(box);
     draw();
+    box.scrollIntoView({ block: 'start' });
   }
 
   load();

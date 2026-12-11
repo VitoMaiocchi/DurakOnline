@@ -91,7 +91,9 @@ enum ClientAction {
     CLIENTACTION_READY,
     CLIENTACTION_LOBBY,
     CLIENTACTION_STOP_YES, // agree to end the running game without a result (Room::voteStop)
-    CLIENTACTION_STOP_NO   // play on: the vote fails
+    CLIENTACTION_STOP_NO,  // play on: the vote fails
+    CLIENTACTION_RESHUFFLE, // dealt 5 or more cards of one suit: new cards for everyone (Room::answerReshuffle)
+    CLIENTACTION_KEEP_HAND  // ... or play with them
 };
 
 enum PlayerRole {

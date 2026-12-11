@@ -428,6 +428,10 @@ The core and a real game end to end are done (`tools/test/`, see its README).
 Everything built on the branch `OnePieceTheme` and merged upstream with PRs #3 and #4; how and why:
 [`tools/README.md`](tools/README.md), Part 2.
 
+- **New cards for everyone** (2026-12-11): who is dealt 5 or more cards of one suit can ask for a new deal (new hands,
+  new trump) before the first move. Only then the server holds the first move (`Room::deal`), for 15 seconds at most;
+  the others see that somebody may ask, not who. No limit on repeats, casual and ranked; bots never ask; not in Learn
+  to play. Only the deal that is played is recorded.
 - **Theme engine** (old Phase 1): designs as folders in `web/themes/`, `theme.json` + `theme.css`, image fallbacks,
   labels, animation marks, card sets. Built-in designs unchanged.
 - **One Piece look** (old Phase 2): sea, wooden deck table, parchment panels, Pirata One headings, card back, wanted

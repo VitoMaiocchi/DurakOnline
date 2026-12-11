@@ -39,6 +39,16 @@ bool CardManager::hasCardsInHand(ClientID playerID, const std::unordered_set<Car
     return true;
 }
 
+bool CardManager::hasLongSuit(ClientID playerID, int cards) const {
+    const auto it = player_hands_.find(playerID);
+    if(it == player_hands_.end()) return false;
+    std::map<Suit, int> count;
+    for(const Card& card : it->second){
+        if(++count[card.suit] >= cards) return true;
+    }
+    return false;
+}
+
 void CardManager::shuffleCards(){
     // Check if deck has been initialized properly
     assert(deck_.size() == 52 && "Deck must contain exactly 52 cards before shuffling");

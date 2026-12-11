@@ -3,8 +3,9 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>
-  scene: login | lobby | lobby_facts | game | game_defend | game_watch | durak | gameover | ranked
+  scene: login | lobby | lobby_facts | game | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
+  game_offer, game_wait: just dealt, the first move waits: you (or somebody else) may ask for new cards
   durak, gameover, lobby_facts: the game that ended is the test recording, with a streak of one of its players
   (so there is a fun fact); lobby_facts: you watched it, the lobby shows its "Last game" card
   lobby_ranked, game_ranked, game_defend_ranked: the same in a ranked room (everybody signed in), with the buttons
@@ -64,6 +65,14 @@ def msgs():
                 (4, {"defender": 1 if me_defends else 2, "attackers": [4, 3] if me_defends else [1, 3], "idle": [4] if not me_defends else [2]}),
                 (5, {"ok": not me_defends, "pick_up": me_defends, "pass_on": False}),
                 (25, {"player": 2, "text": "Nothing happened."})]
+    elif SCENE in ('game_offer', 'game_wait'):
+        out += [(6, {"state": 1}),
+                (2, {"hand": [card(3, 12), card(3, 4), card(3, 9), card(3, 2), card(3, 5), card(1, 0)], "middle_cards": {},
+                     "draw_pile_cards": 28, "trump_card": card(2, 3), "trump_suit": 2,
+                     "opponent_cards": {"1": 6, "2": 6, "3": 6, "4": 6}}),
+                (4, {"defender": 1, "attackers": [4, 2], "idle": [3]}),
+                (5, {"ok": False, "pick_up": False, "pass_on": False}),
+                (12, {"code": "K7QF3M", "ranked": False, "open": True, "reshuffle_seconds": 15, "reshuffle_offer": SCENE == 'game_offer'})]
     elif SCENE == 'game_watch':
         out[1] = (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": [], "watchers": [4]})
         live = {k: v for k, v in json.load(open(REPLAY)).items() if k not in ('durak', 'ended_at')} if REPLAY_ID else None

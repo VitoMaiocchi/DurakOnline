@@ -2,6 +2,7 @@
 // - the live analysis of watchers (Room::syncLiveAnalysis): who gets the running game, when it pauses,
 //   and that the players are told
 // - the streaks for the fun facts at the end of a game (games in a row without losing / lost)
+// - new cards for everyone (Room::deal): the first move waits for a player with 5 or more cards of one suit
 #include <gtest/gtest.h>
 #include "../Server/include/room.hpp"
 #include "../Server/include/accounts.hpp"
@@ -52,6 +53,19 @@ void ready(Room& room, ClientID client) {
     room.handleAction(client, event);
 }
 
+void act(Room& room, ClientID client, ClientAction action) {
+    ClientActionEvent event;
+    event.action = action;
+    room.handleAction(client, event);
+}
+
+// Everybody is ready, so the game starts. The deal is random: if somebody got 5 cards of one suit, the game waits
+// for them. They keep their cards here (ignored from everybody else), so the game always runs afterwards.
+void start(Room& room, const std::vector<ClientID>& clients) {
+    for(ClientID id : clients) ready(room, id);
+    for(ClientID id : clients) act(room, id, CLIENTACTION_KEEP_HAND);
+}
+
 void showCards(Room& room, ClientID client) {
     ClientRoomEditEvent event;
     event.edit = ROOMEDIT_SHOW_CARDS;
@@ -80,7 +94,7 @@ protected:
 TEST_F(RoomTest, CasualWatcherGetsTheGameSoFarThenNewSteps) {
     Room room("ABCD", false);
     for(ClientID id : {1u, 2u, 3u, 4u}) room.join(id, "P" + std::to_string(id), "");
-    for(ClientID id : {1u, 2u, 3u, 4u}) ready(room, id);
+    start(room, {1u, 2u, 3u, 4u});
     ASSERT_TRUE(room.gameRunning());
     EXPECT_FALSE(lastLiveAnalysisFlag(1)) << "nobody watches yet";
 
@@ -118,7 +132,7 @@ TEST_F(RoomTest, RankedPausesUntilEveryPlayerShowsTheirHand) {
     room.join(1, "A", "00000000-0000-0000-0000-000000000001");
     room.join(2, "B", "00000000-0000-0000-0000-000000000002");
     room.join(3, "C", "00000000-0000-0000-0000-000000000003");
-    for(ClientID id : {1u, 2u, 3u}) ready(room, id);
+    start(room, {1u, 2u, 3u});
     ASSERT_TRUE(room.gameRunning());
 
     room.join(4, "Late", "00000000-0000-0000-0000-000000000004");
@@ -165,14 +179,14 @@ const std::string USER = "00000000-0000-0000-0000-00000000000";
 TEST_F(RoomTest, StreaksCountGamesWithoutLosingAndLossesInARow) {
     Room room("STRK", true);
     for(ClientID id : {1u, 2u, 3u, 4u}) room.join(id, "P" + std::to_string(id), USER + std::to_string(id));
-    for(ClientID id : {1u, 2u, 3u, 4u}) ready(room, id);
+    start(room, {1u, 2u, 3u, 4u});
     ASSERT_TRUE(room.gameRunning());
     room.leave(4); // counts as the Durak, the game ends
     ASSERT_FALSE(room.gameRunning());
     EXPECT_EQ(lastStreaks(1), (std::map<ClientID, int>{{1, 1}, {2, 1}, {3, 1}})) << "the one who left has no streak";
 
     // the next game: player 3 loses the connection and does not come back in time
-    for(ClientID id : {1u, 2u, 3u}) ready(room, id);
+    start(room, {1u, 2u, 3u});
     ASSERT_TRUE(room.gameRunning());
     room.connectionLost(3);
     room.tick(std::chrono::steady_clock::now() + std::chrono::hours(1));
@@ -185,7 +199,7 @@ TEST_F(RoomTest, RankedGamesCountForTheRecordsCasualGamesDoNot) {
     ASSERT_TRUE(Records::configure(dir.string()));
     Room casual("CASU", false);
     for(ClientID id : {1u, 2u, 6u}) casual.join(id, "P" + std::to_string(id), USER + std::to_string(id));
-    for(ClientID id : {1u, 2u, 6u}) ready(casual, id);
+    start(casual, {1u, 2u, 6u});
     ASSERT_TRUE(casual.gameRunning());
     casual.leave(6);
     casual.leave(2); // one player left: the game is over
@@ -194,7 +208,7 @@ TEST_F(RoomTest, RankedGamesCountForTheRecordsCasualGamesDoNot) {
 
     Room ranked("RANK", true);
     for(ClientID id : {3u, 4u, 5u}) ranked.join(id, "P" + std::to_string(id), USER + std::to_string(id));
-    for(ClientID id : {3u, 4u, 5u}) ready(ranked, id);
+    start(ranked, {3u, 4u, 5u});
     ASSERT_TRUE(ranked.gameRunning());
     ranked.leave(5); // counts as the Durak, the game ends
     ASSERT_FALSE(ranked.gameRunning());
@@ -207,4 +221,201 @@ TEST_F(RoomTest, RankedGamesCountForTheRecordsCasualGamesDoNot) {
     EXPECT_EQ(records.at("win_streak").holders.size(), 2u) << "both others won their first game: a tie";
     EXPECT_TRUE(fs::exists(dir / "records.json"));
     Records::configure("");
+}
+
+////////////////////
+// new cards for everyone (5 or more cards of one suit)
+////////////////////
+
+namespace {
+
+template<typename M> std::optional<M> last(ClientID client) {
+    std::optional<M> found;
+    for(const auto& [id, message] : sent) {
+        if(id != client) continue;
+        if(auto* m = dynamic_cast<M*>(message.get())) found = *m;
+    }
+    return found;
+}
+
+std::set<unsigned> handOf(ClientID client) {
+    std::set<unsigned> hand;
+    const auto update = last<CardUpdate>(client);
+    if(update) for(const Card& card : update->hand) hand.insert(card.toInt());
+    return hand;
+}
+
+bool longSuit(ClientID client) {
+    std::map<unsigned, int> suits;
+    for(unsigned card : handOf(client)) if(++suits[card / 13] >= 5) return true;
+    return false;
+}
+
+bool waits(ClientID client) { return last<RoomUpdate>(client)->reshuffle_seconds > 0; }
+bool offered(ClientID client) { return last<RoomUpdate>(client)->reshuffle_offer; }
+std::size_t cardsOnTable(ClientID client) { return last<CardUpdate>(client)->middle_cards.size(); }
+
+// the first attacker plays one card
+void attack(Room& room, ClientID attacker) {
+    auto event = std::make_unique<PlayCardEvent>();
+    event->cards.insert(last<CardUpdate>(attacker)->hand.front());
+    event->slot = CARDSLOT_1;
+    room.handlePlayCard(attacker, std::move(event));
+}
+
+const std::vector<ClientID> EIGHT{1, 2, 3, 4, 5, 6, 7, 8};
+
+// A room whose game waits because exactly one player may ask for new cards. The deals are random (about 1 in
+// 13 games with 8 players waits), so games are started until one does; every deal on the way is checked.
+std::unique_ptr<Room> waitingRoom(ClientID& holder) {
+    for(int i = 0; i < 20000; i++) {
+        sent.clear();
+        auto room = std::make_unique<Room>("WAIT", false);
+        for(ClientID id : EIGHT) room->join(id, "P" + std::to_string(id), "");
+        for(ClientID id : EIGHT) ready(*room, id);
+        std::vector<ClientID> holders;
+        for(ClientID id : EIGHT) if(longSuit(id)) holders.push_back(id);
+        for(ClientID id : EIGHT) {
+            EXPECT_EQ(waits(id), !holders.empty()) << "the game should wait exactly when a hand has 5 cards of one suit";
+            EXPECT_EQ(offered(id), longSuit(id)) << "only who has 5 cards of one suit may ask, and only they are told";
+        }
+        if(::testing::Test::HasFailure()) return nullptr;
+        if(holders.size() != 1) continue;
+        holder = holders[0];
+        return room;
+    }
+    ADD_FAILURE() << "no deal with 5 cards of one suit in 20000 games";
+    return nullptr;
+}
+
+}
+
+// the reason for the wait: the first attacker must not be able to play before the other player could ask
+TEST_F(RoomTest, NobodyPlaysWhileAPlayerMayAskForNewCards) {
+    ClientID holder = 0;
+    auto room = waitingRoom(holder);
+    ASSERT_TRUE(room);
+    const ClientID attacker = last<BattleStateUpdate>(1)->attackers.front();
+    attack(*room, attacker);
+    EXPECT_EQ(cardsOnTable(1), 0u) << "the first attacker played although a player may still ask for new cards";
+
+    for(ClientID id : EIGHT) if(id != holder) act(*room, id, CLIENTACTION_KEEP_HAND);
+    EXPECT_TRUE(waits(1)) << "only the player with the 5 cards can end the wait";
+    act(*room, holder, CLIENTACTION_KEEP_HAND);
+    EXPECT_FALSE(waits(1));
+    attack(*room, attacker);
+    EXPECT_EQ(cardsOnTable(1), 1u) << "after Keep the game should run";
+
+    const auto hand = handOf(holder);
+    act(*room, holder, CLIENTACTION_RESHUFFLE);
+    EXPECT_EQ(handOf(holder), hand) << "too late: the first card is played";
+    EXPECT_EQ(cardsOnTable(1), 1u);
+}
+
+TEST_F(RoomTest, NewCardsForEveryone) {
+    ClientID holder = 0;
+    auto room = waitingRoom(holder);
+    ASSERT_TRUE(room);
+    std::map<ClientID, std::set<unsigned>> before;
+    for(ClientID id : EIGHT) before[id] = handOf(id);
+
+    for(ClientID id : EIGHT) if(id != holder) act(*room, id, CLIENTACTION_RESHUFFLE);
+    for(ClientID id : EIGHT) ASSERT_EQ(handOf(id), before[id]) << "a player without 5 cards of one suit changed the deal";
+
+    act(*room, holder, CLIENTACTION_RESHUFFLE);
+    EXPECT_EQ(last<PopupNotify>(1)->message.find("P" + std::to_string(holder) + " had 5"), 0u) << last<PopupNotify>(1)->message;
+    std::set<unsigned> all;
+    int changed = 0;
+    bool again = false;
+    for(ClientID id : EIGHT) {
+        const auto hand = handOf(id);
+        EXPECT_EQ(hand.size(), 6u);
+        all.insert(hand.begin(), hand.end());
+        changed += hand != before[id];
+        again = again || longSuit(id);
+    }
+    EXPECT_EQ(all.size(), 48u) << "a card was dealt twice";
+    EXPECT_GE(changed, 7) << "everyone should get new cards";
+    EXPECT_EQ(waits(1), again) << "the new deal is checked the same way";
+}
+
+// no answer (away, connection lost): the cards are kept after RESHUFFLE_SECONDS
+TEST_F(RoomTest, WithoutAnAnswerTheCardsAreKept) {
+    ClientID holder = 0;
+    auto room = waitingRoom(holder);
+    ASSERT_TRUE(room);
+    const auto hand = handOf(holder);
+    room->connectionLost(holder);
+    const auto now = std::chrono::steady_clock::now();
+    room->tick(now + std::chrono::seconds(10));
+    EXPECT_TRUE(waits(1)) << "they have 15 seconds";
+    room->reconnected(holder);
+    EXPECT_TRUE(offered(holder)) << "back in time: they can still ask";
+    room->tick(now + std::chrono::seconds(16));
+    EXPECT_FALSE(waits(1));
+    EXPECT_EQ(handOf(holder), hand);
+    attack(*room, last<BattleStateUpdate>(1)->attackers.front());
+    EXPECT_EQ(cardsOnTable(1), 1u);
+}
+
+TEST_F(RoomTest, LeavingEndsTheWaitForNewCards) {
+    for(const bool holder_leaves : {true, false}) {
+        ClientID holder = 0;
+        auto room = waitingRoom(holder);
+        ASSERT_TRUE(room);
+        const ClientID leaver = holder_leaves ? holder : holder % 8 + 1;
+        const ClientID other = leaver % 8 + 1;
+        room->leave(leaver);
+        ASSERT_TRUE(room->gameRunning());
+        EXPECT_FALSE(waits(other)) << "the game should go on after a player left";
+        attack(*room, last<BattleStateUpdate>(other)->attackers.front());
+        EXPECT_EQ(cardsOnTable(other), 1u);
+    }
+}
+
+// the recording starts with the cards that are played, not with the ones that were thrown away
+TEST_F(RoomTest, TheRecordingStartsAfterTheNewDeal) {
+    ClientID holder = 0;
+    auto room = waitingRoom(holder);
+    ASSERT_TRUE(room);
+    room->join(9, "Late", "");
+    EXPECT_TRUE(waits(9)) << "a watcher should see why nobody plays";
+    EXPECT_TRUE(liveFor(9).empty()) << "the deal may still be thrown away";
+    act(*room, holder, CLIENTACTION_RESHUFFLE);
+    for(ClientID id : EIGHT) act(*room, id, CLIENTACTION_KEEP_HAND); // if the new deal has 5 of one suit again
+    const auto live = liveFor(9);
+    ASSERT_EQ(live.size(), 1u);
+    rapidjson::Document data;
+    data.Parse(live[0].data.c_str());
+    ASSERT_TRUE(data.IsObject());
+    ASSERT_EQ(data["steps"].Size(), 1u) << "only the deal that is played";
+    const auto watched = last<CardUpdate>(9);
+    for(ClientID id : EIGHT) {
+        std::set<unsigned> recorded, seen;
+        for(const auto& card : data["steps"][0]["hands"][std::to_string(id).c_str()].GetArray()) recorded.insert(card.GetUint());
+        for(const Card& card : watched->hands.at(id)) seen.insert(card.toInt());
+        EXPECT_EQ(recorded, handOf(id));
+        EXPECT_EQ(seen, handOf(id)) << "the watcher should see the new cards";
+    }
+}
+
+// bots do not play during the wait, and a bot with 5 cards of one suit never makes the game wait
+TEST_F(RoomTest, BotsWaitButNeverAsk) {
+    int waited = 0;
+    for(int i = 0; i < 20000 && waited < 5; i++) {
+        sent.clear();
+        Room room("BOTS", false);
+        room.join(1, "P1", "");
+        ClientRoomEditEvent add;
+        add.edit = ROOMEDIT_ADD_BOT;
+        for(int b = 0; b < 3; b++) room.edit(1, add);
+        ready(room, 1);
+        ASSERT_TRUE(room.gameRunning());
+        ASSERT_EQ(waits(1), longSuit(1)) << "only the human's cards count";
+        if(!waits(1)) continue;
+        waited++;
+        for(int t = 0; t < 5; t++) room.tick(std::chrono::steady_clock::now());
+        ASSERT_EQ(cardsOnTable(1), 0u) << "a bot played during the wait";
+    }
+    EXPECT_EQ(waited, 5);
 }

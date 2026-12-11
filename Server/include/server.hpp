@@ -39,6 +39,9 @@ namespace DurakServer{
     constexpr int TUTORIAL_BOT_SECONDS = 2;
     constexpr int STOP_VOTE_SECONDS = 60;
     constexpr int STOP_VOTE_PAUSE_SECONDS = 15;
+    // a player dealt this many cards of one suit may ask for new cards for everyone, and the time they have for it
+    constexpr int RESHUFFLE_SUIT_CARDS = 5;
+    constexpr int RESHUFFLE_SECONDS = 15;
 }
 
 // entry point for every message coming from the networking layer (msg_handler.cpp)

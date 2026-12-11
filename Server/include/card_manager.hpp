@@ -82,6 +82,11 @@ public:
     bool hasCardsInHand(ClientID playerID, const std::unordered_set<Card>& cards);
 
     /**
+     * @brief true if the player holds at least this many cards of one suit (trumps count like any other suit)
+     */
+    bool hasLongSuit(ClientID playerID, int cards) const;
+
+    /**
      * @brief shuffles the deck at the beginning of the game
      * 
      */

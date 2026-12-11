@@ -88,6 +88,7 @@ const SNAPSHOT = `(() => {
     slots: leaving ? [] : [...document.querySelectorAll('.slots .slot')].map((b) => b.getAttribute('aria-label')),
     hand: [...document.querySelectorAll('.hand .hand-card')].map((b) => b.getAttribute('aria-label')),
     buttons: [...document.querySelectorAll('.actions button')].map((b) => b.textContent.trim()),
+    offer: !!document.querySelector('.reshuffle:not([hidden]) button'), // dealt 5 cards of one suit: new cards?
     toast: [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | '),
   };
 })()`;
@@ -122,6 +123,7 @@ async function waitFor(browser, expression, ms, what) {
 
 // the next move of the browser player, or null (nothing to do now)
 function decide(s) {
+  if (s.offer) return { type: 'button', text: 'Keep my cards' };
   const hand = s.hand.map(parseCard).filter(Boolean);
   const table = s.slots.map((label) => ({
     label,
@@ -234,7 +236,7 @@ try {
     const s = await browser.evaluate(SNAPSHOT);
     if (s.screen === 'gameover' || s.screen === 'durak') break;
     if (s.toast) stats.toasts.add(s.toast);
-    const key = JSON.stringify([s.role, s.status, s.slots, s.hand, s.buttons]);
+    const key = JSON.stringify([s.role, s.status, s.slots, s.hand, s.buttons, s.offer]);
     if (key !== lastKey) { lastKey = key; lastChange = Date.now(); }
     if (Date.now() - lastChange > STALL_MS) throw new Error(`the game is stuck: nothing changed for ${STALL_MS / 1000} s (${s.status}; role ${s.role}; buttons ${s.buttons.join(', ') || 'none'})`);
     const move = s.screen === 'game' && actedOn !== key ? decide(s) : null;
@@ -246,7 +248,7 @@ try {
         if (move.why === 'attack') stats.attacks++; else stats.defended++;
       } else {
         await clickButton(browser, move.text);
-        if (move.text === 'Pick up') stats.pickedUp++; else stats.done++;
+        if (move.text === 'Pick up') stats.pickedUp++; else if (move.text === 'Done') stats.done++;
       }
     }
     await sleep(150);

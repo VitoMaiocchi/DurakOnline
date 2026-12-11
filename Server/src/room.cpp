@@ -93,6 +93,11 @@ void Room::sendRoomUpdate(ClientID client) {
         update.stop_voters = stopVoters();
         update.stop_votes = stop_votes_;
     }
+    if(!reshuffle_pending_.empty()) {
+        const auto left = std::chrono::ceil<std::chrono::seconds>(reshuffle_deadline_ - std::chrono::steady_clock::now()).count();
+        update.reshuffle_seconds = static_cast<unsigned int>(std::max<long long>(1, left));
+        update.reshuffle_offer = reshuffle_pending_.count(client) > 0; // only they know that it is them
+    }
     sendTo(client, update);
 }
 
@@ -166,6 +171,8 @@ void Room::startTutorial(ClientID learner) {
 void Room::leave(ClientID client) {
     auto it = players_.find(client);
     if(it == players_.end()) return;
+    // a player leaves while the game waits for a possible new deal: it goes on with these cards
+    if(!reshuffle_pending_.empty() && game_->getCardManager()->getPlayers().count(client)) beginPlay();
     const std::string name = it->second.name;
     const std::string user_id = it->second.user_id;
     const bool was_playing = stillInGame(client);
@@ -265,6 +272,7 @@ void Room::reconnected(ClientID client) {
 }
 
 void Room::tick(std::chrono::steady_clock::time_point now) {
+    if(!reshuffle_pending_.empty() && now >= reshuffle_deadline_) beginPlay(); // no answer: the cards are kept
     playBots();
     checkStopVote(now);
     for(auto it = return_deadline_.begin(); it != return_deadline_.end(); ++it) {
@@ -293,15 +301,8 @@ void Room::tryStartGame() {
     if(ready_.size() != players_.size() || !offline_.empty()) return;
 
     std::cout << "room " << code_ << ": starting a new game" << std::endl;
-    std::set<ClientID> player_ids;
-    std::map<ClientID, std::string> names;
-    for(const auto& [id, player] : players_) {
-        player_ids.insert(id);
-        names[id] = player.name;
-    }
-
-    const ClientID first_attacker = firstAttacker(player_ids);
-    current_lineup_ = player_ids;
+    current_lineup_.clear();
+    for(const auto& entry : players_) current_lineup_.insert(entry.first);
     last_durak_ = 0;
     last_durak_name_.clear();
     game_accounts_.clear();
@@ -318,10 +319,58 @@ void Room::tryStartGame() {
     GameStateUpdate update;
     update.state = GAMESTATE_GAME;
     broadcast(update);
-    game_ = std::make_unique<Game>(player_ids, names, first_attacker);
-    recorder_.start(*game_, names, ranked_, ranked_ ? game_ref_ : ""); // ranked: under its game_ref (Durak Ranked history)
+    deal();
+}
+
+void Room::deal() {
+    std::map<ClientID, std::string> names;
+    for(ClientID id : current_lineup_) names[id] = players_.at(id).name;
+    game_ = std::make_unique<Game>(current_lineup_, names, firstAttacker(current_lineup_));
     resetLiveAnalysis();
     syncWatchers(); // whose hands may be shown (see room.hpp)
+    if(!watchers_.empty()) game_->resync(); // joined during the wait for a new deal: they see the new cards too
+
+    reshuffle_pending_.clear();
+    if(!tutorial_) {
+        for(ClientID id : current_lineup_) {
+            if(!bots_.count(id) && game_->getCardManager()->hasLongSuit(id, DurakServer::RESHUFFLE_SUIT_CARDS)) reshuffle_pending_.insert(id);
+        }
+    }
+    if(reshuffle_pending_.empty()) {
+        beginPlay();
+        return;
+    }
+    reshuffle_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(DurakServer::RESHUFFLE_SECONDS);
+    broadcastRoomUpdate();
+}
+
+void Room::beginPlay() {
+    reshuffle_pending_.clear();
+    broadcastRoomUpdate(); // the wait (if there was one) is over
+    std::map<ClientID, std::string> names;
+    for(ClientID id : current_lineup_) names[id] = players_.at(id).name;
+    recorder_.start(*game_, names, ranked_, ranked_ ? game_ref_ : ""); // ranked: under its game_ref (Durak Ranked history)
+    syncLiveAnalysis(); // for who joined during the wait
+}
+
+void Room::answerReshuffle(ClientID client, bool reshuffle) {
+    if(!reshuffle_pending_.count(client)) return; // not asked, or too late: the game runs
+    if(reshuffle) {
+        std::cout << "room " << code_ << ": new cards for everyone" << std::endl;
+        broadcastPopup(players_.at(client).name + " had " + std::to_string(DurakServer::RESHUFFLE_SUIT_CARDS) +
+                       " or more cards of one suit: new cards for everyone.");
+        deal();
+        return;
+    }
+    reshuffle_pending_.erase(client);
+    if(reshuffle_pending_.empty()) beginPlay();
+    else sendRoomUpdate(client); // somebody else may still ask
+}
+
+bool Room::waitsForReshuffle(ClientID client) {
+    if(reshuffle_pending_.empty()) return false;
+    popup(client, "Wait a moment: a player may still ask for new cards.");
+    return true;
 }
 
 // Seating follows the player ids (turn order), so the same set of players means the same seating.
@@ -383,6 +432,7 @@ void Room::endGame(ClientID durak) {
     readyBots();
     broadcastReadyUpdate();
     game_.reset();
+    reshuffle_pending_.clear();
     return_deadline_.clear();
     if(!stop_votes_.empty()) { // the game ended during a vote: the vote is over too
         clearStopVote();
@@ -457,6 +507,7 @@ void Room::backToLobby() {
     resetLiveAnalysis();
     watchers_.clear();
     game_.reset();
+    reshuffle_pending_.clear();
     return_deadline_.clear();
     clearStopVote();
     broadcastRoomUpdate();
@@ -501,10 +552,16 @@ void Room::handleAction(ClientID client, const ClientActionEvent& event) {
             voteStop(client, event.action == CLIENTACTION_STOP_YES);
             return;
 
+        case CLIENTACTION_RESHUFFLE:
+        case CLIENTACTION_KEEP_HAND:
+            answerReshuffle(client, event.action == CLIENTACTION_RESHUFFLE);
+            return;
+
         case CLIENTACTION_OK:
         case CLIENTACTION_PASS_ON:
         case CLIENTACTION_PICK_UP:
             if(!game_ || !game_->getCardManager()->getPlayers().count(client)) return;
+            if(waitsForReshuffle(client)) return;
             game_->handleClientActionEvent(std::make_unique<ClientActionEvent>(event), client);
             {
                 Replays::Move move;
@@ -529,7 +586,7 @@ bool Room::validatePlayCard(ClientID client, const PlayCardEvent& event) {
 void Room::handlePlayCard(ClientID client, std::unique_ptr<Message> message) {
     if(!game_) return;
     auto* event = dynamic_cast<PlayCardEvent*>(message.get());
-    if(!event || !validatePlayCard(client, *event)) return;
+    if(!event || !validatePlayCard(client, *event) || waitsForReshuffle(client)) return;
 
     Replays::Move move;
     move.type = "play";
@@ -840,7 +897,7 @@ bool Room::tryBotAction(ClientID bot, ClientAction action) {
 
 // every bot gets one move per second (if it has one)
 void Room::playBots() {
-    if(!game_ || bots_.empty()) return;
+    if(!game_ || bots_.empty() || !reshuffle_pending_.empty()) return;
     if(tutorial_) { // slower, and one bot at a time: the learner can follow every move
         if(bot_pause_ > 0) { bot_pause_--; return; }
         for(ClientID bot : std::set<ClientID>(bots_)) {

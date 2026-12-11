@@ -242,6 +242,9 @@ struct RoomUpdate : public Message {
     unsigned int stop_seconds = 0;  // left until the vote fails
     std::set<ClientID> stop_voters; // who has to agree
     std::set<ClientID> stop_votes;  // who agreed
+    // the game waits with its first move: a player with 5 or more cards of one suit may ask for new cards
+    unsigned int reshuffle_seconds = 0; // left to answer, 0 = no wait
+    bool reshuffle_offer = false;       // it is the receiver who may ask (the others are not told who it is)
 };
 
 // tells the clients which players currently have no connection (they may come back)

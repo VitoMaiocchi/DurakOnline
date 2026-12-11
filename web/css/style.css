@@ -438,6 +438,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .profile-summary { display: grid; gap: 12px; }
 .profile-head { display: grid; gap: 2px; }
 .profile-name { font-size: 1.3rem; font-family: var(--font-display); }
+.stat-label { margin: 0 0 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
 .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .stat-grid div, .rating-card {
   padding: 10px 12px;
@@ -450,6 +451,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .rating-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .rating-card { display: grid; gap: 2px; }
 .rating-card strong { font-family: var(--font-mono); font-size: 1.4rem; }
+.seat-card strong { font-family: inherit; font-size: 1.05rem; overflow-wrap: anywhere; }
+.seat-details { margin-top: 8px; }
+.seat-details summary { cursor: pointer; }
+.seat-list-title { margin: 10px 0 4px; font-size: 0.95rem; }
+.seat-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.seat-list li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 
 /* rating over time (web/js/chart.js, like the chart on Durak Ranked) */
 .rating-chart { display: grid; gap: 6px; color: var(--accent); }

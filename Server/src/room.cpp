@@ -3,6 +3,9 @@
 #include "../include/records.hpp"
 
 #include <Networking/secure_random.hpp>
+#include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 
 #include <algorithm>
 #include <chrono>
@@ -1016,4 +1019,48 @@ void Room::checkStopVote(std::chrono::steady_clock::time_point now) {
         broadcastPopup("Not everybody agreed in time: the game continues.");
         broadcastRoomUpdate();
     }
+}
+
+std::string Room::playerName(ClientID client) const {
+    auto it = players_.find(client);
+    return it == players_.end() ? "" : it->second.name;
+}
+
+std::string Room::bugReportJson() const {
+    rapidjson::Document doc;
+    doc.SetObject();
+    auto& a = doc.GetAllocator();
+    doc.AddMember("code", rapidjson::Value(code_.c_str(), a), a);
+    doc.AddMember("ranked", ranked_, a);
+    doc.AddMember("open", open_, a);
+    doc.AddMember("tutorial", tutorial_, a);
+    doc.AddMember("game_running", gameRunning(), a);
+    rapidjson::Value players(rapidjson::kArrayType);
+    for(const auto& [id, player] : players_) {
+        rapidjson::Value entry(rapidjson::kObjectType);
+        entry.AddMember("id", id, a);
+        entry.AddMember("name", rapidjson::Value(player.name.c_str(), a), a);
+        entry.AddMember("signed_in", !player.user_id.empty(), a);
+        entry.AddMember("bot", isBot(id), a);
+        entry.AddMember("watching", isWatching(id), a);
+        entry.AddMember("offline", isOffline(id), a);
+        entry.AddMember("ready", ready_.count(id) > 0, a);
+        entry.AddMember("shows_cards", show_cards_.count(id) > 0, a);
+        players.PushBack(entry, a);
+    }
+    doc.AddMember("players", players, a);
+    if(recorder_.active()) {
+        doc.AddMember("replay_id", rapidjson::Value(recorder_.id().c_str(), a), a);
+        // the recording so far: the deal (every hand) and every move since, as in a replay file
+        rapidjson::Document recording(&a);
+        const std::string live = recorder_.live(0);
+        if(!recording.Parse(live.c_str(), live.size()).HasParseError()) {
+            rapidjson::Value copy(recording, a);
+            doc.AddMember("recording", copy, a);
+        }
+    }
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    doc.Accept(writer);
+    return std::string(buffer.GetString(), buffer.GetSize());
 }

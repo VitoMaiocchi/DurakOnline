@@ -51,6 +51,7 @@ public:
     bool open() const { return open_; } // listed on everybody's home screen, anyone can join
     bool tutorial() const { return tutorial_; } // "Learn to play" (see below)
     std::vector<std::string> playerNames() const; // in seating order
+    std::string playerName(ClientID client) const; // "" if the client is not in the room
     bool hasAccount(const std::string& user_id) const;
     ClientID clientOfAccount(const std::string& user_id) const; // 0 if the account is not in the room
     bool isOffline(ClientID client) const { return offline_.count(client) > 0; }
@@ -89,6 +90,10 @@ public:
     // text is already checked (msg_handler.cpp). quiet: only for the people who are not playing (any more)
     void chat(ClientID client, const std::string& text, bool quiet = false);
     void handlePlayCard(ClientID client, std::unique_ptr<Message> message);
+
+    // the room as the server sees it, for a bug report (bug_reports.hpp): the players, and the running
+    // game's recording so far with every hand, so it is never made public
+    std::string bugReportJson() const;
 
 private:
     std::string code_;

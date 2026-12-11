@@ -19,6 +19,7 @@
 // Names from Durak Ranked are inserted as text only (h()).
 
 import { h } from './dom.js';
+import { setBugContext } from './bug-report.js';
 import { rankedRequest, currentUserId } from './accounts.js';
 import { loadFriends } from './tabs.js';
 import { cardImage, cardLabel, cardSuit, cardRank, suitLabel, trumpImage, SLOT_COUNT } from './protocol.js';
@@ -408,6 +409,13 @@ export function puzzlesTab(ctx) {
     let epoch = 0; // a new one on Start over: timers of the game before do nothing
     const box = h('div', { class: 'puzzle-board-box' });
     const already = me.solved.has(puzzle.id);
+    // for a bug report (bug-report.js): the puzzle and every move since it was opened
+    const moves = [];
+    setBugContext('puzzle', () => (box.isConnected ? {
+      puzzle, moves, mistakes, hinted, finished, busy, message, warning,
+      playingOutMistake: !!rewindTo, solverReady: !!session,
+      position: game && { me: game.cm.hand(ME), opponent: game.cm.hand(OPPONENT), middle: game.cm.middle, worlds: session?.worlds.length },
+    } : null));
     const base = xpFor(puzzle);
 
     function ready(solver) {
@@ -478,6 +486,7 @@ export function puzzlesTab(ctx) {
         warning = '';
       }
       message = describe(game, ME, option.move);
+      moves.push({ by: 'me', move: option.move, text: message });
       session.worlds = option.worlds;
       game = session.game;
       moved = true;
@@ -493,6 +502,7 @@ export function puzzlesTab(ctx) {
       setTimeout(() => {
         if (!box.isConnected || at !== epoch) return;
         session.worlds = rewindTo;
+        moves.push({ by: 'app', move: 'back to the position before the mistake' });
         game = session.game;
         rewindTo = null;
         seen = null;
@@ -520,6 +530,7 @@ export function puzzlesTab(ctx) {
         if (!box.isConnected || at !== epoch) return;
         const answer = session.reply();
         message = describe(answer.before, OPPONENT, answer.move);
+        moves.push({ by: 'opponent', move: answer.move, text: message });
         session.worlds = answer.worlds;
         game = session.game;
         busy = false;
@@ -703,6 +714,7 @@ export function puzzlesTab(ctx) {
           class: 'btn btn-ghost',
           onclick: () => {
             epoch++;
+            moves.push({ by: 'me', move: 'start over' });
             session.restart();
             game = session.game;
             moved = false;

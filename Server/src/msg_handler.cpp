@@ -2,8 +2,12 @@
 #include "../include/room.hpp"
 #include "../include/accounts.hpp"
 #include "../include/bots.hpp"
+#include "../include/bug_reports.hpp"
 
 #include <Networking/secure_random.hpp>
+#include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 
 #include <cctype>
 #include <chrono>
@@ -39,6 +43,10 @@ Friends online: a signed-in web client sends the user ids of its Durak Ranked fr
 room or playing (PresenceUpdate) only if A lists B and B's own client lists A: the server does not
 know who is friends with whom, but B's client only lists B's real friends, so a stranger can not
 find out whether B is online. Updates are sent when something changes (checked every few seconds).
+
+Bug reports: the bug button of the web client sends a report in parts (ClientBugReportEvent), in order.
+They are put together here (a few per session, and a limit on what all sessions together may keep
+waiting) and handed to bug_reports.cpp with the server's view of the room.
 
 Accounts: a session can sign in with a Durak Ranked account (ClientAuthEvent). The token
 is checked in the background (accounts.cpp); once the AuthResultEvent comes back the
@@ -91,6 +99,27 @@ namespace {
     constexpr int BOT_LISTS = 30;
     constexpr std::chrono::seconds BOT_LIST_WINDOW{60};
     std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> bot_list_attempts;
+
+    // bug reports (see the top): the parts of the report each session is sending, and what they take together
+    constexpr int BUG_REPORTS = 3;
+    constexpr std::chrono::seconds BUG_REPORT_WINDOW{600};
+    constexpr size_t MAX_BUG_REPORT_BYTES_WAITING = 8 * 1024 * 1024; // the server has 256 MB in all
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> bug_report_attempts;
+    struct BugReportParts {
+        std::string id;
+        unsigned parts = 0;
+        unsigned received = 0;
+        std::string data;
+    };
+    std::map<ClientID, BugReportParts> bug_report_parts;
+    size_t bug_report_bytes = 0;
+
+    void dropBugReportParts(ClientID client) {
+        auto it = bug_report_parts.find(client);
+        if(it == bug_report_parts.end()) return;
+        bug_report_bytes -= it->second.data.size();
+        bug_report_parts.erase(it);
+    }
 
     // friends online (see the top): the friends each signed-in session listed, the sessions that lost
     // their connection (they count as offline), and the last update sent to each session
@@ -188,6 +217,8 @@ namespace {
         connection_lost.erase(client);
         presence_sent.erase(client);
         presence_attempts.erase(client);
+        bug_report_attempts.erase(client);
+        dropBugReportParts(client);
     }
 
     void handleConnect(ClientID client, const ClientConnectEvent& event) {
@@ -513,6 +544,75 @@ namespace {
     }
 }
 
+namespace {
+    void handleBugReport(ClientID client, Room* room, const ClientBugReportEvent& event) {
+        if(!BugReports::enabled()) {
+            if(event.part == 0) popup(client, "Bug reports are off on this server.");
+            return;
+        }
+        if(event.part == 0) {
+            dropBugReportParts(client); // a report that never finished
+            if(!allowAttempt(bug_report_attempts, client, BUG_REPORTS, BUG_REPORT_WINDOW)) {
+                popup(client, "You reported a few bugs just now. Please wait a few minutes.");
+                return;
+            }
+            bug_report_parts[client] = BugReportParts{event.id, event.parts, 0, ""};
+        }
+        auto it = bug_report_parts.find(client);
+        if(it == bug_report_parts.end()) return; // its first part was refused
+        BugReportParts& report = it->second;
+        if(event.id != report.id || event.parts != report.parts || event.part != report.received) {
+            dropBugReportParts(client);
+            return;
+        }
+        if(bug_report_bytes + event.data.size() > MAX_BUG_REPORT_BYTES_WAITING) {
+            dropBugReportParts(client);
+            popup(client, "The bug report could not be sent right now. Please try again in a moment.");
+            return;
+        }
+        report.data += event.data;
+        bug_report_bytes += event.data.size();
+        if(++report.received < report.parts) return;
+
+        const std::string id = report.id;
+        const std::string data = std::move(report.data);
+        dropBugReportParts(client);
+
+        // the server's view: who sent it, and the room
+        rapidjson::Document server;
+        server.SetObject();
+        auto& a = server.GetAllocator();
+        server.AddMember("client", client, a);
+        auto account = accounts.find(client);
+        server.AddMember("signed_in", account != accounts.end(), a);
+        if(account != accounts.end()) {
+            server.AddMember("username", rapidjson::Value(account->second.username.c_str(), a), a);
+            server.AddMember("user_id", rapidjson::Value(account->second.user_id.c_str(), a), a);
+        }
+        server.AddMember("rooms", static_cast<uint64_t>(rooms.size()), a);
+        std::string reporter = account != accounts.end() ? account->second.username : "";
+        if(room) {
+            if(reporter.empty()) reporter = room->playerName(client);
+            const std::string room_json = room->bugReportJson();
+            rapidjson::Document room_doc(&a);
+            if(!room_doc.Parse(room_json.c_str(), room_json.size()).HasParseError()) {
+                rapidjson::Value copy(room_doc, a);
+                server.AddMember("room", copy, a);
+            }
+        }
+        rapidjson::StringBuffer buffer;
+        rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+        server.Accept(writer);
+
+        std::string error;
+        if(BugReports::submit(id, data, std::string(buffer.GetString(), buffer.GetSize()), reporter, error)) {
+            popup(client, "Bug reported. Thanks!");
+        } else {
+            popup(client, error);
+        }
+    }
+}
+
 void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
     Room* room = roomOf(client);
 
@@ -575,6 +675,10 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
 
         case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
             handlePresence(client, *dynamic_cast<ClientPresenceEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_CLIENT_BUG_REPORT_EVENT:
+            handleBugReport(client, room, *dynamic_cast<ClientBugReportEvent*>(msg_r.get()));
             break;
 
         case MESSAGETYPE_AUTH_RESULT_EVENT:

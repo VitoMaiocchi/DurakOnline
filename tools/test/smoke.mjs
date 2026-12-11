@@ -30,6 +30,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // be on it (CSS selector: minimum count). Optional: url (default /), session (a fake Durak Ranked sign-in first),
 // click (selectors clicked in order once they exist, like a player would), none (selectors that must not appear,
 // e.g. an error note), visible (selectors that must be on the page AND visible: a design must not hide them).
+// Every page must show the bug button (web/js/bug-report.js): ALWAYS_VISIBLE.
+const ALWAYS_VISIBLE = ['.bug-button'];
 const REPLAY_ID = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay.json'), 'utf8')).id;
 const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not load its data
 const SCENES = {
@@ -48,6 +50,8 @@ const SCENES = {
   durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
   gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
   // Settings, opened during a game (changing the design there redraws the table)
+  // the bug button opens its form; the screenshot is taken behind it (html2canvas, loaded on the first tap)
+  bug_report: { mock: 'game', screen: 'game', click: ['.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-preview .bug-thumb': 1 } },
   settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1 } },
   // a recorded game (tools/test/fixtures/replay.json), as opened from a link or the History tab
   replay: { mock: 'login', url: `/?replay=${REPLAY_ID}`, screen: 'replay', must: { '.replay-slider': 1, '.replay-controls button': 2, '.slot': 6 } },
@@ -98,7 +102,7 @@ async function checkPage(browser, url, spec) {
     const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 1;
     const missing = [
       ...Object.entries(${JSON.stringify(spec.must)}).filter(([sel, n]) => document.querySelectorAll(sel).length < n).map(([sel]) => sel),
-      ...${JSON.stringify(spec.visible ?? [])}.filter((sel) => ![...document.querySelectorAll(sel)].some(shown)).map((sel) => sel + ' (visible)'),
+      ...${JSON.stringify([...ALWAYS_VISIBLE, ...(spec.visible ?? [])])}.filter((sel) => ![...document.querySelectorAll(sel)].some(shown)).map((sel) => sel + ' (visible)'),
     ];
     const unwanted = Object.keys(${JSON.stringify(spec.none ?? {})}).filter((sel) => document.querySelector(sel))
       .map((sel) => sel + ' (' + document.querySelector(sel).textContent.trim().slice(0, 80) + ')');

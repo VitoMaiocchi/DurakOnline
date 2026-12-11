@@ -16,6 +16,7 @@ import { shareFriends, presenceOf, onPresence, PRESENCE_TEXT } from './presence.
 const MIN_RANKED_GAMES = 5;  // games in a mode before a player shows up in the rankings
 const MIN_FRIEND_GAMES = 2;  // the friends standings also show players still short of the minimum
 const HISTORY_PAGE = 20;
+const MIN_SEAT_GAMES = 3;    // games in a seat before a player can be the worst neighbour or best partner
 
 // Total first: one rating over Physical and Online games together
 const RATING_MODES = [
@@ -168,18 +169,24 @@ export function profileTab() {
       ]);
       const profile = profiles?.[0];
       const byMode = new Map((ratings ?? []).map((r) => [r.mode, r]));
-      // Total counts the same games again, so the overall numbers come from Physical + Online
-      const played = ['natural', 'online'].map((m) => byMode.get(m)).filter(Boolean);
-      const games = played.reduce((sum, r) => sum + r.games, 0);
-      const losses = played.reduce((sum, r) => sum + r.losses, 0);
+      // Physical and Online separately (the Total counts the same games again)
+      const statRow = (id) => {
+        const r = byMode.get(id);
+        const games = r?.games ?? 0;
+        const losses = r?.losses ?? 0;
+        return h('div', { class: 'stat-block' },
+          h('p', { class: 'stat-label muted small' }, modeName(id)),
+          h('dl', { class: 'stat-grid' },
+            h('div', {}, h('dt', {}, 'Games'), h('dd', {}, games.toLocaleString())),
+            h('div', {}, h('dt', {}, 'Losses'), h('dd', {}, losses.toLocaleString())),
+            h('div', {}, h('dt', {}, 'Win rate'), h('dd', {}, games ? winRate(games, losses) : '–'))));
+      };
       summary.replaceChildren(
         h('div', { class: 'profile-head' },
           h('strong', { class: 'profile-name' }, profile?.username ?? 'You'),
           profile ? h('span', { class: 'muted small' }, `Playing since ${formatDate(profile.created_at)}`) : null),
-        h('dl', { class: 'stat-grid' },
-          h('div', {}, h('dt', {}, 'Games'), h('dd', {}, games.toLocaleString())),
-          h('div', {}, h('dt', {}, 'Losses'), h('dd', {}, losses.toLocaleString())),
-          h('div', {}, h('dt', {}, 'Win rate'), h('dd', {}, games ? winRate(games, losses) : '–'))),
+        statRow('natural'),
+        statRow('online'),
         h('ul', { class: 'rating-cards' }, RATING_MODES.map((m) => {
           const r = byMode.get(m.id);
           return h('li', { class: 'rating-card' },
@@ -198,7 +205,63 @@ export function profileTab() {
     summary,
     h('h3', { class: 'tab-subtitle' }, 'Rating over time'),
     modeChips(mode, (picked) => { mode = picked; loadChart(); }),
-    chartBox);
+    chartBox,
+    h('h3', { class: 'tab-subtitle' }, 'Seats'),
+    seatStats());
+}
+
+// Who sits next to you in ranked Online games (public.my_seat_stats): the player before you attacks
+// you, you attack the player after you, and in a 4 player game the player opposite is your alliance
+// partner. "Worst" and "best" compare the losses with the fair share (1 of n players per game; for
+// the alliance, either of the two: 2 of 4).
+const SEATS = [
+  { id: 'before', title: 'Worst neighbour before you', list: 'Before you', hint: 'attacks you', pick: 'worst' },
+  { id: 'after', title: 'Worst neighbour after you', list: 'After you', hint: 'you attack them', pick: 'worst' },
+  { id: 'opposite', title: 'Best alliance partner', list: 'Opposite you', hint: 'your alliance partner in 4 player games', pick: 'best' },
+];
+const seatLost = (seat, r) => (seat.id === 'opposite' ? r.team_losses : r.losses);
+const seatFair = (seat, r) => Number(seat.id === 'opposite' ? r.expected_team_losses : r.expected_losses);
+// percentage points by which the losses in this seat exceed the fair share (like on Durak Ranked)
+const seatEffect = (seat, r) => (100 * (seatLost(seat, r) - seatFair(seat, r))) / r.games;
+const seatText = (seat, r) => (seat.id === 'opposite'
+  ? `one of you lost ${r.team_losses} of ${r.games} · fair ${seatFair(seat, r).toFixed(1)}`
+  : `you lost ${r.losses} of ${r.games} · fair ${seatFair(seat, r).toFixed(1)}`);
+
+function seatStats() {
+  const box = h('div', {}, loadingNote());
+  (async () => {
+    try {
+      const rows = (await rpc('my_seat_stats', {})) ?? [];
+      if (!rows.length) {
+        box.replaceChildren(note('No ranked Online games with known seats yet.'));
+        return;
+      }
+      const cards = SEATS.map((seat) => {
+        // most (worst) or fewest (best) losses per game above the fair share, among players with enough games
+        const sign = seat.pick === 'worst' ? 1 : -1;
+        const top = rows.filter((r) => r.relation === seat.id && r.games >= MIN_SEAT_GAMES)
+          .sort((a, b) => sign * (seatEffect(seat, b) - seatEffect(seat, a)) || b.games - a.games)[0];
+        return h('li', { class: 'rating-card seat-card' },
+          h('span', { class: 'muted small' }, seat.title),
+          h('strong', {}, top ? top.username : '–'),
+          h('small', { class: 'muted' }, top ? seatText(seat, top) : 'not enough games yet'));
+      });
+      const lists = SEATS.map((seat) => {
+        const mine = rows.filter((r) => r.relation === seat.id);
+        return mine.length ? h('div', {},
+          h('h4', { class: 'seat-list-title' }, `${seat.list} (${seat.hint})`),
+          h('ul', { class: 'seat-list' }, mine.map((r) => h('li', {},
+            h('span', {}, r.username), h('span', { class: 'muted small' }, seatText(seat, r)))))) : null;
+      });
+      box.replaceChildren(
+        h('ul', { class: 'rating-cards' }, cards),
+        h('details', { class: 'seat-details' }, h('summary', {}, 'Everyone you sat next to'), lists),
+        h('p', { class: 'muted small' }, `Ranked Online games only. A player needs ${MIN_SEAT_GAMES} games in a seat to be picked.`));
+    } catch (error) {
+      box.replaceChildren(errorNote(error));
+    }
+  })();
+  return box;
 }
 
 /////////////////////////

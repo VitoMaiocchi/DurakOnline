@@ -54,13 +54,14 @@ const SCENES = {
   profile: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-profile'], must: { '.profile-summary': 1, '.chart-plot': 1 }, none: TAB_ERROR },
   // the bot arena: the second part of Rankings
   bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings', '.rankings-parts .chip:nth-child(2)'], must: { '.arena-table': 1 }, none: TAB_ERROR },
-  // Puzzles: the road with you and your friend, then a puzzle (solved by its worker before you can play)
   // the Records tab (sample /records.json of the mock server): every record listed, holders with a Watch button,
   // and its Watch button opens the replay
   records: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-records'], must: { '.record-row': 13, '.record-holder .btn': 7 }, none: TAB_ERROR },
   record_replay: { mock: 'ranked', session: true, screen: 'replay', click: ['#tab-records', '.record-holder .btn'], must: { '.replay-slider': 1, '.slot': 6 } },
+  // Puzzles: the road with you and your friend, then a puzzle (solved by its worker before you can play; the
+  // table shows the spots in use and the next free one, so at least one)
   puzzles: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles'], must: { '.puzzle-progress': 1, '.road-stage': 12, '.road-track': 11, '.road-markers': 2 }, none: { ...TAB_ERROR, '.puzzle-note': 1 } },
-  puzzle_board: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-card .btn'], must: { '.puzzle-slots .slot': 6, '.puzzle-hand-mine .hand-card:not([disabled])': 1, '.puzzle-actions .btn': 1 }, none: TAB_ERROR },
+  puzzle_board: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-card .btn'], must: { '.puzzle-slots .slot': 1, '.puzzle-hand-mine .hand-card:not([disabled])': 1, '.puzzle-actions .btn': 1 }, none: TAB_ERROR },
   // a puzzle with hidden cards (the first Hard one always has some): face down, with the cards they can be
   puzzle_hidden: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-training .chip:nth-child(3)', '.puzzle-training .btn-primary'], must: { '.puzzle-back': 1, '.puzzle-candidate-cards .card-img': 2, '.puzzle-hand-mine .hand-card:not([disabled])': 1 }, none: TAB_ERROR },
 };

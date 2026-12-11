@@ -254,6 +254,14 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
   are never deleted. Only ranked games count (signed in, no bots); counting starts with this version.
 - **Ideas:** more records (biggest pick-up, longest game); a notice on the end screen when a game
   sets a record; the fun fact "hasn't lost a ranked game in 7 games" (the server now knows ranked streaks across rooms).
+- [ ] **Recover older ranked games** (one-time import on the live server): records only count games from the version
+  that added them, because no single place has both moves and accounts: Durak Ranked has the accounts of every game
+  (`game_ref`, players, Durak, start) but no moves; the replay files have every move but only typed names, and are
+  deleted after 120 days. Both use the same id (`game_ref` = replay id), so the last 120 days could be imported:
+  match each replay to its Durak Ranked game, replay them in date order (for the streaks) through `Records::update`.
+  Open question first: does Durak Ranked keep the players in the order the server sends them (by seat, the same
+  order as in the replay)? If not, seats can only be matched by username, which fails when people typed another
+  name in the room. Check that in the Durak Ranked project before writing the import.
 
 ---
 

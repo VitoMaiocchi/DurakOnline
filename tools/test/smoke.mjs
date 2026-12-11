@@ -29,7 +29,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // The pages: the mock server's scene (default: the page's own name), the screen the app must show, and what must
 // be on it (CSS selector: minimum count). Optional: url (default /), session (a fake Durak Ranked sign-in first),
 // click (selectors clicked in order once they exist, like a player would), none (selectors that must not appear,
-// e.g. an error note).
+// e.g. an error note), visible (selectors that must be on the page AND visible: a design must not hide them).
 const REPLAY_ID = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay.json'), 'utf8')).id;
 const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not load its data
 const SCENES = {
@@ -39,6 +39,10 @@ const SCENES = {
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
   game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
+  // a ranked room: the buttons only ranked rooms have, like "My cards: hidden" (whether watchers see your cards)
+  lobby_ranked: { screen: 'lobby', must: { '.lobby-players li': 2 }, visible: ['.show-cards'] },
+  game_ranked: { screen: 'game', must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
+  game_defend_ranked: { screen: 'game', must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
   // watching a running game, with its live analysis open (only a few moves: the smoke tests stay fast)
   game_watch: { screen: 'game', click: ['.live-analysis-button'], must: { '.slot': 6, '.round-table .round-spot': 4, '.analysis .analysis-plot': 1, '.analysis .review-meter': 1 } },
   durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
@@ -91,7 +95,11 @@ async function checkPage(browser, url, spec) {
   const ready = `(() => {
     const screen = document.body.dataset.screen;
     const drawn = document.querySelector('#app > .screen.${spec.screen}');
-    const missing = Object.entries(${JSON.stringify(spec.must)}).filter(([sel, n]) => document.querySelectorAll(sel).length < n).map(([sel]) => sel);
+    const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 1;
+    const missing = [
+      ...Object.entries(${JSON.stringify(spec.must)}).filter(([sel, n]) => document.querySelectorAll(sel).length < n).map(([sel]) => sel),
+      ...${JSON.stringify(spec.visible ?? [])}.filter((sel) => ![...document.querySelectorAll(sel)].some(shown)).map((sel) => sel + ' (visible)'),
+    ];
     const unwanted = Object.keys(${JSON.stringify(spec.none ?? {})}).filter((sel) => document.querySelector(sel))
       .map((sel) => sel + ' (' + document.querySelector(sel).textContent.trim().slice(0, 80) + ')');
     return { screen, drawn: !!drawn, missing, unwanted, problems: (window.__smoke || []).length };

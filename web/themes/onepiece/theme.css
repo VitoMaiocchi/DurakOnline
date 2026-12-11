@@ -129,7 +129,7 @@
 :root[data-theme='onepiece'] .screen.lobby .panel {
   position: relative;
   z-index: 1;
-  background: rgba(14, 17, 20, 0.9);
+  background: rgba(14, 17, 20, 0.96);
   border: 2px solid #f5c400;
   box-shadow: 0 0 0 1px #000, 0 0 40px rgba(110, 200, 255, 0.25);
 }

@@ -57,6 +57,7 @@ enum MessageType {
     MESSAGETYPE_PRESENCE_UPDATE, // Server to Client: which of my friends are online, and what they do
     MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT, // Client to Server: add / remove a bot, switch the room casual / ranked
     MESSAGETYPE_LIVE_ANALYSIS_UPDATE, // Server to Client: the running game so far, for the live analysis of watchers
+    MESSAGETYPE_CLIENT_BUG_REPORT_EVENT, // Client to Server: one part of a bug report (Server/include/bug_reports.hpp)
     MESSAGETYPE_count // keep last
 };
 
@@ -69,6 +70,8 @@ constexpr size_t MAX_CHAT_BYTES = 512;      // raw limit, the server additionall
 constexpr size_t MAX_BOT_NAME_BYTES = 64;   // raw limit, the server additionally enforces 1..24 characters
 constexpr size_t MAX_BOT_CODE_BYTES = 64 * 1024;
 constexpr size_t MAX_PRESENCE_FRIENDS = 500;   // friends in one ClientPresenceEvent
+constexpr size_t MAX_BUG_REPORT_PART_BYTES = 64 * 1024; // a bug report comes in parts: each fits a websocket message, escaped
+constexpr unsigned MAX_BUG_REPORT_PARTS = 24;            // so a whole report is at most 1.5 MB (with its screenshot)
 
 typedef rapidjson::MemoryPoolAllocator<rapidjson::CrtAllocator> Allocator;
 
@@ -460,6 +463,19 @@ struct LiveAnalysisUpdate : public Message {
     std::string data;            // JSON text (Replays::Recorder::live): the head and the new steps, "" with paused
     bool paused = false;         // ranked: a player still in the game hides their hand, nothing is sent
     std::vector<ClientID> hiding; // ... who
+};
+
+// client -> server: part `part` of `parts` of a bug report; the parts of one report come in order and
+// together are one JSON object (the report and its screenshot, see web/js/bug-report.js)
+struct ClientBugReportEvent : public Message {
+    ClientBugReportEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string id;     // 32 hex characters, chosen by the client, the same in every part
+    unsigned part = 0;
+    unsigned parts = 1;
+    std::string data;
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

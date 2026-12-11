@@ -518,6 +518,21 @@ void serveRecords(Connection& c, bool head) {
     sendHttp(c, 200, "OK", "application/json; charset=utf-8", body, head, false);
 }
 
+// Bug reports (written by the game server, Server/src/bug_reports.cpp): the screenshot and the report the
+// player sent, linked from the GitHub issue. Only <32 hex>.jpg and <32 hex>.json are looked up; the
+// server's own part of a report (<id>.server.json: every hand of the game) is never served.
+void serveBugReport(Connection& c, const std::string& name, bool head) {
+    constexpr std::size_t MAX_BUG_REPORT_BYTES = 4 * 1024 * 1024;
+    static const std::regex pattern("^[0-9a-f]{32}\\.(jpg|json)$");
+    if(cfg.bug_report_dir.empty() || !std::regex_match(name, pattern)) return sendError(c, 404, "Not Found");
+    std::ifstream file(std::filesystem::path(cfg.bug_report_dir) / name, std::ios::binary);
+    if(!file) return sendError(c, 404, "Not Found");
+    std::string body((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if(body.size() > MAX_BUG_REPORT_BYTES) return sendError(c, 404, "Not Found");
+    const bool image = name.compare(name.size() - 4, 4, ".jpg") == 0;
+    sendHttp(c, 200, "OK", image ? "image/jpeg" : "application/json; charset=utf-8", body, head, true); // never changes
+}
+
 void serveStatic(Connection& c, const HttpRequest& request) {
     const bool head = request.method == "HEAD";
     if(request.method != "GET" && !head) return sendError(c, 405, "Method Not Allowed");
@@ -530,6 +545,10 @@ void serveStatic(Connection& c, const HttpRequest& request) {
 
     if(request.path == "/arena/leaderboard.json") return serveLeaderboard(c, head);
     if(request.path == "/records.json") return serveRecords(c, head);
+    static const std::string bug_reports = "/bug-reports/";
+    if(request.path.compare(0, bug_reports.size(), bug_reports) == 0) {
+        return serveBugReport(c, request.path.substr(bug_reports.size()), head);
+    }
 
     const std::string path = request.path == "/" ? "/index.html" : request.path;
     auto it = static_files.find(path);

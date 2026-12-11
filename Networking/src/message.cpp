@@ -19,6 +19,7 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_BOT_LIST_REQUEST:
         case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
         case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
+        case MESSAGETYPE_CLIENT_BUG_REPORT_EVENT:
             return true;
         default:
             return false;
@@ -153,6 +154,9 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_LIVE_ANALYSIS_UPDATE:
             message = std::make_unique<LiveAnalysisUpdate>();
+        break;
+        case MESSAGETYPE_CLIENT_BUG_REPORT_EVENT:
+            message = std::make_unique<ClientBugReportEvent>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -767,6 +771,23 @@ void ClientBotDeleteEvent::getContent(rapidjson::Value &content, Allocator &allo
 }
 void ClientBotDeleteEvent::fromJson(const rapidjson::Value& obj) {
     name = boundedString(obj, "name", MAX_BOT_NAME_BYTES);
+}
+
+ClientBugReportEvent::ClientBugReportEvent() {messageType = MESSAGETYPE_CLIENT_BUG_REPORT_EVENT;}
+void ClientBugReportEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("id", rapidjson::Value(id.c_str(), allocator), allocator);
+    content.AddMember("part", part, allocator);
+    content.AddMember("parts", parts, allocator);
+    content.AddMember("data", rapidjson::Value(data.c_str(), static_cast<rapidjson::SizeType>(data.size()), allocator), allocator);
+}
+void ClientBugReportEvent::fromJson(const rapidjson::Value& obj) {
+    id = boundedString(obj, "id", 32);
+    if(!obj.HasMember("parts") || !obj["parts"].IsUint() || obj["parts"].GetUint() == 0 ||
+       obj["parts"].GetUint() > MAX_BUG_REPORT_PARTS) throw std::runtime_error("'parts' missing or invalid");
+    parts = obj["parts"].GetUint();
+    if(!obj.HasMember("part") || !obj["part"].IsUint() || obj["part"].GetUint() >= parts) throw std::runtime_error("'part' missing or invalid");
+    part = obj["part"].GetUint();
+    data = boundedString(obj, "data", MAX_BUG_REPORT_PART_BYTES);
 }
 
 ClientBotListRequest::ClientBotListRequest() {messageType = MESSAGETYPE_CLIENT_BOT_LIST_REQUEST;}

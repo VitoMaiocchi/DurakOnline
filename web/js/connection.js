@@ -5,6 +5,8 @@
 //  - every browser tab is its own player (handy for testing with several tabs),
 //  - it is gone when the tab is closed.
 
+import { noteMessage } from './bug-report.js';
+
 const TOKEN_KEY = 'durak.session';
 const CLOSE_LEAVE = 4000; // tells the server we left on purpose (no reconnect grace period)
 // A ranked player who is offline for 60 s loses the game (Server/include/server.hpp), so on a bad
@@ -89,6 +91,7 @@ export class Connection {
         return;
       }
       if (typeof data.message_type === 'number' && data.content && typeof data.content === 'object') {
+        noteMessage('in', event.data); // the last ones go into a bug report (bug-report.js)
         this.onMessage(data);
       }
     });
@@ -115,6 +118,7 @@ export class Connection {
 
   send(text) {
     if (this.socket && this.socket.readyState === WebSocket.OPEN && this.helloReceived) {
+      noteMessage('out', text);
       this.socket.send(text);
       return true;
     }

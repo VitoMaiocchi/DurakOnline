@@ -36,6 +36,7 @@ export const MessageType = Object.freeze({
   PRESENCE_UPDATE: 31,
   CLIENT_ROOM_EDIT_EVENT: 32,
   LIVE_ANALYSIS_UPDATE: 33,
+  CLIENT_BUG_REPORT_EVENT: 34,
 });
 
 export const GameState = Object.freeze({
@@ -109,6 +110,8 @@ export const outgoing = {
   invite: (userId) => encode(MessageType.CLIENT_INVITE_EVENT, { user_id: userId }),
   action: (action) => encode(MessageType.CLIENT_ACTION_EVENT, { action }),
   playCards: (cards, slot) => encode(MessageType.PLAYCARD_EVENT, { cards, slot }),
+  // one part of a bug report (web/js/bug-report.js)
+  bugReport: (id, part, parts, data) => encode(MessageType.CLIENT_BUG_REPORT_EVENT, { id, part, parts, data }),
 };
 
 // JSON objects use string keys for ClientIDs / slots, convert them back to numbers

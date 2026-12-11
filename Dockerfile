@@ -37,6 +37,8 @@ RUN apt-get update \
 RUN useradd --system --uid 999 --no-create-home --shell /usr/sbin/nologin durak
 # game recordings; a volume is mounted here (it takes over this owner the first time)
 RUN mkdir -p /data/replays && chown durak /data/replays
+# bug reports of the players (Server/include/bug_reports.hpp); a volume is mounted here too
+RUN mkdir -p /data/bug-reports && chown durak /data/bug-reports
 # bot arena: the uploaded bots (written here) and the results (written by the arena service, uid
 # 1000; read here). Both images create both folders with the same owners, whichever starts first.
 RUN mkdir -p /data/bots /data/arena && chown durak /data/bots && chown 1000:1000 /data/arena

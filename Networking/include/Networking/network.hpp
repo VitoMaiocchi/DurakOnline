@@ -67,6 +67,8 @@ namespace Network {
         std::string replay_dir;                     // game recordings, served as /replays/<32 hex>.json, and records.json
                                                     // (the records of ranked games, as /records.json); empty = none
         std::string arena_dir;                      // bot arena results, leaderboard.json served as /arena/leaderboard.json
+        std::string bug_report_dir;                 // bug reports (Server/include/bug_reports.hpp): <32 hex>.jpg and
+                                                    // <32 hex>.json served under /bug-reports/; empty = none
     };
 
     void openSocket(const ServerConfig& config);

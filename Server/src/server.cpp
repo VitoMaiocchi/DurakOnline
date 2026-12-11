@@ -7,6 +7,7 @@
 #include "../include/replay.hpp"
 #include "../include/records.hpp"
 #include "../include/bots.hpp"
+#include "../include/bug_reports.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -40,6 +41,13 @@ Durak Ranked accounts (optional; without them everybody plays as a guest):
   DURAK_ARENA_DIR            folder the arena service writes its results to (served as /arena/leaderboard.json)
   DURAK_RANKED_RESULT_SECRET shared secret for booking ranked games into the Online rating
                              (see deploy/ACCOUNTS.md); empty = ranked results are not booked
+
+Bug reports (optional, see Server/include/bug_reports.hpp and deploy/BUG_REPORTS.md):
+  DURAK_BUG_REPORT_DIR       folder for the bug reports of the players; empty = no bug button reports
+  DURAK_GITHUB_TOKEN         a GitHub token that may open issues in DURAK_GITHUB_REPO; empty = no issues
+  DURAK_GITHUB_REPO          owner/name of the repository for the issues
+  DURAK_PUBLIC_URL           the game's address, for the links in the issues (default: the first allowed origin)
+  DURAK_GITHUB_API           only for tests: the address of a fake GitHub (default https://api.github.com)
 */
 
 namespace {
@@ -113,6 +121,14 @@ int main() {
     accounts.result_secret = env("DURAK_RANKED_RESULT_SECRET");
     if(Accounts::start(accounts)) config.extra_connect_src.push_back(Accounts::apiOrigin());
     config.client_config_json = Accounts::clientConfigJson();
+
+    BugReports::Config bug_reports;
+    bug_reports.dir = env("DURAK_BUG_REPORT_DIR");
+    bug_reports.github_token = env("DURAK_GITHUB_TOKEN");
+    bug_reports.github_repo = env("DURAK_GITHUB_REPO");
+    bug_reports.github_api = env("DURAK_GITHUB_API", bug_reports.github_api);
+    bug_reports.public_url = env("DURAK_PUBLIC_URL", config.allowed_origins.empty() ? "" : config.allowed_origins.front());
+    if(BugReports::start(bug_reports)) config.bug_report_dir = bug_reports.dir;
 
     try {
         Network::openSocket(config);

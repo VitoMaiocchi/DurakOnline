@@ -80,6 +80,8 @@ What makes a good test, and what to do when one fails: [`CLAUDE.md`](CLAUDE.md).
   scene in a ranked room, for the buttons only ranked rooms have.
 - **A button a design must not hide:** list it in `visible` of the scene (`['.show-cards']`): it must be on the page
   and visible (not `display: none`, `visibility: hidden` or transparent) in every design. `must` only counts elements.
+  `ALWAYS_VISIBLE` lists what every page must show: the bug button (`web/js/bug-report.js`). The `bug_report`
+  scene taps it and waits for its form and the screenshot's thumbnail.
 - **A new recording** (after the replay format changes): `node tools/test/e2e.mjs --keep-replay <dir>`, then copy
   the file to `fixtures/replay.json`.
 - **A new design** is tested automatically once it is in `web/themes/index.json`. Pictures under

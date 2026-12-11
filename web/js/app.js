@@ -8,6 +8,7 @@ import {
   readTheme, applyTheme, loadThemes, onThemeChange, themeAsset, t,
 } from './theme.js';
 import { installSettingsButton, settingsButton, readSeats, onSeatsChange } from './settings.js';
+import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBugToast } from './bug-report.js';
 import { markScreen } from './screen-marks.js';
 import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
@@ -146,6 +147,7 @@ const connection = new Connection({
     state.status = status;
     if (status !== 'online') state.joining = false;
     connectionChanged(was, status);
+    if (status === 'online') bugReportsOnline(); // a bug report that waited for the connection
     render();
   },
   onSession({ clientId, resumed }) {
@@ -171,6 +173,24 @@ const connection = new Connection({
 function send(text) {
   if (!connection.send(text)) toast('Not connected right now, please wait a moment.');
 }
+
+// the bug button (bug-report.js): the state for a report, without what is private (chat, friends,
+// invites; the account only by name)
+installBugReports({
+  send: (text) => connection.send(text),
+  state: () => {
+    const { bubbles, chatLog, friends, invites, account, live, facts, ...rest } = state;
+    return {
+      ...rest,
+      chatMessages: chatLog.length,
+      account: { available: account.available, signedIn: account.signedIn, username: account.username },
+      live: live && { open: live.open, paused: live.paused, viewing: live.viewing, raw: live.raw },
+      facts: facts && { id: facts.id, watcher: facts.watcher, shown: facts.shown },
+      replayView: state.replayView ? true : null,
+      tutorialIntroShown: introShown,
+    };
+  },
+});
 initPresence((text) => connection.send(text));
 onPresence(() => render());
 onPosterChange(() => render()); // the Durak's rating for a wanted poster has arrived
@@ -2255,6 +2275,7 @@ function buildGame() {
       h('span', { class: 'muted small' }, `Room ${state.room}`),
       h('span', { class: 'status-text' }, myStatusText()),
       liveButton(),
+      bugButton(),
       settingsButton(),
       stopGameButton(),
       leaveButton()),
@@ -2270,6 +2291,8 @@ function buildGame() {
     watching ? h('section', { class: 'me' },
       h('p', { class: 'muted small watching-note' }, 'You are watching this game. You play from the next one on.',
         state.rankedRoom && !state.openHands.size ? ' The players keep their cards hidden.' : ''),
+      // phones: the top row has no room for them (web/css/settings.css)
+      h('div', { class: 'me-info' }, bugButton('settings-phone'), settingsButton('settings-phone')),
       chatBox()) : null,
     watching ? null : h('section', { class: 'me' },
       h('div', { class: 'me-info' },
@@ -2287,6 +2310,7 @@ function buildGame() {
           },
         }, state.sortByRank ? 'Sort: rank' : 'Sort: suit'),
         showCardsToggle(),
+        bugButton('settings-phone'),
         settingsButton('settings-phone')), // phones: here instead of the top row (web/css/settings.css)
       chatBox(),
       actions),
@@ -2345,6 +2369,8 @@ function buildGameOver() {
 applyTheme(readTheme());
 // a design brings its own images and labels: show them (the home screen has none, and keeps typed text)
 installSettingsButton(); // the design, card faces and card back (web/js/settings.js)
+installBugButton(); // next to it: report a bug (web/js/bug-report.js)
+setBugToast(toast);
 onThemeChange(() => {
   if (state.screen !== 'login') render();
 });

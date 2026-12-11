@@ -5,6 +5,7 @@
 #include <array>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -21,7 +22,7 @@ The id is the only key: 128 random bits, so nobody can guess the replays of othe
 replay holds the player names and all cards, never account ids.
 
 Files are kept for KEEP_DAYS days and at most MAX_FILES are kept (the oldest go first), so the
-disk can never fill up. Recording is off when no directory is configured (DURAK_REPLAY_DIR).
+disk can never fill up. Replays that hold a record (records.hpp) are kept for ever. Recording is off when no directory is configured (DURAK_REPLAY_DIR).
 */
 namespace Replays {
     constexpr int KEEP_DAYS = 120;
@@ -42,6 +43,26 @@ namespace Replays {
         std::vector<unsigned> cards; // play: the cards (as Card::toInt)
         int slot = -1;             // play: the slot (0-5 attack, 6-11 defence)
     };
+
+    /** @brief One step of a recording, as far as the records need it (Server/src/records.cpp). */
+    struct Frame {
+        ClientID by = 0;
+        std::string move;                                // the move type, as in Move
+        std::map<ClientID, std::vector<unsigned>> hands; // every hand after the move (cards as Card::toInt)
+        unsigned deck = 0;                               // cards left in the deck
+    };
+    /** @brief A copy of a whole recording: step i is step i of the replay file. */
+    struct Recording {
+        unsigned trump_suit = 0;
+        std::map<ClientID, std::string> names;
+        std::vector<Frame> steps;
+    };
+
+    /**
+     * @brief Replays that are never removed by the cleanup (they hold a record, see records.hpp).
+     * Replaces the previous list.
+     */
+    void keep(const std::set<std::string>& ids);
 
     class Recorder {
     public:
@@ -77,6 +98,9 @@ namespace Replays {
          * from `from` on and "from": the number of the first step in the list.
          */
         std::string live(std::size_t from) const;
+
+        /** @brief A copy of the running game's recording (for the records; take it before finish). */
+        Recording recording() const;
 
         /** @brief Forgets the game without writing it (it was cancelled). */
         void discard();

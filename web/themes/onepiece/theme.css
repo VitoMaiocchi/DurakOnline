@@ -246,7 +246,9 @@
   :root[data-theme='onepiece'] .screen.lobby {
     --law-w: clamp(420px, 40vw, 800px);
     --law-h: calc(var(--law-w) * 0.5862);              /* canvas 1230 x 721 */
-    --law-left: calc(50vw - 260px - var(--law-w) * 0.665); /* the hand reaches just behind the panel */
+    /* the hand reaches just behind the panel; but the picture's left edge (a straight cut through Law and his sword)
+       always stays at or beyond the left of the screen, so on wide screens he stands at the left edge instead */
+    --law-left: min(0px, calc(50vw - 260px - var(--law-w) * 0.665));
     --orb-x: calc(var(--law-left) + var(--law-w) * 0.7463);
     --orb-y: calc(100vh - var(--law-h) * 0.2857);
   }

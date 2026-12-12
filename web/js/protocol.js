@@ -58,6 +58,8 @@ export const ClientAction = Object.freeze({
   LOBBY: 4,
   STOP_YES: 5, // agree to end the game without a result
   STOP_NO: 6,  // play on
+  RESHUFFLE: 7, // dealt 5 or more cards of one suit: new cards for everyone
+  KEEP_HAND: 8, // ... or play with them
 });
 
 export const SUITS = ['clubs', 'spades', 'diamonds', 'hearts']; // enum Suit order

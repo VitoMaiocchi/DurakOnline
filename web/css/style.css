@@ -795,9 +795,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .offline-alert[hidden] { display: none; }
 /* a vote to end the game without a result: on top of the table, but it does not block it */
-.stop-vote {
+.table-notices { /* this vote and the offer of new cards (.reshuffle), below each other if both show */
   position: fixed; z-index: 44; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%);
-  width: min(94vw, 400px); padding: 12px 16px; text-align: center;
+  width: min(94vw, 400px); display: grid; gap: 8px;
+}
+.stop-vote {
+  padding: 12px 16px; text-align: center;
   background: #fff; color: #111; border: 2.5px solid #2e6b3f; border-radius: 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
@@ -1378,7 +1381,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .coach { padding: 6px 10px; }
   .coach-line { font-size: 0.82rem; margin-top: 2px; }
   .coach-line + .coach-line ~ .coach-line { display: none; } /* phones: the first two lines */
-  .stop-vote { top: calc(54px + env(safe-area-inset-top)); } /* below the top bar: Leave stays reachable */
+  .table-notices { top: calc(54px + env(safe-area-inset-top)); } /* below the top bar: Leave stays reachable */
 
   /* all seats in one line without scrolling: small avatars, the card count, the role by border and icon */
   .game .opponents { overflow: visible; gap: 1px; padding: 8px 6px 0 0; align-items: stretch; } /* right: room for the last role icon */

@@ -57,6 +57,9 @@ const state = {
   chatQuiet: false, // watchers and players who are out: messages only for them (see canChatQuietly)
   // a vote to end the running game without a result (Room::voteStop): { voters, votes, until } or null
   stopVote: null,
+  // the first move waits: a player with 5 or more cards of one suit may ask for new cards (Room::deal).
+  // { mine: it is me who may ask, until } or null
+  reshuffle: null,
   tutorial: false,           // "Learn to play": a game against bots, with hints (coach.js)
   coachOff: false,           // the player hid the hints
   lastReplay: '',            // recording of the game that just ended (see replay.js)
@@ -208,6 +211,7 @@ function resetToLogin() {
     chatUnread: 0,
     gameEnding: null,
     stopVote: null,
+    reshuffle: null,
     tutorial: false,
     coachOff: false,
   });
@@ -373,6 +377,9 @@ function handleMessage({ message_type: type, content: c }) {
       state.stopVote = c.stop_seconds > 0 && Array.isArray(c.stop_voters) && Array.isArray(c.stop_votes)
         ? { voters: new Set(c.stop_voters), votes: new Set(c.stop_votes), until: Date.now() + c.stop_seconds * 1000 }
         : null;
+      state.reshuffle = c.reshuffle_seconds > 0
+        ? { mine: c.reshuffle_offer === true, until: Date.now() + c.reshuffle_seconds * 1000 }
+        : null;
       break;
 
     case MessageType.CHAT_NOTIFY: {
@@ -509,6 +516,7 @@ function handleMessage({ message_type: type, content: c }) {
         .map(([id, cards]) => [Number(id), cards.filter((card) => Number.isInteger(card))]));
       // drop selected cards that are no longer in the hand
       state.selected = new Set([...state.selected].filter((card) => state.hand.includes(card)));
+      if (state.reshuffle) state.selected = new Set(); // probably new cards for everyone
       break;
 
     case MessageType.BATTLE_STATE_UPDATE: {
@@ -700,6 +708,8 @@ function openRules() {
       section('Setup',
         '3 to 8 players, one deck of 52 cards (2 up to Ace).',
         'Everyone gets 6 cards. The last card of the deck is turned face up: its suit is trump for the whole game.',
+        'If you are dealt 5 or more cards of one suit, you can ask for new cards before the first move: everyone gets a new hand '
+          + 'and there is a new trump. The game waits up to 15 seconds for your choice.',
         'The player with the lowest trump (a random player if nobody has one) starts the first attack, on the next player in turn order.',
         'Rematch with exactly the same players in the same room: the player after the last Durak starts instead. '
           + 'If someone joins or leaves, or the last game was a draw, the lowest trump starts again.',
@@ -1141,6 +1151,7 @@ function renderBanner() {
   banner.textContent = show ? 'Connection lost. Reconnecting… your seat is kept for a bit.' : '';
   renderOfflineAlert();
   renderStopVote();
+  renderReshuffle();
 }
 
 // ---- ending the game together ----
@@ -1149,7 +1160,8 @@ function renderBanner() {
 // again with them. One "Keep playing" and the game goes on.
 const STOP_HINT = 'Ask everyone to end this game without a result: nobody loses Elo. Everyone has to agree within 60 s.';
 const stopVoteBar = h('div', { class: 'stop-vote', role: 'status', 'aria-live': 'polite', hidden: true });
-document.body.append(stopVoteBar);
+const reshuffleBar = h('div', { class: 'stop-vote reshuffle', role: 'status', hidden: true });
+document.body.append(h('div', { class: 'table-notices' }, reshuffleBar, stopVoteBar)); // below each other if both show
 let stopVoteTicker = null;
 
 function stopGameButton() {
@@ -1192,6 +1204,48 @@ function renderStopVote() {
         type: 'button', class: 'btn btn-secondary btn-small',
         onclick: () => send(outgoing.action(ClientAction.STOP_NO)),
       }, 'Keep playing')) : null);
+}
+
+// ---- new cards for everyone ----
+// Who was dealt 5 or more cards of one suit may ask for a new deal before the first move; the server lets
+// nobody play until they answered or the time is up. The others only see that somebody may ask, not who.
+// The bar is built once and only its countdown changes: replacing the buttons every second can swallow a click.
+let reshuffleTicker = null;
+let reshuffleCount = null; // the countdown in the bar
+
+function renderReshuffle() {
+  const wait = state.reshuffle;
+  const show = !!wait && state.screen === 'game' && !state.replayView;
+  reshuffleBar.hidden = !show;
+  if (!show) {
+    clearInterval(reshuffleTicker);
+    reshuffleTicker = null;
+    reshuffleCount = null;
+    return;
+  }
+  if (!reshuffleTicker) reshuffleTicker = setInterval(renderReshuffle, 1000);
+  const kind = wait.mine ? 'offer' : 'wait';
+  if (!reshuffleCount || reshuffleBar.dataset.kind !== kind) {
+    reshuffleBar.dataset.kind = kind;
+    reshuffleCount = h('span', { class: 'stop-vote-count', 'aria-live': 'off' });
+    reshuffleBar.replaceChildren(...(wait.mine ? [
+      h('strong', { class: 'stop-vote-title' }, 'You have 5 or more cards of one suit'),
+      h('p', { class: 'small' }, 'Do you want a new deal, with a new trump? ', reshuffleCount),
+      h('div', { class: 'stop-vote-buttons' },
+        h('button', {
+          type: 'button', class: 'btn btn-primary btn-small',
+          onclick: () => send(outgoing.action(ClientAction.RESHUFFLE)),
+        }, 'New cards for everyone'),
+        h('button', {
+          type: 'button', class: 'btn btn-secondary btn-small',
+          onclick: () => send(outgoing.action(ClientAction.KEEP_HAND)),
+        }, 'Keep my cards')),
+    ] : [
+      h('strong', { class: 'stop-vote-title' }, 'The game starts in a moment'),
+      h('p', { class: 'small' }, 'A player has 5 or more cards of one suit and may ask for new cards for everyone. ', reshuffleCount),
+    ]));
+  }
+  reshuffleCount.textContent = `${Math.max(0, Math.ceil((wait.until - Date.now()) / 1000))} s`;
 }
 
 // ---- lost connection during a game: hard to miss ----
@@ -1793,6 +1847,7 @@ function myStatusText() {
     if (state.gameEnding === 'durak') return 'Game over: you are the Durak!';
     return state.durakName ? `Game over: ${state.durakName} is the Durak!` : 'Game over: nobody is the Durak!';
   }
+  if (state.reshuffle) return state.reshuffle.mine ? 'New cards, or keep yours?' : 'The game starts in a moment';
   const taker = state.pickedUp && state.defender ? nameOf(state.defender) : '';
   if (state.watchers.has(me)) {
     if (taker) return `Watching: ${taker} picks up`;
@@ -2181,6 +2236,10 @@ function sortedHand(cards = state.hand) {
 }
 
 function playSelected(slot) {
+  if (state.reshuffle) {
+    toast(state.reshuffle.mine ? 'First choose: new cards, or keep yours.' : 'Wait a moment: a player may still ask for new cards.');
+    return;
+  }
   if (state.selected.size === 0) {
     toast('Select cards in your hand first.');
     return;

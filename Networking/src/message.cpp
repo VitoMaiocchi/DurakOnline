@@ -525,7 +525,7 @@ void ClientActionEvent::getContent(rapidjson::Value &content, Allocator &allocat
 void ClientActionEvent::fromJson(const rapidjson::Value& obj) {
     if(!obj.HasMember("action") || !obj["action"].IsInt()) throw std::runtime_error("'action' missing or not an int");
     const int action_int = obj["action"].GetInt();
-    if(action_int < CLIENTACTION_OK || action_int > CLIENTACTION_STOP_NO) throw std::runtime_error("invalid action");
+    if(action_int < CLIENTACTION_OK || action_int > CLIENTACTION_KEEP_HAND) throw std::runtime_error("invalid action");
     action = FromInt<ClientAction>(action_int);
 }
 
@@ -576,6 +576,8 @@ void RoomUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
     rapidjson::Value votes(rapidjson::kArrayType);
     for(const auto id : stop_votes) votes.PushBack(id, allocator);
     content.AddMember("stop_votes", votes, allocator);
+    content.AddMember("reshuffle_seconds", reshuffle_seconds, allocator);
+    content.AddMember("reshuffle_offer", reshuffle_offer, allocator);
 }
 void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     code = obj["code"].GetString();
@@ -587,6 +589,8 @@ void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     stop_votes.clear();
     if(obj.HasMember("stop_voters")) for(const auto& id : obj["stop_voters"].GetArray()) stop_voters.insert(id.GetUint());
     if(obj.HasMember("stop_votes")) for(const auto& id : obj["stop_votes"].GetArray()) stop_votes.insert(id.GetUint());
+    reshuffle_seconds = obj.HasMember("reshuffle_seconds") ? obj["reshuffle_seconds"].GetUint() : 0;
+    reshuffle_offer = obj.HasMember("reshuffle_offer") && obj["reshuffle_offer"].GetBool();
 }
 
 ConnectionUpdate::ConnectionUpdate() {messageType = MESSAGETYPE_CONNECTION_UPDATE;}

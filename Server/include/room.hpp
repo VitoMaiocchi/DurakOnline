@@ -165,6 +165,17 @@ private:
     void clearStopVote();
     void broadcastRoomUpdate();
 
+    // New cards: a player who was dealt RESHUFFLE_SUIT_CARDS or more cards of one suit may ask for a new deal
+    // (new hands, new trump). Only then the game waits with its first move, until they answered or the
+    // time is up: otherwise the first attacker could play before they can ask. The recording starts after the
+    // wait (beginPlay), so a deal that was thrown away is in no replay and no statistic.
+    std::set<ClientID> reshuffle_pending_; // who may still ask (empty = no wait, the game runs)
+    std::chrono::steady_clock::time_point reshuffle_deadline_;
+    void deal();      // (re)starts the game with new cards, then waits or begins
+    void beginPlay(); // the first move may be played
+    void answerReshuffle(ClientID client, bool reshuffle);
+    bool waitsForReshuffle(ClientID client); // true (and they are told) while nobody may play yet
+
     template<typename M> void sendTo(ClientID client, const M& message) {
         Network::sendMessage(std::make_unique<M>(message), client);
     }

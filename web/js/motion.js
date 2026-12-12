@@ -165,6 +165,8 @@ export function animateScene(before, root, view) {
     if (prev.deck === 0 && sum(prev.counts) === 0 && prev.hand.size === 0 && now.middle.size === 0
         && [...now.counts.values()].every((n) => n === 6)) {
       deal(now, view, before, after);
+    } else if (prev.middle.size === 0 && now.middle.size === 0 && prev.deck === now.deck && sameMap(prev.counts, now.counts)) {
+      deal(now, view, before, after); // another hand with nothing played: new cards for everyone (a reshuffle)
     } else if (prev.middle.size > 0 && now.middle.size === 0) {
       endOfRound(prev, now, view, before, after);
     } else {

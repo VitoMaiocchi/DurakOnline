@@ -34,6 +34,7 @@ import { compileCpp } from './compile-cpp.mjs';
 import { seeded } from '../web/js/analysis.js';
 import randomBot from '../web/js/arena/bots/random.js';
 import simpleBot from '../web/js/arena/bots/simple.js';
+import simpleFastBot from '../web/js/arena/bots/simple2.js';
 
 const BOTS_DIR = process.env.BOTS_DIR ?? '/data/bots';
 const ARENA_DIR = process.env.ARENA_DIR ?? '/data/arena';
@@ -54,6 +55,7 @@ const MAX_ERRORS = 5;
 
 const HOUSE = [
   { id: 'house-simple', name: 'Simple', owner: 'Example', decide: simpleBot },
+  { id: 'house-simple-fast-2', name: 'Simple Fast 2.0', owner: 'Example', decide: simpleFastBot },
   { id: 'house-random', name: 'Random', owner: 'Example', decide: randomBot },
 ];
 

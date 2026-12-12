@@ -754,6 +754,15 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   border-radius: 8px;
 }
 .hand-card:first-child { margin-left: 0; }
+/* the real width of the hand (the game is narrower than the window: max-width, padding, the chat):
+   with many cards they overlap more, so every card always stays on the screen */
+@supports (width: 1cqw) {
+  .hand { container-type: inline-size; width: 100%; }
+  .hand-card {
+    flex: none;
+    --overlap: clamp(0px, calc((var(--count) * var(--card-w) - 100cqw + 6px) / max(var(--count) - 1, 1)), calc(var(--card-w) * 0.9));
+  }
+}
 .hand-card:hover { transform: translateY(-6px); }
 .hand-card.selected { transform: translateY(-18px); }
 .hand-card.selected .card-img { box-shadow: 0 0 0 3px var(--highlight), 0 0 0 5px rgba(0, 0, 0, 0.45), 0 6px 14px rgba(0, 0, 0, 0.45); }

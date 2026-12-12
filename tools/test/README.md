@@ -30,7 +30,7 @@ tests below fail on exactly that.
 | A real game | `e2e.mjs` | see below: anything on the way from the home screen through a whole game to the replay's analysis | ~1 min |
 
 The smoke tests use the mock server (`tools/screenshots/mock_server.py`): it sends scripted messages, so no
-real server or players are needed. Pages: `login`, `lobby`, `game`, `game_defend`, `durak`, `gameover`,
+real server or players are needed. Pages: `login`, `lobby`, `game`, `game_defend`, `game_big_hand` (18 cards: all must stay inside the hand and the window), `durak`, `gameover`,
 `settings` (the sheet, opened in a game), `replay` (a recorded game, `fixtures/replay.json`), and the Durak Ranked
 tabs `history`, `rankings`, `friends`, `profile`, `bots`, signed in: for those the mock server also plays a fake
 Durak Ranked at its own address with sample ratings, games and a friend (no real accounts); designs: the built-in ones and every folder design in `web/themes/index.json`; sizes: laptop (1280 × 900) and

@@ -55,10 +55,13 @@ def msgs():
         out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
         out += [('sleep', 1.0), (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": []}),
                 (7, {"players": [2, 3, 5]}), ('sleep', 0.3), (25, {"player": 3, "text": "Shambles!"})]
-    elif SCENE in ('game', 'game_defend'):
+    elif SCENE in ('game', 'game_defend', 'game_big_hand'):
         me_defends = SCENE == 'game_defend'
+        # game_big_hand: after picking up a few times, 18 cards must all stay visible
+        hand = [card(i % 4, (i * 5) % 13) for i in range(18)] if SCENE == 'game_big_hand' else \
+               [card(3, 12), card(0, 4), card(1, 9), card(2, 2), card(3, 5), card(1, 0)]
         out += [(6, {"state": 1}),
-                (2, {"hand": [card(3, 12), card(0, 4), card(1, 9), card(2, 2), card(3, 5), card(1, 0)],
+                (2, {"hand": hand,
                      "middle_cards": {"0": card(0, 7), "6": card(0, 10), "1": card(2, 5)},
                      "draw_pile_cards": 18, "trump_card": card(3, 3), "trump_suit": 3,
                      "opponent_cards": {"1": 6, "2": 5, "3": 6, "4": 4}}),

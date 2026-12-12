@@ -51,7 +51,8 @@ const SCENES = {
   game_offer: { screen: 'game', must: { '.hand-card': 6, '.reshuffle:not([hidden]) button': 2 } },
   game_wait: { screen: 'game', must: { '.hand-card': 6, '.reshuffle:not([hidden]) .stop-vote-count': 1 }, none: { '.reshuffle button': 1 } },
   // watching a running game, with its live analysis open (only a few moves: the smoke tests stay fast)
-  game_watch: { screen: 'game', click: ['.live-analysis-button'], must: { '.slot': 6, '.round-table .round-spot': 4, '.analysis .analysis-plot': 1, '.analysis .review-meter': 1 } },
+  // and once the moves are rated, their grades on the cards on the table (the defence in spot 1, the new attack in spot 2)
+  game_watch: { screen: 'game', click: ['.live-analysis-button'], must: { '.slot': 6, '.round-table .round-spot': 4, '.analysis .analysis-plot': 1, '.analysis .review-meter': 1, '.slot .card-grade': 2 } },
   durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
   gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
   // Settings, opened during a game (changing the design there redraws the table)

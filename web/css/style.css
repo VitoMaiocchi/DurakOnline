@@ -1122,7 +1122,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .analysis-swatch { width: 14px; height: 3px; border-radius: 2px; background: var(--player); }
 
 /* grades: a round icon with the classic annotation sign, always next to the name of the grade */
-.replay, .analysis {
+.replay, .analysis, .game { /* .game: the badges on the table of the live analysis */
   --grade-brilliant: #0f9e9a; --grade-great: #1f84c6; --grade-best: #2b9348; --grade-good: #5d8f3c; --grade-inaccuracy: #efb100;
   --grade-mistake: #e06a1b; --grade-blunder: #d1342b; --grade-forced: #8a929b;
 }

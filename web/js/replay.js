@@ -161,6 +161,8 @@ export function replayView(replay, ctx) {
   // the game review (accuracy, Durak chances, move ratings): under the move text, or next to the table on wide screens
   const analysis = analysisPanel({
     replay, ids, nameOf, short, onSeek: (n) => { stop(); go(n); }, onView: (id) => { viewing = id; draw(); },
+    // the badge on the table appears as soon as the move on screen is rated
+    onRating: (n) => { if (showAnalysis && n === step) draw(); },
   });
   let showAnalysis = analysis.done; // a game analysed before opens with its analysis
   function toggleAnalysis() {

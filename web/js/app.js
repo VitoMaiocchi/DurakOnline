@@ -15,7 +15,7 @@ import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './
 import { h } from './dom.js';
 import { coachHint, introLines } from './coach.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId, checkReplay, short } from './replay.js';
-import { analysisPanel, cachedDraw, rememberDraw, LUCK_ROLLOUTS } from './replay-analysis.js';
+import { analysisPanel, cachedDraw, gradeBadge, rememberDraw, LUCK_ROLLOUTS } from './replay-analysis.js';
 import { drawLuck } from './analysis.js';
 import { factsOf } from './fun-facts.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
@@ -2013,7 +2013,9 @@ function seat(id, name, isMe = false) {
       h('span', { class: 'seat-role' }, ` · ${roleText(id)}`)),
     showDone ? h('span', { class: 'seat-done', title: 'pressed done' }, '✓', h('span', { class: 'seat-done-word' }, ' done')) : null,
     takes ? h('span', { class: 'tag seat-tag seat-takes', title: 'picks up the cards on the table' }, 'picks up') : null,
-    state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null);
+    state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null,
+    // live analysis: the grade of the last move if it had no card
+    liveGrades()?.seat?.id === id ? gradeBadge(liveGrades().seat.grade, ' seat-grade') : null);
 }
 
 // ranked: whether watchers (and players who are out) see my cards. Hidden by default, because a
@@ -2172,6 +2174,11 @@ function openLivePanel() {
     live: true, raw: live.raw, replay: live.replay, ids, short,
     nameOf: (id) => (id === state.myId ? 'You' : names.get(id) ?? 'Someone'),
     onView: (id) => { live.viewing = id; render(); },
+    // a badge appears on the table only if the move's cards are still there, or it was the last move
+    onRating: (step) => {
+      const s = live.replay.steps[step];
+      if (step === live.replay.steps.length - 1 || (s?.move.type === 'play' && s.move.cards.some((card) => [...state.middle.values()].includes(card)))) render();
+    },
   });
   if (live.paused) live.panel.pause(live.paused);
   live.panel.start();
@@ -2202,6 +2209,28 @@ function livePanel() {
   if (!live.panel) return h('section', { class: 'analysis' }, h('p', { class: 'small' }, live.paused || 'Waiting for the game…'));
   live.panel.update(0, live.viewing);
   return live.panel.el;
+}
+
+// with the live analysis open: the grade of every card on the table (the move that played it), and
+// the grade of the last move if it had no card (Done, picking up, reflecting) for the seat
+function liveGrades() {
+  const live = state.live;
+  if (!live?.open || !live.panel || live.paused || stillPlaying()) return null;
+  const cards = new Map();
+  const steps = live.replay.steps;
+  steps.forEach((s, i) => {
+    if (s.move.type !== 'play') return;
+    const grade = live.panel.ratingAt(i)?.grade;
+    for (const card of s.move.cards) {
+      if (grade) cards.set(card, grade);
+      else cards.delete(card); // played again after a pick up, not rated yet
+    }
+  });
+  const lastStep = steps.length - 1;
+  const lastMove = steps[lastStep];
+  const seatGrade = lastMove && lastMove.move.type !== 'play' && lastMove.by !== undefined
+    ? { id: lastMove.by, grade: live.panel.ratingAt(lastStep)?.grade } : null;
+  return { cards, seat: seatGrade?.grade ? seatGrade : null };
 }
 
 // the cards of everyone still playing: for people watching and for players who are already out
@@ -2287,6 +2316,8 @@ function buildGame() {
   const coachSlot = coach && coach.slot !== null && coach.cards.length
     && coach.cards.every((card) => state.selected.has(card)) ? coach.slot : null;
   const taking = !lingering && state.pickedUp && state.middle.size > 0;
+  const grades = liveGrades()?.cards;
+  const badge = (card, extra) => (grades?.has(card) ? gradeBadge(grades.get(card), extra) : null);
   const slots = h('div', { class: `slots${hasSelection ? ' slots-active' : ''}${lingering ? ' slots-leaving' : ''}${taking ? ' slots-taking' : ''}` },
     Array.from({ length: SLOT_COUNT }, (_, slot) => {
       const bottom = table.get(slot);
@@ -2301,7 +2332,10 @@ function buildGame() {
         onclick: () => playSelected(slot),
       },
       bottom !== undefined ? h('img', { class: 'card-img', src: cardImage(bottom), alt: '', 'data-card': bottom }) : null,
-      top !== undefined ? h('img', { class: 'card-img card-top', src: cardImage(top), alt: '', 'data-card': top }) : null);
+      top !== undefined ? h('img', { class: 'card-img card-top', src: cardImage(top), alt: '', 'data-card': top }) : null,
+      // live analysis: how good the move was that played the card, on its top right corner
+      bottom !== undefined && top === undefined ? badge(bottom, ' card-grade') : null,
+      top !== undefined ? badge(top, ' card-grade card-grade-top') : null);
     }));
 
   const actions = h('div', { class: 'actions' },

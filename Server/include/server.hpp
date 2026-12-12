@@ -42,6 +42,7 @@ namespace DurakServer{
     // a player dealt this many cards of one suit may ask for new cards for everyone, and the time they have for it
     constexpr int RESHUFFLE_SUIT_CARDS = 5;
     constexpr int RESHUFFLE_SECONDS = 15;
+    constexpr int TUTORIAL_RESHUFFLE_SECONDS = 60; // Learn to play: the introduction covers the table at first
 }
 
 // entry point for every message coming from the networking layer (msg_handler.cpp)

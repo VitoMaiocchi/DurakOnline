@@ -331,16 +331,15 @@ void Room::deal() {
     if(!watchers_.empty()) game_->resync(); // joined during the wait for a new deal: they see the new cards too
 
     reshuffle_pending_.clear();
-    if(!tutorial_) {
-        for(ClientID id : current_lineup_) {
-            if(!bots_.count(id) && game_->getCardManager()->hasLongSuit(id, DurakServer::RESHUFFLE_SUIT_CARDS)) reshuffle_pending_.insert(id);
-        }
+    for(ClientID id : current_lineup_) {
+        if(!bots_.count(id) && game_->getCardManager()->hasLongSuit(id, DurakServer::RESHUFFLE_SUIT_CARDS)) reshuffle_pending_.insert(id);
     }
     if(reshuffle_pending_.empty()) {
         beginPlay();
         return;
     }
-    reshuffle_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(DurakServer::RESHUFFLE_SECONDS);
+    reshuffle_deadline_ = std::chrono::steady_clock::now() +
+                          std::chrono::seconds(tutorial_ ? DurakServer::TUTORIAL_RESHUFFLE_SECONDS : DurakServer::RESHUFFLE_SECONDS);
     broadcastRoomUpdate();
 }
 

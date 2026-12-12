@@ -32,7 +32,8 @@ export function beats(card, attack, trump) {
 /**
  * The hint for the current moment of the game.
  * @param {object} s  hand, middle (slot -> card), trump, drawPile, me, defender, attackers,
- *                    actions ({ ok, pick_up, pass_on }), name (id -> name), handSize (id -> cards)
+ *                    actions ({ ok, pick_up, pass_on }), name (id -> name), handSize (id -> cards),
+ *                    reshuffle (before the first move: { mine } while a player may ask for new cards, else null)
  * @returns {{ title: string, text: string[], cards: number[], slot: number|null, button: string|null, tone: string }}
  *          tone: 'act' (your move), 'wait', 'done'
  */
@@ -40,6 +41,16 @@ export function coachHint(s) {
   const hint = (tone, title, text, extra = {}) => ({ tone, title, text, cards: [], slot: null, button: null, ...extra });
   const { hand, middle, trump, me, defender, attackers, actions, name } = s;
   const deckEmpty = s.drawPile === 0;
+
+  if (s.reshuffle) {
+    if (!s.reshuffle.mine) return hint('wait', 'The game starts in a moment', ['A player has 5 or more cards of one suit and may ask for new cards for everyone.']);
+    const trumps = hand.filter((c) => isTrump(c, trump)).length;
+    return trumps >= 5
+      ? hint('act', 'Keep your cards', [`You have ${trumps} trumps (${SUIT_SYMBOL[trump]}), the strongest cards: a great hand.`,
+        'With 5 or more cards of one suit you may ask for new cards before the first move. Here, press Keep my cards at the top.'])
+      : hint('act', 'New cards, or keep yours?', ['You have 5 or more cards of one suit. That makes it hard to beat the other suits.',
+        'So before the first move you may ask for a new deal: press New cards for everyone at the top. Or keep your cards, both are fine.']);
+  }
 
   if (hand.length === 0) {
     if (deckEmpty) return hint('done', 'You are safe! 🎉', ['You have no cards left and the deck is empty, so you can not be the Durak any more. Watch how the others finish.']);

@@ -430,8 +430,8 @@ Everything built on the branch `OnePieceTheme` and merged upstream with PRs #3 a
 
 - **New cards for everyone** (2026-12-11): who is dealt 5 or more cards of one suit can ask for a new deal (new hands,
   new trump) before the first move. Only then the server holds the first move (`Room::deal`), for 15 seconds at most;
-  the others see that somebody may ask, not who. No limit on repeats, casual and ranked; bots never ask; not in Learn
-  to play. Only the deal that is played is recorded.
+  the others see that somebody may ask, not who. No limit on repeats, casual and ranked; bots never ask. In Learn
+  to play there are 60 seconds (the introduction covers the table) and the coach explains it. Only the deal that is played is recorded.
 - **Theme engine** (old Phase 1): designs as folders in `web/themes/`, `theme.json` + `theme.css`, image fallbacks,
   labels, animation marks, card sets. Built-in designs unchanged.
 - **One Piece look** (old Phase 2): sea, wooden deck table, parchment panels, Pirata One headings, card back, wanted

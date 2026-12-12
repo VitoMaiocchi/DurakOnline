@@ -115,7 +115,8 @@ export function rememberDraw(id, step, draw) {
 /////////////////////////
 
 /**
- * ctx: { replay, ids (seating order), nameOf(id), short(card), onSeek(step), onView(id) }
+ * ctx: { replay, ids (seating order), nameOf(id), short(card), onSeek(step), onView(id), onRating(step) }
+ *   onRating: a move was rated (the table can show its badge)
  *   live: a running game: also raw (the recording as the server sent it, for the workers)
  * Returns { el, done, start(), update(step, viewing), destroy() }
  *   live also: append(rawSteps, steps), pause(text), resume(), stop() (the workers end, the results stay)
@@ -206,7 +207,7 @@ export function analysisPanel(ctx) {
         if (status !== 'running') return;
         if (data.type === 'error') { fail(data.message); return; }
         if (data.type === 'chance') { chances[data.step] = data.chances; finished++; }
-        else if (data.type === 'rating') { ratings[data.step] = data.rating; finished++; }
+        else if (data.type === 'rating') { ratings[data.step] = data.rating; finished++; ctx.onRating?.(data.step); }
         else if (data.type === 'draw') { draws[data.step] = data.draw; finished++; }
         if (!live && finished === progressTotal) finish();
         else next(worker);

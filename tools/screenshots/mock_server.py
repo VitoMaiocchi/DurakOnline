@@ -5,6 +5,7 @@ without three players. Not a game: it only sends messages, nothing is played.
 usage: python3 mock_server.py <repo> <port> <scene>
   scene: login | lobby | lobby_facts | game | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
+              (the table shows its cards after those moves, so their grades appear on them)
   game_offer, game_wait: just dealt, the first move waits: you (or somebody else) may ask for new cards
   durak, gameover, lobby_facts: the game that ended is the test recording, with a streak of one of its players
   (so there is a fun fact); lobby_facts: you watched it, the lobby shows its "Last game" card
@@ -80,7 +81,7 @@ def msgs():
         out[1] = (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": [], "watchers": [4]})
         live = {k: v for k, v in json.load(open(REPLAY)).items() if k not in ('durak', 'ended_at')} if REPLAY_ID else None
         out += [(6, {"state": 1}),
-                (2, {"hand": [], "middle_cards": {"0": card(0, 7)}, "draw_pile_cards": 18, "trump_card": card(3, 3), "trump_suit": 3,
+                (2, {"hand": [], "middle_cards": {"0": 39, "6": 41, "1": 26}, "draw_pile_cards": 18, "trump_card": card(3, 3), "trump_suit": 3,
                      "opponent_cards": {"1": 6, "2": 5, "3": 6, "5": 6}}),
                 (4, {"defender": 2, "attackers": [1, 3], "idle": [5]})]
         if live:

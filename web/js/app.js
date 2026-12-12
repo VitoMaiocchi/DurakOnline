@@ -798,7 +798,7 @@ function currentCoachHint() {
   if (!state.tutorial || state.coachOff || state.gameEnding || state.watchers.has(state.myId)) return null;
   return coachHint({
     hand: state.hand, middle: state.middle, trump: state.trumpSuit, drawPile: state.drawPile,
-    me: state.myId, defender: state.defender, attackers: state.attackers, actions: state.actions,
+    me: state.myId, defender: state.defender, attackers: state.attackers, actions: state.actions, reshuffle: state.reshuffle,
     name: (id) => (id === state.myId ? 'you' : nameOf(id)),
   });
 }

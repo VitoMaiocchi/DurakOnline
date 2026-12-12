@@ -399,6 +399,27 @@ TEST_F(RoomTest, TheRecordingStartsAfterTheNewDeal) {
     }
 }
 
+// Learn to play: the same offer, but with more time (the introduction covers the table at first)
+TEST_F(RoomTest, LearnToPlayOffersNewCardsToo) {
+    for(int i = 0; i < 20000; i++) {
+        sent.clear();
+        Room room("LERN", false, false, true);
+        room.join(1, "P1", ""); // the bots sit down and the game starts
+        ASSERT_TRUE(room.gameRunning());
+        ASSERT_EQ(offered(1), longSuit(1));
+        if(!offered(1)) continue;
+        const auto now = std::chrono::steady_clock::now();
+        for(int t = 0; t < 50; t++) room.tick(now + std::chrono::seconds(t));
+        EXPECT_TRUE(offered(1)) << "the learner may still be reading the introduction";
+        EXPECT_EQ(cardsOnTable(1), 0u) << "a bot played during the wait";
+        const auto before = handOf(1);
+        act(room, 1, CLIENTACTION_RESHUFFLE);
+        EXPECT_NE(handOf(1), before);
+        return;
+    }
+    FAIL() << "no deal with 5 cards of one suit in 20000 games";
+}
+
 // bots do not play during the wait, and a bot with 5 cards of one suit never makes the game wait
 TEST_F(RoomTest, BotsWaitButNeverAsk) {
     int waited = 0;

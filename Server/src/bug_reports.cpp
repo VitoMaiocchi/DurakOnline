@@ -6,6 +6,7 @@
 #include <curl/curl.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <ctime>
@@ -15,6 +16,7 @@
 #include <iostream>
 #include <mutex>
 #include <regex>
+#include <sstream>
 #include <thread>
 #include <vector>
 
@@ -47,6 +49,8 @@ namespace {
     };
     std::deque<IssueJob> pending;
     std::deque<Clock::time_point> recent; // reports of the last hour (MAX_ISSUES_PER_HOUR)
+
+    const char* const ENDINGS[] = {".json", ".jpg", ".server.json", ".summary.json", ".issue"};
 
     fs::path fileOf(const std::string& id, const char* ending) { return fs::path(cfg.dir) / (id + ending); }
 
@@ -163,7 +167,7 @@ namespace {
         if(reports.size() <= MAX_REPORTS) return;
         std::sort(reports.begin(), reports.end());
         for(std::size_t i = 0; i + MAX_REPORTS < reports.size(); ++i) {
-            for(const char* ending : {".json", ".jpg", ".server.json", ".issue"}) fs::remove(fileOf(reports[i].second, ending), ec);
+            for(const char* ending : ENDINGS) fs::remove(fileOf(reports[i].second, ending), ec);
         }
     }
 
@@ -257,7 +261,8 @@ namespace {
             if(postIssue(job, issue_url)) {
                 std::cout << "bug report " << job.id << ": " << issue_url << std::endl;
                 std::lock_guard<std::mutex> lock(mut);
-                writeFile(fileOf(job.id, ".issue"), issue_url + "\n");
+                std::error_code ec;
+                if(fs::exists(fileOf(job.id, ".json"), ec)) writeFile(fileOf(job.id, ".issue"), issue_url + "\n"); // not deleted meanwhile
                 continue;
             }
             if(++job.tries >= std::size(ISSUE_RETRY_DELAYS_S)) {
@@ -268,6 +273,45 @@ namespace {
             std::lock_guard<std::mutex> lock(mut);
             pending.push_back(std::move(job));
         }
+    }
+
+    std::string lower(std::string text) {
+        for(char& ch : text) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return text;
+    }
+
+    // a few lines about a report for the inbox (<id>.summary.json)
+    std::string summaryJson(const std::string& id, const rapidjson::Value& report, const rapidjson::Value& server,
+                            const std::string& reporter, bool screenshot) {
+        rapidjson::Document doc;
+        doc.SetObject();
+        auto& a = doc.GetAllocator();
+        auto add = [&](const char* key, const std::string& value) {
+            doc.AddMember(rapidjson::Value(key, a), rapidjson::Value(value.c_str(), static_cast<rapidjson::SizeType>(value.size()), a), a);
+        };
+        add("id", id);
+        add("time", utcNow());
+        add("reporter", clean(reporter, 40));
+        doc.AddMember("signed_in", field(server, "signed_in") == "yes", a);
+        add("screen", clean(field(report, "screen"), 40));
+        add("design", clean(field(report, "design"), 40));
+        add("window", clean(field(report, "viewport.width") + " x " + field(report, "viewport.height") + " @" +
+                            field(report, "viewport.dpr") + "x" + (field(report, "viewport.touch") == "yes" ? ", touch" : ""), 60));
+        add("browser", clean(field(report, "userAgent"), 300));
+        add("url", clean(field(report, "url"), 200));
+        add("message", clean(field(report, "message"), MAX_MESSAGE_CHARS, true));
+        std::string room;
+        if(!field(server, "room.code").empty()) {
+            room = field(server, "room.ranked") == "yes" ? "ranked" : "casual";
+            room += field(server, "room.game_running") == "yes" ? ", game running" : ", no game running";
+        }
+        add("room", room);
+        add("replay", clean(field(server, "room.replay_id"), 32));
+        add("puzzle", clean(field(report, "state.puzzle.puzzle.id"), 60));
+        const unsigned errors = report.HasMember("errors") && report["errors"].IsArray() ? report["errors"].Size() : 0;
+        doc.AddMember("errors", errors, a);
+        doc.AddMember("screenshot", screenshot, a);
+        return toJson(doc);
     }
 
     std::string issueTitle(const rapidjson::Value& report) {
@@ -342,6 +386,7 @@ bool start(const Config& config) {
         return false;
     }
     cfg = config;
+    for(std::string& admin : cfg.admins) admin = lower(admin);
     while(!cfg.public_url.empty() && cfg.public_url.back() == '/') cfg.public_url.pop_back();
     is_enabled = true;
 
@@ -427,7 +472,9 @@ bool submit(const std::string& id, const std::string& client_json, const std::st
         return false;
     }
     if((!screenshot.empty() && !writeFile(fileOf(id, ".jpg"), screenshot)) ||
-       !writeFile(fileOf(id, ".server.json"), server_json) || !writeFile(fileOf(id, ".json"), toJson(report))) {
+       !writeFile(fileOf(id, ".server.json"), server_json) ||
+       !writeFile(fileOf(id, ".summary.json"), summaryJson(id, report, server, reporter, !screenshot.empty())) ||
+       !writeFile(fileOf(id, ".json"), toJson(report))) {
         std::cerr << "bug report " << id << ": could not write the files" << std::endl;
         error = "The bug report could not be saved. Please try again later.";
         return false;
@@ -445,6 +492,58 @@ bool submit(const std::string& id, const std::string& client_json, const std::st
         pending.push_back(std::move(job));
         cv.notify_one();
     }
+    return true;
+}
+
+bool isAdmin(const std::string& username) {
+    if(!is_enabled || username.empty()) return false;
+    const std::string name = lower(username);
+    return std::find(cfg.admins.begin(), cfg.admins.end(), name) != cfg.admins.end();
+}
+
+std::string listJson() {
+    std::lock_guard<std::mutex> lock(mut);
+    std::vector<std::pair<fs::file_time_type, std::string>> reports;
+    std::error_code ec;
+    static const std::regex summary("^[0-9a-f]{32}\\.summary\\.json$");
+    for(const auto& entry : fs::directory_iterator(cfg.dir, ec)) {
+        const std::string name = entry.path().filename().string();
+        if(std::regex_match(name, summary)) reports.emplace_back(entry.last_write_time(ec), name.substr(0, 32));
+    }
+    std::sort(reports.rbegin(), reports.rend()); // newest first
+    if(reports.size() > MAX_LISTED) reports.resize(MAX_LISTED);
+
+    auto read = [](const fs::path& path) {
+        std::ifstream file(path, std::ios::binary);
+        std::ostringstream text;
+        text << file.rdbuf();
+        return text.str();
+    };
+    rapidjson::Document list;
+    list.SetArray();
+    auto& a = list.GetAllocator();
+    for(const auto& [time, id] : reports) {
+        const std::string text = read(fileOf(id, ".summary.json"));
+        rapidjson::Document item(&a);
+        if(item.Parse(text.c_str(), text.size()).HasParseError() || !item.IsObject()) continue;
+        std::string issue = read(fileOf(id, ".issue"));
+        while(!issue.empty() && std::isspace(static_cast<unsigned char>(issue.back()))) issue.pop_back();
+        if(item.HasMember("issue")) item.RemoveMember("issue");
+        item.AddMember("issue", rapidjson::Value(issue.c_str(), a), a);
+        rapidjson::Value copy(item, a);
+        list.PushBack(copy, a);
+    }
+    return toJson(list);
+}
+
+bool remove(const std::string& id) {
+    static const std::regex valid_id("^[0-9a-f]{32}$");
+    if(!is_enabled || !std::regex_match(id, valid_id)) return false;
+    std::lock_guard<std::mutex> lock(mut);
+    std::error_code ec;
+    if(!fs::exists(fileOf(id, ".json"), ec)) return false;
+    for(const char* ending : ENDINGS) fs::remove(fileOf(id, ending), ec);
+    std::cout << "bug report " << id << " deleted" << std::endl;
     return true;
 }
 

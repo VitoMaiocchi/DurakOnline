@@ -46,7 +46,9 @@ find out whether B is online. Updates are sent when something changes (checked e
 
 Bug reports: the bug button of the web client sends a report in parts (ClientBugReportEvent), in order.
 They are put together here (a few per session, and a limit on what all sessions together may keep
-waiting) and handed to bug_reports.cpp with the server's view of the room.
+waiting) and handed to bug_reports.cpp with the server's view of the room. The bug report admins
+(signed in, DURAK_BUG_REPORT_ADMINS) get the inbox when they ask (ClientBugReportListRequest), again
+after every new report, and delete reports (ClientBugReportDeleteEvent); everybody else gets no answer.
 
 Accounts: a session can sign in with a Durak Ranked account (ClientAuthEvent). The token
 is checked in the background (accounts.cpp); once the AuthResultEvent comes back the
@@ -112,6 +114,9 @@ namespace {
         std::string data;
     };
     std::map<ClientID, BugReportParts> bug_report_parts;
+    constexpr int BUG_REPORT_LISTS = 30; // inbox requests and deletes of an admin
+    constexpr std::chrono::seconds BUG_REPORT_LIST_WINDOW{60};
+    std::map<ClientID, std::pair<int, std::chrono::steady_clock::time_point>> bug_report_list_attempts;
     size_t bug_report_bytes = 0;
 
     void dropBugReportParts(ClientID client) {
@@ -218,6 +223,7 @@ namespace {
         presence_sent.erase(client);
         presence_attempts.erase(client);
         bug_report_attempts.erase(client);
+        bug_report_list_attempts.erase(client);
         dropBugReportParts(client);
     }
 
@@ -545,6 +551,17 @@ namespace {
 }
 
 namespace {
+    bool isBugReportAdmin(ClientID client) {
+        auto account = accounts.find(client);
+        return account != accounts.end() && BugReports::isAdmin(account->second.username);
+    }
+
+    void sendBugReportList(ClientID client) {
+        BugReportListUpdate update;
+        update.data = BugReports::listJson();
+        Network::sendMessage(std::make_unique<BugReportListUpdate>(update), client);
+    }
+
     void handleBugReport(ClientID client, Room* room, const ClientBugReportEvent& event) {
         if(!BugReports::enabled()) {
             if(event.part == 0) popup(client, "Bug reports are off on this server.");
@@ -607,9 +624,26 @@ namespace {
         std::string error;
         if(BugReports::submit(id, data, std::string(buffer.GetString(), buffer.GetSize()), reporter, error)) {
             popup(client, "Bug reported. Thanks!");
+            // the admins who are online see it right away
+            for(const auto& [other, other_account] : accounts) {
+                if(BugReports::isAdmin(other_account.username)) sendBugReportList(other);
+            }
         } else {
             popup(client, error);
         }
+    }
+
+    void handleBugReportList(ClientID client) {
+        if(!isBugReportAdmin(client)) return; // no answer: a player can not even tell that there is an inbox
+        if(!allowAttempt(bug_report_list_attempts, client, BUG_REPORT_LISTS, BUG_REPORT_LIST_WINDOW)) return;
+        sendBugReportList(client);
+    }
+
+    void handleBugReportDelete(ClientID client, const ClientBugReportDeleteEvent& event) {
+        if(!isBugReportAdmin(client)) return;
+        if(!allowAttempt(bug_report_list_attempts, client, BUG_REPORT_LISTS, BUG_REPORT_LIST_WINDOW)) return;
+        BugReports::remove(event.id);
+        sendBugReportList(client);
     }
 }
 
@@ -679,6 +713,14 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
 
         case MESSAGETYPE_CLIENT_BUG_REPORT_EVENT:
             handleBugReport(client, room, *dynamic_cast<ClientBugReportEvent*>(msg_r.get()));
+            break;
+
+        case MESSAGETYPE_CLIENT_BUG_REPORT_LIST_REQUEST:
+            handleBugReportList(client);
+            break;
+
+        case MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT:
+            handleBugReportDelete(client, *dynamic_cast<ClientBugReportDeleteEvent*>(msg_r.get()));
             break;
 
         case MESSAGETYPE_AUTH_RESULT_EVENT:

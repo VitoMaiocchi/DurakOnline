@@ -8,6 +8,10 @@
 // in: no tokens, no chat messages, no friends. What the server alone knows (every hand of the running
 // game) it keeps to itself.
 //
+// The inbox: a bug report admin (DURAK_BUG_REPORT_ADMINS on the server) sees every report below the
+// form, with its screenshot, and deletes the ones that are fixed. The form asks the server for the
+// list whenever it opens signed in; the server answers only the admins.
+//
 // The screenshot is drawn by html2canvas-pro 2.6.6 (web/js/vendor, MIT licence; a fork of html2canvas that knows
 // the colour functions of style.css, like color-mix), loaded on the first tap only.
 
@@ -47,6 +51,7 @@ const hideSecrets = (text) => text.replace(/"([^"]*)"\s*:\s*"[^"]*"/g, (all, key
 /** Every message with the server (connection.js): the last ones go into a report. */
 export function noteMessage(dir, text) {
   if (typeof text !== 'string' || text.includes('"data":"') && text.includes('"parts":')) return; // reports themselves
+  if (/"message_type":\s*36\b/.test(text)) return; // the inbox: other people's reports stay out of a new one
   keep(messages, { at: Date.now(), dir, text: cut(hideSecrets(text), MESSAGE_CHARS) }, MESSAGES_KEPT);
 }
 
@@ -302,6 +307,58 @@ async function sendReport(item) {
   return true; // the server answers with "Bug reported" (or why it could not take it)
 }
 
+// ---- the inbox (only the bug report admins: the server answers nobody else) ----
+
+let inbox = null;      // the reports, as the server sent them last (newest first)
+let inboxView = null;  // the inbox section of the open form
+
+/** BugReportListUpdate from the server (app.js). */
+export function receiveBugReportList(content) {
+  let list;
+  try { list = JSON.parse(content.data); } catch { return; }
+  if (!Array.isArray(list)) return;
+  inbox = list;
+  if (inboxView?.isConnected) drawInbox(inboxView);
+}
+
+const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+
+function inboxItem(r) {
+  const id = /^[0-9a-f]{32}$/.test(r.id) ? r.id : '';
+  const base = `/bug-reports/${id}`;
+  const remove = h('button', { type: 'button', class: 'btn btn-ghost btn-small bug-delete' }, 'Delete');
+  remove.addEventListener('click', () => {
+    if (!remove.dataset.sure) { remove.dataset.sure = '1'; remove.textContent = 'Delete: sure?'; return; }
+    remove.disabled = true;
+    sendText(outgoing.bugReportDelete(id)); // the server sends the new list
+  });
+  const who = `${r.reporter || 'somebody'}${r.signed_in ? '' : ' (guest)'}`;
+  const facts = [r.time, who, r.screen && `screen: ${r.screen}`, r.design && `design: ${r.design}`, r.window].filter(Boolean).join(' · ');
+  const more = [r.room && `room: ${r.room}`, r.puzzle && `puzzle ${r.puzzle}`, r.errors ? `${r.errors} page errors` : '', r.url].filter(Boolean).join(' · ');
+  return h('li', { class: 'bug-item' },
+    r.screenshot
+      ? h('a', { href: `${base}.jpg`, target: '_blank', rel: 'noopener', class: 'bug-item-shot' }, h('img', { src: `${base}.jpg`, alt: 'Screenshot', loading: 'lazy' }))
+      : h('div', { class: 'bug-item-shot bug-item-noshot muted small' }, 'no screenshot'),
+    h('div', { class: 'bug-item-text' },
+      h('p', { class: `bug-item-message${r.message ? '' : ' muted'}` }, r.message || '(nothing written)'),
+      h('p', { class: 'muted small' }, facts),
+      more ? h('p', { class: 'muted small' }, more) : null,
+      r.browser ? h('p', { class: 'muted small bug-item-browser' }, r.browser) : null,
+      h('p', { class: 'bug-item-links small' },
+        link(`${base}.json`, 'Full report'),
+        typeof r.issue === 'string' && r.issue.startsWith('https://github.com/') ? link(r.issue, 'GitHub issue') : null,
+        r.replay ? link(`/?replay=${encodeURIComponent(r.replay)}`, 'Replay') : null,
+        remove)));
+}
+
+function drawInbox(view) {
+  view.hidden = false;
+  view.closest('dialog')?.classList.add('bug-sheet-inbox');
+  view.replaceChildren(
+    h('h3', {}, `Reported bugs (${inbox.length})`),
+    inbox.length ? h('ol', { class: 'bug-list' }, inbox.map(inboxItem)) : h('p', { class: 'muted small' }, 'No bug reports.'));
+}
+
 // ---- the form ----
 
 let toastText = () => {};
@@ -330,9 +387,12 @@ export function openBugReport() {
     preview,
     h('p', { class: 'muted small bug-public' }, 'The report is public on GitHub: a screenshot, what you write and the state of the app (no chat, no passwords).'),
     sendButton);
+  inboxView = h('section', { class: 'bug-inbox', 'aria-label': 'Reported bugs' });
+  inboxView.hidden = true;
   const dialog = h('dialog', { class: 'sheet bug-sheet', 'aria-labelledby': 'bug-title' },
     h('div', { class: 'sheet-head' }, h('h2', { id: 'bug-title' }, 'Report a bug'), cancel),
-    form);
+    form, inboxView);
+  if (appState().account?.signedIn) sendText(outgoing.bugReportList()); // only an admin gets an answer
 
   // the screenshot starts now: the form is left out of it
   const shot = screenshot(report.viewport).then((result) => {
@@ -367,4 +427,5 @@ export function openBugReport() {
 
   document.body.append(dialog);
   dialog.showModal();
+  if (inbox && appState().account?.signedIn) drawInbox(inboxView); // the last list, until the new one is here
 }

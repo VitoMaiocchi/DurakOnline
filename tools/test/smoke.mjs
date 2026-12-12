@@ -57,6 +57,8 @@ const SCENES = {
   // Settings, opened during a game (changing the design there redraws the table)
   // the bug button opens its form; the screenshot is taken behind it (html2canvas, loaded on the first tap)
   bug_report: { mock: 'game', screen: 'game', click: ['.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-preview .bug-thumb': 1 } },
+  // a bug report admin (signed in: the tabs only appear then) sees the inbox below the form
+  bug_inbox: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history', '.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-inbox .bug-item': 2, '.bug-item .bug-delete': 2 } },
   settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1 } },
   // a recorded game (tools/test/fixtures/replay.json), as opened from a link or the History tab
   replay: { mock: 'login', url: `/?replay=${REPLAY_ID}`, screen: 'replay', must: { '.replay-slider': 1, '.replay-controls button': 2, '.slot': 6 } },
@@ -119,8 +121,9 @@ async function checkPage(browser, url, spec) {
   })()`;
   // the clicks, each as soon as its element is there (a tab only appears once the sign-in is confirmed)
   for (const selector of spec.click ?? []) {
-    // the first visible match: what a player can tap (on phones some buttons move, e.g. the Settings gear)
-    const click = `(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.offsetParent !== null); if (!el) return false; el.click(); return true; })()`;
+    // the first visible match: what a player can tap (on phones some buttons move, e.g. the Settings gear;
+    // not offsetParent: it is null for fixed buttons like the bug button on the home screen)
+    const click = `(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'); if (!el) return false; el.click(); return true; })()`;
     while (Date.now() < deadline && !(await browser.evaluate(click))) {
       if ((await browser.evaluate('(window.__smoke || []).length'))) break;
       await sleep(150);

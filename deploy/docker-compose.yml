@@ -31,6 +31,7 @@ services:
       DURAK_BUG_REPORT_DIR: /data/bug-reports
       DURAK_GITHUB_TOKEN: ${DURAK_GITHUB_TOKEN:-}
       DURAK_GITHUB_REPO: ${DURAK_GITHUB_REPO:-}
+      DURAK_BUG_REPORT_ADMINS: ${DURAK_BUG_REPORT_ADMINS:-danilpolo}  # see every report in the app (Durak Ranked usernames)
     expose:
       - "42069"
     volumes:
@@ -59,9 +60,9 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 768m
-    cpus: 1.0                                                 # the games always get the rest of the machine
-    pids_limit: 128                                           # threads count too: 8 bot processes + the compiler
+    mem_limit: 1200m                                          # 2 lanes of up to 24 bot processes (arena/main.mjs)
+    cpu_shares: 128                                           # low priority: it uses the idle CPU, the games always come first
+    pids_limit: 320                                           # threads count too: 2 x 24 bot processes + the compiler
 
   caddy:
     image: caddy:2.8

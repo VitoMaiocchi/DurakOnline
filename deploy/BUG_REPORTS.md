@@ -24,12 +24,24 @@ The server keeps them in the `bug-reports` volume (`/data/bug-reports`, the newe
 | `<id>.jpg` | the screenshot | yes: `https://<domain>/bug-reports/<id>.jpg` |
 | `<id>.json` | what the app sent | yes: `https://<domain>/bug-reports/<id>.json` |
 | `<id>.server.json` | the server's view (every hand) | **no**, never served |
+| `<id>.summary.json` | a few lines for the inbox | no |
 | `<id>.issue` | the address of the GitHub issue | no |
 
 With a GitHub token the server also opens an issue (label `bug-report`) with the screenshot, a summary and the
 links. It retries for about an hour if GitHub can't be reached. The issue is public, like the repository.
 
 Limits: 3 reports per player in 10 minutes, 20 from everybody together in an hour.
+
+## The inbox
+
+The bug report admins see every report in the app: signed in with Durak Ranked, they tap the bug button
+and the newest 100 reports are listed below the form, with the screenshot, what the player wrote, the
+screen, design, window, browser and room, and links to the whole report, the replay and the GitHub issue.
+**Delete** (tap twice) removes a report and its files once it is fixed. New reports appear while the form
+is open.
+
+The admins are Durak Ranked usernames in `DURAK_BUG_REPORT_ADMINS` (comma separated, default `danilpolo`,
+set in `deploy/.env` to change it). The server only answers them: for everybody else the inbox does not exist.
 
 ## Turning on the GitHub issues
 

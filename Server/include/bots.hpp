@@ -18,7 +18,7 @@ The code of a bot is secret: it is never sent to anybody, not even back to its o
 16 random hex characters. Uploading is off when no bots dir is configured (DURAK_BOTS_DIR).
 */
 namespace Bots {
-    constexpr std::size_t MAX_BOTS_PER_OWNER = 3;
+    constexpr std::size_t MAX_BOTS_PER_OWNER = 8;
     constexpr std::size_t MAX_BOTS = 500;      // all owners together
     constexpr std::size_t MAX_NAME_CHARS = 24;
 

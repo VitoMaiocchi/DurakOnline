@@ -91,7 +91,7 @@ export function arenaTab({ toast, send }) {
   /////////////////////////
 
   const mine = h('div', { class: 'arena-mine' });
-  let maxBots = 3;
+  let maxBots = 8;
   function showMine(content) {
     const bots = Array.isArray(content?.bots) ? content.bots : [];
     maxBots = Number(content?.max_bots) || maxBots;

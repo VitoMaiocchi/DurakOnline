@@ -208,13 +208,14 @@ export function policyMove(game, random) {
 
 /**
  * Plays the game to the end with the bots. Returns the durak (0: a draw), or -1 if the game got stuck
- * or took too long. Changes `game`.
+ * or took too long. Changes `game`. policy: the bots, (game, random) -> [player, move] | null
+ * (another one only to compare them: tools/analysis-strength.mjs).
  */
-export function playOut(game, random) {
+export function playOut(game, random, policy = policyMove) {
   for (let moves = 0; moves < MAX_MOVES; moves++) {
     const result = game.result();
     if (result !== undefined) return result;
-    let next = policyMove(game, random);
+    let next = policy(game, random);
     const before = game.fingerprint();
     if (next) game.apply(next[0], next[1]);
     if (!next || game.fingerprint() === before) {
@@ -302,8 +303,9 @@ const moveKey = (move) => `${move.type}:${(move.cards ?? []).slice().sort((a, b)
  *   hand: [[card, weight]] the player's hand before the move, with the card weights of then
  *   value, bestValue: the hand value after the move / after the move that keeps the most
  *   valueBest: that move, when the card weights prefer another move than the one made
+ * policy: the bots of the simulated games (see playOut)
  */
-export function rateMove(before, step, rollouts, seed) {
+export function rateMove(before, step, rollouts, seed, policy = policyMove) {
   if (!['play', 'ok', 'pick_up', 'pass_on'].includes(step.move.type)) return null;
   const player = step.by;
   const options = before.game.legalMoves(player);
@@ -338,7 +340,7 @@ export function rateMove(before, step, rollouts, seed) {
       const game = before.game.clone();
       game.determinizeFor(player, before.seen, before.shown, random);
       game.apply(player, move);
-      const durak = playOut(game, random);
+      const durak = playOut(game, random, policy);
       if (durak < 0) continue;
       counted++;
       if (durak === player) lost++;

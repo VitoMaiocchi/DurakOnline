@@ -64,7 +64,7 @@ const SCENES = {
   friends: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-friends'], must: { '.friend-add': 1, '.friend-text': 1 }, none: TAB_ERROR },
   profile: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-profile'], must: { '.profile-summary': 1, '.chart-plot': 1 }, none: TAB_ERROR },
   // the bot arena: the second part of Rankings
-  bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings', '.rankings-parts .chip:nth-child(2)'], must: { '.arena-table': 1 }, none: TAB_ERROR },
+  bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings', '.rankings-parts .chip:nth-child(2)', '.arena-sizes .chip:nth-child(3)'], must: { '.arena-table': 1, '.arena-sizes .chip': 6 }, none: TAB_ERROR },
   // the Records tab (sample /records.json of the mock server): every record listed, holders with a Watch button,
   // and its Watch button opens the replay
   records: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-records'], must: { '.record-row': 13, '.record-holder .btn': 7 }, none: TAB_ERROR },

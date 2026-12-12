@@ -17,7 +17,12 @@
 //
 // Every uploaded bot runs in its own process (bot-host.mjs) under Node's permission model, gets
 // its code over IPC, and is killed if it thinks longer than MOVE_LIMIT_MS on one move (it then
-// loses that game). Between its moves the process is frozen. Run locally: BOTS_DIR=... ARENA_DIR=... node arena/main.mjs
+// loses that game). Between its moves the process is frozen.
+//
+// LANES deals are played at the same time, each lane with its own bot processes: a process answers
+// one move at a time and is frozen in between, so two games never share one. While a lane waits for
+// a bot, another one plays. The container runs at a low CPU priority (docker-compose: cpu_shares),
+// so it may use the whole machine, but the game server always comes first. Run locally: BOTS_DIR=... ARENA_DIR=... node arena/main.mjs
 
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -38,7 +43,9 @@ const TABLE_SIZES = [3, 4, 5, 6, 7];
 const MOVE_LIMIT_MS = 300;      // one move; a slower bot is stopped and loses the game
 const LOAD_LIMIT_MS = 3000;
 const MIN_RANKED_GAMES = 200;   // per table size; fewer games: listed, but without a rank
-const MAX_HOSTS = 8;            // bot processes kept running (the least recently used one is stopped); at least a full table
+const LANES = 2;                // deals played at the same time (the server has 2 CPU cores)
+const MAX_HOSTS = 24;           // bot processes kept running per lane (the least recently used one is stopped): all bots,
+                                // a new process costs more than a game (~10 MB each); at least a full table
 const WRITE_EVERY_MS = 10_000;
 const IDLE_SLEEP_MS = 5_000;    // no uploaded bot yet: look again later
 const RESCAN_EVERY_MS = 15_000;
@@ -281,7 +288,8 @@ class Host {
   }
 }
 
-const hosts = new Map(); // bot id -> Host (the most recently used last)
+// per lane: bot id -> Host (the most recently used last)
+const lanes = Array.from({ length: LANES }, () => new Map());
 const compiled = new Map(); // bot version -> WebAssembly of a C++ bot (the most recently used last)
 const MAX_COMPILED = 32;
 
@@ -300,7 +308,7 @@ function compiledBot(bot) {
   return result;
 }
 
-async function hostFor(bot) {
+async function hostFor(hosts, bot) {
   let host = hosts.get(bot.id);
   if (host && (host.dead || host.bot.version !== bot.version)) {
     host.stop();
@@ -361,18 +369,18 @@ function pickTable(uploaded) {
   return table;
 }
 
-async function playDeal(table) {
+async function playDeal(table, hosts) {
   // a decide function per bot: the example bots run here, uploaded bots in their own process
   const timedOut = new Set();
   const deciders = new Map();
   for (const bot of table) {
     if (deciders.has(bot.id)) continue;
     if (bot.decide) { deciders.set(bot.id, bot.decide); continue; }
-    const host = await hostFor(bot);
+    const host = await hostFor(hosts, bot);
     if (!host) return false; // could not be loaded: reported, left out from now on
     deciders.set(bot.id, async (view) => {
       if (timedOut.has(bot.id)) throw plainError('(no more moves in this game after the timeout)');
-      const current = await hostFor(bot);
+      const current = await hostFor(hosts, bot);
       if (!current) throw plainError('The bot could not be loaded.');
       const answer = await current.request({ type: 'decide', view }, MOVE_LIMIT_MS);
       if (answer.type === 'move') return answer.move;
@@ -425,31 +433,35 @@ writeResults(uploaded);
 
 // docker stop: keep the results of the last few seconds
 process.on('SIGTERM', () => {
-  for (const host of hosts.values()) host.stop();
+  for (const hosts of lanes) for (const host of hosts.values()) host.stop();
   if (existsSync(ARENA_DIR)) writeResults(uploaded);
   process.exit(0);
 });
 
-for (;;) {
-  if (Date.now() - lastScan > RESCAN_EVERY_MS) {
-    uploaded = scanBots();
-    lastScan = Date.now();
-  }
-  if (!uploaded.some((b) => !statsOf(b.id, b.version).loadError)) {
-    if (Date.now() - lastWrite > WRITE_EVERY_MS) { writeResults(uploaded); lastWrite = Date.now(); }
-    await sleep(IDLE_SLEEP_MS);
-    lastScan = 0;
-    continue;
-  }
-  try {
-    await playDeal(pickTable(uploaded));
-  } catch (error) {
-    log('arena: a deal failed:', error?.message ?? error);
-    await sleep(1000);
-  }
-  if (Date.now() - lastWrite > WRITE_EVERY_MS) {
-    writeResults(uploaded);
-    lastWrite = Date.now();
+async function playLane(hosts) {
+  for (;;) {
+    if (Date.now() - lastScan > RESCAN_EVERY_MS) {
+      uploaded = scanBots();
+      lastScan = Date.now();
+    }
+    if (!uploaded.some((b) => !statsOf(b.id, b.version).loadError)) {
+      if (Date.now() - lastWrite > WRITE_EVERY_MS) { writeResults(uploaded); lastWrite = Date.now(); }
+      await sleep(IDLE_SLEEP_MS);
+      lastScan = 0;
+      continue;
+    }
+    try {
+      await playDeal(pickTable(uploaded), hosts);
+    } catch (error) {
+      log('arena: a deal failed:', error?.message ?? error);
+      await sleep(1000);
+    }
+    if (Date.now() - lastWrite > WRITE_EVERY_MS) {
+      writeResults(uploaded);
+      lastWrite = Date.now();
+    }
   }
 }
 
+log(`arena: ${LANES} deals at the same time`);
+await Promise.all(lanes.map(playLane));

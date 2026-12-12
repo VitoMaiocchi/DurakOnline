@@ -48,6 +48,7 @@ Bug reports (optional, see Server/include/bug_reports.hpp and deploy/BUG_REPORTS
   DURAK_GITHUB_REPO          owner/name of the repository for the issues
   DURAK_PUBLIC_URL           the game's address, for the links in the issues (default: the first allowed origin)
   DURAK_GITHUB_API           only for tests: the address of a fake GitHub (default https://api.github.com)
+  DURAK_BUG_REPORT_ADMINS    Durak Ranked usernames (comma separated) that see every report in the app (the inbox)
 */
 
 namespace {
@@ -128,6 +129,15 @@ int main() {
     bug_reports.github_repo = env("DURAK_GITHUB_REPO");
     bug_reports.github_api = env("DURAK_GITHUB_API", bug_reports.github_api);
     bug_reports.public_url = env("DURAK_PUBLIC_URL", config.allowed_origins.empty() ? "" : config.allowed_origins.front());
+    {
+        std::stringstream admins(env("DURAK_BUG_REPORT_ADMINS"));
+        std::string admin;
+        while(std::getline(admins, admin, ',')) {
+            admin.erase(0, admin.find_first_not_of(" \t"));
+            admin.erase(admin.find_last_not_of(" \t") + 1);
+            if(!admin.empty()) bug_reports.admins.push_back(admin);
+        }
+    }
     if(BugReports::start(bug_reports)) config.bug_report_dir = bug_reports.dir;
 
     try {

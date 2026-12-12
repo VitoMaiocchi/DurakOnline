@@ -20,6 +20,8 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
         case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
         case MESSAGETYPE_CLIENT_BUG_REPORT_EVENT:
+        case MESSAGETYPE_CLIENT_BUG_REPORT_LIST_REQUEST:
+        case MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT:
             return true;
         default:
             return false;
@@ -157,6 +159,15 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_CLIENT_BUG_REPORT_EVENT:
             message = std::make_unique<ClientBugReportEvent>();
+        break;
+        case MESSAGETYPE_CLIENT_BUG_REPORT_LIST_REQUEST:
+            message = std::make_unique<ClientBugReportListRequest>();
+        break;
+        case MESSAGETYPE_BUG_REPORT_LIST_UPDATE:
+            message = std::make_unique<BugReportListUpdate>();
+        break;
+        case MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT:
+            message = std::make_unique<ClientBugReportDeleteEvent>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -792,6 +803,26 @@ void ClientBugReportEvent::fromJson(const rapidjson::Value& obj) {
     if(!obj.HasMember("part") || !obj["part"].IsUint() || obj["part"].GetUint() >= parts) throw std::runtime_error("'part' missing or invalid");
     part = obj["part"].GetUint();
     data = boundedString(obj, "data", MAX_BUG_REPORT_PART_BYTES);
+}
+
+ClientBugReportListRequest::ClientBugReportListRequest() {messageType = MESSAGETYPE_CLIENT_BUG_REPORT_LIST_REQUEST;}
+void ClientBugReportListRequest::getContent(rapidjson::Value &, Allocator &) const {}
+void ClientBugReportListRequest::fromJson(const rapidjson::Value&) {}
+
+BugReportListUpdate::BugReportListUpdate() {messageType = MESSAGETYPE_BUG_REPORT_LIST_UPDATE;}
+void BugReportListUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("data", rapidjson::Value(data.c_str(), static_cast<rapidjson::SizeType>(data.size()), allocator), allocator);
+}
+void BugReportListUpdate::fromJson(const rapidjson::Value& obj) {
+    data = obj["data"].GetString();
+}
+
+ClientBugReportDeleteEvent::ClientBugReportDeleteEvent() {messageType = MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT;}
+void ClientBugReportDeleteEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("id", rapidjson::Value(id.c_str(), allocator), allocator);
+}
+void ClientBugReportDeleteEvent::fromJson(const rapidjson::Value& obj) {
+    id = boundedString(obj, "id", 32);
 }
 
 ClientBotListRequest::ClientBotListRequest() {messageType = MESSAGETYPE_CLIENT_BOT_LIST_REQUEST;}

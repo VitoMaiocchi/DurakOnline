@@ -8,7 +8,7 @@ import {
   readTheme, applyTheme, loadThemes, onThemeChange, themeAsset, t,
 } from './theme.js';
 import { installSettingsButton, settingsButton, readSeats, onSeatsChange } from './settings.js';
-import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBugToast } from './bug-report.js';
+import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBugToast, receiveBugReportList } from './bug-report.js';
 import { markScreen } from './screen-marks.js';
 import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
@@ -540,6 +540,10 @@ function handleMessage({ message_type: type, content: c }) {
     case MessageType.BOT_LIST_UPDATE:
       receiveBotList(c);
       return; // the Bots tab draws itself
+
+    case MessageType.BUG_REPORT_LIST_UPDATE:
+      receiveBugReportList(c);
+      return; // the bug form draws it
 
     case MessageType.AVAILABLE_ACTION_UPDATE:
       state.actions = { ok: !!c.ok, pick_up: !!c.pick_up, pass_on: !!c.pass_on };

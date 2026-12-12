@@ -158,6 +158,17 @@ async def read_frame(reader):
     data = bytes(c ^ mask[i % 4] for i, c in enumerate(await reader.readexactly(n)))
     return b1 & 0x0f, data
 
+# the inbox of a bug report admin (web/js/bug-report.js): fake reports, no screenshots
+BUG_INBOX = [
+    {"id": "a" * 32, "time": "2026-12-12 10:04:11 UTC", "reporter": "Nami", "signed_in": True, "screen": "game",
+     "design": "classic", "window": "390 x 844 @3x, touch", "browser": "Mozilla/5.0 (iPhone)", "url": "/",
+     "message": "My cards went off the screen", "room": "casual, game running", "replay": "", "puzzle": "",
+     "errors": 0, "screenshot": False, "issue": ""},
+    {"id": "b" * 32, "time": "2026-12-11 21:40:02 UTC", "reporter": "Zoro", "signed_in": False, "screen": "login",
+     "design": "blue", "window": "1280 x 800 @1x", "browser": "Mozilla/5.0 (X11; Linux)", "url": "/",
+     "message": "", "room": "", "replay": "", "puzzle": "", "errors": 2, "screenshot": False, "issue": ""},
+]
+
 async def handle(reader, writer):
     try:
         request = (await reader.readuntil(b'\r\n\r\n')).decode()
@@ -188,6 +199,10 @@ async def handle(reader, writer):
                 # scene ranked: every sign-in (the stored fake session) is accepted
                 if SCENARIO == 'ranked' and op == 1 and json.loads(data).get('message_type') == 16:
                     writer.write(frame(json.dumps({"message_type": 17, "content": {"signed_in": True, "username": "Danil"}})))
+                    await writer.drain()
+                # scene ranked: the signed-in player is a bug report admin, the inbox has two reports
+                if SCENARIO == 'ranked' and op == 1 and json.loads(data).get('message_type') == 35:
+                    writer.write(frame(json.dumps({"message_type": 36, "content": {"data": json.dumps(BUG_INBOX)}})))
                     await writer.drain()
         except Exception:
             pass

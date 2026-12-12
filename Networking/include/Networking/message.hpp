@@ -58,6 +58,9 @@ enum MessageType {
     MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT, // Client to Server: add / remove a bot, switch the room casual / ranked
     MESSAGETYPE_LIVE_ANALYSIS_UPDATE, // Server to Client: the running game so far, for the live analysis of watchers
     MESSAGETYPE_CLIENT_BUG_REPORT_EVENT, // Client to Server: one part of a bug report (Server/include/bug_reports.hpp)
+    MESSAGETYPE_CLIENT_BUG_REPORT_LIST_REQUEST, // Client to Server: send me the bug reports (only for the bug report admins)
+    MESSAGETYPE_BUG_REPORT_LIST_UPDATE, // Server to Client: the bug reports, newest first
+    MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT, // Client to Server: delete a bug report (it is fixed; only the admins)
     MESSAGETYPE_count // keep last
 };
 
@@ -479,6 +482,31 @@ struct ClientBugReportEvent : public Message {
     unsigned part = 0;
     unsigned parts = 1;
     std::string data;
+};
+
+// client -> server: a bug report admin (DURAK_BUG_REPORT_ADMINS) asks for the bug reports; others get no answer
+struct ClientBugReportListRequest : public Message {
+    ClientBugReportListRequest();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+};
+
+// server -> client: the bug reports, newest first (BugReports::listJson), only sent to the admins
+struct BugReportListUpdate : public Message {
+    BugReportListUpdate();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string data; // JSON text: an array of summaries
+};
+
+// client -> server: a bug report admin deletes a report (fixed, or nothing to fix)
+struct ClientBugReportDeleteEvent : public Message {
+    ClientBugReportDeleteEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string id; // 32 hex characters
 };
 
 // server internal only: sent once per second by the server's timer thread (never accepted from a client)

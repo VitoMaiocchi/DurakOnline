@@ -117,3 +117,22 @@ body[data-screen='replay'] .bug-fixed {
 [data-theme='classic'] .settings-section legend { color: var(--text); }
 [data-theme='classic'] .deck-option { background: rgba(0, 0, 0, 0.08); border-color: transparent; }
 [data-theme='classic'] .deck-option[aria-checked='true'] { background: rgba(0, 0, 0, 0.18); border-color: #000; }
+
+/* the inbox of the bug report admins (bug-report.js): every report below the form */
+.bug-sheet.bug-sheet-inbox { width: min(680px, calc(100vw - 24px)); }
+.bug-inbox { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.bug-inbox h3 { margin: 0 0 10px; font-size: 1.1rem; }
+.bug-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.bug-item { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.bug-item-shot img { display: block; width: 96px; height: auto; max-height: 160px; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 4px; }
+.bug-item-noshot { display: grid; place-items: center; height: 60px; border: 1px dashed var(--line); border-radius: 4px; text-align: center; }
+.bug-item-text { display: grid; gap: 3px; min-width: 0; }
+.bug-item-text p { margin: 0; overflow-wrap: anywhere; }
+.bug-item-message { white-space: pre-wrap; font-weight: 600; }
+.bug-item-browser { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bug-item-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 2px !important; }
+.bug-item-links .bug-delete { margin-left: auto; }
+@media (max-width: 480px) {
+  .bug-item { grid-template-columns: 64px minmax(0, 1fr); }
+  .bug-item-shot img { width: 64px; }
+}

@@ -6,9 +6,14 @@
 //              (written by Server/src/bots.cpp); C++ bots are compiled to WebAssembly (compile-cpp.mjs)
 //   ARENA_DIR  results: leaderboard.json (public), reports/<id>.json (only for the owner), state.json
 //
-// Tables have 4 seats. The bot with the fewest games gets a seat, the others are drawn from all
-// bots. Every deal is played 4 times, each bot once in every seat, so the cards decide nothing.
-// The score is how often a bot is the Durak (lower is better). A new upload starts from zero.
+// Tables have 3 to 7 seats, and every table size has its own ranking. The bot with the fewest games
+// at a table size gets a seat there, the others are drawn from all bots. Every deal is played once
+// per seat, each bot once in every seat, so the cards decide nothing. Ranked by how often a bot is
+// the Durak (lower is better). A new upload starts from zero.
+//
+// The total ranking: with 3 players everybody loses 1 game in 3 on average, with 7 players 1 in 7.
+// So every Durak rate is compared with that fair share (rate x players, 1 = average), and the score
+// is the average over the table sizes, each counting the same.
 //
 // Every uploaded bot runs in its own process (bot-host.mjs) under Node's permission model, gets
 // its code over IPC, and is killed if it thinks longer than MOVE_LIMIT_MS on one move (it then
@@ -29,11 +34,11 @@ const BOTS_DIR = process.env.BOTS_DIR ?? '/data/bots';
 const ARENA_DIR = process.env.ARENA_DIR ?? '/data/arena';
 const HOST = join(dirname(fileURLToPath(import.meta.url)), 'bot-host.mjs');
 
-const SEATS = 4;
+const TABLE_SIZES = [3, 4, 5, 6, 7];
 const MOVE_LIMIT_MS = 300;      // one move; a slower bot is stopped and loses the game
 const LOAD_LIMIT_MS = 3000;
-const MIN_RANKED_GAMES = 200;   // fewer games: listed, but without a rank
-const MAX_HOSTS = 8;            // bot processes kept running (the least recently used one is stopped)
+const MIN_RANKED_GAMES = 200;   // per table size; fewer games: listed, but without a rank
+const MAX_HOSTS = 8;            // bot processes kept running (the least recently used one is stopped); at least a full table
 const WRITE_EVERY_MS = 10_000;
 const IDLE_SLEEP_MS = 5_000;    // no uploaded bot yet: look again later
 const RESCAN_EVERY_MS = 15_000;
@@ -103,23 +108,55 @@ function statsOf(id, version) {
   let s = state.bots[id];
   if (!s || s.version !== version) {
     s = state.bots[id] = {
-      version, games: 0, durak: 0, unfinished: 0, decisions: 0, thinkMs: 0, maxMs: 0, illegal: 0, timeouts: 0,
+      version, sizes: {}, unfinished: 0, decisions: 0, thinkMs: 0, maxMs: 0, illegal: 0, timeouts: 0,
       errors: [], logs: [], loadError: '', updatedAt: new Date().toISOString(),
     };
   }
+  // results from before there were table sizes: all games had 4 players
+  if (!s.sizes) {
+    s.sizes = { 4: { games: s.games, durak: s.durak } };
+    delete s.games;
+    delete s.durak;
+  }
+  for (const size of TABLE_SIZES) s.sizes[size] ??= { games: 0, durak: 0 };
   return s;
 }
 
-const rate = (s) => (s.games ? s.durak / s.games : 0);
-const margin = (s) => (s.games ? 1.96 * Math.sqrt(Math.max(rate(s) * (1 - rate(s)), 0.0025) / s.games) : 1);
+// one table size: { games, durak }
+const rate = (r) => (r.games ? r.durak / r.games : 0);
+const margin = (r) => (r.games ? 1.96 * Math.sqrt(Math.max(rate(r) * (1 - rate(r)), 0.0025) / r.games) : 1);
+
+// all table sizes of a bot
+const gamesOf = (s) => TABLE_SIZES.reduce((sum, size) => sum + s.sizes[size].games, 0);
+const complete = (s) => TABLE_SIZES.every((size) => s.sizes[size].games >= MIN_RANKED_GAMES);
+const played = (s) => TABLE_SIZES.filter((size) => s.sizes[size].games > 0);
+/** The Durak rate compared with the fair share, averaged over the table sizes played (1 = average), or null. */
+function score(s) {
+  const sizes = played(s);
+  return sizes.length ? sizes.reduce((sum, size) => sum + size * rate(s.sizes[size]), 0) / sizes.length : null;
+}
+function scoreMargin(s) {
+  const sizes = played(s);
+  return sizes.length ? Math.sqrt(sizes.reduce((sum, size) => sum + (size * margin(s.sizes[size])) ** 2, 0)) / sizes.length : null;
+}
+const rounded = (x) => (x === null ? null : Math.round(x * 10000) / 10000);
 
 function writeResults(uploaded) {
   const entries = [
     ...uploaded.map((b) => ({ bot: b, s: statsOf(b.id, b.version), house: false })),
     ...HOUSE.map((b) => ({ bot: b, s: statsOf(b.id, 'house'), house: true })),
   ];
-  const ranked = entries.filter((e) => e.s.games >= MIN_RANKED_GAMES && !e.s.loadError).sort((a, b) => rate(a.s) - rate(b.s));
-  const rankOf = new Map(ranked.map((e, i) => [e.bot.id, i + 1]));
+  const ranks = (list, value) => new Map(list.filter((e) => !e.s.loadError).sort((a, b) => value(a.s) - value(b.s)).map((e, i) => [e.bot.id, i + 1]));
+  const rankOf = ranks(entries.filter((e) => complete(e.s)), score);
+  const rankAt = new Map(TABLE_SIZES.map((size) => [size,
+    ranks(entries.filter((e) => e.s.sizes[size].games >= MIN_RANKED_GAMES), (s) => rate(s.sizes[size]))]));
+  const sizesOf = ({ bot, s }) => Object.fromEntries(TABLE_SIZES.map((size) => [size, {
+    rank: rankAt.get(size).get(bot.id) ?? null,
+    ranked_bots: rankAt.get(size).size,
+    games: s.sizes[size].games,
+    durak_rate: rounded(rate(s.sizes[size])),
+    margin: rounded(margin(s.sizes[size])),
+  }]));
   const now = new Date().toISOString();
 
   const board = entries
@@ -129,13 +166,14 @@ function writeResults(uploaded) {
       name: e.bot.name,
       owner: e.bot.owner,
       example: e.house,
-      games: e.s.games,
-      durak_rate: Math.round(rate(e.s) * 10000) / 10000,
-      margin: Math.round(margin(e.s) * 10000) / 10000,
+      games: gamesOf(e.s),
+      score: rounded(score(e.s)),
+      margin: rounded(scoreMargin(e.s)),
+      sizes: sizesOf(e),
       avg_ms: e.s.decisions ? Math.round((e.s.thinkMs / e.s.decisions) * 100) / 100 : 0,
     }))
     .sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || b.games - a.games);
-  writeJson(join(ARENA_DIR, 'leaderboard.json'), { updated_at: now, min_games: MIN_RANKED_GAMES, seats: SEATS, bots: board });
+  writeJson(join(ARENA_DIR, 'leaderboard.json'), { updated_at: now, min_games: MIN_RANKED_GAMES, sizes: TABLE_SIZES, bots: board });
 
   mkdirSync(join(ARENA_DIR, 'reports'), { recursive: true });
   const live = new Set(uploaded.map((b) => b.id));
@@ -143,13 +181,14 @@ function writeResults(uploaded) {
     if (house) continue;
     writeJson(join(ARENA_DIR, 'reports', `${bot.id}.json`), {
       updated_at: now,
-      status: s.loadError ? 'error' : s.games >= MIN_RANKED_GAMES ? 'ranked' : 'playing',
+      status: s.loadError ? 'error' : complete(s) ? 'ranked' : 'playing',
       load_error: s.loadError,
       rank: rankOf.get(bot.id) ?? null,
-      ranked_bots: ranked.length,
-      games: s.games,
-      durak_rate: rate(s),
-      margin: margin(s),
+      ranked_bots: rankOf.size,
+      games: gamesOf(s),
+      score: score(s),
+      margin: scoreMargin(s),
+      sizes: sizesOf({ bot, s }),
       unfinished: s.unfinished,
       decisions: s.decisions,
       avg_ms: s.decisions ? s.thinkMs / s.decisions : 0,
@@ -303,17 +342,19 @@ async function hostFor(bot) {
 // tables
 /////////////////////////
 
+/** The bots of the next table: 3 to 7 of them. */
 function pickTable(uploaded) {
   const pool = [
     ...uploaded.filter((b) => !statsOf(b.id, b.version).loadError).map((b) => ({ ...b, stats: statsOf(b.id, b.version) })),
     ...HOUSE.map((b) => ({ ...b, version: 'house', stats: statsOf(b.id, 'house') })),
   ];
-  // the bot with the fewest games, then others at random; only the example bots may sit twice
-  const focus = pool.reduce((a, b) => (b.stats.games < a.stats.games ? b : a));
-  const table = [focus];
-  const others = pool.filter((b) => b.id !== focus.id).sort(() => Math.random() - 0.5);
-  for (const bot of others) if (table.length < SEATS) table.push(bot);
-  while (table.length < SEATS) {
+  // the bot and the table size with the fewest games, then others at random; only the example bots may sit twice
+  const games = (c) => c.bot.stats.sizes[c.size].games;
+  const focus = pool.flatMap((bot) => TABLE_SIZES.map((size) => ({ bot, size }))).reduce((a, b) => (games(b) < games(a) ? b : a));
+  const table = [focus.bot];
+  const others = pool.filter((b) => b.id !== focus.bot.id).sort(() => Math.random() - 0.5);
+  for (const bot of others) if (table.length < focus.size) table.push(bot);
+  while (table.length < focus.size) {
     const house = HOUSE[table.length % HOUSE.length];
     table.push({ ...house, version: 'house', stats: statsOf(house.id, 'house') });
   }
@@ -344,10 +385,11 @@ async function playDeal(table) {
   }
 
   const seed = ++state.deal;
-  for (let rotation = 0; rotation < SEATS; rotation++) {
+  const size = table.length;
+  for (let rotation = 0; rotation < size; rotation++) {
     timedOut.clear();
     const seats = table.map((_, i) => {
-      const bot = table[(i + rotation) % SEATS];
+      const bot = table[(i + rotation) % size];
       return { id: i + 1, bot, decide: deciders.get(bot.id) };
     });
     const game = await playGame({ seats, random: seeded(seed * 7919) });
@@ -356,8 +398,8 @@ async function playDeal(table) {
       const g = game.stats.get(seat.id);
       // a bot that timed out loses the game, whatever happened afterwards
       const lost = timedOut.has(seat.bot.id) ? true : game.durak === seat.id;
-      s.games++;
-      if (lost) s.durak++;
+      s.sizes[size].games++;
+      if (lost) s.sizes[size].durak++;
       if (game.durak < 0) s.unfinished++;
       if (timedOut.has(seat.bot.id)) s.timeouts++;
       s.decisions += g.decisions;

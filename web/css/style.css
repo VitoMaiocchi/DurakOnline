@@ -1491,6 +1491,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .arena-table th { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
 .arena-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .arena-example td { color: var(--muted); }
+.arena-sizes { margin-bottom: 8px; }
 .arena-board > p, .arena-mine > p, .arena-test > p { margin: 4px 0; }
 .arena-bot { display: grid; gap: 2px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); margin-bottom: 6px; }
 .arena-bot p { margin: 0; }

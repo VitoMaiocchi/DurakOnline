@@ -13,7 +13,7 @@ import { outgoing } from './protocol.js';
 const DRAFT_KEY = 'durak.botDraft';
 const MAX_CODE_BYTES = 64 * 1024;
 const REFRESH_MS = 20_000;
-const TEST_DEALS = 50;            // x 4 seats x 2 opponent bots = 400 games
+const TEST_DEALS = 10;            // x 25 seats (tables of 3 to 7) x 2 opponent bots = 500 games
 const TEST_STUCK_MS = 8_000;      // no progress for this long: the bot hangs
 const NAME = /^[A-Za-z0-9_.-](?:[A-Za-z0-9 _.-]{0,22}[A-Za-z0-9_.-])?$/;
 const HEADER_URL = '/js/arena/cpp/durak_bot.hpp';
@@ -54,6 +54,8 @@ export function arenaTab({ toast, send }) {
   /////////////////////////
 
   const board = h('div', { class: 'arena-board' }, h('p', { class: 'muted small' }, 'Loading…'));
+  let boardData = null;
+  let boardSize = 0; // the ranking shown: a number of players, or 0 for the total
   async function loadBoard() {
     try {
       const response = await fetch('/arena/leaderboard.json', { cache: 'no-store' });
@@ -64,26 +66,47 @@ export function arenaTab({ toast, send }) {
     }
   }
   function showBoard(data) {
+    boardData = data;
     const bots = Array.isArray(data?.bots) ? data.bots : [];
     if (!bots.some((b) => !b.example)) {
       board.replaceChildren(h('p', { class: 'empty-note' }, 'No bots yet. Be the first!'));
       return;
     }
     const minGames = Number(data.min_games) || 200;
-    const row = (b) => h('tr', { class: b.example ? 'arena-example' : '' },
-      h('td', { class: 'num' }, b.rank ? String(b.rank) : '–'),
+    const sizes = Array.isArray(data.sizes) ? data.sizes.map(Number) : [];
+    if (!sizes.includes(boardSize)) boardSize = 0;
+    // one ranking: { rank, games, result } of every bot, the best first
+    const rows = bots.map((bot) => {
+      const r = boardSize ? bot.sizes?.[boardSize] : bot;
+      const value = boardSize ? r?.durak_rate : r?.score;
+      const result = !r?.games || typeof value !== 'number' ? '–'
+        : boardSize ? `${percent(value)} ± ${percent(Number(r.margin))}` : `${value.toFixed(2)} ± ${Number(r.margin).toFixed(2)}`;
+      return { bot, rank: r?.rank ?? null, games: Number(r?.games) || 0, result };
+    }).sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.games - a.games);
+    const chip = (size, text) => h('button', {
+      type: 'button', class: 'chip', 'aria-pressed': String(size === boardSize),
+      onclick: () => { boardSize = size; showBoard(boardData); },
+    }, text);
+    const row = ({ bot: b, rank, games, result }) => h('tr', { class: b.example ? 'arena-example' : '' },
+      h('td', { class: 'num' }, rank ? String(rank) : '–'),
       h('td', {}, h('b', {}, String(b.name ?? '')), b.example ? h('span', { class: 'muted small' }, ' example') : null),
       h('td', {}, b.example ? '' : String(b.owner ?? '')),
-      h('td', { class: 'num' }, Number(b.games).toLocaleString()),
-      h('td', { class: 'num' }, b.games ? `${percent(Number(b.durak_rate))} ± ${percent(Number(b.margin))}` : '–'));
+      h('td', { class: 'num' }, games.toLocaleString()),
+      h('td', { class: 'num' }, result));
     board.replaceChildren(
+      h('div', { class: 'chips arena-sizes', role: 'group', 'aria-label': 'Ranking' }, chip(0, 'Total'), sizes.map((size) => chip(size, `${size} players`))),
       h('table', { class: 'arena-table' },
         h('thead', {}, h('tr', {},
           h('th', { class: 'num' }, '#'), h('th', {}, 'Bot'), h('th', {}, 'Owner'),
-          h('th', { class: 'num' }, 'Games'), h('th', { class: 'num', title: 'How often the bot was the Durak. Lower is better.' }, 'Durak'))),
-        h('tbody', {}, bots.map(row))),
-      h('p', { class: 'muted small' }, `Ranked after ${minGames} games. Durak: how often the bot lost (lower is better), `
-        + '± the uncertainty that remains after that many games.'));
+          h('th', { class: 'num' }, 'Games'), boardSize
+            ? h('th', { class: 'num', title: 'How often the bot was the Durak. Lower is better.' }, 'Durak')
+            : h('th', { class: 'num', title: 'How often the bot was the Durak, compared with an average bot. Lower is better.' }, 'Score'))),
+        h('tbody', {}, rows.map(row))),
+      h('p', { class: 'muted small' }, boardSize
+        ? `Games with ${boardSize} players. Durak: how often the bot lost (lower is better, an average bot: ${percent(1 / boardSize)}), `
+          + `± the uncertainty that remains. Ranked after ${minGames} games.`
+        : 'All table sizes together, each counting the same. Score: how often the bot lost compared with an average bot '
+          + `(1.00 is average, lower is better), ± the uncertainty that remains. Ranked after ${minGames} games at every table size.`));
   }
 
   /////////////////////////
@@ -106,11 +129,13 @@ export function arenaTab({ toast, send }) {
           : r.rank ? `Rank ${r.rank} of ${r.ranked_bots}` : `Playing (${r.games} games)`;
       const facts = r && r.status !== 'error' ? [
         `${Number(r.games).toLocaleString()} games`,
-        r.games ? `Durak ${percent(r.durak_rate)} ± ${percent(r.margin)}` : null,
+        typeof r.score === 'number' ? `score ${r.score.toFixed(2)} ± ${Number(r.margin).toFixed(2)}` : null,
         `${Number(r.avg_ms).toFixed(1)} ms per move (slowest ${Math.round(r.max_ms)} ms)`,
         r.timeouts ? `${r.timeouts} timeouts` : null,
         r.illegal ? `${r.illegal} illegal moves` : null,
       ].filter(Boolean).join(' · ') : '';
+      const bySize = r && r.status !== 'error' ? Object.entries(r.sizes ?? {}).filter(([, s]) => s.games)
+        .map(([size, s]) => `${size} players: ${percent(s.durak_rate)}${s.rank ? ` (rank ${s.rank})` : ''}`).join(' · ') : '';
       const problems = r ? [
         r.load_error ? h('pre', { class: 'arena-pre' }, r.load_error) : null,
         r.errors?.length ? h('details', {}, h('summary', {}, `Errors (${r.errors.length})`), r.errors.map((e) => h('pre', { class: 'arena-pre' }, e))) : null,
@@ -125,6 +150,7 @@ export function arenaTab({ toast, send }) {
             onclick: () => { if (confirm(`Delete the bot "${bot.name}"? Its results are lost.`)) send(outgoing.botDelete(bot.name)); },
           }, 'Delete')),
         facts ? h('p', { class: 'small' }, facts) : null,
+        bySize ? h('p', { class: 'small' }, `Durak with ${bySize}`) : null,
         h('p', { class: 'muted small' }, `Uploaded ${new Date(bot.uploaded_at).toLocaleString()}`),
         problems);
     }));
@@ -214,8 +240,9 @@ export function arenaTab({ toast, send }) {
     testWorker.postMessage({ code, deals: TEST_DEALS });
   }
   function showTest(data) {
-    const lines = data.results.map((r) => `Against ${r.opponents} ×3: Durak in ${percent(r.durak / Math.max(1, r.games))} of ${r.games} games`
-      + ` (fair share: 25%)${r.unfinished ? `, ${r.unfinished} unfinished` : ''}`);
+    const lines = data.results.map((r) => `Against ${r.opponents}: Durak in ${percent(r.durak / Math.max(1, r.games))} of ${r.games} games`
+      + ` (fair share: ${percent(r.sizes.reduce((sum, s) => sum + s.games / s.players, 0) / Math.max(1, r.games), 0)})${r.unfinished ? `, ${r.unfinished} unfinished` : ''}. `
+      + `By players: ${r.sizes.map((s) => `${s.players}: ${percent(s.durak / Math.max(1, s.games), 0)}`).join(', ')}.`);
     const slow = data.maxMs > 300 ? ' Too slow: in the arena a move may take at most 300 ms.' : '';
     // (native replaceChildren would turn null into the text "null": leave the missing parts out)
     testOut.replaceChildren(...[
@@ -287,7 +314,8 @@ export function arenaTab({ toast, send }) {
           h('a', { href: HEADER_URL, target: '_blank', rel: 'noopener' }, 'durak_bot.hpp'), '.'),
         h('h3', {}, 'Rules of the arena'),
         h('ul', { class: 'small' },
-          h('li', {}, '4 bots per table. Every deal is played 4 times, so that each bot gets every seat: luck evens out.'),
+          h('li', {}, '3 to 7 bots per table, with a ranking for each table size and one for all together. '
+            + 'Every deal is played once per seat, so that each bot gets every seat: luck evens out.'),
           h('li', {}, 'A move may take at most 300 ms; a slower bot loses that game. 64 MB of memory.'),
           h('li', {}, `Up to ${maxBots} bots per account, at most 64 KB of code each.`),
           h('li', {}, 'Your code is secret: nobody can see it, not even you after uploading. Keep your own copy.'),

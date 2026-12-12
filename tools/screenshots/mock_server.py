@@ -121,9 +121,11 @@ HISTORY = [
 ]
 RATING_HISTORY = [{"played_at": "2026-12-05T18:00:00Z", "rating_after": 1226.0, "delta": -12.0},
                   {"played_at": "2026-12-06T19:30:00Z", "rating_after": 1234.5, "delta": 8.5}]
-ARENA = {"min_games": 200, "bots": [
-    {"rank": 1, "name": "Careful", "owner": "Zoro", "games": 1200, "durak_rate": 0.21, "margin": 0.02},
-    {"rank": 0, "name": "Simple", "example": True, "games": 1200, "durak_rate": 0.33, "margin": 0.03}]}
+def _arena_bot(name, rank, score, **more):  # every table size with the same score
+    return {"name": name, "rank": rank, "games": 6000, "score": score, "margin": 0.03, "avg_ms": 0.2, **more,
+            "sizes": {str(n): {"rank": rank, "ranked_bots": 2, "games": 1200, "durak_rate": score / n, "margin": 0.02} for n in range(3, 8)}}
+ARENA = {"min_games": 200, "sizes": [3, 4, 5, 6, 7], "bots": [
+    _arena_bot("Careful", 1, 0.84, owner="Zoro"), _arena_bot("Simple", 2, 1.16, example=True)]}
 
 PUZZLE_SOLVES = [{"puzzle_id": "1-001", "xp": 10, "solved_at": "2026-12-09T20:00:00Z"}]
 PUZZLE_PROGRESS = [{"user_id": ME, "xp": 10, "solved": 1}, {"user_id": ZORO, "xp": 130, "solved": 9}]

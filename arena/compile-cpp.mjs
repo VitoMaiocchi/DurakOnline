@@ -15,8 +15,12 @@
 //
 // Each step gets a time limit, a memory limit and a limit on the size of the files it writes
 // (ulimit), the files live in a fresh folder in /tmp.
+//
+// The compiler runs in the background (async): compiling takes seconds, and the arena plays other
+// games meanwhile, whose bots have only MOVE_LIMIT_MS per move (main.mjs). A blocked arena would
+// count their answers as too late.
 
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -40,10 +44,38 @@ const LINK_FLAGS = [
   '-Wl,--max-memory=67108864', '-Wl,-z,stack-size=1048576',
 ];
 
+// like spawnSync: { status, signal, stdout, stderr, error }, but without blocking the arena
+function runAsync(command, args, { cwd, timeout, env }) {
+  return new Promise((resolvePromise) => {
+    const out = { status: null, signal: null, stdout: '', stderr: '', error: null };
+    let bytes = 0;
+    let child;
+    try {
+      child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+      resolvePromise({ ...out, error });
+      return;
+    }
+    const timer = setTimeout(() => { out.error = { code: 'ETIMEDOUT' }; child.kill('SIGKILL'); }, timeout);
+    const collect = (key) => (chunk) => {
+      bytes += chunk.length;
+      if (bytes > 1024 * 1024) { child.kill('SIGKILL'); return; } // maxBuffer
+      out[key] += chunk.toString('utf8');
+    };
+    child.stdout.on('data', collect('stdout'));
+    child.stderr.on('data', collect('stderr'));
+    child.on('error', (error) => { out.error ??= error; });
+    child.on('close', (status, signal) => {
+      clearTimeout(timer);
+      resolvePromise({ ...out, status, signal });
+    });
+  });
+}
+
 let resourceDir = null;
-function allowedDirs() {
+async function allowedDirs() {
   if (resourceDir === null) {
-    const r = spawnSync(CLANG, ['-print-resource-dir'], { encoding: 'utf8', timeout: 10_000 });
+    const r = await runAsync(CLANG, ['-print-resource-dir'], { timeout: 10_000, env: { PATH: process.env.PATH ?? '/usr/bin:/bin' } });
     resourceDir = r.status === 0 ? r.stdout.trim() : '';
   }
   return [SYSROOT, INCLUDE, resourceDir].filter(Boolean).map((dir) => {
@@ -53,8 +85,8 @@ function allowedDirs() {
 
 function run(args, cwd) {
   // ulimit in a shell: Node has no other way to limit the memory of a child process
-  return spawnSync('sh', ['-c', `ulimit -v ${MEMORY_LIMIT_KB} && ulimit -f ${FILE_LIMIT_BLOCKS} && exec "$@"`, 'sh', CLANG, ...args], {
-    cwd, encoding: 'utf8', timeout: TIME_LIMIT_MS, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024, env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+  return runAsync('sh', ['-c', `ulimit -v ${MEMORY_LIMIT_KB} && ulimit -f ${FILE_LIMIT_BLOCKS} && exec "$@"`, 'sh', CLANG, ...args], {
+    cwd, timeout: TIME_LIMIT_MS, env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
   });
 }
 
@@ -78,8 +110,8 @@ export function hasInlineAssembly(code) {
   return false;
 }
 
-/** C++ source -> { wasm: Buffer } or { error: text for the owner } */
-export function compileCpp(source) {
+/** C++ source -> Promise of { wasm: Buffer } or { error: text for the owner } */
+export async function compileCpp(source) {
   if (/(^|[^A-Za-z0-9_])(embed|__has_embed)([^A-Za-z0-9_]|$)/.test(source)) {
     return { error: 'Compile error: #embed is not allowed (and no word "embed" in the code, sorry).' };
   }
@@ -88,13 +120,13 @@ export function compileCpp(source) {
     writeFileSync(join(dir, 'bot.cpp'), source);
 
     // 1. preprocess, and list the files it read
-    const deps = run([...PREPROCESS_FLAGS, '-E', '-MD', '-MF', 'deps.txt', '-o', 'bot.ii', 'bot.cpp'], dir);
+    const deps = await run([...PREPROCESS_FLAGS, '-E', '-MD', '-MF', 'deps.txt', '-o', 'bot.ii', 'bot.cpp'], dir);
     if (deps.error?.code === 'ETIMEDOUT' || deps.signal) return { error: 'Compile error: the compiler took too long or used too much memory.' };
     if (deps.status !== 0) {
       // the messages could quote a file that is not allowed: only say what went wrong in general
       return { error: 'Compile error: an #include could not be found. Bots can use the C++ standard library and durak_bot.hpp, nothing else.' };
     }
-    const allowed = allowedDirs();
+    const allowed = await allowedDirs();
     const files = readFileSync(join(dir, 'deps.txt'), 'utf8').replace(/\\\n/g, ' ').split(/\s+/).slice(1).filter(Boolean);
     for (const file of files) {
       if (file === 'bot.cpp') continue;
@@ -111,7 +143,7 @@ export function compileCpp(source) {
     }
 
     // 3. compile the preprocessed code, exactly what was checked
-    const result = run([...COMPILE_FLAGS, ...LINK_FLAGS, '-o', 'bot.wasm', 'bot.ii'], dir);
+    const result = await run([...COMPILE_FLAGS, ...LINK_FLAGS, '-o', 'bot.wasm', 'bot.ii'], dir);
     if (result.error?.code === 'ETIMEDOUT' || result.signal) return { error: 'Compile error: the compiler took too long or used too much memory.' };
     if (result.status !== 0) return { error: `Compile error:\n${cleanErrors(result.stderr || result.stdout || '', dir)}` };
     const wasm = readFileSync(join(dir, 'bot.wasm'));

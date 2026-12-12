@@ -254,11 +254,15 @@ class Host {
     if (this.dead) return Promise.resolve({ type: 'error', message: 'The bot process ended.' });
     const id = message.type === 'load' ? 0 : this.nextId++;
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
+      // after the time is up, an answer that already came in is still taken: if the arena itself was
+      // busy for a moment (the other lane), the timer and the answer are due at once, and the timer
+      // must not win (setImmediate runs after the waiting messages are read)
+      const timer = setTimeout(() => setImmediate(() => {
+        if (!this.pending.has(id)) return;
         this.pending.delete(id);
         this.stop();
         resolve({ type: 'timeout' });
-      }, limitMs);
+      }), limitMs);
       this.pending.set(id, (answer) => { clearTimeout(timer); this.signal('SIGSTOP'); resolve(answer); });
       this.signal('SIGCONT');
       this.child.send({ ...message, id });
@@ -290,18 +294,21 @@ class Host {
 
 // per lane: bot id -> Host (the most recently used last)
 const lanes = Array.from({ length: LANES }, () => new Map());
-const compiled = new Map(); // bot version -> WebAssembly of a C++ bot (the most recently used last)
+const compiled = new Map(); // bot version -> Promise of the WebAssembly of a C++ bot (the most recently used last)
 const MAX_COMPILED = 32;
 
-// a C++ bot compiled once per version: { wasm } or { error }
+// a C++ bot compiled once per version, in the background (the other lane keeps playing; both lanes
+// wait for the same compile): Promise of { wasm } or { error }
 function compiledBot(bot) {
   let result = compiled.get(bot.version);
   if (result) {
     compiled.delete(bot.version);
   } else {
     const started = Date.now();
-    result = compileCpp(bot.code);
-    log(`arena: compiled bot ${bot.id} in ${Date.now() - started} ms${result.error ? ' (errors)' : ''}`);
+    result = compileCpp(bot.code).then((r) => {
+      log(`arena: compiled bot ${bot.id} in ${Date.now() - started} ms${r.error ? ' (errors)' : ''}`);
+      return r;
+    });
   }
   compiled.set(bot.version, result);
   while (compiled.size > MAX_COMPILED) compiled.delete(compiled.keys().next().value);
@@ -327,7 +334,7 @@ async function hostFor(hosts, bot) {
   }
   let wasm = null;
   if (bot.language === 'cpp') {
-    const result = compiledBot(bot);
+    const result = await compiledBot(bot);
     if (result.error) {
       statsOf(bot.id, bot.version).loadError = result.error;
       return null;

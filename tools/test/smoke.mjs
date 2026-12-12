@@ -30,7 +30,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // be on it (CSS selector: minimum count). Optional: url (default /), session (a fake Durak Ranked sign-in first),
 // click (selectors clicked in order once they exist, like a player would), none (selectors that must not appear,
 // e.g. an error note), visible (selectors that must be on the page AND visible: a design must not hide them).
-// Every page must show the bug button (web/js/bug-report.js): ALWAYS_VISIBLE.
+// Every page must show the bug button (web/js/bug-report.js): ALWAYS_VISIBLE. On every page each card of a
+// hand must be inside its hand and the window (with many cards they overlap more, none may go off the screen).
 const ALWAYS_VISIBLE = ['.bug-button'];
 const REPLAY_ID = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay.json'), 'utf8')).id;
 const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not load its data
@@ -41,6 +42,7 @@ const SCENES = {
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
   game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
+  game_big_hand: { screen: 'game', must: { '.hand-card': 18, '.slot': 6 } },
   // a ranked room: the buttons only ranked rooms have, like "My cards: hidden" (whether watchers see your cards)
   lobby_ranked: { screen: 'lobby', must: { '.lobby-players li': 2 }, visible: ['.show-cards'] },
   game_ranked: { screen: 'game', must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
@@ -106,6 +108,10 @@ async function checkPage(browser, url, spec) {
     const missing = [
       ...Object.entries(${JSON.stringify(spec.must)}).filter(([sel, n]) => document.querySelectorAll(sel).length < n).map(([sel]) => sel),
       ...${JSON.stringify([...ALWAYS_VISIBLE, ...(spec.visible ?? [])])}.filter((sel) => ![...document.querySelectorAll(sel)].some(shown)).map((sel) => sel + ' (visible)'),
+      ...[...document.querySelectorAll('.hand-card')].filter(shown).filter((e) => {
+        const r = e.getBoundingClientRect(), box = e.closest('.hand').getBoundingClientRect();
+        return r.left < Math.max(box.left, 0) - 1 || r.right > Math.min(box.right, document.documentElement.clientWidth) + 1;
+      }).slice(0, 1).map(() => '.hand-card (inside its hand and the window)'),
     ];
     const unwanted = Object.keys(${JSON.stringify(spec.none ?? {})}).filter((sel) => document.querySelector(sel))
       .map((sel) => sel + ' (' + document.querySelector(sel).textContent.trim().slice(0, 80) + ')');

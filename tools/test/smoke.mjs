@@ -31,7 +31,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // click (selectors clicked in order once they exist, like a player would), none (selectors that must not appear,
 // e.g. an error note), visible (selectors that must be on the page AND visible: a design must not hide them).
 // Every page must show the bug button (web/js/bug-report.js): ALWAYS_VISIBLE. On every page each card of a
-// hand must be inside its hand and the window (with many cards they overlap more, none may go off the screen).
+// hand must be inside its hand and the window (with many cards they overlap more, none may go off the screen),
+// and each tab of the home screen whole inside the tab bar (none cut off).
 const ALWAYS_VISIBLE = ['.bug-button'];
 const REPLAY_ID = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay.json'), 'utf8')).id;
 const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not load its data
@@ -115,6 +116,12 @@ async function checkPage(browser, url, spec) {
         const r = e.getBoundingClientRect(), box = e.closest('.hand').getBoundingClientRect();
         return r.left < Math.max(box.left, 0) - 1 || r.right > Math.min(box.right, document.documentElement.clientWidth) + 1;
       }).slice(0, 1).map(() => '.hand-card (inside its hand and the window)'),
+      // every tab whole inside the tab bar (it used to scroll sideways with a hidden scrollbar, so a tab
+      // that did not fit was cut off and nobody could see it was there)
+      ...[...document.querySelectorAll('.tabs .tab')].filter(shown).filter((e) => {
+        const r = e.getBoundingClientRect(), box = e.closest('.tabs').getBoundingClientRect();
+        return r.left < box.left - 1 || r.right > box.right + 1 || r.right > document.documentElement.clientWidth + 1;
+      }).slice(0, 1).map(() => '.tab (whole inside the tab bar)'),
     ];
     const unwanted = Object.keys(${JSON.stringify(spec.none ?? {})}).filter((sel) => document.querySelector(sel))
       .map((sel) => sel + ' (' + document.querySelector(sel).textContent.trim().slice(0, 80) + ')');

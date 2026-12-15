@@ -199,9 +199,16 @@ The card motion they need exists now (`web/js/motion.js`); the hooks for designs
 - **`.webp` support:** one line in `mimeType()` (`Networking/src/network_server.cpp`); card files 30–50% smaller.
 
 ### ASCII design (branch `ascii-theme`)
-Roadmap: look, cards (Neon, Typewriter, Matrix) and the moving background are done; the lobby suit, extras, the
-"dissolve" card animation and a phone / real-game test are open. Before any commit: settle where the J/Q/K pictures
-come from (the cards made from them may only go into git if the pictures may).
+Done (commit `f353e83`): look, six decks (Neon, Typewriter, Matrix, each with the owner's J/Q/K pictures or with
+faces drawn in code), winter sunset background (`winter-bright` in use), lobby suit, extras, card animations
+(play dissolves, pick-up swirls in, beaten cards burn). The J/Q/K pictures are the owner's own.
+- [ ] **Real game and phone test (step 8):** how the animations feel, readability of the winter background, battery.
+- [ ] **Small leftovers:**
+  - `winter-bright`: the big tree stands out less against the dense sky than in `winter`; make it stronger
+  - Typewriter and Matrix photo decks: a few cards slightly over the 100 KB guideline (up to 112 KB); fewer colours
+    or a smaller picture area for those
+  - end of a round: new cards fly in from the deck while the beaten cards are still burning; check in a real game
+    whether it feels busy, else start the drawing after the burning
 - **Improved background** (`web/js/ascii-backdrop.js`; today: suits drift upwards, dust twinkles, half strength in
   the game):
   - reacts to the game: the trump suit leads during a game, a played card sends a ripple through the characters,

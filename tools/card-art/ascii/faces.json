@@ -1,0 +1,74 @@
+{
+  "about": "Pictures for J, Q, K of every ASCII deck (tools/card-art/build_ascii_cards.py). The pictures are in pictures/ (git-ignored). crop: [x0, y0, x1, y1] as fractions of the picture. light: 'brightness' (default) or 'green' (light figure on a blue poster). blur: softens grain and halftone dots (default 2). erase: boxes (fractions of the picture) that become black, e.g. text on a poster. cell: smaller characters for more detail, at 2x size (the card's own are 20 x 33). gain, gamma, density, glow, glow_blur, sharpen: how bright and sharp the characters are (tuned against the picture). A deck's name (e.g. \"typewriter\": {...}) holds settings for that deck only.",
+  "king": {
+    "picture": "king.jpg",
+    "crop": [
+      0.1,
+      0.04,
+      0.76,
+      1.0
+    ],
+    "light": "green",
+    "erase": [
+      [
+        0.15,
+        0.33,
+        0.31,
+        0.5
+      ],
+      [
+        0.7,
+        0.49,
+        0.86,
+        0.64
+      ],
+      [
+        0.72,
+        0.85,
+        1.0,
+        1.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.08,
+        0.08
+      ],
+      [
+        0.76,
+        0.0,
+        0.86,
+        0.08
+      ]
+    ],
+    "blur": 3,
+    "cell": [
+      10,
+      16
+    ],
+    "gain": 1.6,
+    "glow_blur": 0.25,
+    "gamma": 1.0,
+    "typewriter": {
+      "gain": 1.2
+    }
+  },
+  "queen": {
+    "picture": "queen.png",
+    "crop": [
+      0.01,
+      0.01,
+      0.99,
+      0.99
+    ]
+  },
+  "jack": {
+    "picture": "jack.png",
+    "crop": [
+      0.1,
+      0.33,
+      0.9,
+      1.0
+    ]
+  }
+}

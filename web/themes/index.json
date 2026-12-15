@@ -6,5 +6,13 @@
     "color": "#0d3b66",
     "swatch": ["#0d3b66", "#c8102e"],
     "back": "back.css"
+  },
+  {
+    "id": "ascii",
+    "name": "ASCII",
+    "description": "Glowing characters on a dark screen: everything is drawn with text",
+    "color": "#07090d",
+    "swatch": ["#07090d", "#4de3ff"],
+    "back": "back.css"
   }
 ]

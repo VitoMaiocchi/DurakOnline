@@ -92,6 +92,18 @@ function release(key) {
   document.querySelector(`#app ${selector} [data-card="${card}"]`)?.classList.remove('motion-pending');
 }
 
+// ---- a design's own card effects (web/js/effects.js, kind "play") ----
+
+// Each one gets the card, where it is (rectangles in viewport coordinates, angle: how far it is turned, in degrees)
+// and a delay; it must call onLand when the card has arrived, or fallback() (the normal flight) when it can not.
+//   play({ from, to, card, delay, spin, fromHand, onLand, fallback })   a played card: hand or seat → table
+//   take({ from, angle, to, card, delay, toHand, onLand, fallback })    picked up: table → my hand or a seat
+//   burn({ from, angle, card, delay, onLand, fallback })                beaten: off the table
+let cardEffects = {};
+export function setCardEffects(effects) {
+  cardEffects = effects ?? {};
+}
+
 // ---- one flying card ----
 
 const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -207,13 +219,17 @@ function played(prev, now, view, before, rect) {
     if (!to || !from) return;
     const key = `table:${card}`;
     pending.add(key);
-    fly({ from, to, card, delay: i * 70, ms: PLAY_MS, spin: slot >= SLOT_COUNT ? 8 : 0, onLand: () => release(key) });
+    const flight = { from, to, card, delay: i * 70, spin: slot >= SLOT_COUNT ? 8 : 0, onLand: () => release(key) };
+    const normal = () => fly({ ...flight, ms: PLAY_MS });
+    if (cardEffects.play) cardEffects.play({ ...flight, fromHand: before.has(`hand:${card}`), fallback: normal });
+    else normal();
   });
 }
 
 // the table was cleared: the defender took the cards or they are out; then everyone draws
 function endOfRound(prev, now, view, before, after) {
-  const table = [...prev.middle.values()];
+  const slots = [...prev.middle];
+  const table = slots.map(([, card]) => card);
   let beaten = true;
   for (let slot = 0; slot < SLOT_COUNT; slot++) {
     if (prev.middle.has(slot) && !prev.middle.has(slot + SLOT_COUNT)) beaten = false;
@@ -221,22 +237,31 @@ function endOfRound(prev, now, view, before, after) {
   const defender = round?.defender ?? 0;
   const tableBox = after.get('table') ?? before.get('table');
 
-  table.forEach((card, i) => {
+  slots.forEach(([slot, card], i) => {
     const from = before.get(`table:${card}`);
     if (!from) return;
+    const angle = slot >= SLOT_COUNT ? 8 : 0; // the beating card lies turned on the one it beats
     if (beaten) {
       // off the table to the right, turning a little, fading
       const to = tableBox
         ? { left: tableBox.right - from.width, top: from.top - 10, width: from.width, height: from.height }
         : { left: from.left + 200, top: from.top, width: from.width, height: from.height };
-      fly({ from, to, card, delay: i * 30, ms: CLEAR_MS, fade: true, spin: 25 });
+      const normal = () => fly({ from, to, card, delay: i * 30, ms: CLEAR_MS, fade: true, spin: 25 });
+      if (cardEffects.burn) cardEffects.burn({ from, angle, card, delay: i * 90, onLand: () => {}, fallback: normal });
+      else normal();
     } else if (defender === view.me && after.get(`hand:${card}`)) {
       const key = `hand:${card}`;
       pending.add(key);
-      fly({ from, to: after.get(key), card, delay: i * 40, ms: CLEAR_MS, onLand: () => release(key) });
+      const to = after.get(key);
+      const normal = () => fly({ from, to, card, delay: i * 40, ms: CLEAR_MS, onLand: () => release(key) });
+      if (cardEffects.take) cardEffects.take({ from, angle, to, card, delay: i * 40, toHand: true, onLand: () => release(key), fallback: normal });
+      else normal();
     } else {
       const seat = after.get(`seat:${defender}`) ?? before.get(`seat:${defender}`);
-      if (seat) fly({ from, to: seat, card, delay: i * 40, ms: CLEAR_MS, small: true });
+      if (!seat) return;
+      const normal = () => fly({ from, to: seat, card, delay: i * 40, ms: CLEAR_MS, small: true });
+      if (cardEffects.take) cardEffects.take({ from, angle, to: seat, card, delay: i * 40, toHand: false, onLand: () => {}, fallback: normal });
+      else normal();
     }
   });
 

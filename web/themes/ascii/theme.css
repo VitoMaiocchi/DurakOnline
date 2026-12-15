@@ -1,0 +1,303 @@
+/* =====================================================================
+   ASCII design (web/themes/ascii/): glowing characters on a dark screen
+   Colours and fonts are the "vars" in theme.json; this file only has the details.
+   Every rule starts with :root[data-theme='ascii'] so it never touches the other designs.
+   Only plain ASCII characters are used for drawing: the JetBrains Mono file has no suit or box symbols.
+   Borders and the cloth are small SVGs of strokes (img/), so they look the same on every device.
+   ===================================================================== */
+
+:root[data-theme='ascii'] { color-scheme: dark; }
+/* the page shows the moving backdrop (web/js/ascii-backdrop.js, a canvas behind everything); the colour is on <html> */
+:root[data-theme='ascii'] { background: var(--bg); }
+:root[data-theme='ascii'] body { background: transparent; }
+
+:root[data-theme='ascii'] :is(h1, h2, h3) { color: var(--accent); text-shadow: 0 0 12px rgba(77, 227, 255, 0.45); letter-spacing: -0.02em; }
+
+/* ---------- frames of + - | ---------- */
+
+/* drawn inside the box without changing its size (border-image-width does not take part in the layout) */
+:root[data-theme='ascii'] :is(.panel, .sheet) {
+  border: 1px solid transparent;
+  border-image: url('img/border.svg') 10 / 10px / 0 round;
+}
+
+/* ---------- logo: the word itself as ASCII art ---------- */
+
+:root[data-theme='ascii'] .brand-mark { display: none; }
+:root[data-theme='ascii'] .logo-ranked { font-size: 0; text-align: center; }
+:root[data-theme='ascii'] .logo-ranked::before {
+  content: '####.   ##  ##  #####.    ##    ##  ##\A ##  ##  ##  ##  ##  ##  .####.  ## ## \A ##  ##  ##  ##  #####*  ##  ##  ####  \A ##  ##  ##  ##  ## ##   ######  ## ## \A ####*   *####*  ##  ##  ##  ##  ##  ##';
+  display: block; white-space: pre; text-align: left; line-height: 1.05; letter-spacing: 0;
+  font-size: clamp(0.5rem, 3vw, 0.95rem);
+}
+:root[data-theme='ascii'] .logo-ranked::after {
+  content: '-- o n l i n e --';
+  display: block; margin-top: 8px; font-size: 0.9rem; color: var(--highlight); letter-spacing: 0;
+  text-shadow: 0 0 10px rgba(255, 224, 102, 0.5);
+}
+
+/* "Rules" and "Learn to play": a serif font everywhere else */
+:root[data-theme='ascii'] .rules-link { font: 0.95rem var(--font); color: var(--accent); }
+
+/* the mono font is wide: smaller tabs, and long titles in the lists wrap instead of being cut off */
+:root[data-theme='ascii'] .tab { font-size: 0.9rem; letter-spacing: -0.04em; padding-inline: 5px; }
+:root[data-theme='ascii'] .record-row :is(strong, p, span) { white-space: normal; }
+
+/* ---------- buttons and fields ---------- */
+
+:root[data-theme='ascii'] .btn-primary { box-shadow: 0 0 14px rgba(77, 227, 255, 0.35); }
+:root[data-theme='ascii'] .btn-primary:disabled { box-shadow: none; }
+:root[data-theme='ascii'] :is(.tag, .chip) { border-radius: 0; }
+:root[data-theme='ascii'] .room-code { color: var(--highlight); text-shadow: 0 0 12px rgba(255, 224, 102, 0.5); }
+:root[data-theme='ascii'] .delta-up { color: #5fe08a; }
+:root[data-theme='ascii'] .delta-down { color: #ff7d92; }
+
+/* ---------- the table: a cloth of characters in a frame ---------- */
+
+:root[data-theme='ascii'] .table {
+  position: relative;
+  background:
+    url('img/cloth.svg') center / 180px 180px,
+    radial-gradient(ellipse at center, var(--table) 0%, var(--table-deep) 100%);
+  border-radius: 0;
+  box-shadow: 0 0 26px rgba(47, 143, 125, 0.25);
+}
+/* on top of the cloth, so the phone layout keeps its exact size */
+:root[data-theme='ascii'] .table::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  border: 1px solid transparent;
+  border-image: url('img/border.svg') 10 / 10px / 0 round;
+}
+:root[data-theme='ascii'] .slot { border-radius: 0; }
+:root[data-theme='ascii'] .slot-empty { background: rgba(6, 13, 15, 0.6); }
+:root[data-theme='ascii'] .table-note { text-shadow: 0 0 6px #060d0f, 0 0 3px #060d0f; }
+:root[data-theme='ascii'] .round-spot .seat-me { background: #101a22; }
+:root[data-theme='ascii'] :is(.role-icon, .seat-mine-role) { background: #07090d; border-radius: 0; box-shadow: 0 0 0 1px #2e6672; }
+
+/* ---------- marks on a card in the hand: characters instead of the solid outlines ---------- */
+
+:root[data-theme='ascii'] .hand-card { position: relative; }
+:root[data-theme='ascii'] .hand-card .card-img { border-radius: 3px; }
+:root[data-theme='ascii'] .hand-card.is-trump .card-img { outline: none; }
+:root[data-theme='ascii'] .hand-card.selected .card-img { box-shadow: 0 0 16px 2px rgba(255, 224, 102, 0.55), 0 6px 14px rgba(0, 0, 0, 0.45); }
+:root[data-theme='ascii'] .hand-card:is(.is-trump, .selected)::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  border: 1px solid transparent;
+  border-image: url('img/border-trump.svg') 10 / 8px / 3px round; /* on the border of the card, not on its rank */
+}
+:root[data-theme='ascii'] .hand-card.selected::after { border-image-source: url('img/border-selected.svg'); }
+
+/* ---------- light boxes of the shared styles, made dark ---------- */
+
+:root[data-theme='ascii'] :is(.offline-alert, .stop-vote) { background: #0c1219; color: var(--text); border-radius: 0; }
+:root[data-theme='ascii'] .offline-alert { border-color: var(--danger); }
+:root[data-theme='ascii'] .offline-alert-title { color: var(--danger); }
+:root[data-theme='ascii'] .stop-vote { border-color: #5fe08a; }
+:root[data-theme='ascii'] .stop-vote .muted { color: var(--muted); }
+
+:root[data-theme='ascii'] .coach { background: #1d1a09; color: #ffefae; border-color: #ffe066; border-radius: 0; }
+:root[data-theme='ascii'] .coach-wait { background: #10171f; color: var(--text); border-color: #5b7c86; }
+:root[data-theme='ascii'] .coach-done { background: #0b1c13; color: #c6f7d5; border-color: #5fe08a; }
+
+:root[data-theme='ascii'] .chat-line { background: #101a22; color: var(--text); border-color: var(--line); border-radius: 0; }
+:root[data-theme='ascii'] .chat-line-mine { background: #10303a; }
+:root[data-theme='ascii'] .chat-line-head time { color: var(--muted); }
+:root[data-theme='ascii'] .chat-line-quiet { background: #1a1630; border-color: #8d7ae0; }
+:root[data-theme='ascii'] .chat-line-mine.chat-line-quiet { background: #251f45; }
+:root[data-theme='ascii'] .chat-quiet-tag { color: #bfb0ff; }
+
+:root[data-theme='ascii'] .bubble { background: #101a22; color: var(--text); border-color: var(--accent); border-radius: 0; }
+:root[data-theme='ascii'] .bubble::before { border-top-color: var(--accent); }
+:root[data-theme='ascii'] .bubble::after { border-top-color: #101a22; }
+:root[data-theme='ascii'] .bubble-below::before { border-top-color: transparent; border-bottom-color: var(--accent); }
+:root[data-theme='ascii'] .bubble-below::after { border-top-color: transparent; border-bottom-color: #101a22; }
+:root[data-theme='ascii'] .bubble-quiet { background: #1a1630; border-color: #8d7ae0; }
+:root[data-theme='ascii'] .bubble-quiet::after { border-top-color: #1a1630; }
+:root[data-theme='ascii'] .bubble-quiet.bubble-below::after { border-top-color: transparent; border-bottom-color: #1a1630; }
+:root[data-theme='ascii'] .bubble-name { color: var(--muted); }
+
+:root[data-theme='ascii'] .analysis {
+  --analysis-ink: #dff5f0; --analysis-muted: #8fb3b8; --analysis-line: #22343d;
+  background: #0c1219; border-radius: 0;
+}
+:root[data-theme='ascii'] .review-more.review-sheet-open {
+  --analysis-ink: #dff5f0; --analysis-muted: #8fb3b8; --analysis-line: #22343d;
+  background: #0c1219; border-radius: 0;
+}
+:root[data-theme='ascii'] :is(.review-meter, .review-coach, .review-player) { background: #131d26; border-radius: 0; }
+:root[data-theme='ascii'] :is(.review-player:hover, .review-move:hover) { background: #1a2833; }
+:root[data-theme='ascii'] .review-move-current .review-move { background: #10303a; }
+:root[data-theme='ascii'] .review-counts .review-zero { color: #5b7c86; }
+:root[data-theme='ascii'] .analysis-grid { stroke: #22343d; }
+:root[data-theme='ascii'] .analysis-hover { stroke: #5b7c86; }
+:root[data-theme='ascii'] :is(.analysis-dot, .analysis-mark) { stroke: #0c1219; }
+
+/* ---------- phone: the mono font is wide, the status line should stay as short as in the other designs ---------- */
+@media (max-width: 720px) {
+  :root[data-theme='ascii'] .hand-card:is(.is-trump, .selected)::after { border-image-width: 6px; border-image-outset: 2px; }
+  :root[data-theme='ascii'] .game .topbar { letter-spacing: -0.05em; }
+  :root[data-theme='ascii'] .game .topbar + * { letter-spacing: -0.05em; }
+}
+
+/* the lobby: the turning suit of the backdrop shows through the panel where it stands behind it (phones) */
+:root[data-theme='ascii'] .lobby-panel { background: url('img/dots.svg') 0 0 / 10px 18px, rgba(12, 18, 25, 0.8); }
+:root[data-theme='ascii'] .lobby-panel .player-row { background: rgba(7, 9, 13, 0.55); }
+
+/* =====================================================================
+   Everything else in characters: buttons [ like this ], tags [ready], fields with a > prompt, [x] boxes.
+   The room code in big letters and the avatars of characters are drawn by web/js/ascii-decor.js.
+   ===================================================================== */
+
+/* a terminal screen: a faint grid of dots in every panel */
+:root[data-theme='ascii'] :is(.panel, .sheet) { background-image: url('img/dots.svg'); background-size: 10px 18px; }
+
+/* ---------- buttons ---------- */
+:root[data-theme='ascii'] .btn { border-radius: 0; padding-inline: 8px; text-shadow: 0 0 8px currentColor; }
+:root[data-theme='ascii'] .btn:not(:has(> svg))::before { content: '['; }
+:root[data-theme='ascii'] .btn:not(:has(> svg))::after { content: ']'; }
+:root[data-theme='ascii'] :is(.btn-secondary, .btn-ghost, .btn-ghost.btn-small, .btn-danger) { background: transparent; border-color: transparent; }
+:root[data-theme='ascii'] .btn-secondary { color: var(--accent); }
+/* pressed or pointed at: the colours swap, like a selected line in a terminal */
+:root[data-theme='ascii'] :is(.btn-secondary, .btn-ghost):hover:not(:disabled) { background: var(--accent); color: var(--on-accent); text-shadow: none; }
+:root[data-theme='ascii'] .btn-danger:hover:not(:disabled) { background: var(--danger); color: #07090d; text-shadow: none; }
+:root[data-theme='ascii'] .btn-ghost.is-on { color: var(--highlight); }
+/* the main button: a frame of # around >> text << */
+:root[data-theme='ascii'] .btn-primary {
+  background: transparent; color: var(--accent); box-shadow: none;
+  border: 1px solid transparent; border-image: url('img/border-hash.svg') 12 / 12px / 0 round;
+  padding-inline: 20px;
+}
+:root[data-theme='ascii'] .btn-primary:not(:has(> svg))::before { content: '>>'; }
+:root[data-theme='ascii'] .btn-primary:not(:has(> svg))::after { content: '<<'; }
+:root[data-theme='ascii'] .btn-primary:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); text-shadow: none; }
+:root[data-theme='ascii'] .btn-primary:disabled { opacity: 0.45; }
+/* the icon buttons: text instead of the drawn icons */
+:root[data-theme='ascii'] :is(.settings-button, .bug-button) > svg { display: none; }
+:root[data-theme='ascii'] :is(.settings-button, .bug-button)::before { font: 700 0.95rem var(--font-mono); letter-spacing: -0.05em; }
+:root[data-theme='ascii'] .settings-button::before { content: '[*]'; }
+:root[data-theme='ascii'] .bug-button::before { content: '[!]'; }
+:root[data-theme='ascii'] .chip { border-radius: 0; }
+
+/* ---------- tags: [ready] ---------- */
+:root[data-theme='ascii'] .tag { background: none; padding: 0; border-radius: 0; }
+:root[data-theme='ascii'] .tag::before { content: '['; }
+:root[data-theme='ascii'] .tag::after { content: ']'; }
+:root[data-theme='ascii'] :is(.tag-ok, .tag-account) { color: var(--accent); }
+:root[data-theme='ascii'] .tag-warn { color: var(--danger); }
+:root[data-theme='ascii'] .tag-ranked { color: var(--highlight); }
+:root[data-theme='ascii'] .tag-role-attack { color: var(--attack); }
+:root[data-theme='ascii'] .tag-role-defend { color: var(--defend); }
+:root[data-theme='ascii'] .tag-playing { background: none; color: #f0a020; }
+/* "✓ account": the tick is not in the font */
+:root[data-theme='ascii'] .tag-account { font-size: 0; }
+:root[data-theme='ascii'] .tag-account::before { content: '[account'; font-size: 0.8rem; }
+:root[data-theme='ascii'] .tag-account::after { font-size: 0.8rem; }
+/* online: a star instead of a dot */
+:root[data-theme='ascii'] .presence-dot { width: auto; height: auto; background: none; box-shadow: none; border-radius: 0; color: #2fb35a; }
+:root[data-theme='ascii'] .presence-dot::before { content: '*'; font-weight: 700; }
+:root[data-theme='ascii'] .presence-playing .presence-dot { background: none; color: #f0a020; }
+:root[data-theme='ascii'] .presence-watching .presence-dot { background: none; color: #6aa6e8; }
+
+/* ---------- rows of players: boxes of + - |, yours bright with a > ---------- */
+:root[data-theme='ascii'] .player-row { border: 1px solid transparent; border-radius: 0; border-image: url('img/border-dim.svg') 10 / 8px / 0 round; }
+:root[data-theme='ascii'] .player-row:has(.player-name > .muted) { border-image-source: url('img/border.svg'); }
+:root[data-theme='ascii'] .player-row:has(.player-name > .muted) .player-name::before { content: '> '; color: var(--accent); }
+
+/* ---------- avatars: square, a picture of characters (ascii-decor.js) ---------- */
+:root[data-theme='ascii'] :is(.avatar, .seat-mine .avatar) { border-radius: 0; background: #07090d; box-shadow: 0 0 0 1px #2e6672; }
+
+/* ---------- room code: big letters of # (ascii-decor.js); the real text stays for copying and screen readers ---------- */
+:root[data-theme='ascii'] .room-code .ascii-plain {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+:root[data-theme='ascii'] .room-code .ascii-big {
+  display: block; white-space: pre; margin: 4px 0 2px;
+  font-size: clamp(6px, 1.95vw, 11.5px); line-height: 1.1; letter-spacing: 0; font-weight: 700;
+  text-shadow: 0 0 6px rgba(255, 224, 102, 0.45);
+}
+
+/* ---------- fields: a > prompt and a block cursor ---------- */
+:root[data-theme='ascii'] input:where(:not([type='checkbox'], [type='radio'], [type='range'])) {
+  border-radius: 0; border-color: transparent;
+  border-image: url('img/border-dim.svg') 10 / 8px / 0 round;
+  background: url('img/prompt.svg') no-repeat 10px center / 9px 11px, var(--input-bg);
+  padding-left: 28px;
+  caret-color: var(--accent); caret-shape: block;
+}
+:root[data-theme='ascii'] input:where(:not([type='checkbox'], [type='radio'], [type='range'])):focus {
+  border-image-source: url('img/border.svg'); box-shadow: 0 0 12px rgba(77, 227, 255, 0.2);
+}
+:root[data-theme='ascii'] .chat-input-quiet { border-image-source: url('img/border-selected.svg'); }
+:root[data-theme='ascii'] .chat-unread { display: inline-flex; background: none; color: var(--danger); min-width: 0; padding: 0; margin-left: 2px; font-size: 0.85rem; border-radius: 0; }
+:root[data-theme='ascii'] .chat-unread::before { content: '('; }
+:root[data-theme='ascii'] .chat-unread::after { content: ')'; }
+
+/* ---------- check boxes: [ ] and [x] ---------- */
+:root[data-theme='ascii'] input[type='checkbox'] {
+  appearance: none; width: auto; height: auto; margin: 0; border: 0; background: none;
+  font: 700 1rem var(--font-mono); color: var(--accent); cursor: pointer; flex: none;
+}
+:root[data-theme='ascii'] input[type='checkbox']::before { content: '[ ]'; white-space: pre; }
+:root[data-theme='ascii'] input[type='checkbox']:checked::before { content: '[x]'; }
+:root[data-theme='ascii'] input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- chat bubbles: a frame of characters and a v pointing at the speaker ---------- */
+:root[data-theme='ascii'] .bubble {
+  border-color: transparent; border-image: url('img/border.svg') 10 / 9px / 0 round;
+  box-shadow: 0 0 14px rgba(77, 227, 255, 0.25);
+}
+:root[data-theme='ascii'] .bubble::before {
+  content: 'v'; border: 0; bottom: -16px; color: var(--accent); font: 700 15px/1 var(--font-mono);
+  text-shadow: 0 0 6px var(--accent);
+}
+:root[data-theme='ascii'] .bubble::after { display: none; }
+:root[data-theme='ascii'] .bubble-below::before { content: '^'; bottom: auto; top: -14px; }
+
+/* ---------- short messages, last game, focus ---------- */
+:root[data-theme='ascii'] .toast { border-radius: 0; border: 1px solid transparent; border-image: url('img/border.svg') 10 / 9px / 0 round; }
+:root[data-theme='ascii'] .last-game { padding: 10px 12px; border: 1px solid transparent; border-image: url('img/border-dim.svg') 10 / 8px / 0 round; }
+:root[data-theme='ascii'] .last-game-title::before { content: '== '; }
+:root[data-theme='ascii'] .last-game-title::after { content: ' =='; }
+:root[data-theme='ascii'] .fun-fact { border: 0; border-radius: 0; padding: 2px 0; }
+:root[data-theme='ascii'] .fun-fact::before { content: '* '; }
+:root[data-theme='ascii'] :focus-visible { outline: 2px dashed var(--focus); outline-offset: 3px; }
+
+
+/* fold-out sections ("How to play"): > closed, v open */
+:root[data-theme='ascii'] summary { list-style: none; }
+:root[data-theme='ascii'] summary::-webkit-details-marker { display: none; }
+:root[data-theme='ascii'] summary::before { content: '> '; color: var(--accent); font-family: var(--font-mono); }
+:root[data-theme='ascii'] details[open] > summary::before { content: 'v '; }
+
+/* ---------- the game: seats and slots framed with characters, glows instead of solid rings ---------- */
+:root[data-theme='ascii'] .seat { border-radius: 0; border-color: transparent; border-image: url('img/border-dim.svg') 10 / 9px / 0 round; }
+:root[data-theme='ascii'] .seat-me { border-image-source: url('img/border.svg'); }
+:root[data-theme='ascii'] .seat-attack { border-image-source: url('img/border-trump.svg'); }
+:root[data-theme='ascii'] .seat-defend { border-image-source: url('img/border.svg'); }
+:root[data-theme='ascii'] .round-spot .seat-attack { box-shadow: 0 0 16px 2px color-mix(in srgb, var(--attack) 55%, transparent); }
+:root[data-theme='ascii'] .round-spot .seat-defend { box-shadow: 0 0 16px 2px color-mix(in srgb, var(--defend) 55%, transparent); }
+/* my own seat: a box of yellow characters, in the colour of my role while I play */
+:root[data-theme='ascii'] .seat-mine {
+  border-radius: 0; border: 3px solid transparent; border-image: url('img/border-selected.svg') 10 / 9px / 0 round;
+  box-shadow: 0 0 16px 2px rgba(255, 224, 102, 0.35);
+}
+:root[data-theme='ascii'] .seat-mine-attack { border-image-source: url('img/border-trump.svg'); box-shadow: 0 0 16px 2px color-mix(in srgb, var(--attack) 55%, transparent); }
+:root[data-theme='ascii'] .seat-mine-defend { border-image-source: url('img/border.svg'); box-shadow: 0 0 16px 2px color-mix(in srgb, var(--defend) 55%, transparent); }
+:root[data-theme='ascii'] .seat-mine .avatar { border-radius: 0; }
+/* the little marks on a seat: "done", "takes" */
+:root[data-theme='ascii'] :is(.seat-done, .seat-takes, .seat-tag) { border-radius: 0; }
+/* the empty places on the table: frames of dim characters */
+:root[data-theme='ascii'] .slot { border-color: transparent; border-image: url('img/border-dim.svg') 10 / 8px / 0 round; }
+:root[data-theme='ascii'] .slots-active .slot { border-image-source: url('img/border-selected.svg'); }
+:root[data-theme='ascii'] .slot:not(.slot-empty) { border-image: none; }
+/* phones: the number of cards of a seat with a # instead of a little drawn card */
+@media (max-width: 720px) {
+  :root[data-theme='ascii'] .game .seat-cards::before { content: '#'; width: auto; height: auto; border: 0; margin-right: 2px; vertical-align: 0; }
+}
+
+/* ---------- game over: the picture typed in characters (img/end-*.png), in a frame ---------- */
+:root[data-theme='ascii'] .gameover-img {
+  width: min(260px, 66vw); background: #07090d;
+  border: 1px solid transparent; border-image: url('img/border-dim.svg') 10 / 9px / 0 round; padding: 6px;
+}
+

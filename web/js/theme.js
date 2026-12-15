@@ -21,6 +21,8 @@
 //                                 (web/js/screen-marks.js); they never take clicks. If a file in "needs" is not on
 //                                 the server (pictures kept out of git), the screen gets no decor and keeps its
 //                                 plain look. A plain list instead of { parts, needs } needs no files.
+//                 "effects": { "backdrop": "suits" }   pieces made in code (web/js/effects.js lists them);
+//                                 a design names them, it brings no code of its own
 //                 Any path may end in a version tag, "cards/{key}.jpg?v=2": raise it whenever the pictures change.
 // Decks: the card faces and the card back are one choice, Settings → Cards, independent of the design. A deck is
 // a card set of a folder design (its faces + that design's back), or a built-in design (default faces + its striped
@@ -61,7 +63,7 @@ const listeners = new Set();
 let applying = 0;
 
 function emptyTheme(id) {
-  return { id, base: '', assets: {}, strings: {}, decor: {} };
+  return { id, base: '', assets: {}, strings: {}, decor: {}, effects: {} };
 }
 
 const storage = {
@@ -209,7 +211,7 @@ export async function applyTheme(id) {
     const data = await response.json();
     if (mine !== applying) return; // another theme was picked meanwhile
     const theme = { ...emptyTheme(id), base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings),
-      decor: cleanDecor(data.decor) };
+      decor: cleanDecor(data.decor), effects: cleanEffects(data.effects) };
     // the card pictures come from the deck (Settings → Cards), not from the design
     delete theme.assets.cards;
     delete theme.assets.trump;
@@ -323,12 +325,22 @@ function cleanDecor(decor) {
   return out;
 }
 
+function cleanEffects(effects) {
+  if (!effects || typeof effects !== 'object') return {};
+  return Object.fromEntries(Object.entries(effects).filter(([kind, name]) => ID.test(kind) && typeof name === 'string' && ID.test(name)));
+}
+
 /** Only the decor whose files are all on the server, as { screen: [part names] }. */
 async function checkDecor(decor, base) {
   const screens = Object.entries(decor);
   const complete = await Promise.all(screens.map(([, spec]) => Promise.all(spec.needs.map((path) => exists(base + path)))
     .then((found) => found.every(Boolean))));
   return Object.fromEntries(screens.filter((_, i) => complete[i]).map(([screen, spec]) => [screen, spec.parts]));
+}
+
+/** The name of the current design's effect of this kind ("backdrop", …), or null. */
+export function themeEffect(kind) {
+  return Object.hasOwn(active.effects, kind) ? active.effects[kind] : null;
 }
 
 /** Names of the decoration elements the current theme wants on a screen ("lobby", "game", …). */

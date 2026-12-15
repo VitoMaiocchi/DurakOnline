@@ -1,0 +1,103 @@
+{
+  "css": "theme.css",
+  "effects": {
+    "backdrop": "winter-bright",
+    "decorate": "ascii",
+    "play": "dissolve"
+  },
+  "vars": {
+    "--bg": "#07090d",
+    "--surface": "#0c1219",
+    "--sunk": "rgba(77, 227, 255, 0.08)",
+    "--line": "rgba(77, 227, 255, 0.28)",
+    "--line-strong": "#4de3ff",
+    "--text": "#dff5f0",
+    "--muted": "#8fb3b8",
+    "--accent": "#4de3ff",
+    "--accent-deep": "#9af0ff",
+    "--accent-tint": "rgba(77, 227, 255, 0.16)",
+    "--on-accent": "#04141a",
+    "--danger": "#ff6b86",
+    "--danger-tint": "rgba(255, 107, 134, 0.16)",
+    "--input-bg": "#05070a",
+    "--input-line": "#4a8d99",
+    "--table": "#0b1f1d",
+    "--table-deep": "#060d0f",
+    "--on-table": "#dff5f0",
+    "--on-table-muted": "#a3c7c2",
+    "--slot-line": "rgba(163, 199, 194, 0.45)",
+    "--highlight": "#ffe066",
+    "--attack": "#ffb347",
+    "--attack-ink": "#ffc978",
+    "--defend": "#4de3ff",
+    "--defend-ink": "#9af0ff",
+    "--back-a": "#0a1520",
+    "--back-b": "#10283a",
+    "--back-border": "#4de3ff",
+    "--toast-bg": "#12202a",
+    "--toast-text": "#dff5f0",
+    "--focus": "#ffe066",
+    "--font": "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+    "--font-display": "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+    "--font-mono": "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+    "--radius": "0",
+    "--radius-sm": "0",
+    "--btn-radius": "0",
+    "--shadow": "0 0 22px rgba(77, 227, 255, 0.08)",
+    "--chart-bg": "#080c12",
+    "--peak": "#ffe066",
+    "--sheet-bg": "#0c1219"
+  },
+  "cardSets": [
+    {
+      "id": "neon",
+      "name": "Neon",
+      "cards": "cards-neon/{key}.png?v=2",
+      "trump": "cards-neon/trump_of_{key}.png?v=2"
+    },
+    {
+      "id": "typewriter",
+      "name": "Typewriter",
+      "cards": "cards-typewriter/{key}.png?v=2",
+      "trump": "cards-typewriter/trump_of_{key}.png?v=2"
+    },
+    {
+      "id": "matrix",
+      "name": "Matrix",
+      "cards": "cards-matrix/{key}.png?v=2",
+      "trump": "cards-matrix/trump_of_{key}.png?v=2"
+    },
+    {
+      "id": "neon-drawn",
+      "name": "Neon, drawn faces",
+      "cards": "cards-neon-drawn/{key}.png?v=1",
+      "trump": "cards-neon-drawn/trump_of_{key}.png?v=1"
+    },
+    {
+      "id": "typewriter-drawn",
+      "name": "Typewriter, drawn faces",
+      "cards": "cards-typewriter-drawn/{key}.png?v=1",
+      "trump": "cards-typewriter-drawn/trump_of_{key}.png?v=1"
+    },
+    {
+      "id": "matrix-drawn",
+      "name": "Matrix, drawn faces",
+      "cards": "cards-matrix-drawn/{key}.png?v=1",
+      "trump": "cards-matrix-drawn/trump_of_{key}.png?v=1"
+    }
+  ],
+  "strings": {
+    "readyDone": "Ready [x]"
+  },
+  "assets": {
+    "icons": {
+      "attack": "img/icon-attack.png?v=1",
+      "defend": "img/icon-defend.png?v=1",
+      "watch": "img/icon-watch.png?v=1"
+    },
+    "end": {
+      "durak": "img/end-durak.png?v=1",
+      "king": "img/end-king.png?v=1"
+    }
+  }
+}

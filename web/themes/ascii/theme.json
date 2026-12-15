@@ -1,10 +1,14 @@
 {
   "css": "theme.css",
   "effects": {
-    "backdrop": "winter-bright",
     "decorate": "ascii",
     "play": "dissolve"
   },
+  "backdrops": [
+    { "id": "winter-bright", "name": "Winter sunset" },
+    { "id": "winter", "name": "Winter evening, calm" },
+    { "id": "suits", "name": "Drifting suits" }
+  ],
   "vars": {
     "--bg": "#07090d",
     "--surface": "#0c1219",

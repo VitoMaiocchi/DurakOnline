@@ -29,7 +29,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // The pages: the mock server's scene (default: the page's own name), the screen the app must show, and what must
 // be on it (CSS selector: minimum count). Optional: url (default /), session (a fake Durak Ranked sign-in first),
 // click (selectors clicked in order once they exist, like a player would), none (selectors that must not appear,
-// e.g. an error note), visible (selectors that must be on the page AND visible: a design must not hide them).
+// e.g. an error note), visible (selectors that must be on the page AND visible: a design must not hide them),
+// byDesign (more must / none for one design: { <design id>: { must, none } }).
 // Every page must show the bug button (web/js/bug-report.js): ALWAYS_VISIBLE. On every page each card of a
 // hand must be inside its hand and the window (with many cards they overlap more, none may go off the screen),
 // and each tab of the home screen whole inside the tab bar (none cut off).
@@ -61,7 +62,13 @@ const SCENES = {
   bug_report: { mock: 'game', screen: 'game', click: ['.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-preview .bug-thumb': 1 } },
   // a bug report admin (signed in: the tabs only appear then) sees the inbox below the form
   bug_inbox: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history', '.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-inbox .bug-item': 2, '.bug-item .bug-delete': 2 } },
-  settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1 } },
+  // the three built-in decks with every design, a design's own decks (and its backgrounds) only with that design
+  settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1, '.deck-option': 3 },
+    byDesign: {
+      classic: { none: { '.backdrop-option': 1, '.deck-option .card-back[data-back="ascii"]': 1, '.deck-option .card-back[data-back="onepiece"]': 1 } },
+      ascii: { must: { '.deck-option .card-back[data-back="ascii"]': 6, '.backdrop-option': 3 }, none: { '.deck-option .card-back[data-back="onepiece"]': 1 } },
+      onepiece: { none: { '.backdrop-option': 1, '.deck-option .card-back[data-back="ascii"]': 1 } },
+    } },
   // a recorded game (tools/test/fixtures/replay.json), as opened from a link or the History tab
   replay: { mock: 'login', url: `/?replay=${REPLAY_ID}`, screen: 'replay', must: { '.replay-slider': 1, '.replay-controls button': 2, '.slot': 6 } },
   // the Durak Ranked tabs, signed in (the mock server answers with sample data)
@@ -186,7 +193,9 @@ try {
         }
         for (const size of SIZES) {
           await browser.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false });
-          const problems = await checkPage(browser, `${mock.base}${spec.url ?? '/'}`, spec);
+          const extra = spec.byDesign?.[design] ?? {};
+          const designSpec = { ...spec, must: { ...spec.must, ...extra.must }, none: { ...spec.none, ...extra.none } };
+          const problems = await checkPage(browser, `${mock.base}${spec.url ?? '/'}`, designSpec);
           pages++;
           const name = `${scene}-${design}-${size.name}`;
           if (problems.length) {

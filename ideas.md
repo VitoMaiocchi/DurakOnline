@@ -202,6 +202,8 @@ The card motion they need exists now (`web/js/motion.js`); the hooks for designs
 Done (commit `f353e83`): look, six decks (Neon, Typewriter, Matrix, each with the owner's J/Q/K pictures or with
 faces drawn in code), winter sunset background (`winter-bright` in use), lobby suit, extras, card animations
 (play dissolves, pick-up swirls in, beaten cards burn). The J/Q/K pictures are the owner's own.
+Settings → Background (theme.json `backdrops`): Winter sunset (default), Winter evening calm, Drifting suits, saved per
+device and design; the ASCII decks (and One Piece's) are only offered while their design is chosen.
 - [ ] **Real game and phone test (step 8):** how the animations feel, readability of the winter background, battery.
 - [ ] **Small leftovers:**
   - `winter-bright`: the big tree stands out less against the dense sky than in `winter`; make it stronger
@@ -223,9 +225,9 @@ faces drawn in code), winter sunset background (`winter-bright` in use), lobby s
   into characters once (build script), the motion made in code on top (falling snow, twinkling stars, smoke,
   drifting clouds), so it loops forever and stays small; a GIF's frames turned into character frames instead when the
   motion itself is the point. Same canvas and Settings → Animations rules as the suits.
-- **More moving backgrounds to choose from:** a calm winter night (falling snow), flowers (petals drifting, stems
-  swaying), an ocean (rolling waves of `~`), a sunset (sun sinking, light shifting through the colours). A choice in
-  Settings next to the drifting suits; each one calm enough to play in front of.
+- **More moving backgrounds to choose from:** flowers (petals drifting, stems swaying), an ocean (rolling waves of
+  `~`). Settings → Background exists: add the effect to `web/js/effects.js` and a line to `backdrops` in theme.json;
+  each one calm enough to play in front of. Maybe small previews in the Background list.
 - **ASCII cards for when the pictures don't load:** today a card picture that fails falls back to the default card
   pictures (`theme.js`), so the design suddenly shows non-ASCII cards. Instead: cards typed as text in the browser
   (rank, suit and frame in characters, no picture file), so the look holds on a slow or broken connection.

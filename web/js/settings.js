@@ -1,12 +1,14 @@
-// Settings: the gear button at the top right of every screen opens a sheet with the design and the cards (a deck:
-// card faces and card back together, any deck with any design). Everything is stored per device (web/js/theme.js).
+// Settings: the gear button at the top right of every screen opens a sheet with the design, the cards (a deck: card
+// faces and card back together; the built-in decks with every design, a design's own decks only with it) and, if the
+// design offers several, its background. Everything is stored per device (web/js/theme.js).
 // The fixed button lives outside #app, so it stays when a screen is rebuilt; the game screen has its own one in
 // its top row, next to Leave (a fixed one would cover it on phones).
 
 import { h, svg } from './dom.js';
 import {
-  themes, readTheme, saveTheme, onThemeChange, cardDecks, readDeck, saveDeck,
+  themes, readTheme, saveTheme, onThemeChange, cardDecks, readDeck, saveDeck, themeBackdrops, readBackdrop, saveBackdrop,
 } from './theme.js';
+import { hasEffect } from './effects.js';
 import { readMotion, saveMotion } from './motion.js';
 
 // where the players sit on the game screen (app.js seatArea / roundTable)
@@ -63,7 +65,7 @@ export function openSettings() {
     h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, 'Settings'), closeButton),
     body);
 
-  const fill = () => body.replaceChildren(designSection(), deckSection(), seatsSection(), motionSection(),
+  const fill = () => body.replaceChildren(designSection(), deckSection(), backdropSection(), seatsSection(), motionSection(),
     h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'));
   fill();
   // the decks are known once the designs are loaded; picking a design also picks its deck
@@ -113,6 +115,16 @@ function deckSection() {
     d.name]);
   group.className = 'deck-options';
   return section('Cards', group);
+}
+
+// the backgrounds the design offers (theme.json "backdrops"); nothing when it has fewer than two
+function backdropSection() {
+  const choices = themeBackdrops().filter((b) => hasEffect('backdrop', b.id));
+  if (choices.length < 2) return '';
+  const { group } = radioGroup('theme-option seat-option backdrop-option', 'Background', choices, readBackdrop(), saveBackdrop,
+    (choice) => [h('strong', {}, choice.name)]);
+  group.className = 'theme-options seat-options';
+  return section('Background', group);
 }
 
 function seatsSection() {

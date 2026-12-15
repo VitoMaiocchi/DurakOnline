@@ -198,6 +198,43 @@ The card motion they need exists now (`web/js/motion.js`); the hooks for designs
   Could be combined with the repo folders that exist now.
 - **`.webp` support:** one line in `mimeType()` (`Networking/src/network_server.cpp`); card files 30–50% smaller.
 
+### ASCII design (branch `ascii-theme`)
+Done (commit `f353e83`): look, six decks (Neon, Typewriter, Matrix, each with the owner's J/Q/K pictures or with
+faces drawn in code), winter sunset background (`winter-bright` in use), lobby suit, extras, card animations
+(play dissolves, pick-up swirls in, beaten cards burn). The J/Q/K pictures are the owner's own.
+Settings → Background (theme.json `backdrops`): Winter sunset (default), Winter evening calm, Drifting suits, saved per
+device and design; the ASCII decks (and One Piece's) are only offered while their design is chosen.
+- [ ] **Real game and phone test (step 8):** how the animations feel, readability of the winter background, battery.
+- [ ] **Small leftovers:**
+  - `winter-bright`: the big tree stands out less against the dense sky than in `winter`; make it stronger
+  - Typewriter and Matrix photo decks: a few cards slightly over the 100 KB guideline (up to 112 KB); fewer colours
+    or a smaller picture area for those
+  - end of a round: new cards fly in from the deck while the beaten cards are still burning; check in a real game
+    whether it feels busy, else start the drawing after the burning
+- **Improved background** (`web/js/ascii-backdrop.js`; today: suits drift upwards, dust twinkles, half strength in
+  the game):
+  - reacts to the game: the trump suit leads during a game, a played card sends a ripple through the characters,
+    a pick-up pulls the suits down, the end of a round makes them scatter (needs the event hooks below)
+  - depth: two or three layers at different speeds and sizes (parallax), some suits turning slowly in 3D (the same
+    code as the lobby suit)
+  - smoother motion: suits fade in and out at the page edges instead of wrapping, positions finer than one cell
+  - follows the deck: green code rain behind the Matrix deck, ink on paper for Typewriter
+  - reacts to the pointer / touch: suits drift away from the finger
+  - phones: fewer suits and frames when the battery saver is on
+- **Scene backgrounds from a picture or GIF** (asked 2026-12-15, e.g. a snowy winter night): a still picture turned
+  into characters once (build script), the motion made in code on top (falling snow, twinkling stars, smoke,
+  drifting clouds), so it loops forever and stays small; a GIF's frames turned into character frames instead when the
+  motion itself is the point. Same canvas and Settings → Animations rules as the suits.
+- **More moving backgrounds to choose from:** flowers (petals drifting, stems swaying), an ocean (rolling waves of
+  `~`). Settings → Background exists: add the effect to `web/js/effects.js` and a line to `backdrops` in theme.json;
+  each one calm enough to play in front of. Maybe small previews in the Background list.
+- **ASCII cards for when the pictures don't load:** today a card picture that fails falls back to the default card
+  pictures (`theme.js`), so the design suddenly shows non-ASCII cards. Instead: cards typed as text in the browser
+  (rank, suit and frame in characters, no picture file), so the look holds on a slow or broken connection.
+- **"Basic" ASCII deck without pictures for J, Q, K:** the face cards drawn only with characters (a big letter J / Q / K
+  and the suit, maybe a simple crown or hat made of characters), no photo or poster. Small files, no question about
+  where the pictures come from, so it can always go into git.
+
 ### Animations (old Phase 5): the rest
 The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done)). Still open from the plan:
 - **Persistent layer:** a `#scene` element next to `#app` in `index.html` that `render()` never rebuilds,

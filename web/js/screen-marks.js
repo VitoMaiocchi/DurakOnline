@@ -18,6 +18,7 @@
 // Only for decoration: nothing here changes what the player can do.
 
 import { themeDecor } from './theme.js';
+import { updateEffects } from './effects.js';
 
 const MARK_MS = 1600;  // longest animation that uses these marks
 const FIRST_MS = 3000; // longest animation that uses room-first
@@ -42,6 +43,7 @@ const readyAt = new Map();
  */
 export function markScreen(root, state) {
   if (!root) return;
+  updateEffects(state.screen); // the design's effects made in code (animated background, …), if it has any
   const now = performance.now();
   if (state.screen !== screen) {
     screen = state.screen;

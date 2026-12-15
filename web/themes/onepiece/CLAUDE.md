@@ -39,7 +39,7 @@ The full story of how everything was built is in [`tools/README.md`](../../../to
 |---|---|---|
 | Colours, fonts, labels, card sets, end pictures, default avatar | `web/themes/onepiece/theme.json` | yes |
 | All styling (sea page, parchment panels, wooden table, Law lobby with ROOM sphere, Shambles, heartbeat) | `web/themes/onepiece/theme.css` | yes |
-| The card back (loaded with every design, players can combine it with any design) | `web/themes/onepiece/back.css` | yes |
+| The card back (loaded with every design for the Settings preview; the One Piece decks are only offered with this design) | `web/themes/onepiece/back.css` | yes |
 | Original SVGs: card back, waves, avatar, wanted poster, king, heartbeat; **Straw Hat Jolly Roger** (logo + card back) and **Heart Pirates Jolly Roger** (lobby badge), both redrawn from the user's logos | `web/themes/onepiece/img/` | yes |
 | **The Durak's wanted poster** on the end screen: Robin's wanted poster with her photo, name and bounty erased and the `durak_end.png` drawing in the frame (`img/wanted-durak.jpg`, `-mask.png`, `ink-mask.png`; made by `tools/card-art/onepiece/make_wanted_poster.py`) | `web/themes/onepiece/img/` | **yes, the user's choice** (see Decisions) |
 | Heading font Pirata One (OFL) | `web/fonts/pirata-one.ttf`, licence in `web/fonts/licenses/` | yes |
@@ -91,7 +91,7 @@ script, preview), `tools/screenshots/` (mock server + screenshots).
 - **Each poster** fills the card. Its paper is tinted to one colour and the photo keeps its colours. Rank and suit sit on a parchment tab in the corner.
 - **Number cards, aces and trump cards** are the same as in the portrait deck.
 - **Switching:** players pick the deck under **Settings → Cards** (the ⚙ button): "One Piece: Portraits" and "One Piece:
-  Wanted posters", both with the One Piece back, usable with any design (`cardSets` in `theme.json`). A server without
+  Wanted posters", both with the One Piece back, offered only while One Piece is the design (`cardSets` in `theme.json`). A server without
   `cards-wanted/` leaves the wanted deck out.
 
 ## Commands

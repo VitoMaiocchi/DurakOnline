@@ -21,12 +21,19 @@
 //                                 (web/js/screen-marks.js); they never take clicks. If a file in "needs" is not on
 //                                 the server (pictures kept out of git), the screen gets no decor and keeps its
 //                                 plain look. A plain list instead of { parts, needs } needs no files.
+//                 "effects": { "backdrop": "suits" }   pieces made in code (web/js/effects.js lists them);
+//                                 a design names them, it brings no code of its own
+//                 "backdrops": [ { "id": "winter-bright", "name": "Winter sunset" }, { "id": "suits", … }, … ]
+//                                 backdrops (effects.js) the player can pick from, Settings → Background (shown when
+//                                 there are two or more); the first is the default. Replaces effects.backdrop.
+//                                 The choice is stored per device and per design.
 //                 Any path may end in a version tag, "cards/{key}.jpg?v=2": raise it whenever the pictures change.
-// Decks: the card faces and the card back are one choice, Settings → Cards, independent of the design. A deck is
-// a card set of a folder design (its faces + that design's back), or a built-in design (default faces + its striped
-// back). Picking a design picks its default deck; the player can then pick any other. The built-in backs are in
-// web/css/settings.css; a folder design brings its back with "back": "back.css" in web/themes/index.json
-// (selectors: see web/themes/onepiece/back.css). Every deck is read at the start, so any deck works with any design.
+// Decks: the card faces and the card back are one choice, Settings → Cards. A deck is a card set of a folder design
+// (its faces + that design's back), or a built-in design (default faces + its striped back). The built-in decks can
+// be used with every design; a folder design's decks only while that design is chosen. Picking a design picks its
+// default deck; the player can then pick another one it offers. The built-in backs are in web/css/settings.css; a
+// folder design brings its back with "back": "back.css" in web/themes/index.json (selectors: see
+// web/themes/onepiece/back.css). Every deck is read at the start.
 // Everything is optional: whatever a theme leaves out falls back to the default look and images,
 // and a theme image that fails to load is replaced by its default (a half-finished theme never breaks).
 //
@@ -43,6 +50,7 @@ const KEY = 'durak.theme';
 const CACHE_KEY = 'durak.themeCache'; // { id, color, vars, css } of the last folder theme, for theme-init.js
 const DECK_KEY = 'durak.deck'; // the chosen deck, "<theme id>" or "<theme id>:<card set id>"; missing: the design's
 const BACK_CSS_KEY = 'durak.cardBackCss'; // { id, css } of the back of the chosen deck, for theme-init.js
+const BACKDROP_KEY = 'durak.backdrop'; // the chosen backdrops, { "<design id>": "<backdrop id>" }; missing: the first
 const ID = /^[a-z0-9-]{1,32}$/;
 const VAR_NAME = /^--[a-z0-9-]{1,40}$/;
 // a relative path, optionally with a version tag ("cards/{key}.jpg?v=2"): browsers keep images for a day, a new
@@ -61,7 +69,7 @@ const listeners = new Set();
 let applying = 0;
 
 function emptyTheme(id) {
-  return { id, base: '', assets: {}, strings: {}, decor: {} };
+  return { id, base: '', assets: {}, strings: {}, decor: {}, effects: {}, backdrops: [] };
 }
 
 const storage = {
@@ -95,9 +103,12 @@ export async function loadThemes() {
     list = THEMES.slice();
   }
   for (const theme of list) if (theme.back) loadBackCss(theme.back);
-  // the decks of every folder design (a deck can be used with any design)
+  // the decks of every folder design (offered only while that design is chosen, see designDecks)
   const found = await Promise.all(list.filter((theme) => !THEMES.includes(theme)).map(loadDecks));
   decks = [...BUILTIN_DECKS, ...found.flat()];
+  // a deck saved with another design (before decks belonged to designs) is not kept
+  const saved = storage.get(DECK_KEY);
+  if (saved && !designDecks().some((d) => d.id === saved)) storage.remove(DECK_KEY);
   applyDeck();
   notify();
   return list;
@@ -142,15 +153,21 @@ async function loadDecks(theme) {
   }
 }
 
+// the decks the current design offers: the built-in ones, then its own card sets
+function designDecks() {
+  const design = readTheme();
+  return decks.filter((d) => d.design === design || THEMES.some((t) => t.id === d.design));
+}
+
 /** The decks to choose from: [{ id, name, back, preview }] (preview: the picture of one face card). */
 export function cardDecks() {
-  return decks.map((d) => ({
+  return designDecks().map((d) => ({
     id: d.id, name: d.name, back: d.back,
     preview: d.cards ? d.base + d.cards.replaceAll('{key}', 'king_of_hearts') : '/assets/cards/king_of_hearts.png',
   }));
 }
 
-/** The deck in use: the chosen one if it is on this server, otherwise the default deck of the design. */
+/** The deck in use: the chosen one if this design offers it (and it is on this server), else the design's default. */
 export function readDeck() {
   return currentDeck()?.id ?? '';
 }
@@ -158,11 +175,11 @@ export function readDeck() {
 function currentDeck() {
   const saved = storage.get(DECK_KEY);
   const design = readTheme();
-  return decks.find((d) => d.id === saved) ?? decks.find((d) => d.design === design) ?? null;
+  return designDecks().find((d) => d.id === saved) ?? decks.find((d) => d.design === design) ?? null;
 }
 
 export function saveDeck(id) {
-  if (!decks.some((d) => d.id === id)) return;
+  if (!designDecks().some((d) => d.id === id)) return;
   storage.set(DECK_KEY, id);
   applyDeck();
   notify();
@@ -209,7 +226,7 @@ export async function applyTheme(id) {
     const data = await response.json();
     if (mine !== applying) return; // another theme was picked meanwhile
     const theme = { ...emptyTheme(id), base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings),
-      decor: cleanDecor(data.decor) };
+      decor: cleanDecor(data.decor), effects: cleanEffects(data.effects), backdrops: cleanBackdrops(data.backdrops) };
     // the card pictures come from the deck (Settings → Cards), not from the design
     delete theme.assets.cards;
     delete theme.assets.trump;
@@ -323,12 +340,59 @@ function cleanDecor(decor) {
   return out;
 }
 
+function cleanEffects(effects) {
+  if (!effects || typeof effects !== 'object') return {};
+  return Object.fromEntries(Object.entries(effects).filter(([kind, name]) => ID.test(kind) && typeof name === 'string' && ID.test(name)));
+}
+
+function cleanBackdrops(backdrops) {
+  if (!Array.isArray(backdrops)) return [];
+  const out = backdrops.filter((b) => b && typeof b.id === 'string' && ID.test(b.id) && typeof b.name === 'string')
+    .map((b) => ({ id: b.id, name: b.name.slice(0, 32) }));
+  return out.filter((b, i) => out.findIndex((other) => other.id === b.id) === i).slice(0, 12);
+}
+
+function readBackdrops() {
+  try {
+    const saved = JSON.parse(storage.get(BACKDROP_KEY) || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The backdrops the current design offers to pick from: [{ id, name }], the first is its default. */
+export function themeBackdrops() {
+  return active.backdrops.slice();
+}
+
+/** The backdrop in use: the one picked for this design if it offers it, else its first, else effects.backdrop. */
+export function readBackdrop() {
+  const offered = active.backdrops;
+  if (!offered.length) return Object.hasOwn(active.effects, 'backdrop') ? active.effects.backdrop : null;
+  const saved = readBackdrops()[active.id];
+  return offered.find((b) => b.id === saved)?.id ?? offered[0].id;
+}
+
+/** Picks a backdrop for the current design (stored per device and per design); the running one changes at once. */
+export function saveBackdrop(id) {
+  if (!active.backdrops.some((b) => b.id === id)) return;
+  storage.set(BACKDROP_KEY, JSON.stringify({ ...readBackdrops(), [active.id]: id }));
+  notify();
+}
+
 /** Only the decor whose files are all on the server, as { screen: [part names] }. */
 async function checkDecor(decor, base) {
   const screens = Object.entries(decor);
   const complete = await Promise.all(screens.map(([, spec]) => Promise.all(spec.needs.map((path) => exists(base + path)))
     .then((found) => found.every(Boolean))));
   return Object.fromEntries(screens.filter((_, i) => complete[i]).map(([screen, spec]) => [screen, spec.parts]));
+}
+
+/** The name of the current design's effect of this kind ("backdrop", …), or null. */
+export function themeEffect(kind) {
+  if (kind === 'backdrop') return readBackdrop();
+  return Object.hasOwn(active.effects, kind) ? active.effects[kind] : null;
 }
 
 /** Names of the decoration elements the current theme wants on a screen ("lobby", "game", …). */

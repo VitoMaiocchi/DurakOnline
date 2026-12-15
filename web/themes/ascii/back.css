@@ -1,0 +1,10 @@
+/* ASCII card back: a spiral of characters (tools/card-art/build_ascii_cards.py back).
+   Loaded for every design, so players can combine it with any design (see web/themes/onepiece/back.css).
+   After a new picture, raise ?v= here too: browsers keep pictures for a day. */
+:root[data-back='ascii'] .card-back:not([data-back]),
+.card-back[data-back='ascii'] {
+  background: url('img/card-back.png?v=2') center / 100% 100% no-repeat border-box, #07090d;
+  border-color: transparent; /* the border is in the picture, made of characters */
+  color: #fff;
+  text-shadow: 0 0 5px #000, 0 0 3px #000, 0 0 2px #000;
+}

@@ -71,7 +71,9 @@ web/themes/<id>/
 | `assets.end` | game over pictures. With `poster`, everyone sees a wanted poster of the Durak instead: the picture is the empty poster, and `web/js/end-poster.js` writes the name (`.end-poster-name`, `--len` = letters) and the bounty (`.end-poster-bounty`: the Durak's Total rating from Durak Ranked, else 1200) on it; `theme.css` places them | `{ "durak": "img/wanted.svg", "king": "img/king.svg", "poster": "img/wanted-durak.jpg" }` |
 | `assets.icons` | role icons on the seats | `{ "attack": …, "defend": …, "watch": … }` |
 | `assets.avatars` | `default`: picture of players without their own avatar; or one per lowercase player name | `{ "default": "img/avatar.svg" }` |
-| `cardSets` | several card decks to choose from: `[{ "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg", "trump": "cards/trump_of_{key}.jpg" }, …]`. The first is the design's default. Each set becomes a **deck** (its faces + the design's card back) under **Settings → Cards**, which players can combine with any design, saved per device. A set whose cards are not on the server is left out. Use it instead of `assets.cards` / `assets.trump`. | see the One Piece `theme.json` |
+| `cardSets` | several card decks to choose from: `[{ "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg", "trump": "cards/trump_of_{key}.jpg" }, …]`. The first is the design's default. Each set becomes a **deck** (its faces + the design's card back) under **Settings → Cards**, offered only while this design is chosen (the three built-in decks are offered with every design), saved per device. A set whose cards are not on the server is left out. Use it instead of `assets.cards` / `assets.trump`. | see the One Piece `theme.json` |
+| `effects` | pieces made in code, by name (the list is in `web/js/effects.js`): `backdrop` (moving background), `decorate`, `play` (how cards move). A design only names them. | `{ "decorate": "ascii", "play": "dissolve" }` |
+| `backdrops` | several backgrounds (names from `effects.js` → `backdrop`) the player picks from under **Settings → Background**, shown when there are two or more; the first is the default. The choice is saved per device and per design. Use it instead of `effects.backdrop`. | see the ASCII `theme.json` |
 | `decor` | empty elements for `theme.css` to draw on, per screen: `{ "lobby": { "parts": ["law-body", …], "needs": ["img/law/body.png", …] } }` → `.theme-decor > i.decor-law-body` inside the screen, plus `.has-decor` on the screen. If a file in `needs` is missing on the server, the screen gets no decor (write the CSS so the plain look still works). They never take clicks. | see the One Piece `theme.json` |
 | `strings` | labels. Keys: `ready`, `readyDone`, `done`, `pickUp`, `reflect`, `youDurak`, `otherDurak` (with `{name}`), `draw`. Texts sent by the server are never changed. | `{ "ready": "ROOM!" }` |
 
@@ -81,8 +83,8 @@ web/themes/<id>/
   and makes its rules win over `style.css`.
 - `url()` paths are relative to the design folder: `url('img/waves.svg')`.
 - Fonts: add your own `@font-face` with a file in `web/fonts/` (see section 6).
-- The card back is the element `.card-back`, but it goes in **`back.css`**, not `theme.css`: a deck (faces + back,
-  Settings → Cards) can be used with any design, so `back.css` is loaded for every design. Picking a design picks its
+- The card back is the element `.card-back`, but it goes in **`back.css`**, not `theme.css`: the deck previews in
+  Settings → Cards show it before the design is applied, so `back.css` is loaded for every design. Picking a design picks its
   default deck. Use the two selectors of `web/themes/onepiece/back.css` (`:root[data-back='<id>'] .card-back:not([data-back])`
   for the game, `.card-back[data-back='<id>']` for the preview in Settings) and set `background`, `border-color`,
   `color`. It shows the number of cards left in the middle, so keep the centre calm. A design without `back.css` keeps

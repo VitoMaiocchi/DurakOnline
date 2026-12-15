@@ -15,12 +15,19 @@ x-logging: &logging
     max-size: "10m"
     max-file: "3"
 
+# fixed DNS servers: Docker copies the host's resolver when a container starts. After a reboot
+# the containers can start before DHCP has written /etc/resolv.conf; they then ask 127.0.0.1, which
+# answers nothing, and sign-in breaks (the server can't reach Supabase) until they are restarted.
+# Service names like "durak" still resolve through Docker's own DNS.
+x-dns: &dns [1.1.1.1, 1.0.0.1, 9.9.9.9]
+
 services:
   durak:
     build:
       context: ..
     restart: unless-stopped
     logging: *logging
+    dns: *dns
     environment:
       DURAK_TRUST_PROXY: "1"                                  # real client ip from X-Forwarded-For (set by Cloudflare)
       DURAK_ALLOWED_ORIGINS: "https://${DURAK_DOMAIN:?set DURAK_DOMAIN in deploy/.env}"
@@ -69,6 +76,7 @@ services:
     image: cloudflare/cloudflared:2026.12.0                   # pinned; bump the version now and then
     restart: unless-stopped
     logging: *logging
+    dns: *dns
     depends_on: [durak]
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:

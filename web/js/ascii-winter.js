@@ -25,7 +25,7 @@ const COLOURS = {
   violet: '#7a48d0', plum: '#b03cb8', magenta: '#e8409a', rose: '#ff4d78', coral: '#ff7452', gold: '#ffbc60',
   cloud: '#ff5c8e', cloudLit: '#ff9a70', star: '#fff4fa',
   hill: '#6470d8', snow: '#aab2ff', snowPink: '#ff8cc4', white: '#eef0ff', print: '#7462d8',
-  bark: '#a678e0', farTree: '#9088e0', wood: '#c890b0',
+  bark: '#a678e0', barkLit: '#e6dcff', farTree: '#9088e0', wood: '#c890b0',
   wall: '#d8d0f8', brick: '#d86e90', fire: '#ff5a3c', ember: '#ffb450', smoke: '#c8bcec',
 };
 const NAMES = Object.keys(COLOURS);
@@ -210,11 +210,15 @@ function compose(cols, rows, full) {
     ch[i] = CH[char]; colour[i] = col; level[i] = Math.max(0, Math.min(TOP, Math.round(lvl)));
   };
   const clear = (c, r) => { if (c >= 0 && r >= 0 && c < cols && r < rows) ch[r * cols + c] = 0; };
-  // draws a shape and empties the cells on both sides of it, so it stands out against the sky like a silhouette
-  const silhouette = (draw) => {
+  // draws a shape and empties the cells on both sides of it, so it stands out against the sky like a silhouette;
+  // wide: a broader dark gap all round it (cells sideways, one above and below), for the dense bright sky
+  const silhouette = (draw, wide = 0) => {
     const cells = [];
     draw((c, r, char, col, lvl) => cells.push([Math.round(c), Math.round(r), char, col, lvl]));
-    for (const [c, r] of cells) { clear(c - 1, r); clear(c + 1, r); }
+    for (const [c, r] of cells) {
+      for (let d = 1; d <= 1 + wide; d++) { clear(c - d, r); clear(c + d, r); }
+      if (wide) for (let d = -wide; d <= wide; d++) { clear(c + d, r - 1); clear(c + d, r + 1); }
+    }
     for (const cell of cells) put(...cell);
   };
   const random = seeded(11);
@@ -384,7 +388,8 @@ function compose(cols, rows, full) {
   // the big tree on the left, in front of the hills
   const treeX = cols * CELL_W * (portrait ? 0.14 : 0.16);
   const treeY = (horizon + (rows - horizon) * 0.22) * CELL_H;
-  silhouette((stamp) => tree(stamp, treeX, treeY, Math.min(treeY * 0.95, rows * CELL_H * (portrait ? 0.42 : 0.6)), cols > 150 ? 6 : 5, C.bark, full ? 6 : 5, full, seeded(5)));
+  // in the bright look pale bark with a wider dark gap round it, or it is lost in the glowing sky
+  silhouette((stamp) => tree(stamp, treeX, treeY, Math.min(treeY * 0.95, rows * CELL_H * (portrait ? 0.42 : 0.6)), cols > 150 ? 6 : 5, full ? C.barkLit : C.bark, full ? 6 : 5, full, seeded(5)), full ? 2 : 0);
 
   // the fence: from beside the tree down to the bottom left, posts growing as they come nearer
   const f0 = { x: treeX + cols * CELL_W * 0.12, y: treeY - CELL_H }, f1 = { x: -CELL_W * 2, y: rows * CELL_H * 0.93 };

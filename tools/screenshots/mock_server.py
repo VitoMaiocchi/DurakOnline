@@ -68,7 +68,9 @@ def msgs():
                      "opponent_cards": {"1": 6, "2": 5, "3": 6, "4": 4}}),
                 (4, {"defender": 1 if me_defends else 2, "attackers": [4, 3] if me_defends else [1, 3], "idle": [4] if not me_defends else [2]}),
                 (5, {"ok": not me_defends, "pick_up": me_defends, "pass_on": False}),
-                (25, {"player": 2, "text": "Nothing happened."})]
+                (25, {"player": 2, "text": "Nothing happened."}),
+                (25, {"player": 3, "text": "tb", "reaction": "tb"}),
+                (25, {"player": 1, "text": "67", "reaction": "67"})]
     elif SCENE in ('game_offer', 'game_wait'):
         out += [(6, {"state": 1}),
                 (2, {"hand": [card(3, 12), card(3, 4), card(3, 9), card(3, 2), card(3, 5), card(1, 0)], "middle_cards": {},
@@ -87,6 +89,16 @@ def msgs():
         if live:
             live['from'], live['steps'] = 0, live['steps'][:4]
             out += [(33, {"data": json.dumps(live), "paused": False, "hiding": []})]
+    elif SCENE == 'game_watch_hands':
+        # watching with every hand shown (ranked "My cards: shown", or out of cards): big hands at the side
+        # seats used to run off the window or over the table (GitHub issues #42, #44)
+        out[1] = (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": [], "watchers": [4]})
+        hands = {"1": [card(i % 4, (i * 3) % 13) for i in range(13)], "2": [card(1, r) for r in range(10)],
+                 "3": [card(2, r) for r in (1, 4, 7, 9, 11)], "5": [card(i % 4, (i * 7) % 13) for i in range(16)]}
+        out += [(6, {"state": 1}),
+                (2, {"hand": [], "middle_cards": {"0": 39, "6": 41, "1": 26}, "draw_pile_cards": 0, "trump_card": card(3, 3), "trump_suit": 3,
+                     "opponent_cards": {k: len(v) for k, v in hands.items()}, "hands": hands}),
+                (4, {"defender": 2, "attackers": [1, 3], "idle": [5]})]
     elif SCENE in ('durak', 'gameover'):
         out[1] = (3, {"player_names": PLAYERS, "durak": 1 if SCENE == 'durak' else 2, "durak_name": "Zoro", "accounts": [], "streaks": STREAKS})
         out += [(6, {"state": 4 if SCENE == 'durak' else 3, "replay": REPLAY_ID})]
@@ -200,6 +212,10 @@ async def handle(reader, writer):
                 # scene ranked: every sign-in (the stored fake session) is accepted
                 if SCENARIO == 'ranked' and op == 1 and json.loads(data).get('message_type') == 16:
                     writer.write(frame(json.dumps({"message_type": 17, "content": {"signed_in": True, "username": "Danil"}})))
+                    await writer.drain()
+                # scene ranked: the friend (Zoro) is online, waiting in a room (the Friends tab offers to join)
+                if SCENARIO == 'ranked' and op == 1 and json.loads(data).get('message_type') == 30:
+                    writer.write(frame(json.dumps({"message_type": 31, "content": {"friends": [{"user_id": ZORO, "status": "room", "room": "K7QF3M"}]}})))
                     await writer.drain()
                 # scene ranked: the signed-in player is a bug report admin, the inbox has two reports
                 if SCENARIO == 'ranked' and op == 1 and json.loads(data).get('message_type') == 35:

@@ -61,6 +61,7 @@ public:
     bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size() - bots_.size(); }
     bool isBot(ClientID client) const { return bots_.count(client) > 0; }
     bool isWatching(ClientID client) const { return watchers_.count(client) > 0; }
+    void announce(const std::string& text) { broadcastPopup(text); } // a notice for everybody in the room
 
     /**
      * @brief Text of the warning for players who left a ranked game (it counted as a loss).
@@ -88,7 +89,7 @@ public:
     void handleAction(ClientID client, const ClientActionEvent& event);
     void edit(ClientID client, const ClientRoomEditEvent& event); // add / remove a bot, casual / ranked (lobby only)
     // text is already checked (msg_handler.cpp). quiet: only for the people who are not playing (any more)
-    void chat(ClientID client, const std::string& text, bool quiet = false);
+    void chat(ClientID client, const std::string& text, bool quiet = false, const std::string& reaction = "");
     void handlePlayCard(ClientID client, std::unique_ptr<Message> message);
 
     // the room as the server sees it, for a bug report (bug_reports.hpp): the players, and the running

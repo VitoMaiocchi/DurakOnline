@@ -783,6 +783,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .last-game { display: grid; gap: 6px; }
 .last-game-title { margin: 0; font-size: 1rem; }
 .last-game .fun-facts { margin: 0; max-width: none; }
+.last-game-replay { justify-self: start; }
 
 /* ---------- banner + toasts ---------- */
 
@@ -1054,6 +1055,84 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .bubble-new { animation: bubble-pop 0.18s ease-out; }
 @keyframes bubble-pop { from { opacity: 0; transform: translateY(6px) scale(0.9); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bubble-new { animation: none; } }
+
+/* reactions (app.js REACTIONS): a button next to the chat with a small menu; the chosen one pops up over the
+   sender's head like a bubble, big and short, and is not part of the chat */
+.reaction-picker { position: relative; flex: none; display: flex; }
+.reaction-toggle { font-size: 1.05rem; line-height: 1; padding-left: 8px; padding-right: 8px; }
+.reaction-menu {
+  position: absolute; z-index: 45; bottom: calc(100% + 6px); left: 0;
+  display: flex; gap: 4px; padding: 6px;
+  background: #fff; color: #111; border: 2px solid #16202a; border-radius: 14px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+}
+.reaction-menu[hidden] { display: none; }
+.reaction-option {
+  display: grid; place-items: center; width: 64px; height: 72px; padding: 0; overflow: hidden;
+  font: inherit; color: inherit; background: #eef2f6; border: 0; border-radius: 10px; cursor: pointer;
+}
+.reaction-option:hover { background: #dde5ee; }
+.reaction-option:focus-visible { outline: 3px solid #16202a; outline-offset: 1px; }
+.reaction-option > * { zoom: 0.6; }
+
+/* the reaction over the head: no bubble around it, only the art (dark outlines: it stands out on every design) */
+.bubble.bubble-reaction { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; max-width: none; }
+.bubble.bubble-reaction::before, .bubble.bubble-reaction::after { display: none; }
+.bubble-reaction.bubble-quiet { opacity: 0.8; }
+.reaction-art { display: block; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
+.bubble-reaction.bubble-new { animation: reaction-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes reaction-pop { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: none; } }
+
+/* 67: like the meme, the 6 and the 7 go up and down in turn, like two hands weighing something */
+.r67 {
+  display: inline-flex; align-items: center; gap: 1px; padding: 10px 2px;
+  font: 900 3.1rem/1 system-ui, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  color: #ffd23f; -webkit-text-stroke: 5px #16202a; paint-order: stroke fill;
+  text-shadow: 0 3px 0 #16202a;
+}
+.r67-six, .r67-seven { display: inline-block; animation: r67-seesaw 0.42s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.r67-six { color: #ff7a59; }
+.r67-seven { animation-name: r67-seesaw-back; }
+@keyframes r67-seesaw { from { transform: translateY(-11px) rotate(-6deg); } to { transform: translateY(11px) rotate(4deg); } }
+@keyframes r67-seesaw-back { from { transform: translateY(11px) rotate(4deg); } to { transform: translateY(-11px) rotate(-6deg); } }
+
+/* TB, Trumpfbait: a trump card as bait on a fishing hook, swinging on its line, with a glint now and then */
+.rtb {
+  display: inline-grid; justify-items: center; transform-origin: 50% 0;
+  animation: rtb-swing 1.3s ease-in-out var(--r-delay, 0s) infinite alternate;
+}
+.rtb-line { width: 2px; height: 26px; background: linear-gradient(rgba(22, 32, 42, 0), #16202a 35%); }
+/* the hook: a ring that goes through a hole at the top of the card */
+.rtb-hook {
+  position: relative; z-index: 1; width: 14px; height: 18px; margin-top: -2px; margin-bottom: -11px;
+  border: 3px solid #4a5560; border-top-color: transparent; border-radius: 50%; transform: rotate(-20deg);
+}
+.rtb-card {
+  position: relative; display: grid; place-items: center; width: 52px; height: 72px; overflow: hidden;
+  background: #fffdf5; color: #b3261e; border: 2.5px solid #d4a017; border-radius: 7px;
+  box-shadow: 0 0 0 2px #16202a, 0 0 14px 2px rgba(255, 196, 0, 0.55);
+  animation: rtb-twitch 1.3s ease-in-out var(--r-delay, 0s) infinite;
+}
+.rtb-spades, .rtb-clubs { color: #16202a; }
+.rtb-text { font: 900 1.5rem/1 system-ui, sans-serif; letter-spacing: 0.02em; margin-top: 6px; }
+.rtb-card::before { /* the hole the hook goes through */
+  content: ''; position: absolute; top: 4px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px;
+  border-radius: 50%; background: #16202a; box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4);
+}
+.rtb-suit { position: absolute; top: 4px; left: 5px; font-size: 0.85rem; line-height: 1; }
+.rtb-suit-low { top: auto; left: auto; bottom: 3px; right: 5px; transform: rotate(180deg); }
+.rtb-card::after { /* the glint */
+  content: ''; position: absolute; inset: -20% auto -20% -60%; width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.6), transparent); transform: skewX(-15deg);
+  animation: rtb-glint 1.75s ease-in-out var(--r-delay, 0s) infinite;
+}
+@keyframes rtb-swing { from { transform: rotate(14deg); } to { transform: rotate(-14deg); } }
+@keyframes rtb-twitch { 0%, 70%, 100% { transform: none; } 78% { transform: translateY(3px) rotate(-5deg); } 86% { transform: translateY(-1px) rotate(4deg); } }
+@keyframes rtb-glint { 0%, 55% { transform: translateX(0) skewX(-15deg); } 85%, 100% { transform: translateX(520%) skewX(-15deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .bubble-reaction.bubble-new, .r67-six, .r67-seven, .rtb, .rtb-card, .rtb-card::after { animation: none; }
+  .r67-six { transform: translateY(8px); }
+  .r67-seven { transform: translateY(-8px); }
+}
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* "X pressed done" mark on the seat (instead of a notice over the cards) */
@@ -1280,13 +1359,26 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .seat-mine-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 
-/* watching or out of cards: a player's hand right below their seat, the cards overlapping */
+/* watching or out of cards: a player's hand right below their seat, the cards overlapping. A big hand wraps
+   into rows (each row shows the top of the cards under it) instead of growing sideways: a single row ran out
+   of the window and over the table (GitHub issues #42, #44). --sh-card: card width, --sh-step: how much of
+   each card shows beside the next, --sh-row: how much of a row shows above the next, --sh-per-row: cards per row.
+   The seats at the sides keep their hand at their outer edge, so it grows towards the table, not off the page. */
 .seat-hand {
+  --sh-card: 46px; --sh-step: 22px; --sh-row: 30px; --sh-per-row: 8;
   position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
-  display: flex; padding: 2px; border-radius: 6px; background: rgba(0, 0, 0, 0.25); z-index: 4;
+  display: flex; flex-wrap: wrap; width: max-content;
+  max-width: calc(var(--sh-per-row) * var(--sh-step) + var(--sh-card) - var(--sh-step) + 4.5px);
+  padding: 2px calc(2px + var(--sh-card) - var(--sh-step)) calc(2px + var(--sh-card) * 1.452 - var(--sh-row)) 2px;
+  z-index: 4; /* no background: with a short last row it would show an empty corner */
 }
-.seat-hand .card-img { width: 46px; height: auto; border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
-.seat-hand .card-img + .card-img { margin-left: -24px; }
+.spot-left .seat-hand, .spot-right .seat-hand { --sh-per-row: 4; transform: none; }
+.spot-left .seat-hand { left: 0; }
+.spot-right .seat-hand { left: auto; right: 0; }
+.seat-hand .card-img {
+  flex: none; width: var(--sh-card); height: auto; border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  margin: 0 calc(var(--sh-step) - var(--sh-card)) calc(var(--sh-row) - var(--sh-card) * 1.452) 0;
+}
 /* ---- around the table: the game always fits the screen, no scrolling (.fit, app.js buildGame) ----
    Not on phones held upright: those fit already (see small screens).
    The card size comes from the height that is left: --fit-fixed is everything that is not a card
@@ -1309,9 +1401,11 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .fit > .coach { align-self: center; }
 .fit .round-table > .table { height: 100%; min-height: 0; }
 /* the cards on the table fill the table: as big as its height allows (a slot is 1.45 cards + 24 px, the table
-   has 16 px padding), and 8 cards wide fit next to each other (deck + 6 slots and the gaps) */
+   has 16 px padding), at least as big as the cards in my hand, but never wider than 8 cards next to each other
+   (deck + 6 slots and the gaps): that limit used to lose against the hand's size, and the slots were drawn over
+   each other on screens about 1000 to 1300 px wide */
 .fit .round-table { container-type: size; }
-.fit .round-table > .table { --card-w: max(var(--fit-card), clamp(34px, min(calc((100cqh - 32px - 24px) / 1.45), calc((100cqw - 230px) / 8)), 110px)); }
+.fit .round-table > .table { --card-w: clamp(34px, min(max(var(--fit-card), calc((100cqh - 32px - 24px) / 1.45)), calc((100cqw - 230px) / 8)), 110px); }
 .fit .hand { --card-w: calc(var(--fit-card) * 1.2); padding-top: 14px; min-height: calc(var(--card-w) * 1.45 + 18px); }
 /* smaller seats than in a scrolling page */
 .screen.game.fit { --fit-fixed: 470px; }
@@ -1355,8 +1449,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .fit.hands-around .round-table { --hand-lift: 0px; padding: 64px 196px; }
   .fit.hands-around .spot-left .seat-hand, .fit.hands-around .spot-middle .seat-hand { top: 50%; left: calc(100% + 3px); transform: translateY(-50%); }
   .fit.hands-around .spot-right .seat-hand { top: 50%; left: auto; right: calc(100% + 3px); transform: translateY(-50%); }
-  .fit .seat-hand .card-img { width: 32px; }
-  .fit .seat-hand .card-img + .card-img { margin-left: -17px; }
+  .fit .seat-hand { --sh-card: 32px; --sh-step: 15px; --sh-row: 22px; }
 }
 
 /* Settings → Seats */
@@ -1421,8 +1514,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .seat-mine-role { width: 28px; height: 28px; padding: 3px; right: -12px; bottom: -10px; }
   .seat-mine-name { max-width: 90px; }
   .round-table { --seat-half-w: 30px; --seat-half-h: 27px; padding: 56px 62px; }
-  .seat-hand .card-img { width: 30px; }
-  .seat-hand .card-img + .card-img { margin-left: -16px; }
+  .seat-hand { --sh-card: 30px; --sh-step: 14px; --sh-row: 20px; }
+  /* watching with the hands shown: the hand of the seat at the bottom hangs over my bar, where only this
+     note is (the top line says "Watching" too); the table keeps its size */
+  .hands-around .watching-note { visibility: hidden; }
   .game .seat-done { top: -8px; right: -4px; width: 17px; height: 17px; padding: 0; display: grid; place-items: center; font-size: 0.65rem; }
   .game .seat-done-word { display: none; }
   .game .turn-arrow { font-size: 0.75rem; flex: none; width: 6px; text-align: center; }
@@ -1456,6 +1551,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
+  /* chat open on a phone: a lower sheet, and the game shrinks into the space above it instead of being
+     covered (like the sidebar on wide screens). The chat row of the game goes, the sheet has the field. */
+  body.chat-open { --chat-h: min(34dvh, 280px); }
+  body.chat-open .chat-panel { height: var(--chat-h); gap: 6px; padding-top: 8px; }
+  body.chat-open #app { padding-bottom: var(--chat-h); }
+  body.chat-open .screen.game {
+    height: calc(100dvh - var(--chat-h));
+    --card-w: clamp(28px, min(17vw, calc((100dvh - var(--chat-h) - 350px) / 5.9)), 72px);
+  }
+  body.chat-open .game .chat { display: none; }
   .game .hint { display: none; }
   /* with the analysis: one row more, and smaller cards so that everything still fits */
   /* on short screens the review and the table do not both fit: the screen scrolls, the table keeps its size */

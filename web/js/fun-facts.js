@@ -20,7 +20,7 @@ export const REFLECTS = 3;         // reflected (passed the attack on) at least 
 export const PICK_UPS = 4;         // picked up at least this often, more than anyone
 export const BIG_PICK_UP = 8;      // cards picked up at once
 export const MANY_CARDS = 12;      // cards in the hand at one point, more than anyone
-export const MANY_TRUMPS = 7;      // different trumps held during the game (of 13)
+export const MANY_TRUMPS = 8;      // different trumps held during the game (of 13); 7 showed up in 3 of 10 games
 export const STREAK = 3;           // games in a row without losing, or lost
 
 const SUIT_SIZE = 13;

@@ -218,6 +218,27 @@ TEST(Messages, PresenceNeedsValidFriendIds) {
     EXPECT_EQ(deserialiseMessage(many), nullptr);
 }
 
+// reactions (TB, 67, ...) travel as chat messages with a short id (web/js/app.js REACTIONS)
+TEST(MessageValidation, ChatReactionIsOptionalAndShort) {
+    auto plain = deserialiseMessage(R"({"message_type":24,"content":{"text":"hi","quiet":false}})");
+    ASSERT_NE(plain, nullptr);
+    EXPECT_TRUE(dynamic_cast<ClientChatEvent*>(plain.get())->reaction.empty()) << "older clients send no reaction";
+    auto reaction = deserialiseMessage(R"({"message_type":24,"content":{"text":"tb","quiet":false,"reaction":"tb"}})");
+    ASSERT_NE(reaction, nullptr);
+    EXPECT_EQ(dynamic_cast<ClientChatEvent*>(reaction.get())->reaction, "tb");
+    const std::string tooLong = std::string(R"({"message_type":24,"content":{"text":"x","reaction":")")
+                                + std::string(MAX_REACTION_BYTES + 1, 'a') + R"("}})";
+    EXPECT_EQ(deserialiseMessage(tooLong), nullptr);
+    // the server passes it on: the field survives the way back to the clients
+    ChatNotify notify;
+    notify.player = 3;
+    notify.text = "67";
+    notify.reaction = "67";
+    auto back = deserialiseMessage(notify.toJson());
+    ASSERT_NE(back, nullptr);
+    EXPECT_EQ(dynamic_cast<ChatNotify*>(back.get())->reaction, "67");
+}
+
 TEST(Messages, ClientsCannotSendPresenceUpdates) {
     // only the server says who is online
     EXPECT_TRUE(isClientToServerMessage(MESSAGETYPE_CLIENT_PRESENCE_EVENT));

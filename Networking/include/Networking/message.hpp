@@ -69,6 +69,7 @@ constexpr size_t MAX_USERNAME_BYTES = 64;   // raw limit, the server additionall
 constexpr size_t MAX_ROOM_CODE_BYTES = 16;
 constexpr size_t MAX_CARDS_PER_PLAY = 6;
 constexpr size_t MAX_ACCESS_TOKEN_BYTES = 4096; // Supabase access tokens (JWT) are ~1 KB
+constexpr size_t MAX_REACTION_BYTES = 16;  // a reaction id: [a-z0-9_], 1..16 characters
 constexpr size_t MAX_CHAT_BYTES = 512;      // raw limit, the server additionally enforces 1..120 characters
 constexpr size_t MAX_BOT_NAME_BYTES = 64;   // raw limit, the server additionally enforces 1..24 characters
 constexpr size_t MAX_BOT_CODE_BYTES = 64 * 1024;
@@ -361,6 +362,9 @@ struct ClientChatEvent : public Message {
 
     std::string text;
     bool quiet = false; // only for the people who are not playing (any more): finished players and watchers
+    // optional: a reaction (a short id like "tb" or "67") instead of a message. It pops up over the sender's
+    // head like a bubble but is not part of the chat. The client knows the ids; the server only checks the form.
+    std::string reaction;
 };
 
 // server -> client: a player in the room said something
@@ -372,6 +376,7 @@ struct ChatNotify : public Message {
     ClientID player = 0;
     std::string text;
     bool quiet = false; // was sent to the finished players and watchers only (see ClientChatEvent)
+    std::string reaction; // not empty: a reaction, not a message (see ClientChatEvent); text is then the same id
 };
 
 // client -> server: upload one of my bots (the same name replaces it)
@@ -434,6 +439,7 @@ struct PresenceUpdate : public Message {
     struct Entry {
         std::string user_id;
         std::string status; // "online" (on the home screen), "room" (waiting in a room), "playing"
+        std::string room;   // the code of their room ("" on the home screen or in "Learn to play"), to join them
     };
     std::vector<Entry> friends;
 };
@@ -448,6 +454,7 @@ enum RoomEdit {
     ROOMEDIT_HIDE_CARDS, // ranked: they may not (the default)
     ROOMEDIT_OPEN,       // the room is listed under Open rooms, anyone can join (also during a game)
     ROOMEDIT_PRIVATE,    // only the invite code lets people in (also during a game)
+    ROOMEDIT_REMOVE_OFFLINE, // lobby only: `player` lost the connection and blocks the start; they leave the room
     ROOMEDIT_count
 };
 struct ClientRoomEditEvent : public Message {

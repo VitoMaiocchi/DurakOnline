@@ -256,12 +256,21 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
 
 ## 3. Game screens and layout
 
-- [ ] **Card slots overlap on the round table at about 1000 px wide** (seen 2026-12-10, with and without the live
+- [x] **Card slots overlap on the round table at about 1000 px wide** (seen 2026-12-10, with and without the live
   analysis): the six empty slots are drawn over each other. From the round table's own layout (`.fit`), not from a
-  design.
+  design. *Fixed 2026-12-16: the table cards were at least as big as the hand cards (`max(var(--fit-card), …)`), which
+  beat the limit of 8 cards across; now the width limit wins (also at 1280 and 1920 px, where it happened too).*
 - [ ] **Phone sideways, row layout:** the game used to scroll on phones in landscape (wider than 720 px but very
   short). Fixed for the default seats around the table (`.fit`: the game always fits the screen). Still to check: the
   row layout (Settings → Seats: row), which doesn't use `.fit`.
+- **Profile pictures** (asked 2026-12-16): every player shows a picture they chose. Today the picture comes from
+  the typed name: a few names have one in `AVATARS` (`web/js/app.js`, files in `Client/resources/skins`), everyone
+  else gets the default. Ideas, from cheap to more work:
+  - pick one of a set of built-in pictures (any design can bring its own set), kept with the Durak Ranked account
+    (a column in `profiles`), so it is the same in both apps and on every device; guests keep the default
+  - upload your own: needs storage (Supabase Storage), a size limit and shrinking to a small square, and a way to
+    remove bad pictures. The CSP only allows images from the game server itself (`img-src 'self' data:`,
+    `Networking/src/network_server.cpp`): serve them through the server, or add the storage address there.
 - **A spectators' island** next to the table, with everyone who is watching. (Players around the table, also for
   spectators, is done.) Some of this may only fit on laptop; on phones the table fills almost the whole screen.
 
@@ -274,12 +283,13 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
   cards; only `Test/test_room.cpp` covers it, not a browser (the real-game test uses a casual room with bots).
 - **A replay with part of its analysis done opens with the panel closed.** It could open with the analysis on and
   compute only the missing moves.
-- **A "Watch replay" button in the lobby** for people who watched the game.
+- [x] **A "Watch replay" button in the lobby** for people who watched the game (2026-12-16: on the "Last game"
+  card, also when the game had no fun facts).
 
 ### End-of-game fun facts
 - [ ] **Tune the thresholds** (constants at the top of `web/js/fun-facts.js`). In 10 test games against bots:
   "held 7 of the 13 trumps" appeared in 3, probably too often with 3 players (almost the whole deck passes through the
-  hands; 8 would be rarer). The deal-luck fact (+10 for the Durak, −15 for a player who got out) never appeared.
+  hands; 8 would be rarer). *2026-12-16: raised to 8; check again after some real games.* The deal-luck fact (+10 for the Durak, −15 for a player who got out) never appeared.
 - The fun facts only use what is cheap: counts from the recording, the luck of the deal and the streaks in the room.
   Left for later:
   - **Blunders, accuracy, great moves** ("Nami made 3 blunders", "Zoro played at 94% accuracy"): wait until the move

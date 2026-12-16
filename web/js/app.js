@@ -2,7 +2,7 @@ import { Connection } from './connection.js';
 import {
   MessageType, GameState, ClientAction, RoomEdit, SLOT_COUNT,
   cardImage, trumpImage, cardLabel, suitLabel, cardSuit, cardRank,
-  outgoing, numberKeyedMap,
+  outgoing, numberKeyedMap, SUITS,
 } from './protocol.js';
 import {
   readTheme, applyTheme, loadThemes, onThemeChange, themeAsset, t,
@@ -50,6 +50,8 @@ const state = {
   maxPlayers: 8,
   // chat: the last message of every player, shown as a speech bubble: id -> { text, at, until }
   bubbles: new Map(),
+  // reactions (TB, 67, ...): they pop up over the head like bubbles but are not part of the chat: id -> { id, quiet, at, until }
+  reactions: new Map(),
   // every chat message since joining the room, for the chat panel: [{ player, name, text, at }]
   chatLog: [],
   chatOpen: false,
@@ -182,7 +184,7 @@ function send(text) {
 installBugReports({
   send: (text) => connection.send(text),
   state: () => {
-    const { bubbles, chatLog, friends, invites, account, live, facts, ...rest } = state;
+    const { bubbles, reactions, chatLog, friends, invites, account, live, facts, ...rest } = state;
     return {
       ...rest,
       chatMessages: chatLog.length,
@@ -206,6 +208,7 @@ function resetToLogin() {
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(), bots: new Set(), watchers: new Set(), openHands: new Map(), shownHands: new Set(), lastReplay: '',
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
+    reactions: new Map(),
     chatLog: [],
     chatOpen: false,
     chatUnread: 0,
@@ -385,6 +388,13 @@ function handleMessage({ message_type: type, content: c }) {
     case MessageType.CHAT_NOTIFY: {
       if (typeof c.text !== 'string' || !state.players.has(c.player)) return;
       const now = Date.now();
+      if (typeof c.reaction === 'string' && c.reaction) { // a reaction: over the head only, not in the chat
+        if (!REACTION_BY_ID.has(c.reaction)) return; // one this version doesn't know yet
+        state.reactions.set(c.player, { id: c.reaction, quiet: c.quiet === true, at: now, until: now + REACTION_MS });
+        setTimeout(placeBubbles, REACTION_MS + 50);
+        placeBubbles();
+        return;
+      }
       const ms = Math.min(BUBBLE_MAX_MS, BUBBLE_MIN_MS + c.text.length * BUBBLE_MS_PER_CHAR);
       const text = c.text.slice(0, CHAT_MAX_CHARS);
       const quiet = c.quiet === true;
@@ -587,6 +597,14 @@ function joinInvite(invite) {
   state.invites = state.invites.filter((i) => i !== invite);
   state.joining = true;
   send(outgoing.connect(state.account.username, invite.room, false));
+  render();
+}
+
+// the Friends tab: join a friend's room (they are in it, see presence.js roomOf)
+function joinFriendRoom(room) {
+  if (state.joining || state.screen !== 'login') return;
+  state.joining = true;
+  send(outgoing.connect(state.account.username, room, false));
   render();
 }
 
@@ -991,6 +1009,64 @@ const quietToggle = h('button', {
   },
 });
 
+// ---- reactions: a button next to the chat opens a small menu; the chosen one pops up over my head for
+// everyone in the room, like a bubble, but it is not part of the chat. The server passes on any id of the
+// right form (msg_handler.cpp validReaction), so a new reaction only needs an entry here (and its look in style.css).
+// name: only for screen readers; art: what pops up (and what the menu shows), no text label
+const REACTIONS = [
+  { id: 'tb', name: 'Trumpfbait', art: tbArt },
+  { id: '67', name: 'Six seven', art: () => h('span', { class: 'r67' }, h('span', { class: 'r67-six' }, '6'), h('span', { class: 'r67-seven' }, '7')) },
+];
+const REACTION_BY_ID = new Map(REACTIONS.map((r) => [r.id, r]));
+const REACTION_MS = 3500;
+
+// Trumpfbait: a trump card on a fishing hook, swinging on its line (the suit is this game's trump)
+function tbArt() {
+  const suit = state.screen === 'game' && state.trumpCard ? SUITS[state.trumpSuit] : 'hearts';
+  const symbol = { clubs: '♣', spades: '♠', diamonds: '♦', hearts: '♥' }[suit];
+  return h('span', { class: 'rtb' },
+    h('span', { class: 'rtb-line' }),
+    h('span', { class: 'rtb-hook' }),
+    h('span', { class: `rtb-card rtb-${suit}` },
+      h('span', { class: 'rtb-suit' }, symbol),
+      h('span', { class: 'rtb-text' }, 'TB'),
+      h('span', { class: 'rtb-suit rtb-suit-low' }, symbol)));
+}
+
+// the art of a reaction, its animations already `elapsed` ms in: the layer of bubbles is drawn again on
+// every render, and the animations must go on where they were instead of starting over
+function reactionArt(reaction, elapsed = 0) {
+  const art = reaction.art();
+  art.style.setProperty('--r-delay', `${-Math.max(0, elapsed)}ms`);
+  return art;
+}
+
+const reactionMenu = h('div', { class: 'reaction-menu', role: 'menu', 'aria-label': 'Reactions', hidden: true },
+  REACTIONS.map((r) => h('button', {
+    type: 'button', class: `reaction-option reaction-${r.id}`, role: 'menuitem', 'aria-label': `React: ${r.name}`, title: r.name,
+    onclick: () => sendReaction(r.id),
+  }, reactionArt(r))));
+const reactionButton = h('button', {
+  type: 'button', class: 'btn btn-ghost btn-small reaction-toggle', title: 'Reactions',
+  'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'Send a reaction',
+  onclick: () => setReactionMenu(reactionMenu.hidden),
+}, '😀');
+const reactionPicker = h('span', { class: 'reaction-picker' }, reactionButton, reactionMenu);
+
+function setReactionMenu(open) {
+  reactionMenu.hidden = !open;
+  reactionButton.setAttribute('aria-expanded', String(open));
+  if (open) reactionMenu.querySelector('button')?.focus({ preventScroll: true });
+}
+function sendReaction(id) {
+  send(outgoing.reaction(id, canChatQuietly() && state.chatQuiet));
+  setReactionMenu(false);
+  reactionButton.focus({ preventScroll: true });
+}
+document.addEventListener('pointerdown', (event) => {
+  if (!reactionMenu.hidden && !reactionPicker.contains(event.target)) setReactionMenu(false);
+});
+
 // ---- the chat panel: the whole chat since joining, for messages whose bubble was missed ----
 // It lives outside #app, so it survives the screen being rebuilt (scroll position included).
 // While it is open the message field moves into it.
@@ -1011,7 +1087,11 @@ const chatPanel = h('aside', { id: 'chat-panel', class: 'chat-panel', 'aria-labe
   chatPanelForm);
 document.body.append(chatPanel);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && state.chatOpen) setChatOpen(false);
+  if (event.key !== 'Escape') return;
+  if (!reactionMenu.hidden) {
+    setReactionMenu(false);
+    reactionButton.focus({ preventScroll: true });
+  } else if (state.chatOpen) setChatOpen(false);
 });
 
 function setChatOpen(open) {
@@ -1061,7 +1141,7 @@ function updateChatUi() {
   chatPanel.querySelector('.chat-empty').hidden = state.chatLog.length > 0;
   if (shown && chatInput.parentNode !== chatPanelForm) {
     const focused = document.activeElement === chatInput;
-    chatPanelForm.prepend(quietToggle, chatInput);
+    chatPanelForm.prepend(quietToggle, reactionPicker, chatInput);
     if (focused) chatInput.focus({ preventScroll: true });
   }
   const quietAllowed = canChatQuietly();
@@ -1078,7 +1158,7 @@ function updateChatUi() {
 function chatBox() {
   if (state.chatOpen) return h('div', { class: 'chat' }, chatToggle);
   return h('form', { class: 'chat', onsubmit: submitChat },
-    chatToggle, quietToggle, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
+    chatToggle, quietToggle, reactionPicker, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
 }
 
 // bubbles live in a layer on top of the screen, so the scrolling row of seats can not cut them off.
@@ -1088,6 +1168,7 @@ function placeBubbles() {
   const screen = document.querySelector('#app > .screen');
   const now = Date.now();
   for (const [id, bubble] of state.bubbles) if (bubble.until <= now) state.bubbles.delete(id);
+  for (const [id, reaction] of state.reactions) if (reaction.until <= now) state.reactions.delete(id);
   if (!screen) return;
   let layer = screen.querySelector(':scope > .bubble-layer');
   if (!layer) {
@@ -1099,7 +1180,8 @@ function placeBubbles() {
 
   const base = screen.getBoundingClientRect();
   const items = [];
-  for (const [id, bubble] of state.bubbles) {
+  const all = [...state.bubbles].concat([...state.reactions].map(([id, r]) => [id, { ...r, reaction: REACTION_BY_ID.get(r.id) }]));
+  for (const [id, bubble] of all) {
     const holder = screen.querySelector(`[data-player="${id}"]`);
     const anchor = holder?.querySelector('.avatar');
     if (!anchor) continue;
@@ -1118,11 +1200,16 @@ function placeBubbles() {
   const placed = []; // rectangles in screen coordinates
   const overlap = (a, b) => a.left < b.right + 4 && b.left < a.right + 4 && a.top < b.bottom + 4 && b.top < a.bottom + 4;
   for (const { id, bubble, x, head, card } of items) {
-    const el = h('div', { class: `bubble${now - bubble.at < 400 ? ' bubble-new' : ''}${bubble.quiet ? ' bubble-quiet' : ''}` },
-      h('span', { class: 'sr-only' }, `${nameOf(id)} says: `),
-      // on phones the bubbles stack under the seats, so they carry the name of the speaker
-      h('span', { class: 'bubble-name', 'aria-hidden': 'true' }, id === state.myId ? 'You' : nameOf(id)),
-      bubble.text);
+    const r = bubble.reaction;
+    const el = r
+      ? h('div', { class: `bubble bubble-reaction reaction-${r.id}${now - bubble.at < 400 ? ' bubble-new' : ''}${bubble.quiet ? ' bubble-quiet' : ''}` },
+        h('span', { class: 'sr-only' }, `${nameOf(id)} reacts: ${r.name}`),
+        h('span', { class: 'reaction-art', 'aria-hidden': 'true' }, reactionArt(r, now - bubble.at)))
+      : h('div', { class: `bubble${now - bubble.at < 400 ? ' bubble-new' : ''}${bubble.quiet ? ' bubble-quiet' : ''}` },
+        h('span', { class: 'sr-only' }, `${nameOf(id)} says: `),
+        // on phones the bubbles stack under the seats, so they carry the name of the speaker
+        h('span', { class: 'bubble-name', 'aria-hidden': 'true' }, id === state.myId ? 'You' : nameOf(id)),
+        bubble.text);
     layer.append(el);
     const w = el.offsetWidth;
     const height = el.offsetHeight;
@@ -1709,7 +1796,7 @@ function buildHome() {
         if (box.right > bar.right) tabBar.scrollLeft += box.right - bar.right + 4;
         else if (box.left < bar.left) tabBar.scrollLeft -= bar.left - box.left + 4;
         if (tab.id === 'play') content.replaceChildren(loginView.root);
-        else content.replaceChildren(signedIn || tab.guests ? tab.build({ toast, send, signedIn, openReplay: (id, step = 0) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0, step) }) : signedOutPage(tab));
+        else content.replaceChildren(signedIn || tab.guests ? tab.build({ toast, send, signedIn, joinRoom: joinFriendRoom, openReplay: (id, step = 0) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0, step) }) : signedOutPage(tab));
         shownTab = state.tab;
         shownSignedIn = signedIn;
       }
@@ -1772,6 +1859,13 @@ function buildLobby() {
         ? h('button', {
           type: 'button', class: 'btn btn-ghost btn-small', title: `Remove ${name} from the room`,
           onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_BOT, id)),
+        }, 'Remove')
+        // lost the connection: blocks the start until the seat runs out (90 s), so anybody may remove them
+        : state.offline.has(id) && id !== me
+        ? h('button', {
+          type: 'button', class: 'btn btn-ghost btn-small', title: `${name} lost the connection: remove them from the room`,
+          'aria-label': `Remove ${name} from the room (lost the connection)`,
+          onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_OFFLINE, id)),
         }, 'Remove')
         : null)));
 
@@ -2106,9 +2200,11 @@ function funFacts() {
 
 // watchers: the facts of the game they watched, in the lobby until the next game starts
 function lastGameCard() {
-  if (!state.facts?.watcher) return null;
-  const list = funFacts();
-  return list ? h('section', { class: 'last-game' }, h('h2', { class: 'last-game-title' }, 'Last game'), list) : null;
+  if (!state.facts?.watcher || !state.facts.raw) return null;
+  const { id } = state.facts;
+  // the players get "Watch replay" on their end screen; the watchers here, with the fun facts if there are any
+  return h('section', { class: 'last-game' }, h('h2', { class: 'last-game-title' }, 'Last game'), funFacts(),
+    h('button', { type: 'button', class: 'btn btn-secondary btn-small last-game-replay', onclick: () => openReplay(id, 0) }, 'Watch replay'));
 }
 
 /////////////////////////

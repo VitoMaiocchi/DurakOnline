@@ -183,6 +183,16 @@ namespace {
         return true;
     }
 
+    // a reaction id (web/js/app.js REACTIONS): 1..MAX_REACTION_BYTES of a-z, 0-9 and _. The clients
+    // only show the ids they know, so new reactions need no server change.
+    bool validReaction(const std::string& id) {
+        if(id.empty() || id.size() > MAX_REACTION_BYTES) return false;
+        for(char c : id) {
+            if(!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
+        }
+        return true;
+    }
+
     // names and chat are shown to other players: valid UTF-8, 1..max_chars characters, no control or
     // text direction characters (those can be used to fake other players' names)
     bool sanitiseText(const std::string& input, std::string& name, size_t max_chars) {
@@ -311,6 +321,24 @@ namespace {
         return it == client_room.end() ? nullptr : it->second;
     }
 
+    // In the lobby, a player whose connection is gone blocks the start for the whole reconnect grace
+    // period (DURAK_RECONNECT_GRACE). Anybody else in the room may remove them, like a bot. Not during a
+    // game (ranked games have their own deadline, RANKED_RECONNECT_SECONDS). The session ends like when a
+    // new session of the same account takes over (handleConnect): if they come back, they start on the
+    // home screen and can join again.
+    void removeOffline(ClientID client, ClientID target) {
+        Room* room = roomOf(client);
+        if(!room || target == client || roomOf(target) != room) return;
+        if(room->gameRunning() || room->isOffline(client) || !room->isOffline(target) || room->isBot(target)) return;
+        const std::string name = room->playerName(target);
+        std::cout << "room " << room->code() << ": client " << client << " removed offline client " << target << std::endl;
+        client_room.erase(target);
+        room->leave(target);
+        forgetClient(target);
+        Network::closeClient(target); // no RemoteDisconnectEvent follows, everything is cleaned up here
+        room->announce(name + " lost the connection and was removed from the room.");
+    }
+
     void sendAuthUpdate(ClientID client, const std::string& error = "") {
         AuthUpdate update;
         auto it = accounts.find(client);
@@ -371,13 +399,18 @@ namespace {
     void handleChat(ClientID client, const ClientChatEvent& event) {
         Room* room = roomOf(client);
         if(!room) return;
+        // a reaction: only its id goes on (as the text too, for clients that don't know reactions yet)
+        const bool reaction = !event.reaction.empty();
         std::string text;
-        if(!sanitiseText(event.text, text, DurakServer::MAX_CHAT_CHARS)) return;
+        if(reaction) {
+            if(!validReaction(event.reaction)) return;
+            text = event.reaction;
+        } else if(!sanitiseText(event.text, text, DurakServer::MAX_CHAT_CHARS)) return;
         if(!allowAttempt(chat_attempts, client, CHATS, CHAT_WINDOW)) {
             popup(client, "You are sending messages too fast. Wait a few seconds.");
             return;
         }
-        room->chat(client, text, event.quiet);
+        room->chat(client, text, event.quiet, reaction ? event.reaction : "");
     }
 
     // the bot arena (Server/include/bots.hpp): only for signed-in players, each sees only their own bots
@@ -449,6 +482,14 @@ namespace {
         return room->second->isWatching(client) ? "watching" : "playing";
     }
 
+    // the code of a session's room, so that its friends can join it (GitHub issue #37). Friends could get it
+    // with an invite anyway; "Learn to play" rooms are only for the one who learns.
+    std::string sessionRoom(ClientID client) {
+        const auto room = client_room.find(client);
+        if(room == client_room.end() || room->second->tutorial()) return "";
+        return room->second->code();
+    }
+
     // the friends of this session that are online and list this session's account too
     PresenceUpdate presenceFor(ClientID client) {
         PresenceUpdate update;
@@ -456,16 +497,16 @@ namespace {
         const auto mine = presence_friends.find(client);
         if(me == accounts.end() || mine == presence_friends.end()) return update;
         static const std::map<std::string, int> rank = {{"online", 1}, {"room", 2}, {"watching", 3}, {"playing", 4}};
-        std::map<std::string, std::string> status; // friend's user id -> status (of their busiest session)
+        std::map<std::string, PresenceUpdate::Entry> status; // friend's user id -> status (of their busiest session)
         for(const auto& [other, account] : accounts) {
             if(other == client || connection_lost.count(other) || !mine->second.count(account.user_id)) continue;
             const auto theirs = presence_friends.find(other);
             if(theirs == presence_friends.end() || !theirs->second.count(me->second.user_id)) continue; // not mutual
             const std::string now = sessionStatus(other);
             auto& known = status[account.user_id];
-            if(known.empty() || rank.at(now) > rank.at(known)) known = now;
+            if(known.status.empty() || rank.at(now) > rank.at(known.status)) known = {account.user_id, now, sessionRoom(other)};
         }
-        for(const auto& [user_id, now] : status) update.friends.push_back(PresenceUpdate::Entry{user_id, now});
+        for(const auto& [user_id, entry] : status) update.friends.push_back(entry);
         return update;
     }
 
@@ -703,9 +744,12 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             handleBotListRequest(client);
             break;
 
-        case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT:
-            if(room) room->edit(client, *dynamic_cast<ClientRoomEditEvent*>(msg_r.get()));
+        case MESSAGETYPE_CLIENT_ROOM_EDIT_EVENT: {
+            const auto& edit = *dynamic_cast<ClientRoomEditEvent*>(msg_r.get());
+            if(edit.edit == ROOMEDIT_REMOVE_OFFLINE) removeOffline(client, edit.player);
+            else if(room) room->edit(client, edit);
             break;
+        }
 
         case MESSAGETYPE_CLIENT_PRESENCE_EVENT:
             handlePresence(client, *dynamic_cast<ClientPresenceEvent*>(msg_r.get()));

@@ -16,14 +16,14 @@
 
 import { h, svg } from './dom.js';
 import { SLOT_COUNT } from './protocol.js';
-import { ANALYSIS_VERSION, accuracyOf, drawLuck, luckScores } from './analysis.js';
+import { ANALYSIS_VERSION, LUCK_ROLLOUTS, accuracyOf, drawLuck, luckScores } from './analysis.js';
 
 const CACHE_PREFIX = 'durak.analysis.';
 const CACHE_INDEX = 'durak.analysisIndex';
 const CACHE_MAX = 15;
 const GRAPH_ROLLOUTS = 200;
 const RATE_ROLLOUTS = 200;
-export const LUCK_ROLLOUTS = 2000; // a draw moves the chances by a few points: more games, so the noise does not add up
+export { LUCK_ROLLOUTS }; // app.js takes it from here (the luck of the deal in the fun facts)
 const MAX_WORKERS = 6;
 
 // categorical colours in a fixed order, one per seat (validated palette, light surface)

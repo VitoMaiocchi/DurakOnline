@@ -37,6 +37,10 @@ import {
 import { liveCards, cardWeights, averageWeight, handValue } from './card-weights.js';
 
 export const ANALYSIS_VERSION = 6; // raise when the results change (cached analyses are dropped)
+// games per position for the luck (drawChances): a draw moves the chances by a few points, so it takes
+// more games than the graph, or the noise would add up over a game. The review and the luck service
+// (luck/) use the same number, so they agree.
+export const LUCK_ROLLOUTS = 2000;
 
 const MAX_MOVES = 1500; // a simulated game that takes longer is stopped (counts as no result)
 

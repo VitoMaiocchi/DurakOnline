@@ -108,3 +108,29 @@ Durak Online server ── POST /rest/v1/rpc/record_online_game ──▶ Durak 
    The log should show `Durak Ranked results: on`. After a ranked game it shows `ranked game …: booked into the Online rating`.
 
 To change the secret, repeat steps 2–4. To stop booking, empty `DURAK_RANKED_RESULT_SECRET` and restart.
+
+## Luck ranking in Durak Ranked
+
+Durak Ranked's **Friends** tab ranks you and your friends by luck in ranked games: on average per game,
+how many percentage points the cards (the deal and the cards drawn from the deck) lowered your Durak
+chance. It is the luck from the game review, computed once per game on the server, so it is the same
+for everybody.
+
+```
+replays (read-only) ──▶ luck service ── POST /rest/v1/rpc/record_online_luck ──▶ Durak Ranked
+                       (luck/main.mjs)    { secret, game reference, usernames in seat order, luck }
+```
+
+- The service (`luck` in the compose files) uses the review's code and seeds (`luck/compute.mjs`), so the numbers match the review. One game takes a few seconds of one CPU core; it is limited to half a core.
+- It uses the **same secret** as the results (`DURAK_RANKED_RESULT_SECRET`) and the same `DURAK_SUPABASE_URL`/`DURAK_SUPABASE_KEY`. Without them it only logs `Durak Ranked luck: off`.
+- It keeps what it booked in its own volume (`luck`), so every game is computed once. When the analysis changes (`ANALYSIS_VERSION` in `web/js/analysis.js`) it computes all games again.
+- A game Durak Ranked doesn't know (yet) is asked again at the next polls, 30 times at most.
+- The first start books every ranked game still in the replay folder (older games too).
+
+### Setup
+
+1. **Durak Ranked:** apply migration `202612160001_online_luck.sql` (`supabase db push`).
+2. Restart with the new service: `docker compose -f docker-compose.tunnel.yml up -d --build`.
+   `docker compose -f docker-compose.tunnel.yml logs -f luck` should show `Durak Ranked luck: on`, then `luck of …: booked` per game.
+
+To look at the numbers without booking anything: `node luck/main.mjs --dry-run /path/to/replays`.

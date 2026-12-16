@@ -72,6 +72,27 @@ services:
     cpu_shares: 128                                           # low priority: it uses the idle CPU, the games always come first
     pids_limit: 320                                           # threads count too: 2 x 24 bot processes + the compiler
 
+  # the luck of ranked games for Durak Ranked's luck ranking (luck/main.mjs, deploy/ACCOUNTS.md)
+  luck:
+    build:
+      context: ..
+      dockerfile: luck/Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DURAK_SUPABASE_URL: ${DURAK_SUPABASE_URL:-}
+      DURAK_SUPABASE_KEY: ${DURAK_SUPABASE_KEY:-}
+      DURAK_RANKED_RESULT_SECRET: ${DURAK_RANKED_RESULT_SECRET:-}   # the same secret as the results
+    volumes:
+      - replays:/data/replays:ro                              # the game recordings, only read
+      - luck:/data/luck                                       # which games are booked
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5                                                 # one game takes a few seconds; the games always come first
+    pids_limit: 64
+
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0                   # pinned; bump the version now and then
     restart: unless-stopped
@@ -91,3 +112,4 @@ volumes:
   bug-reports:
   bots:
   arena:
+  luck:

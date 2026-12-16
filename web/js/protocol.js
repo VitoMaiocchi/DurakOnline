@@ -51,7 +51,7 @@ export const GameState = Object.freeze({
 });
 
 // changes to the room in the lobby (ClientRoomEditEvent)
-export const RoomEdit = Object.freeze({ ADD_BOT: 0, REMOVE_BOT: 1, CASUAL: 2, RANKED: 3, SHOW_CARDS: 4, HIDE_CARDS: 5, OPEN: 6, PRIVATE: 7 });
+export const RoomEdit = Object.freeze({ ADD_BOT: 0, REMOVE_BOT: 1, CASUAL: 2, RANKED: 3, SHOW_CARDS: 4, HIDE_CARDS: 5, OPEN: 6, PRIVATE: 7, REMOVE_OFFLINE: 8 });
 
 export const ClientAction = Object.freeze({
   OK: 0,
@@ -106,6 +106,8 @@ export const outgoing = {
   roomList: () => encode(MessageType.CLIENT_ROOM_LIST_REQUEST, {}),
   // quiet: during a game, only the watchers and the players who are out get it
   chat: (text, quiet = false) => encode(MessageType.CLIENT_CHAT_EVENT, { text, quiet }),
+  // a reaction (app.js REACTIONS): pops up over my head, not part of the chat
+  reaction: (id, quiet = false) => encode(MessageType.CLIENT_CHAT_EVENT, { text: id, quiet, reaction: id }),
   botUpload: (name, code) => encode(MessageType.CLIENT_BOT_UPLOAD_EVENT, { name, code }),
   botDelete: (name) => encode(MessageType.CLIENT_BOT_DELETE_EVENT, { name }),
   botList: () => encode(MessageType.CLIENT_BOT_LIST_REQUEST, {}),

@@ -10,7 +10,7 @@
 import { h } from './dom.js';
 import { ratingChart } from './chart.js';
 import { rankedRequest, currentUserId } from './accounts.js';
-import { shareFriends, presenceOf, onPresence, PRESENCE_TEXT } from './presence.js';
+import { shareFriends, presenceOf, roomOf, onPresence, PRESENCE_TEXT } from './presence.js';
 
 // the same rules as on Durak Ranked (src/ui.tsx)
 const MIN_RANKED_GAMES = 5;  // games in a mode before a player shows up in the rankings
@@ -345,7 +345,7 @@ export function historyTab({ openReplay }) {
 /////////////////////////
 
 // toast: shows a short message (from app.js)
-export function friendsTab({ toast }) {
+export function friendsTab({ toast, joinRoom }) {
   const me = currentUserId();
   const page = h('section', { class: 'tab-page' });
   const lists = h('div', {}, loadingNote());
@@ -403,7 +403,20 @@ export function friendsTab({ toast }) {
   function statusOf(id) {
     return h('span', { class: 'friend-status', 'data-user': id });
   }
+  // in a room: a button to join them (to watch, while they play), updated in place like the status
+  function joinOf(id) {
+    return h('span', { class: 'friend-join', 'data-user': id });
+  }
   function showStatuses() {
+    for (const el of lists.querySelectorAll('.friend-join')) {
+      const room = joinRoom ? roomOf(el.dataset.user) : undefined;
+      const busy = presenceOf(el.dataset.user) !== 'room';
+      el.replaceChildren(...(room ? [h('button', {
+        type: 'button', class: 'btn btn-small btn-primary',
+        title: busy ? 'Watch their game, then play the next one' : 'Join their room',
+        onclick: () => joinRoom(room),
+      }, busy ? 'Watch' : 'Join')] : []));
+    }
     for (const el of lists.querySelectorAll('.friend-status')) {
       const status = presenceOf(el.dataset.user);
       el.className = `friend-status${status ? ` presence presence-${status}` : ''}`;
@@ -454,6 +467,7 @@ export function friendsTab({ toast }) {
         h('h3', { class: 'tab-subtitle' }, 'Your friends'),
         friends.length
           ? h('ul', { class: 'player-list friend-list' }, friends.map((p) => personRow(p.id, name(p.id), statusOf(p.id),
+            joinOf(p.id),
             button('Remove', 'btn-ghost', () => {
               if (confirm(`Remove ${name(p.id)} from your friends?`)) act(() => rpc('remove_friend', { p_user: p.id }));
             }))))

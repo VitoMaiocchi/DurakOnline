@@ -608,11 +608,13 @@ void Room::endGameIfOver() {
 // a chat message goes to everybody in the room, the sender included (their client shows it the same way).
 // A quiet message (during a game) is hidden from the players who still play: only the watchers and the
 // players who are out (no cards left, nothing to draw) get it, and the sender.
-void Room::chat(ClientID client, const std::string& text, bool quiet) {
+// A reaction (TB, 67, ...) travels the same way; the clients show it over the sender's head, not in the chat.
+void Room::chat(ClientID client, const std::string& text, bool quiet, const std::string& reaction) {
     if(!players_.count(client)) return;
     ChatNotify message;
     message.player = client;
     message.text = text;
+    message.reaction = reaction;
     message.quiet = quiet && game_;
     if(!message.quiet) {
         broadcast(message);
@@ -655,6 +657,7 @@ void Room::edit(ClientID client, const ClientRoomEditEvent& event) {
         case ROOMEDIT_HIDE_CARDS:
         case ROOMEDIT_OPEN:
         case ROOMEDIT_PRIVATE:
+        case ROOMEDIT_REMOVE_OFFLINE: // handled by msg_handler.cpp (it ends the session too)
         case ROOMEDIT_count: return;
     }
 }

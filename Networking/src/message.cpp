@@ -741,13 +741,19 @@ ClientChatEvent::ClientChatEvent() {messageType = MESSAGETYPE_CLIENT_CHAT_EVENT;
 void ClientChatEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
     content.AddMember("text", rapidjson::Value(text.c_str(), allocator), allocator);
     content.AddMember("quiet", quiet, allocator);
+    if(!reaction.empty()) content.AddMember("reaction", rapidjson::Value(reaction.c_str(), allocator), allocator);
 }
 void ClientChatEvent::fromJson(const rapidjson::Value& obj) {
     if(!obj.HasMember("text") || !obj["text"].IsString()) throw std::runtime_error("'text' missing or not a string");
     if(obj["text"].GetStringLength() > MAX_CHAT_BYTES) throw std::runtime_error("chat message too long");
     text.assign(obj["text"].GetString(), obj["text"].GetStringLength());
-    // optional (older clients do not send it)
+    // optional (older clients do not send them)
     quiet = obj.HasMember("quiet") && obj["quiet"].IsBool() && obj["quiet"].GetBool();
+    reaction.clear();
+    if(obj.HasMember("reaction") && obj["reaction"].IsString()) {
+        if(obj["reaction"].GetStringLength() > MAX_REACTION_BYTES) throw std::runtime_error("reaction too long");
+        reaction.assign(obj["reaction"].GetString(), obj["reaction"].GetStringLength());
+    }
 }
 
 ChatNotify::ChatNotify() {messageType = MESSAGETYPE_CHAT_NOTIFY;}
@@ -755,11 +761,13 @@ void ChatNotify::getContent(rapidjson::Value &content, Allocator &allocator) con
     content.AddMember("player", player, allocator);
     content.AddMember("text", rapidjson::Value(text.c_str(), allocator), allocator);
     content.AddMember("quiet", quiet, allocator);
+    if(!reaction.empty()) content.AddMember("reaction", rapidjson::Value(reaction.c_str(), allocator), allocator);
 }
 void ChatNotify::fromJson(const rapidjson::Value& obj) {
     player = obj["player"].GetUint();
     text = obj["text"].GetString();
     quiet = obj.HasMember("quiet") && obj["quiet"].IsBool() && obj["quiet"].GetBool();
+    reaction = obj.HasMember("reaction") && obj["reaction"].IsString() ? obj["reaction"].GetString() : "";
 }
 
 namespace {
@@ -886,6 +894,7 @@ void PresenceUpdate::getContent(rapidjson::Value &content, Allocator &allocator)
         rapidjson::Value item(rapidjson::kObjectType);
         item.AddMember("user_id", rapidjson::Value(entry.user_id.c_str(), allocator), allocator);
         item.AddMember("status", rapidjson::Value(entry.status.c_str(), allocator), allocator);
+        if(!entry.room.empty()) item.AddMember("room", rapidjson::Value(entry.room.c_str(), allocator), allocator);
         list.PushBack(item, allocator);
     }
     content.AddMember("friends", list, allocator);
@@ -893,7 +902,8 @@ void PresenceUpdate::getContent(rapidjson::Value &content, Allocator &allocator)
 void PresenceUpdate::fromJson(const rapidjson::Value& obj) {
     friends.clear();
     for(const auto& item : obj["friends"].GetArray()) {
-        friends.push_back(Entry{item["user_id"].GetString(), item["status"].GetString()});
+        const bool room = item.HasMember("room") && item["room"].IsString();
+        friends.push_back(Entry{item["user_id"].GetString(), item["status"].GetString(), room ? item["room"].GetString() : ""});
     }
 }
 

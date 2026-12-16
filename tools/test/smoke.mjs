@@ -41,7 +41,7 @@ const SCENES = {
   login: { screen: 'login', must: { '#name': 1 } },
   lobby: { screen: 'lobby', must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
   // a watcher back in the lobby after the game: the "Last game" card with its fun facts
-  lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1 } },
+  lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1, '.last-game-replay': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
   game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
   game_big_hand: { screen: 'game', must: { '.hand-card': 18, '.slot': 6 } },
@@ -54,6 +54,8 @@ const SCENES = {
   game_wait: { screen: 'game', must: { '.hand-card': 6, '.reshuffle:not([hidden]) .stop-vote-count': 1 }, none: { '.reshuffle button': 1 } },
   // watching a running game, with its live analysis open (only a few moves: the smoke tests stay fast)
   // and once the moves are rated, their grades on the cards on the table (the defence in spot 1, the new attack in spot 2)
+  // watching with every hand shown, big hands at the side seats: they wrap instead of running off the window (#42, #44)
+  game_watch_hands: { screen: 'game', must: { '.seat-hand .card-img': 44, '.slot': 6 } },
   game_watch: { screen: 'game', click: ['.live-analysis-button'], must: { '.slot': 6, '.round-table .round-spot': 4, '.analysis .analysis-plot': 1, '.analysis .review-meter': 1, '.slot .card-grade': 2 } },
   durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
   gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
@@ -74,7 +76,7 @@ const SCENES = {
   // the Durak Ranked tabs, signed in (the mock server answers with sample data)
   history: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history'], must: { '.history-row': 2, '.history-watch': 1 }, none: TAB_ERROR },
   rankings: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings'], must: { '.rank-row': 2 }, none: TAB_ERROR },
-  friends: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-friends'], must: { '.friend-add': 1, '.friend-text': 1 }, none: TAB_ERROR },
+  friends: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-friends'], must: { '.friend-add': 1, '.friend-text': 1, '.friend-join button': 1 }, none: TAB_ERROR },
   profile: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-profile'], must: { '.profile-summary': 1, '.chart-plot': 1 }, none: TAB_ERROR },
   // the bot arena: the second part of Rankings
   bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings', '.rankings-parts .chip:nth-child(2)', '.arena-sizes .chip:nth-child(3)'], must: { '.arena-table': 1, '.arena-sizes .chip': 6 }, none: TAB_ERROR },
@@ -123,6 +125,12 @@ async function checkPage(browser, url, spec) {
         const r = e.getBoundingClientRect(), box = e.closest('.hand').getBoundingClientRect();
         return r.left < Math.max(box.left, 0) - 1 || r.right > Math.min(box.right, document.documentElement.clientWidth) + 1;
       }).slice(0, 1).map(() => '.hand-card (inside its hand and the window)'),
+      // the open hands around the table (watching, or out of cards) whole inside the window: a big hand at
+      // a side seat used to run off it (GitHub issue #44)
+      ...[...document.querySelectorAll('.seat-hand .card-img')].filter(shown).filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.left < -1 || r.right > document.documentElement.clientWidth + 1 || r.bottom > innerHeight + 1;
+      }).slice(0, 1).map(() => '.seat-hand .card-img (inside the window)'),
       // every tab whole inside the tab bar (it used to scroll sideways with a hidden scrollbar, so a tab
       // that did not fit was cut off and nobody could see it was there)
       ...[...document.querySelectorAll('.tabs .tab')].filter(shown).filter((e) => {

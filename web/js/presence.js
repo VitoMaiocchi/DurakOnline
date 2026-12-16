@@ -12,6 +12,7 @@ export const PRESENCE_TEXT = { online: 'online', room: 'in a room', watching: 'w
 
 let sendMessage = () => false;
 let statuses = new Map(); // friend's user id -> 'online' | 'room' | 'watching' | 'playing'
+let rooms = new Map(); // friend's user id -> the code of their room (to join them), if they are in one
 let shared = null; // the friend list the server got last (null: none yet)
 const listeners = new Set();
 const friendListeners = new Set();
@@ -43,6 +44,7 @@ export async function shareFriends(ids) {
 /** Signed out: nobody is shown online any more. */
 export function clearPresence() {
   statuses = new Map();
+  rooms = new Map();
   shared = null;
   changed();
 }
@@ -55,15 +57,21 @@ export function onFriendsChanged(listener) {
 /** PresenceUpdate from the server (app.js passes it on). */
 export function receivePresence(content) {
   const next = new Map();
+  const nextRooms = new Map();
   for (const entry of Array.isArray(content?.friends) ? content.friends : []) {
-    if (typeof entry?.user_id === 'string' && PRESENCE_TEXT[entry.status]) next.set(entry.user_id, entry.status);
+    if (typeof entry?.user_id !== 'string' || !PRESENCE_TEXT[entry.status]) continue;
+    next.set(entry.user_id, entry.status);
+    if (typeof entry.room === 'string' && /^[A-Z2-9]{6}$/.test(entry.room)) nextRooms.set(entry.user_id, entry.room);
   }
   statuses = next;
+  rooms = nextRooms;
   changed();
 }
 
 /** The status of a friend: 'online' | 'room' | 'watching' | 'playing', or undefined when offline. */
 export const presenceOf = (userId) => statuses.get(userId);
+/** The code of a friend's room (to join them), or undefined. */
+export const roomOf = (userId) => rooms.get(userId);
 export const onlineCount = () => statuses.size;
 
 /** Calls listener() on every change; returns a function that stops it. */

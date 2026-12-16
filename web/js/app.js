@@ -1119,9 +1119,11 @@ function morselArt() {
   const arc = `rdog${++artIds}`;
   return h('span', { class: 'rdog' }, svg('svg', { viewBox: '0 0 120 124', 'aria-hidden': 'true' },
     // the name, curved under the dog like a smile
-    svg('defs', {}, svg('path', { id: arc, d: 'M8 100 Q62 128 116 100' })),
+    // the curve is longer than the text, and textLength fixes the text's length: with a wider font the
+    // browser would otherwise drop the letters that do not fit on the curve
+    svg('defs', {}, svg('path', { id: arc, d: 'M-10 96 Q60 134 130 96' })),
     svg('text', { class: 'rdog-label', 'text-anchor': 'middle' },
-      svg('textPath', { href: `#${arc}`, startOffset: '50%' }, 'Häppchenweise')),
+      svg('textPath', { href: `#${arc}`, startOffset: '50%', textLength: 112, lengthAdjust: 'spacingAndGlyphs' }, 'Häppchenweise')),
     svg('path', { class: 'rdog-tail', d: 'M86 80 Q104 76 104 58', fill: 'none', stroke: '#16202a', 'stroke-width': 9, 'stroke-linecap': 'round' }),
     svg('path', { class: 'rdog-tail', d: 'M86 80 Q104 76 104 58', fill: 'none', stroke: fur, 'stroke-width': 4.5, 'stroke-linecap': 'round' }),
     svg('ellipse', { cx: 70, cy: 78, rx: 22, ry: 15, fill: fur, ...ink }),
@@ -1181,9 +1183,10 @@ function danceArt() {
   const arc = `rdance${++artIds}`;
   return h('span', { class: 'rdance' }, svg('svg', { viewBox: '0 -26 70 114', 'aria-hidden': 'true' },
     // the name, arched over the dancer's head
-    svg('defs', {}, svg('path', { id: arc, d: 'M-12 4 Q35 -22 82 4' })),
+    // (longer curve and a fixed text length, as for Häppchenweise)
+    svg('defs', {}, svg('path', { id: arc, d: 'M-30 8 Q35 -28 100 8' })),
     svg('text', { class: 'rdance-label', 'text-anchor': 'middle' },
-      svg('textPath', { href: `#${arc}`, startOffset: '50%' }, 'Clemens Tanz')),
+      svg('textPath', { href: `#${arc}`, startOffset: '50%', textLength: 96, lengthAdjust: 'spacingAndGlyphs' }, 'Clemens Tanz')),
     svg('g', { class: 'rdance-body' },
       limb('rdance-leg rdance-leg-l', 'M35 50 L27 64 L25 80'),
       limb('rdance-leg rdance-leg-r', 'M35 50 L44 64 L45 80'),

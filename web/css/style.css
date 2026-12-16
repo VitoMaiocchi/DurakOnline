@@ -1082,18 +1082,130 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .bubble-reaction.bubble-new { animation: reaction-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes reaction-pop { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: none; } }
 
-/* 67: like the meme, the 6 and the 7 go up and down in turn, like two hands weighing something */
+/* 67: like the meme, two hands juggle the 6 and the 7: they go up and down in turn and toss their number
+   a little each time they come up */
 .r67 {
-  display: inline-flex; align-items: center; gap: 1px; padding: 10px 2px;
+  display: inline-flex; align-items: flex-end; gap: 14px; padding: 16px 8px 10px;
   font: 900 3.1rem/1 system-ui, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
   color: #ffd23f; -webkit-text-stroke: 5px #16202a; paint-order: stroke fill;
   text-shadow: 0 3px 0 #16202a;
 }
-.r67-six, .r67-seven { display: inline-block; animation: r67-seesaw 0.42s ease-in-out var(--r-delay, 0s) infinite alternate; }
-.r67-six { color: #ff7a59; }
+.r67-col { display: inline-grid; justify-items: center; animation: r67-seesaw 0.42s ease-in-out var(--r-delay, 0s) infinite alternate; }
 .r67-seven { animation-name: r67-seesaw-back; }
-@keyframes r67-seesaw { from { transform: translateY(-11px) rotate(-6deg); } to { transform: translateY(11px) rotate(4deg); } }
-@keyframes r67-seesaw-back { from { transform: translateY(11px) rotate(4deg); } to { transform: translateY(-11px) rotate(-6deg); } }
+.r67-six .r67-digit { color: #ff7a59; }
+.r67-digit { display: inline-block; position: relative; z-index: 1; animation: r67-toss 0.84s var(--r-delay, 0s) infinite; }
+.r67-seven .r67-digit { animation-delay: calc(var(--r-delay, 0s) - 0.42s); }
+.r67-hand { display: block; width: 52px; height: auto; margin-top: -14px; overflow: visible; transform: rotate(18deg); }
+.r67-seven .r67-hand { transform: scaleX(-1) rotate(18deg); } /* the other glove, turned out to the right */
+@keyframes r67-seesaw { from { transform: translateY(-9px) rotate(-3deg); } to { transform: translateY(9px) rotate(3deg); } }
+@keyframes r67-seesaw-back { from { transform: translateY(9px) rotate(3deg); } to { transform: translateY(-9px) rotate(-3deg); } }
+@keyframes r67-toss {
+  0% { transform: translateY(-16px) rotate(-10deg); animation-timing-function: ease-in; }
+  50% { transform: none; animation-timing-function: ease-out; }
+  100% { transform: translateY(-16px) rotate(-10deg); }
+}
+
+/* Leiterweiter (weiterleiten): a card climbs the ladder rung by rung and hops off to the next player */
+.rladder { display: inline-grid; justify-items: center; padding-top: 14px; }
+.rladder-ladder {
+  position: relative; width: 30px; height: 66px; transform: rotate(7deg);
+  border-left: 5px solid #b5793a; border-right: 5px solid #b5793a;
+  background: repeating-linear-gradient(to bottom, transparent 0 9px, #b5793a 9px 13px);
+  box-shadow: -2px 0 0 #16202a, 2px 0 0 #16202a, inset 2px 0 0 #16202a, inset -2px 0 0 #16202a;
+}
+.rladder-card {
+  position: absolute; left: 50%; bottom: 2px; width: 18px; height: 25px; margin-left: -9px;
+  border: 2px solid #16202a; border-radius: 3px;
+  background: repeating-linear-gradient(45deg, #c62828 0 3px, #fff 3px 5px); box-shadow: inset 0 0 0 2px #fff;
+  animation: rladder-climb 1.75s var(--r-delay, 0s) infinite;
+}
+.rladder-sign {
+  position: relative; z-index: 1; margin-top: -8px; padding: 2px 7px; transform: rotate(-4deg);
+  font: 900 0.95rem/1.1 system-ui, sans-serif; color: #16202a; white-space: nowrap;
+  background: #ffd23f; border: 2px solid #16202a; border-radius: 6px; box-shadow: 0 3px 0 #16202a;
+}
+@keyframes rladder-climb {
+  0% { transform: translateY(6px); opacity: 0; }
+  8% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(0.3, 1.6, 0.6, 1); }
+  20% { transform: translateY(-13px); animation-timing-function: cubic-bezier(0.3, 1.6, 0.6, 1); }
+  32% { transform: translateY(-26px); animation-timing-function: cubic-bezier(0.3, 1.6, 0.6, 1); }
+  44% { transform: translateY(-39px); animation-timing-function: cubic-bezier(0.3, 1.6, 0.6, 1); }
+  56% { transform: translateY(-52px); animation-timing-function: ease-out; }
+  70% { transform: translate(26px, -66px) rotate(30deg); opacity: 1; animation-timing-function: ease-in; }
+  84%, 100% { transform: translate(46px, -40px) rotate(80deg); opacity: 0; }
+}
+
+/* ALLIANZ!: gold battle-cry letters back from the war (app.js allianceArt); the word punches out on every
+   beat and shakes, smoke rises from it */
+.rally { display: inline-block; }
+.rally svg { display: block; width: 168px; height: 67px; overflow: visible; }
+.rally-text { font: 900 46px/1 "Arial Black", "Arial Rounded MT Bold", system-ui, sans-serif; }
+.rally-word { transform-box: view-box; transform-origin: 90px 40px; animation: rally-cry 0.88s var(--r-delay, 0s) infinite; }
+.rally-smoke { animation: rally-smoke 1.4s ease-out var(--r-delay, 0s) infinite; }
+.rally-smoke-2 { animation-delay: calc(var(--r-delay, 0s) - 0.7s); }
+@keyframes rally-cry {
+  0% { transform: rotate(-4deg) scale(1); animation-timing-function: cubic-bezier(0.2, 1.8, 0.4, 1); }
+  18% { transform: rotate(-4deg) scale(1.1); }
+  26% { transform: rotate(-2deg) translateX(2px) scale(1.06); }
+  34% { transform: rotate(-6deg) translateX(-2px) scale(1.04); }
+  42%, 100% { transform: rotate(-4deg) scale(1); }
+}
+@keyframes rally-smoke { from { transform: translate(0, 6px) scale(0.5); opacity: 0.85; } to { transform: translate(4px, -14px) scale(1.4); opacity: 0; } }
+
+/* Häppchenweise: a hand brings the dog one little card at a time; it snaps it up, says nom and wags */
+.rdog { display: inline-block; }
+.rdog svg { display: block; width: 124px; height: 124px; overflow: visible; }
+.rdog-label { font: 900 15px/1 system-ui, sans-serif; letter-spacing: 0.02em; fill: #ffd23f; stroke: #16202a; stroke-width: 4px; paint-order: stroke fill; }
+.rdog-tail { transform-box: view-box; transform-origin: 86px 80px; animation: rdog-wag 0.3s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.rdog-hand { animation: rdog-feed 1.17s var(--r-delay, 0s) infinite; }
+.rdog-bite { animation: rdog-bite 1.17s var(--r-delay, 0s) infinite; }
+.rdog-head { transform-box: view-box; transform-origin: 70px 64px; animation: rdog-snap 1.17s var(--r-delay, 0s) infinite; }
+.rdog-mouth { transform-box: fill-box; transform-origin: 50% 0; animation: rdog-mouth 1.17s var(--r-delay, 0s) infinite; }
+.rdog-smile { animation: rdog-smile 1.17s var(--r-delay, 0s) infinite; }
+.rdog-nom { font: 900 13px/1 system-ui, sans-serif; fill: #fff; stroke: #16202a; stroke-width: 3.5px; paint-order: stroke fill;
+  transform-box: fill-box; transform-origin: center; animation: rdog-nom 1.17s var(--r-delay, 0s) infinite; }
+@keyframes rdog-wag { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+@keyframes rdog-feed {
+  0% { transform: translate(8px, 10px); animation-timing-function: ease-out; }
+  45%, 58% { transform: translate(48px, 46px); animation-timing-function: ease-in-out; }
+  100% { transform: translate(8px, 10px); }
+}
+@keyframes rdog-bite { 0%, 56% { opacity: 1; } 58%, 92% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes rdog-snap { 0%, 38% { transform: none; } 50% { transform: translate(-3px, -3px) rotate(-6deg); } 60% { transform: translateY(1px) rotate(2deg); } 72%, 100% { transform: none; } }
+@keyframes rdog-mouth { 0%, 34% { transform: scaleY(0); } 46%, 54% { transform: scaleY(1); } 60% { transform: scaleY(0); } 66% { transform: scaleY(0.5); } 72%, 100% { transform: scaleY(0); } }
+@keyframes rdog-smile { 0%, 34% { opacity: 1; } 38%, 70% { opacity: 0; } 76%, 100% { opacity: 1; } }
+@keyframes rdog-nom { 0%, 58% { transform: scale(0); opacity: 0; } 66% { transform: scale(1.2) rotate(-8deg); opacity: 1; } 84% { transform: scale(1) rotate(-8deg); opacity: 1; } 94%, 100% { transform: translateY(-4px) scale(0.9); opacity: 0; } }
+
+/* Laughing king: the king of a deck of cards; the card shakes with laughter and the tears fly off */
+.rlaugh { display: inline-block; }
+.rlaugh svg { display: block; width: 76px; height: 88px; overflow: visible; }
+.rlaugh-k { font: 900 13px/1 system-ui, sans-serif; fill: #c62828; }
+.rlaugh-suit { font: 11px/1 system-ui, sans-serif; fill: #c62828; }
+.rlaugh-card { transform-box: view-box; transform-origin: 40px 88px; animation: rlaugh-shake 0.36s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.rlaugh-mouth { transform-box: fill-box; transform-origin: 50% 0; animation: rlaugh-ha 0.18s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.rlaugh-tear { transform-box: fill-box; transform-origin: center; animation: rlaugh-tear-l 0.72s ease-out var(--r-delay, 0s) infinite; }
+.rlaugh-tear-r { animation-name: rlaugh-tear-r; animation-delay: calc(var(--r-delay, 0s) - 0.36s); }
+@keyframes rlaugh-shake { from { transform: rotate(-5deg); } to { transform: rotate(5deg) translateY(-3px); } }
+@keyframes rlaugh-ha { from { transform: scaleY(0.75); } to { transform: scaleY(1.1); } }
+@keyframes rlaugh-tear-l { from { transform: translate(0, 0) scale(0.6); opacity: 1; } to { transform: translate(-20px, -6px) scale(1.1); opacity: 0; } }
+@keyframes rlaugh-tear-r { from { transform: translate(0, 0) scale(0.6); opacity: 1; } to { transform: translate(20px, -6px) scale(1.1); opacity: 0; } }
+
+/* Clemens Tanz: arms swing together from one side to the other, the knees bend on every beat, the hips sway */
+.rdance { display: inline-block; }
+.rdance svg { display: block; width: 70px; height: 114px; overflow: visible; }
+.rdance-label { font: 900 14px/1 system-ui, sans-serif; letter-spacing: 0.02em; fill: #ff8a1f; stroke: #16202a; stroke-width: 4px; paint-order: stroke fill; }
+.rdance-body, .rdance-arm, .rdance-leg { transform-box: view-box; }
+.rdance-body { transform-origin: 35px 80px; animation: rdance-sway 0.9s ease-in-out var(--r-delay, 0s) infinite; }
+.rdance-arm { transform-origin: 35px 30px; animation: rdance-arms 0.9s ease-in-out var(--r-delay, 0s) infinite; }
+.rdance-leg { transform-origin: 35px 50px; animation: rdance-knees 0.45s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.rdance-leg-r { animation-direction: alternate-reverse; }
+@keyframes rdance-sway {
+  0%, 100% { transform: translateX(-4px) rotate(-6deg); }
+  25%, 75% { transform: translateY(4px); }
+  50% { transform: translateX(4px) rotate(6deg); }
+}
+@keyframes rdance-arms { 0%, 100% { transform: rotate(-38deg); } 50% { transform: rotate(38deg); } }
+@keyframes rdance-knees { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
 
 /* TB, Trumpfbait: a trump card as bait on a fishing hook, swinging on its line, with a glint now and then */
 .rtb {
@@ -1129,9 +1241,14 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 @keyframes rtb-twitch { 0%, 70%, 100% { transform: none; } 78% { transform: translateY(3px) rotate(-5deg); } 86% { transform: translateY(-1px) rotate(4deg); } }
 @keyframes rtb-glint { 0%, 55% { transform: translateX(0) skewX(-15deg); } 85%, 100% { transform: translateX(520%) skewX(-15deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .bubble-reaction.bubble-new, .r67-six, .r67-seven, .rtb, .rtb-card, .rtb-card::after { animation: none; }
+  .bubble-reaction.bubble-new, .r67-col, .r67-digit, .rtb, .rtb-card, .rtb-card::after,
+  .rladder-card, .rally-word, .rally-smoke, .rdog-tail, .rdog-hand, .rdog-bite, .rdog-head, .rdog-mouth, .rdog-smile, .rdog-nom, .rdance-body, .rdance-arm, .rdance-leg,
+  .rlaugh-card, .rlaugh-mouth, .rlaugh-tear { animation: none; }
+  .rlaugh-tear, .rdog-nom, .rdog-mouth { opacity: 0; }
+  .rally-word { transform: rotate(-4deg); }
   .r67-six { transform: translateY(8px); }
   .r67-seven { transform: translateY(-8px); }
+  .rladder-card { transform: translateY(-26px); }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

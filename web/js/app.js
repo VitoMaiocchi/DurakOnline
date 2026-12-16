@@ -12,7 +12,7 @@ import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBu
 import { markScreen } from './screen-marks.js';
 import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
-import { h } from './dom.js';
+import { h, svg } from './dom.js';
 import { coachHint, introLines } from './coach.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId, checkReplay, short } from './replay.js';
 import { analysisPanel, cachedDraw, gradeBadge, rememberDraw, LUCK_ROLLOUTS } from './replay-analysis.js';
@@ -1015,7 +1015,12 @@ const quietToggle = h('button', {
 // name: only for screen readers; art: what pops up (and what the menu shows), no text label
 const REACTIONS = [
   { id: 'tb', name: 'Trumpfbait', art: tbArt },
-  { id: '67', name: 'Six seven', art: () => h('span', { class: 'r67' }, h('span', { class: 'r67-six' }, '6'), h('span', { class: 'r67-seven' }, '7')) },
+  { id: '67', name: 'Six seven', art: r67Art },
+  { id: 'leiterweiter', name: 'Leiterweiter', art: ladderArt },
+  { id: 'allianz', name: 'Allianz', art: allianceArt },
+  { id: 'haeppchen', name: 'Häppchenweise', art: morselArt },
+  { id: 'dance', name: 'Clemens Tanz', art: danceArt },
+  { id: 'laugh', name: 'Laughing king', art: laughArt },
 ];
 const REACTION_BY_ID = new Map(REACTIONS.map((r) => [r.id, r]));
 const REACTION_MS = 3500;
@@ -1031,6 +1036,161 @@ function tbArt() {
       h('span', { class: 'rtb-suit' }, symbol),
       h('span', { class: 'rtb-text' }, 'TB'),
       h('span', { class: 'rtb-suit rtb-suit-low' }, symbol)));
+}
+
+// 67: the 6 and the 7 juggled by two hands, one under each number; the hands go up and down in turn
+// and toss their number a little each time they come up
+function r67Art() {
+  const column = (cls, digit) => h('span', { class: `r67-col ${cls}` },
+    h('span', { class: 'r67-digit' }, digit), openHand());
+  return h('span', { class: 'r67' }, column('r67-six', '6'), column('r67-seven', '7'));
+}
+
+// a white cartoon glove, palm up, seen from a little above: the cuff at the back, the fingers coming
+// towards you, the thumb out to the side (the 7's glove is the same, mirrored)
+function openHand() {
+  const ink = { stroke: '#16202a', 'stroke-width': 2.4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+  const finger = (x, y, height, turn) => svg('rect', {
+    x, y, width: 10, height, rx: 5, fill: '#fff', ...ink, transform: `rotate(${turn} ${x + 5} ${y})`,
+  });
+  return svg('svg', { class: 'r67-hand', viewBox: '0 0 64 56', 'aria-hidden': 'true' },
+    svg('rect', { x: 21, y: 1, width: 22, height: 12, rx: 4, fill: '#fff', ...ink }),
+    svg('path', { d: 'M25 4 L25 11 M32 4 L32 11 M39 4 L39 11', stroke: '#c9d1da', 'stroke-width': 1.6, 'stroke-linecap': 'round' }),
+    svg('rect', { x: 46, y: 18, width: 10, height: 20, rx: 5, fill: '#fff', ...ink, transform: 'rotate(-48 51 18)' }),
+    svg('path', { d: 'M12 22 Q12 10 32 10 Q52 10 52 22 Q52 36 32 37 Q12 36 12 22 Z', fill: '#fff', ...ink }),
+    svg('path', { d: 'M18 22 Q20 14 32 14 Q44 14 46 22 Q44 30 32 31 Q20 30 18 22 Z', fill: '#e8edf2' }),
+    finger(9, 28, 20, 16), finger(19, 31, 22, 6), finger(30, 31, 22, -3), finger(40, 29, 19, -13));
+}
+
+// Leiterweiter (weiterleiten, passing the attack on): a card climbs a ladder rung by rung and hops off to the next
+function ladderArt() {
+  return h('span', { class: 'rladder' },
+    h('span', { class: 'rladder-ladder' }, h('span', { class: 'rladder-card' })),
+    h('span', { class: 'rladder-sign' }, 'Leiterweiter'));
+}
+
+// ALLIANZ!: a battle cry in fat gold letters with a dark 3D edge, back from the war: chipped corners,
+// bullet holes, scratches, two plasters and a little smoke. textLength fixes the width, so the damage
+// lands on the same letters with every font.
+let artIds = 0;
+function allianceArt() {
+  const id = `rally${++artIds}`;
+  const word = (attributes) => svg('text', { x: 90, y: 50, 'text-anchor': 'middle', textLength: 164, lengthAdjust: 'spacingAndGlyphs', class: 'rally-text', ...attributes }, 'ALLIANZ!');
+  const ink = '#16202a';
+  return h('span', { class: 'rally' }, svg('svg', { viewBox: '0 0 180 72', 'aria-hidden': 'true' },
+    svg('defs', {},
+      svg('linearGradient', { id: `${id}g`, x1: 0, y1: 0, x2: 0, y2: 1 },
+        svg('stop', { offset: '0', 'stop-color': '#fff2a8' }), svg('stop', { offset: '0.45', 'stop-color': '#ffc21a' }),
+        svg('stop', { offset: '1', 'stop-color': '#d9730d' })),
+      // the chips and holes: black in the mask is missing from the letters
+      svg('mask', { id: `${id}m` },
+        svg('rect', { x: -10, y: -10, width: 200, height: 100, fill: '#fff' }),
+        svg('path', { d: 'M4 14 L22 14 L12 26 Z M150 12 L166 12 L160 22 Z M96 52 L106 54 L100 60 Z', fill: '#000' }),
+        svg('circle', { cx: 41, cy: 36, r: 3, fill: '#000' }), svg('circle', { cx: 126, cy: 30, r: 2.6, fill: '#000' })),
+      svg('clipPath', { id: `${id}c` }, word({}))),
+    svg('g', { class: 'rally-word' },
+      word({ fill: ink, stroke: ink, 'stroke-width': 11, 'stroke-linejoin': 'round', transform: 'translate(0 5)', mask: `url(#${id}m)` }),
+      word({ fill: ink, stroke: ink, 'stroke-width': 11, 'stroke-linejoin': 'round', mask: `url(#${id}m)` }),
+      word({ fill: `url(#${id}g)`, mask: `url(#${id}m)` }),
+      // scratches and soot, only on the letters
+      svg('g', { 'clip-path': `url(#${id}c)` },
+        svg('path', { d: 'M8 24 L40 44 M56 18 L70 40 M110 20 L150 46 M132 16 L142 30 M160 28 L176 40', stroke: '#fff8d0', 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: 0.85 }),
+        svg('path', { d: 'M9 26 L41 46 M111 22 L151 48', stroke: '#7a3d00', 'stroke-width': 1, opacity: 0.6 }),
+        svg('ellipse', { cx: 70, cy: 46, rx: 16, ry: 7, fill: '#3b2205', opacity: 0.45 }),
+        svg('ellipse', { cx: 150, cy: 22, rx: 10, ry: 6, fill: '#3b2205', opacity: 0.4 })),
+      // bullet hole rims
+      svg('circle', { cx: 41, cy: 36, r: 4.2, fill: 'none', stroke: ink, 'stroke-width': 1.6 }),
+      svg('circle', { cx: 126, cy: 30, r: 3.8, fill: 'none', stroke: ink, 'stroke-width': 1.6 }),
+      // two crossed plasters on the first A
+      svg('g', { transform: 'translate(20 34)' },
+        svg('rect', { x: -13, y: -4, width: 26, height: 8, rx: 3, fill: '#f3d2a6', stroke: ink, 'stroke-width': 1.5, transform: 'rotate(35)' }),
+        svg('rect', { x: -13, y: -4, width: 26, height: 8, rx: 3, fill: '#f3d2a6', stroke: ink, 'stroke-width': 1.5, transform: 'rotate(-35)' }),
+        svg('rect', { x: -4, y: -3, width: 8, height: 6, rx: 1, fill: '#e6b98a' }))),
+    svg('g', { class: 'rally-smoke' },
+      svg('circle', { cx: 158, cy: 10, r: 5, fill: '#8a8f96' }), svg('circle', { cx: 164, cy: 4, r: 4, fill: '#a3a8ae' })),
+    svg('g', { class: 'rally-smoke rally-smoke-2' },
+      svg('circle', { cx: 60, cy: 12, r: 4.5, fill: '#8a8f96' }), svg('circle', { cx: 55, cy: 6, r: 3.5, fill: '#a3a8ae' }))));
+}
+
+// Häppchenweise: feeding a dog one little card at a time; a hand brings each bite, the dog snaps it up
+function morselArt() {
+  const ink = { stroke: '#16202a', 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+  const fur = '#e3a866', dark = '#8b5a2b';
+  const arc = `rdog${++artIds}`;
+  return h('span', { class: 'rdog' }, svg('svg', { viewBox: '0 0 120 124', 'aria-hidden': 'true' },
+    // the name, curved under the dog like a smile
+    svg('defs', {}, svg('path', { id: arc, d: 'M8 100 Q62 128 116 100' })),
+    svg('text', { class: 'rdog-label', 'text-anchor': 'middle' },
+      svg('textPath', { href: `#${arc}`, startOffset: '50%' }, 'Häppchenweise')),
+    svg('path', { class: 'rdog-tail', d: 'M86 80 Q104 76 104 58', fill: 'none', stroke: '#16202a', 'stroke-width': 9, 'stroke-linecap': 'round' }),
+    svg('path', { class: 'rdog-tail', d: 'M86 80 Q104 76 104 58', fill: 'none', stroke: fur, 'stroke-width': 4.5, 'stroke-linecap': 'round' }),
+    svg('ellipse', { cx: 70, cy: 78, rx: 22, ry: 15, fill: fur, ...ink }),
+    svg('ellipse', { cx: 70, cy: 82, rx: 10, ry: 9, fill: '#f6dcb8' }),
+    svg('ellipse', { cx: 62, cy: 92, rx: 6, ry: 4, fill: '#f6dcb8', ...ink }),
+    svg('ellipse', { cx: 78, cy: 92, rx: 6, ry: 4, fill: '#f6dcb8', ...ink }),
+    svg('g', { class: 'rdog-head' },
+      svg('path', { d: 'M50 30 Q38 30 40 56 Q46 60 52 48 Z', fill: dark, ...ink }),
+      svg('path', { d: 'M90 30 Q102 30 100 56 Q94 60 88 48 Z', fill: dark, ...ink }),
+      svg('ellipse', { cx: 70, cy: 44, rx: 22, ry: 20, fill: fur, ...ink }),
+      svg('ellipse', { cx: 70, cy: 53, rx: 12, ry: 9, fill: '#f6dcb8' }),
+      svg('circle', { cx: 61, cy: 41, r: 4.2, fill: '#16202a' }), svg('circle', { cx: 79, cy: 41, r: 4.2, fill: '#16202a' }),
+      svg('circle', { cx: 62.4, cy: 39.6, r: 1.5, fill: '#fff' }), svg('circle', { cx: 80.4, cy: 39.6, r: 1.5, fill: '#fff' }),
+      svg('ellipse', { cx: 70, cy: 49, rx: 4.5, ry: 3.2, fill: '#16202a' }),
+      svg('g', { class: 'rdog-mouth' },
+        svg('ellipse', { cx: 70, cy: 57, rx: 6, ry: 5, fill: '#7a1f1f', ...ink, 'stroke-width': 2 }),
+        svg('ellipse', { cx: 70, cy: 60, rx: 3.5, ry: 2.2, fill: '#ef6f8f' })),
+      svg('path', { class: 'rdog-smile', d: 'M64 55 Q67 58 70 55 Q73 58 76 55', fill: 'none', ...ink, 'stroke-width': 2 })),
+    svg('g', { class: 'rdog-hand' },
+      svg('rect', { x: -30, y: -7, width: 24, height: 14, rx: 4, fill: '#3d6fb8', ...ink, transform: 'rotate(30)' }),
+      svg('circle', { cx: 0, cy: 0, r: 8, fill: '#f2bd92', ...ink }),
+      svg('ellipse', { cx: 7, cy: 6, rx: 4, ry: 3, fill: '#f2bd92', ...ink, 'stroke-width': 2 }),
+      svg('g', { class: 'rdog-bite' },
+        svg('rect', { x: 6, y: 7, width: 9, height: 12, rx: 1.5, fill: '#fffdf5', ...ink, 'stroke-width': 1.8, transform: 'rotate(-15 10 13)' }),
+        svg('path', { d: 'M10.5 10.5 L12.5 13 L10.5 15.5 L8.5 13 Z', fill: '#c62828' }))),
+    svg('text', { class: 'rdog-nom', x: 96, y: 22 }, 'nom!')));
+}
+
+// Laughing king: the king of a deck of cards, laughing so hard the card shakes and the tears fly
+function laughArt() {
+  const ink = { stroke: '#16202a', 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+  return h('span', { class: 'rlaugh' }, svg('svg', { viewBox: '0 0 80 92', 'aria-hidden': 'true' },
+    svg('g', { class: 'rlaugh-card' },
+      svg('rect', { x: 6, y: 6, width: 68, height: 82, rx: 8, fill: '#fffdf5', ...ink, 'stroke-width': 3 }),
+      svg('text', { x: 13, y: 22, class: 'rlaugh-k' }, 'K'),
+      svg('text', { x: 13, y: 32, class: 'rlaugh-suit' }, '♥'),
+      svg('path', { d: 'M24 38 L24 24 L32 31 L40 19 L48 31 L56 24 L56 38 Z', fill: '#ffd23f', ...ink }),
+      svg('circle', { cx: 40, cy: 21, r: 2.5, fill: '#c62828' }),
+      svg('path', { d: 'M20 56 Q20 38 40 37 Q60 38 60 56 Q60 80 40 82 Q20 80 20 56 Z', fill: '#f6c9a0', ...ink }),
+      svg('path', { d: 'M22 62 Q24 82 40 84 Q56 82 58 62 Q52 74 40 74 Q28 74 22 62 Z', fill: '#c8c2b8', ...ink }),
+      svg('circle', { cx: 27, cy: 58, r: 4, fill: '#ff8a8a', opacity: 0.7 }),
+      svg('circle', { cx: 53, cy: 58, r: 4, fill: '#ff8a8a', opacity: 0.7 }),
+      svg('path', { d: 'M27 50 Q31 44 35 50 M45 50 Q49 44 53 50', fill: 'none', ...ink, 'stroke-width': 3 }),
+      svg('path', { class: 'rlaugh-mouth', d: 'M29 59 Q40 58 51 59 Q50 75 40 75 Q30 75 29 59 Z', fill: '#7a1f1f', ...ink }),
+      svg('path', { d: 'M31 60 L49 60 L48 64 L32 64 Z', fill: '#fff' }),
+      svg('path', { d: 'M34 71 Q40 66 46 71 Q44 74 40 74 Q36 74 34 71 Z', fill: '#ef6f8f' })),
+    svg('path', { class: 'rlaugh-tear rlaugh-tear-l', d: 'M22 48 Q18 54 22 56 Q26 54 22 48 Z', fill: '#5ec8ff', stroke: '#16202a', 'stroke-width': 1.5 }),
+    svg('path', { class: 'rlaugh-tear rlaugh-tear-r', d: 'M58 48 Q54 54 58 56 Q62 54 58 48 Z', fill: '#5ec8ff', stroke: '#16202a', 'stroke-width': 1.5 })));
+}
+
+// Clemens Tanz: an orange stick figure that swings its arms from side to side, knees bending, hips swaying
+function danceArt() {
+  // every limb twice: a dark outline under the orange, so it stands out on every design
+  const limb = (cls, d) => svg('g', { class: cls },
+    svg('path', { d, fill: 'none', stroke: '#16202a', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+    svg('path', { d, fill: 'none', stroke: '#ff8a1f', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  const arc = `rdance${++artIds}`;
+  return h('span', { class: 'rdance' }, svg('svg', { viewBox: '0 -26 70 114', 'aria-hidden': 'true' },
+    // the name, arched over the dancer's head
+    svg('defs', {}, svg('path', { id: arc, d: 'M-12 4 Q35 -22 82 4' })),
+    svg('text', { class: 'rdance-label', 'text-anchor': 'middle' },
+      svg('textPath', { href: `#${arc}`, startOffset: '50%' }, 'Clemens Tanz')),
+    svg('g', { class: 'rdance-body' },
+      limb('rdance-leg rdance-leg-l', 'M35 50 L27 64 L25 80'),
+      limb('rdance-leg rdance-leg-r', 'M35 50 L44 64 L45 80'),
+      limb('rdance-torso', 'M35 26 L35 50'),
+      limb('rdance-arm rdance-arm-l', 'M35 30 L22 38 L14 30'),
+      limb('rdance-arm rdance-arm-r', 'M35 30 L48 38 L56 30'),
+      svg('circle', { cx: 35, cy: 15, r: 9, fill: '#ff8a1f', stroke: '#16202a', 'stroke-width': 3 }))));
 }
 
 // the art of a reaction, its animations already `elapsed` ms in: the layer of bubbles is drawn again on

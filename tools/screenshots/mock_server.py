@@ -70,7 +70,8 @@ def msgs():
                 (5, {"ok": not me_defends, "pick_up": me_defends, "pass_on": False}),
                 (25, {"player": 2, "text": "Nothing happened."}),
                 (25, {"player": 3, "text": "tb", "reaction": "tb"}),
-                (25, {"player": 1, "text": "67", "reaction": "67"})]
+                (25, {"player": 1, "text": "67", "reaction": "67"}),
+                (25, {"player": 4, "text": "leiterweiter", "reaction": "leiterweiter"})]
     elif SCENE in ('game_offer', 'game_wait'):
         out += [(6, {"state": 1}),
                 (2, {"hand": [card(3, 12), card(3, 4), card(3, 9), card(3, 2), card(3, 5), card(1, 0)], "middle_cards": {},

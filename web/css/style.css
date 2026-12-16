@@ -1079,9 +1079,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .reaction-option:focus-visible { outline: 3px solid #16202a; outline-offset: 1px; }
 /* every reaction scaled to fit its tile */
 .reaction-option > * { zoom: 0.7; }
-.reaction-67 > * { zoom: 0.58; }
-.reaction-leiterweiter > *, .reaction-haeppchen > *, .reaction-dance > * { zoom: 0.6; }
-.reaction-allianz > * { zoom: 0.46; }
+.reaction-option.reaction-67 > * { zoom: 0.58; }
+.reaction-option.reaction-leiterweiter > *, .reaction-option.reaction-haeppchen > *, .reaction-option.reaction-dance > * { zoom: 0.6; }
+.reaction-option.reaction-allianz > * { zoom: 0.46; }
 @media (prefers-reduced-motion: reduce) { .reaction-option { transition: none; } .reaction-option:hover { transform: none; } }
 
 /* on a phone: a selection wheel, the reactions fanned out in a half circle above the chat bar, no tiles
@@ -1110,9 +1110,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .reaction-menu .reaction-option:hover { background: none; transform: var(--wheel) scale(1.12); }
   .reaction-menu .reaction-option:active { transform: var(--wheel) scale(0.9); }
   .reaction-option > * { zoom: 0.4; }
-  .reaction-67 > * { zoom: 0.36; }
-  .reaction-leiterweiter > *, .reaction-haeppchen > *, .reaction-dance > * { zoom: 0.36; }
-  .reaction-allianz > * { zoom: 0.27; }
+  .reaction-option.reaction-67 > * { zoom: 0.36; }
+  .reaction-option.reaction-leiterweiter > *, .reaction-option.reaction-haeppchen > *, .reaction-option.reaction-dance > * { zoom: 0.36; }
+  .reaction-option.reaction-allianz > * { zoom: 0.27; }
 }
 @keyframes wheel-out { from { transform: scale(0.2); opacity: 0; } }
 @keyframes wheel-fade { from { opacity: 0; } }
@@ -1123,6 +1123,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .bubble.bubble-reaction::before, .bubble.bubble-reaction::after { display: none; }
 .bubble-reaction.bubble-quiet { opacity: 0.8; }
 .reaction-art { display: block; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
+/* the menu's sizes (.reaction-option.reaction-…) are only for the menu; over the seat a reaction is full size,
+   and on a phone a bit bigger still, so it can be seen at a glance */
+@media (max-width: 600px) { .bubble-reaction .reaction-art { zoom: 1.15; } }
 .bubble-reaction.bubble-new { animation: reaction-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes reaction-pop { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: none; } }
 

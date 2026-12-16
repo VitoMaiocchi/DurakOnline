@@ -1062,17 +1062,61 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .reaction-toggle { font-size: 1.05rem; line-height: 1; padding-left: 8px; padding-right: 8px; }
 .reaction-menu {
   position: absolute; z-index: 45; bottom: calc(100% + 6px); left: 0;
-  display: flex; gap: 4px; padding: 6px;
-  background: #fff; color: #111; border: 2px solid #16202a; border-radius: 14px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+  /* big tiles in a grid: all seven in a row on a laptop, rows of four on a phone */
+  display: grid; grid-template-columns: repeat(auto-fill, 84px); gap: 6px; padding: 8px;
+  width: calc(7 * 84px + 6 * 6px + 20px); max-width: calc(100vw - 16px); box-sizing: border-box;
+  max-height: min(70dvh, 420px); overflow-y: auto; overscroll-behavior: contain;
+  background: #fff; color: #111; border: 2px solid #16202a; border-radius: 16px; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
 }
 .reaction-menu[hidden] { display: none; }
 .reaction-option {
-  display: grid; place-items: center; width: 64px; height: 72px; padding: 0; overflow: hidden;
-  font: inherit; color: inherit; background: #eef2f6; border: 0; border-radius: 10px; cursor: pointer;
+  display: grid; place-items: center; width: 84px; height: 84px; padding: 0; overflow: hidden;
+  font: inherit; color: inherit; background: #eef2f6; border: 2px solid transparent; border-radius: 12px; cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
 }
-.reaction-option:hover { background: #dde5ee; }
+.reaction-option:hover { background: #fff4c2; border-color: #16202a; transform: scale(1.06); }
+.reaction-option:active { transform: scale(0.96); }
 .reaction-option:focus-visible { outline: 3px solid #16202a; outline-offset: 1px; }
-.reaction-option > * { zoom: 0.6; }
+/* every reaction scaled to fit its tile */
+.reaction-option > * { zoom: 0.7; }
+.reaction-67 > * { zoom: 0.58; }
+.reaction-leiterweiter > *, .reaction-haeppchen > *, .reaction-dance > * { zoom: 0.6; }
+.reaction-allianz > * { zoom: 0.46; }
+@media (prefers-reduced-motion: reduce) { .reaction-option { transition: none; } .reaction-option:hover { transform: none; } }
+
+/* on a phone: a selection wheel, the reactions fanned out in a half circle above the chat bar, no tiles
+   (app.js sets --k, --n and moves the middle of the wheel to the middle of the screen) */
+@media (max-width: 600px) {
+  .reaction-menu {
+    --R: min(112px, calc(50vw - 40px));
+    display: block; top: -14px; bottom: auto; width: 0; height: 0; padding: 0; max-width: none; max-height: none;
+    overflow: visible; background: none; border: 0; border-radius: 0; box-shadow: none;
+  }
+  .reaction-menu::before { /* a soft dark half disc behind the wheel, so it stands out over the cards */
+    content: ''; position: absolute; left: calc(-1 * var(--R) - 42px); bottom: 0;
+    width: calc(2 * var(--R) + 84px); height: calc(var(--R) + 52px); border-radius: 999px 999px 0 0;
+    background: radial-gradient(farthest-side at 50% 100%, rgba(10, 16, 22, 0.78), rgba(10, 16, 22, 0.55) 70%, rgba(10, 16, 22, 0));
+    pointer-events: none; animation: wheel-fade 0.2s ease-out;
+  }
+  .reaction-menu .reaction-option {
+    --a: calc(14deg + var(--k) * 152deg / (var(--n) - 1)); /* from the left, over the top, to the right; the ends a little up */
+    --wheel: rotate(var(--a)) translateX(calc(-1 * var(--R))) rotate(calc(-1 * var(--a)));
+    position: absolute; left: -26px; top: -40px; width: 52px; height: 52px;
+    background: none; border: 0; border-radius: 50%; overflow: visible;
+    transform: var(--wheel); filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
+    animation: wheel-out 0.28s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; animation-delay: calc(var(--k) * 25ms);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .reaction-menu .reaction-option:hover { background: none; transform: var(--wheel) scale(1.12); }
+  .reaction-menu .reaction-option:active { transform: var(--wheel) scale(0.9); }
+  .reaction-option > * { zoom: 0.4; }
+  .reaction-67 > * { zoom: 0.36; }
+  .reaction-leiterweiter > *, .reaction-haeppchen > *, .reaction-dance > * { zoom: 0.36; }
+  .reaction-allianz > * { zoom: 0.27; }
+}
+@keyframes wheel-out { from { transform: scale(0.2); opacity: 0; } }
+@keyframes wheel-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .reaction-menu .reaction-option, .reaction-menu::before { animation: none; } }
 
 /* the reaction over the head: no bubble around it, only the art (dark outlines: it stands out on every design) */
 .bubble.bubble-reaction { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; max-width: none; }

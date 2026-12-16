@@ -1201,11 +1201,15 @@ function reactionArt(reaction, elapsed = 0) {
   return art;
 }
 
+// --k: the place of each reaction on the phone's selection wheel (style.css), --n how many there are
+// (set through style.setProperty: the page's CSP does not allow style attributes)
 const reactionMenu = h('div', { class: 'reaction-menu', role: 'menu', 'aria-label': 'Reactions', hidden: true },
   REACTIONS.map((r) => h('button', {
     type: 'button', class: `reaction-option reaction-${r.id}`, role: 'menuitem', 'aria-label': `React: ${r.name}`, title: r.name,
     onclick: () => sendReaction(r.id),
   }, reactionArt(r))));
+reactionMenu.style.setProperty('--n', REACTIONS.length);
+[...reactionMenu.children].forEach((button, k) => button.style.setProperty('--k', k));
 const reactionButton = h('button', {
   type: 'button', class: 'btn btn-ghost btn-small reaction-toggle', title: 'Reactions',
   'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'Send a reaction',
@@ -1213,10 +1217,26 @@ const reactionButton = h('button', {
 }, '😀');
 const reactionPicker = h('span', { class: 'reaction-picker' }, reactionButton, reactionMenu);
 
+const PHONE_WHEEL = matchMedia('(max-width: 600px)'); // the same width as in style.css (.reaction-menu)
 function setReactionMenu(open) {
   reactionMenu.hidden = !open;
   reactionButton.setAttribute('aria-expanded', String(open));
-  if (open) reactionMenu.querySelector('button')?.focus({ preventScroll: true });
+  if (open) {
+    reactionMenu.style.translate = '';
+    reactionMenu.style.left = '';
+    const room = document.documentElement.clientWidth;
+    if (PHONE_WHEEL.matches) {
+      // the wheel's middle is the middle of the screen, just above the chat bar
+      const picker = reactionPicker.getBoundingClientRect();
+      reactionMenu.style.left = `${Math.round(room / 2 - picker.left)}px`;
+    } else {
+      // keep the whole menu on the screen when the button sits near an edge
+      const box = reactionMenu.getBoundingClientRect();
+      const shift = box.right > room - 8 ? room - 8 - box.right : box.left < 8 ? 8 - box.left : 0;
+      if (shift) reactionMenu.style.translate = `${Math.round(Math.max(shift, 8 - box.left))}px 0`;
+    }
+    reactionMenu.querySelector('button')?.focus({ preventScroll: true });
+  }
 }
 function sendReaction(id) {
   send(outgoing.reaction(id, canChatQuietly() && state.chatQuiet));

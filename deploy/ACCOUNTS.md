@@ -1,6 +1,6 @@
 # Durak Ranked accounts in Durak Online
 
-Players can sign in to Durak Online with their **Durak Ranked** username and password.
+Players can create an account in Durak Online or sign in with their existing **Durak Ranked** username and password.
 There is only one account system, Durak Ranked's Supabase project, so an account works in both apps.
 Durak Online stores no users or passwords.
 
@@ -40,6 +40,12 @@ Durak Online ── POST /auth/v1/verify (the code) ──▶ Supabase ──▶
 - The password sign-in stays available under **Use password**.
 - **The server only needs Durak Ranked's public key,** the same one Durak Ranked's website ships to every browser. Never configure the **service role key** on the Durak Online server.
 
+### Create an account in Durak Online
+
+**Create account** sends the email, username and password directly to Supabase Auth with the project's public key. The same database trigger that runs for Durak Ranked signup creates the profile and ratings. The browser uses the new session to sign in to the game server.
+
+If **Confirm email** is enabled in Supabase, add `https://durakonline.ch/?signup=1` under **Authentication → URL Configuration → Redirect URLs**. Keep the Ranked site and its existing redirect URLs. The confirmation email should use Supabase's confirmation link, which honors the requested return URL. Players open that link in the browser where they signed up so Durak Online can complete sign-in and restore their room invite. For local testing, add the equivalent URL for the local origin.
+
 ## Setup
 
 ### 1. Find the two public values of the Durak Ranked project
@@ -69,8 +75,8 @@ You can check the current value in the Supabase dashboard under **Edge Functions
 No database change is needed for signing in.
 
 ### 4. Test
-1. Open https://durakonline.ch. The login screen should show "Playing as a guest. Have a Durak Ranked account?"
-2. Sign in, then click **Create ranked room**. Players are tagged `✓ account`.
+1. Open https://durakonline.ch. The guest panel should offer **Create account**.
+2. Create an account or sign in, then click **Create ranked room**. Players are tagged `✓ account`.
 3. Open the invite link in a private window without signing in. Joining is refused with a message.
 
 ## Ranked results count for the Online rating

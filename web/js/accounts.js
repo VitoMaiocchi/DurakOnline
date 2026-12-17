@@ -29,7 +29,6 @@ export async function loadAccountConfig() {
 }
 
 export function accountsAvailable() { return config !== null; }
-export function signupUrl() { return config?.signup || ''; }
 
 function load() {
   try {
@@ -97,6 +96,105 @@ export async function signIn(username, password) {
   return session;
 }
 
+const SIGNUP_KEY = 'durak.pendingSignup';
+
+async function signupRequest(path, data) {
+  if (!config) throw new Error('Accounts are not available on this server.');
+  let response;
+  try {
+    response = await fetch(`${config.url}/auth/v1/${path}`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(data),
+    });
+  } catch {
+    throw new Error('Could not reach Durak Ranked. Check your connection.');
+  }
+  return { status: response.status, ok: response.ok, body: await response.json().catch(() => null) };
+}
+
+export async function signUp(username, email, password, room) {
+  // PKCE binds the email confirmation to the browser that requested it. Keep the
+  // verifier in localStorage so the link can open in a different tab.
+  if (!globalThis.crypto?.subtle) throw new Error('Open Durak Online over HTTPS to create an account.');
+  const verifier = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
+    byte.toString(16).padStart(2, '0')).join('');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const pending = JSON.stringify({ verifier, room });
+  try {
+    localStorage.setItem(SIGNUP_KEY, pending);
+  } catch {
+    throw new Error('Allow browser storage for Durak Online to create an account.');
+  }
+
+  let awaitingEmail = false;
+  try {
+    const redirect = new URL('/?signup=1', location.origin);
+    const { status, ok, body } = await signupRequest(`signup?${new URLSearchParams({ redirect_to: redirect.href })}`, {
+      email, password, data: { username },
+      code_challenge: challenge, code_challenge_method: 's256',
+    });
+    if (!ok) {
+      if (status === 429) throw new Error('Too many signup attempts. Try again later.');
+      const message = body?.msg ?? body?.message ?? '';
+      if (body?.error_code === 'user_already_exists' || body?.error_code === 'email_exists' ||
+          /user already registered/i.test(message)) {
+        throw new Error('There is already an account for this email. Please sign in.');
+      }
+      if (/database error saving new user/i.test(message)) {
+        throw new Error('Could not create the account. This username may already be taken.');
+      }
+      if (status >= 500) throw new Error('Could not create the account. Please try again.');
+      throw new Error(message || 'Could not create the account. Check your details and try again.');
+    }
+    if (body?.access_token) {
+      store(sessionFrom(body));
+      return true;
+    }
+    if (typeof (body?.user ?? body)?.id !== 'string') throw new Error('Unexpected answer from Durak Ranked.');
+    awaitingEmail = true;
+    return false;
+  } finally {
+    if (!awaitingEmail && localStorage.getItem(SIGNUP_KEY) === pending) localStorage.removeItem(SIGNUP_KEY);
+  }
+}
+
+/** Removes the email callback from the address and restores the room invite before rendering. */
+export function takeSignupReturn() {
+  const url = new URL(location.href);
+  if (url.searchParams.get('signup') !== '1') return null;
+  const code = url.searchParams.get('code');
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  const failed = url.searchParams.has('error') || fragment.has('error');
+  if (!code && !failed) return null;
+  let pending;
+  try {
+    pending = JSON.parse(localStorage.getItem(SIGNUP_KEY));
+  } catch { /* the email may have been opened in a different browser */ }
+  for (const name of ['signup', 'code', 'error', 'error_code', 'error_description']) url.searchParams.delete(name);
+  url.hash = '';
+  if (typeof pending?.room === 'string' && /^[A-Z0-9]{1,9}$/i.test(pending.room)) {
+    url.searchParams.set('room', pending.room);
+  }
+  history.replaceState(history.state, '', url);
+  if (failed) return { error: 'This confirmation link has expired or was already used. Try signing in or creating your account again.' };
+  if (!/^[a-f0-9]{64}$/.test(pending?.verifier ?? '')) {
+    return { error: 'Open the confirmation link in the browser where you signed up, or try signing in now.' };
+  }
+  return { code, verifier: pending.verifier };
+}
+
+export async function confirmSignup({ code, verifier }) {
+  const { ok, body } = await signupRequest('token?grant_type=pkce', { auth_code: code, code_verifier: verifier });
+  if (!ok) throw new Error('Could not finish signing in. Try signing in with your username and password.');
+  store(sessionFrom(body));
+  try {
+    if (JSON.parse(localStorage.getItem(SIGNUP_KEY))?.verifier === verifier) localStorage.removeItem(SIGNUP_KEY);
+  } catch { /* signing in already succeeded */ }
+}
+
 /////////////////////////
 // "Sign in with Durak Ranked": no password if you are signed in on the Durak Ranked website
 /////////////////////////
@@ -115,7 +213,7 @@ const SIGNIN_STATE = /^[A-Za-z0-9_-]{22,64}$/;
 const SIGNIN_CODE = /^[A-Za-z0-9_-]{20,200}$/;
 const SIGNIN_MAX_AGE_MS = 30 * 60 * 1000;
 
-/** The Durak Ranked website (from the sign-up link), or '' if there is none. */
+/** The configured Durak Ranked website, or '' if there is none. */
 export function rankedSite() {
   try {
     const site = new URL(config?.signup ?? '');

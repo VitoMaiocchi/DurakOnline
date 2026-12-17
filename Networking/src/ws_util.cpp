@@ -160,4 +160,17 @@ namespace WsUtil {
         inet_ntop(AF_INET6, &v6, buffer, sizeof(buffer));
         return std::string(buffer) + "/64";
     }
+
+    std::string proxiedAddress(const std::string& name, const std::string& value) {
+        std::string address = value;
+        if(name == "x-forwarded-for") {
+            const size_t comma = address.rfind(',');
+            if(comma != std::string::npos) address = address.substr(comma + 1);
+        } else if(address.find(',') != std::string::npos) {
+            return "";
+        }
+        address = trim(address);
+        if(address.size() >= 64) return "";
+        return address;
+    }
 }

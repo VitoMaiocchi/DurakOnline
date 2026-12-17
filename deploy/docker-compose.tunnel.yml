@@ -29,7 +29,8 @@ services:
     logging: *logging
     dns: *dns
     environment:
-      DURAK_TRUST_PROXY: "1"                                  # real client ip from X-Forwarded-For (set by Cloudflare)
+      DURAK_TRUST_PROXY: "1"                                  # real client ip from the header below
+      DURAK_PROXY_HEADER: CF-Connecting-IP                    # set by Cloudflare: exactly the visitor's address, never the client's own
       DURAK_ALLOWED_ORIGINS: "https://${DURAK_DOMAIN:?set DURAK_DOMAIN in deploy/.env}"
       # Durak Ranked accounts (optional, see deploy/ACCOUNTS.md). Empty = everybody plays as a guest.
       DURAK_SUPABASE_URL: ${DURAK_SUPABASE_URL:-}

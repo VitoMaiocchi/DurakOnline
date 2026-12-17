@@ -285,3 +285,17 @@ TEST(AddressLimits, Ipv6CountsByItsSlash64Network) {
     EXPECT_EQ(WsUtil::addressKey("198.51.100.7"), "198.51.100.7");
     EXPECT_EQ(WsUtil::addressKey("not an address"), "not an address");
 }
+
+// Behind a proxy the limits count the address the proxy reports. Behind Caddy that is the last entry of
+// X-Forwarded-For (a client can start the list with anything); behind a Cloudflare Tunnel it is CF-Connecting-IP,
+// which Cloudflare sets to exactly the visitor's address.
+TEST(AddressLimits, ProxyReportsTheClientAddress) {
+    EXPECT_EQ(WsUtil::proxiedAddress("x-forwarded-for", "203.0.113.9"), "203.0.113.9");
+    EXPECT_EQ(WsUtil::proxiedAddress("x-forwarded-for", "1.2.3.4, 203.0.113.9"), "203.0.113.9")
+        << "a client's own first entry must not count, only the one our proxy added";
+    EXPECT_EQ(WsUtil::proxiedAddress("cf-connecting-ip", " 2001:db8::7 "), "2001:db8::7");
+    EXPECT_EQ(WsUtil::proxiedAddress("cf-connecting-ip", "1.2.3.4, 203.0.113.9"), "")
+        << "CF-Connecting-IP is one address: a list means it did not come from Cloudflare";
+    EXPECT_EQ(WsUtil::proxiedAddress("cf-connecting-ip", ""), "") << "no header: the socket's address counts";
+    EXPECT_EQ(WsUtil::proxiedAddress("x-forwarded-for", std::string(80, '1')), "") << "too long to be an address";
+}

@@ -790,12 +790,8 @@ void connectionThread(ConnPtr c, std::string peer_ip) {
 
         std::string ip = peer_ip;
         if(cfg.trust_proxy) {
-            // the right most entry is the one added by our own proxy
-            std::string forwarded = header(request, "x-forwarded-for");
-            const size_t comma = forwarded.rfind(',');
-            if(comma != std::string::npos) forwarded = forwarded.substr(comma + 1);
-            forwarded = WsUtil::trim(forwarded);
-            if(!forwarded.empty() && forwarded.size() < 64) ip = forwarded;
+            const std::string proxied = WsUtil::proxiedAddress(cfg.proxy_ip_header, header(request, cfg.proxy_ip_header));
+            if(!proxied.empty()) ip = proxied;
         }
         ip = WsUtil::addressKey(ip); // IPv6: the /64 network counts as one address
         c->ip = ip;

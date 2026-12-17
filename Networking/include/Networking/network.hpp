@@ -54,7 +54,8 @@ namespace Network {
         std::string web_root;                       // folder with the web client, empty = no static files
         std::string asset_root;                     // folder served under /assets/ (card images etc.), empty = none
         std::vector<std::string> allowed_origins;   // empty = same-origin only (Origin host must equal Host header)
-        bool trust_proxy = false;                   // use X-Forwarded-For for the client ip (only behind your own proxy!)
+        bool trust_proxy = false;                   // take the client ip from proxy_ip_header (only behind your own proxy!)
+        std::string proxy_ip_header = "x-forwarded-for"; // lower case; cf-connecting-ip behind a Cloudflare Tunnel
         uint reconnect_grace_seconds = 90;          // how long a dropped session can be resumed
         uint max_connections = 512;                 // total simultaneous sockets
         uint max_connections_per_ip = 32;           // simultaneous sockets per ip

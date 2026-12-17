@@ -9,6 +9,7 @@
 #include "../include/bots.hpp"
 #include "../include/bug_reports.hpp"
 
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -26,7 +27,9 @@ same binary works locally and in the Docker deployment:
   DURAK_ASSET_ROOT           folder served under /assets/ (default: Client/resources next to the web root)
   DURAK_ALLOWED_ORIGINS      comma separated list, e.g. https://durak.example.com
                              (default: only same origin as the Host header)
-  DURAK_TRUST_PROXY          1 = take the client ip from X-Forwarded-For (only behind your own proxy)
+  DURAK_TRUST_PROXY          1 = take the client ip from a header of the proxy (only behind your own proxy)
+  DURAK_PROXY_HEADER         that header (default X-Forwarded-For, its last entry); CF-Connecting-IP behind a
+                             Cloudflare Tunnel
   DURAK_RECONNECT_GRACE      seconds a disconnected player keeps their seat (default 90)
   DURAK_DEBUG                1 = log every message (never in production, it logs players' hands)
 
@@ -94,6 +97,12 @@ namespace {
         config.web_root = findWebRoot();
         config.asset_root = findAssetRoot(config.web_root);
         config.trust_proxy = env("DURAK_TRUST_PROXY") == "1";
+        // header names are compared in lower case (the server stores the request's headers that way)
+        config.proxy_ip_header.clear();
+        for(const char c : env("DURAK_PROXY_HEADER")) {
+            if(c != ' ') config.proxy_ip_header.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        }
+        if(config.proxy_ip_header.empty()) config.proxy_ip_header = "x-forwarded-for";
         config.reconnect_grace_seconds = envUint("DURAK_RECONNECT_GRACE", 90);
         config.debug_log = env("DURAK_DEBUG") == "1";
         // the records first: the replays that hold one must be known before the replay cleanup runs

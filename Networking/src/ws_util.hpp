@@ -28,6 +28,12 @@ namespace WsUtil {
     // not an address is returned unchanged.
     std::string addressKey(const std::string& ip);
 
+    // the client's address as our own proxy reports it in the request header `name` (lower case) with `value`, or ""
+    // if it reports none (then the socket's address counts). X-Forwarded-For is a list the client can start itself:
+    // only its last entry, added by our proxy, counts. Any other header (CF-Connecting-IP of a Cloudflare Tunnel)
+    // holds exactly one address, which the proxy sets and overwrites; a list there is not trusted.
+    std::string proxiedAddress(const std::string& name, const std::string& value);
+
     std::string toLower(std::string s);
     std::string trim(const std::string& s);
 }

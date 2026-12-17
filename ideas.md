@@ -448,7 +448,8 @@ arrive as a set, `message.hpp:200`). No keys in the code or in any of the 813 co
      and the analysis never suggests a move.
    - *How:* while a game runs, chat from people watching goes to "watchers only" by default (the quiet chat that
      already exists); they can still switch it. Effort: small.
-- [ ] **Cloudflare tunnel: read the client address from `CF-Connecting-IP`** (minor). With `DURAK_TRUST_PROXY` the
+- [x] **Cloudflare tunnel: read the client address from `CF-Connecting-IP`** (minor). *Done 2026-12-17:
+  `DURAK_PROXY_HEADER` names the header; the tunnel setup sets it to `CF-Connecting-IP` (`WsUtil::proxiedAddress`).* With `DURAK_TRUST_PROXY` the
   server takes the last `X-Forwarded-For` entry. Behind Caddy that is right; behind the tunnel it should be too, but
   `CF-Connecting-IP` is the header Cloudflare documents for it. A one-line change for the tunnel setup only
   (`deploy/docker-compose.tunnel.yml`).

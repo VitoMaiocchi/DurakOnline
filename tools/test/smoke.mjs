@@ -42,7 +42,7 @@ const SCENES = {
   lobby: { screen: 'lobby', must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
   // a watcher back in the lobby after the game: the "Last game" card with its fun facts
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1, '.last-game-replay': 1 } },
-  game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.reaction-menu .reaction-option': 7, '.bubble-reaction .r67-hand': 2, '.bubble-reaction .rladder-sign': 1, '.bubble-reaction .rtb-card': 1 } },
+  game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.reaction-menu .reaction-option': 14, '.bubble-reaction .r67-hand': 2, '.bubble-reaction .rladder-sign': 1, '.bubble-reaction .rtb-card': 1 } },
   game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
   game_big_hand: { screen: 'game', must: { '.hand-card': 18, '.slot': 6 } },
   // a ranked room: the buttons only ranked rooms have, like "My cards: hidden" (whether watchers see your cards)
@@ -142,7 +142,16 @@ async function checkPage(browser, url, spec) {
       .map((sel) => sel + ' (' + document.querySelector(sel).textContent.trim().slice(0, 80) + ')');
     return { screen, drawn: !!drawn, missing, unwanted, problems: (window.__smoke || []).length };
   })()`;
-  // the clicks, each as soon as its element is there (a tab only appears once the sign-in is confirmed)
+  // signed in: wait until the page says so before clicking. A tab that guests may open too (Puzzles, Records)
+  // is built again when the sign-in arrives, and loses what was clicked in it (the level picked in Puzzles).
+  if (spec.session) {
+    const signedIn = `[...document.querySelectorAll('.account-badge')].some((e) => e.checkVisibility())`;
+    while (Date.now() < deadline && !(await browser.evaluate(signedIn))) {
+      if ((await browser.evaluate('(window.__smoke || []).length'))) break;
+      await sleep(150);
+    }
+  }
+  // the clicks, each as soon as its element is there
   for (const selector of spec.click ?? []) {
     // the first visible match: what a player can tap (on phones some buttons move, e.g. the Settings gear;
     // not offsetParent: it is null for fixed buttons like the bug button on the home screen)

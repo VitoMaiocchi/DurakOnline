@@ -1062,7 +1062,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .reaction-toggle { font-size: 1.05rem; line-height: 1; padding-left: 8px; padding-right: 8px; }
 .reaction-menu {
   position: absolute; z-index: 45; bottom: calc(100% + 6px); left: 0;
-  /* big tiles in a grid: all seven in a row on a laptop, rows of four on a phone */
+  /* big tiles in a grid: two rows of seven on a laptop */
   display: grid; grid-template-columns: repeat(auto-fill, 84px); gap: 6px; padding: 8px;
   width: calc(7 * 84px + 6 * 6px + 20px); max-width: calc(100vw - 16px); box-sizing: border-box;
   max-height: min(70dvh, 420px); overflow-y: auto; overscroll-behavior: contain;
@@ -1082,6 +1082,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .reaction-option.reaction-67 > * { zoom: 0.58; }
 .reaction-option.reaction-leiterweiter > *, .reaction-option.reaction-haeppchen > *, .reaction-option.reaction-dance > * { zoom: 0.6; }
 .reaction-option.reaction-allianz > * { zoom: 0.46; }
+.reaction-option.reaction-keineschande > *, .reaction-option.reaction-leg > *, .reaction-option.reaction-speedrun > * { zoom: 0.54; }
 @media (prefers-reduced-motion: reduce) { .reaction-option { transition: none; } .reaction-option:hover { transform: none; } }
 
 /* on a phone: a selection wheel, the reactions fanned out in a half circle above the chat bar, no tiles
@@ -1089,30 +1090,36 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 @media (max-width: 600px) {
   .reaction-menu {
     --R: min(112px, calc(50vw - 40px));
+    --R2: min(170px, calc(var(--R) + 58px)); /* the outer ring (app.js: the second half of the reactions) */
     display: block; top: -14px; bottom: auto; width: 0; height: 0; padding: 0; max-width: none; max-height: none;
     overflow: visible; background: none; border: 0; border-radius: 0; box-shadow: none;
   }
   .reaction-menu::before { /* a soft dark half disc behind the wheel, so it stands out over the cards */
-    content: ''; position: absolute; left: calc(-1 * var(--R) - 42px); bottom: 0;
-    width: calc(2 * var(--R) + 84px); height: calc(var(--R) + 52px); border-radius: 999px 999px 0 0;
+    --half: min(calc(var(--R2) + 26px), 50vw); /* wide enough for the outer ring, never wider than the screen */
+    content: ''; position: absolute; left: calc(-1 * var(--half)); bottom: 0;
+    width: calc(2 * var(--half)); height: calc(var(--R2) + 52px); border-radius: 999px 999px 0 0;
     background: radial-gradient(farthest-side at 50% 100%, rgba(10, 16, 22, 0.78), rgba(10, 16, 22, 0.55) 70%, rgba(10, 16, 22, 0));
     pointer-events: none; animation: wheel-fade 0.2s ease-out;
   }
   .reaction-menu .reaction-option {
-    --a: calc(14deg + var(--k) * 152deg / (var(--n) - 1)); /* from the left, over the top, to the right; the ends a little up */
-    --wheel: rotate(var(--a)) translateX(calc(-1 * var(--R))) rotate(calc(-1 * var(--a)));
+    --from: 14deg; --span: 152deg; --r: var(--R);
+    --a: calc(var(--from) + var(--k) * var(--span) / (var(--n) - 1)); /* from the left, over the top, to the right; the ends a little up */
+    --wheel: rotate(var(--a)) translateX(calc(-1 * var(--r))) rotate(calc(-1 * var(--a)));
     position: absolute; left: -26px; top: -40px; width: 52px; height: 52px;
     background: none; border: 0; border-radius: 50%; overflow: visible;
     transform: var(--wheel); filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
     animation: wheel-out 0.28s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; animation-delay: calc(var(--k) * 25ms);
     -webkit-tap-highlight-color: transparent;
   }
+  /* the outer ring is less wide, so its ends stay on the screen */
+  .reaction-menu .reaction-option.reaction-ring2 { --from: 30deg; --span: 120deg; --r: var(--R2); animation-delay: calc(120ms + var(--k) * 25ms); }
   .reaction-menu .reaction-option:hover { background: none; transform: var(--wheel) scale(1.12); }
   .reaction-menu .reaction-option:active { transform: var(--wheel) scale(0.9); }
   .reaction-option > * { zoom: 0.4; }
   .reaction-option.reaction-67 > * { zoom: 0.36; }
   .reaction-option.reaction-leiterweiter > *, .reaction-option.reaction-haeppchen > *, .reaction-option.reaction-dance > * { zoom: 0.36; }
   .reaction-option.reaction-allianz > * { zoom: 0.27; }
+  .reaction-option.reaction-keineschande > *, .reaction-option.reaction-leg > *, .reaction-option.reaction-speedrun > * { zoom: 0.32; }
 }
 @keyframes wheel-out { from { transform: scale(0.2); opacity: 0; } }
 @keyframes wheel-fade { from { opacity: 0; } }
@@ -1237,6 +1244,103 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 @keyframes rlaugh-tear-l { from { transform: translate(0, 0) scale(0.6); opacity: 1; } to { transform: translate(-20px, -6px) scale(1.1); opacity: 0; } }
 @keyframes rlaugh-tear-r { from { transform: translate(0, 0) scale(0.6); opacity: 1; } to { transform: translate(20px, -6px) scale(1.1); opacity: 0; } }
 
+/* the queen and the jack: corner of the card */
+.rcard-rank { font: 900 13px/1 system-ui, sans-serif; }
+.rcard-suit { font: 11px/1 system-ui, sans-serif; }
+.rcard-red { fill: #c62828; }
+.rcard-black { fill: #16202a; }
+
+/* Angry queen: the card trembles, the face goes red now and then, the anger mark throbs, steam rises */
+.rqueen { display: inline-block; }
+.rqueen svg { display: block; width: 76px; height: 88px; overflow: visible; }
+.rqueen-card { transform-box: view-box; transform-origin: 40px 88px; animation: rqueen-tremble 0.14s linear var(--r-delay, 0s) infinite alternate; }
+.rqueen-flush { opacity: 0.25; animation: rqueen-flush 1.2s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.rqueen-vein { transform-box: fill-box; transform-origin: center; animation: rqueen-vein 0.4s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.rqueen-steam { transform-box: fill-box; transform-origin: center bottom; animation: rqueen-steam 0.9s ease-out var(--r-delay, 0s) infinite; }
+.rqueen-steam-2 { animation-delay: calc(var(--r-delay, 0s) - 0.45s); }
+@keyframes rqueen-tremble { from { transform: translateX(-1.5px) rotate(-1deg); } to { transform: translateX(1.5px) rotate(1deg); } }
+@keyframes rqueen-flush { from { opacity: 0.1; } to { opacity: 0.45; } }
+@keyframes rqueen-vein { from { transform: scale(0.8); } to { transform: scale(1.2); } }
+@keyframes rqueen-steam { from { transform: translateY(6px) scale(0.5); opacity: 1; } to { transform: translateY(-14px) scale(1.3); opacity: 0; } }
+
+/* Crying jack: the card sobs up and down, the mouth quivers, tears drip off */
+.rjack { display: inline-block; }
+.rjack svg { display: block; width: 76px; height: 99px; overflow: visible; }
+.rjack-card { transform-box: view-box; transform-origin: 40px 88px; animation: rjack-sob 0.5s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.rjack-mouth { transform-box: fill-box; transform-origin: center; animation: rjack-quiver 0.12s linear var(--r-delay, 0s) infinite alternate; }
+.rjack-feather { transform-box: fill-box; transform-origin: 0 100%; animation: rjack-droop 1s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.rjack-drop { animation: rjack-drop 0.8s ease-in var(--r-delay, 0s) infinite; }
+.rjack-drop-r { animation-delay: calc(var(--r-delay, 0s) - 0.4s); }
+@keyframes rjack-sob { from { transform: rotate(-2deg); } to { transform: translateY(3px) rotate(2deg); } }
+@keyframes rjack-quiver { from { transform: scaleX(0.9); } to { transform: scaleX(1.08) translateY(0.6px); } }
+@keyframes rjack-droop { from { transform: rotate(0); } to { transform: rotate(18deg); } }
+@keyframes rjack-drop { from { transform: translateY(0); opacity: 1; } to { transform: translateY(24px); opacity: 0; } }
+
+/* Blunder: the ?! badge wobbles and pulses */
+.rblunder { display: inline-block; }
+.rblunder svg { display: block; width: 84px; height: 84px; overflow: visible; }
+.rblunder-mark { font: 900 38px/1 "Arial Black", system-ui, sans-serif; fill: #fff; stroke: #16202a; stroke-width: 3px; paint-order: stroke fill; letter-spacing: -2px; }
+.rblunder-label { font: 900 17px/1 system-ui, sans-serif; fill: #e5484d; stroke: #16202a; stroke-width: 4px; paint-order: stroke fill; }
+.rblunder-badge { transform-box: view-box; transform-origin: 48px 40px; animation: rblunder-wobble 0.9s ease-in-out var(--r-delay, 0s) infinite; }
+@keyframes rblunder-wobble {
+  0%, 100% { transform: rotate(-10deg) scale(1); }
+  25% { transform: rotate(8deg) scale(1.1); }
+  50% { transform: rotate(-6deg) scale(0.96); }
+  75% { transform: rotate(10deg) scale(1.06); }
+}
+
+/* Keine Schande: the hand lifts the cards off the table, holds them up, puts them down; a sparkle when they are up */
+.rpick { display: inline-block; }
+.rpick svg { display: block; width: 100px; height: 116px; overflow: visible; }
+.rpick-label { font: 900 15px/1 system-ui, sans-serif; fill: #ffd23f; stroke: #16202a; stroke-width: 4px; paint-order: stroke fill; }
+.rpick-pip { font: 10px/1 system-ui, sans-serif; }
+.rpick-lift { transform-box: view-box; transform-origin: 50px 86px; animation: rpick-lift 1.6s ease-in-out var(--r-delay, 0s) infinite; }
+.rpick-shine { transform-box: fill-box; transform-origin: center; animation: rpick-shine 1.6s ease-in-out var(--r-delay, 0s) infinite; }
+@keyframes rpick-lift {
+  0%, 12%, 100% { transform: translateY(6px); }
+  40%, 70% { transform: translateY(-12px) rotate(-3deg); }
+  55% { transform: translateY(-14px) rotate(3deg); }
+}
+@keyframes rpick-shine { 0%, 30%, 80%, 100% { transform: scale(0) rotate(0); opacity: 0; } 50% { transform: scale(1) rotate(45deg); opacity: 1; } }
+
+/* Done: the fingertips swing from side to side around the wrist at the top, fast, like a no */
+.rdone { display: inline-block; }
+.rdone svg { display: block; width: 72px; height: 90px; overflow: visible; }
+.rdone-hand { transform-box: view-box; transform-origin: 40px 6px; animation: rdone-flick 0.2s ease-in-out var(--r-delay, 0s) infinite alternate; }
+.rdone-swish { animation: rdone-swish 0.4s ease-in-out var(--r-delay, 0s) infinite; }
+@keyframes rdone-flick { from { transform: translateX(-4px) rotate(14deg); } to { transform: translateX(4px) rotate(-14deg); } }
+@keyframes rdone-swish { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+
+/* Leg! then Leg jetzt!: one after the other, the second bigger and shaking */
+.rleg { display: inline-block; }
+.rleg svg { display: block; width: 120px; height: 64px; overflow: visible; }
+.rleg-word { font: 900 30px/1 "Arial Black", system-ui, sans-serif; fill: #ff8a1f; stroke: #16202a; stroke-width: 6px; paint-order: stroke fill; transform-box: view-box; transform-origin: 60px 36px; }
+.rleg-1 { animation: rleg-1 1.8s var(--r-delay, 0s) infinite; }
+.rleg-2 { fill: #e5484d; animation: rleg-2 1.8s var(--r-delay, 0s) infinite; }
+@keyframes rleg-1 { 0% { opacity: 0; transform: scale(0.5); } 8%, 40% { opacity: 1; transform: none; } 46%, 100% { opacity: 0; transform: scale(0.8); } }
+@keyframes rleg-2 {
+  0%, 44% { opacity: 0; transform: scale(0.5); }
+  52% { opacity: 1; transform: scale(1.12) rotate(-3deg); }
+  58%, 70%, 82% { transform: scale(1.05) rotate(3deg) translateX(2px); }
+  64%, 76%, 88% { transform: scale(1.05) rotate(-3deg) translateX(-2px); }
+  92% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.05); }
+}
+
+/* speedrun speedrun speedrun: each line shoots in from the left, one right after the other, over and over */
+.rspeed { display: inline-block; }
+.rspeed svg { display: block; width: 140px; height: 72px; overflow: visible; }
+.rspeed-text { font: italic 900 19px/1 "Arial Black", system-ui, sans-serif; fill: #2fd17a; stroke: #16202a; stroke-width: 4px; paint-order: stroke fill; }
+.rspeed-row { animation: rspeed-in 0.6s cubic-bezier(0.1, 0.9, 0.2, 1) var(--r-delay, 0s) infinite; }
+.rspeed-row-1 { animation-delay: calc(var(--r-delay, 0s) + 0.08s); }
+.rspeed-row-2 { animation-delay: calc(var(--r-delay, 0s) + 0.16s); }
+@keyframes rspeed-in {
+  0% { transform: translateX(-60px) skewX(-20deg); opacity: 0; }
+  30% { transform: translateX(4px) skewX(-12deg); opacity: 1; }
+  45%, 80% { transform: none; opacity: 1; }
+  100% { transform: translateX(50px) skewX(-20deg); opacity: 0; }
+}
+
 /* Clemens Tanz: arms swing together from one side to the other, the knees bend on every beat, the hips sway */
 .rdance { display: inline-block; }
 .rdance svg { display: block; width: 70px; height: 114px; overflow: visible; }
@@ -1290,7 +1394,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 @media (prefers-reduced-motion: reduce) {
   .bubble-reaction.bubble-new, .r67-col, .r67-digit, .rtb, .rtb-card, .rtb-card::after,
   .rladder-card, .rally-word, .rally-smoke, .rdog-tail, .rdog-hand, .rdog-bite, .rdog-head, .rdog-mouth, .rdog-smile, .rdog-nom, .rdance-body, .rdance-arm, .rdance-leg,
-  .rlaugh-card, .rlaugh-mouth, .rlaugh-tear { animation: none; }
+  .rlaugh-card, .rlaugh-mouth, .rlaugh-tear, .rqueen-card, .rqueen-flush, .rqueen-vein, .rqueen-steam,
+  .rjack-card, .rjack-mouth, .rjack-feather, .rjack-drop, .rblunder-badge, .rpick-lift, .rpick-shine,
+  .rdone-hand, .rdone-swish, .rleg-1, .rleg-2, .rspeed-row { animation: none; }
+  .rjack-drop, .rpick-shine, .rleg-1 { opacity: 0; }
   .rlaugh-tear, .rdog-nom, .rdog-mouth { opacity: 0; }
   .rally-word { transform: rotate(-4deg); }
   .r67-six { transform: translateY(8px); }

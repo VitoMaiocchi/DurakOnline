@@ -24,9 +24,10 @@ import { arenaTab, receiveBotList } from './arena-tab.js';
 import { puzzlesTab } from './puzzles.js';
 import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
 import {
-  loadAccountConfig, accountsAvailable, signupUrl, hasStoredSession,
+  loadAccountConfig, accountsAvailable, hasStoredSession,
   signIn, signOut, freshAccessToken, forgetSession,
   rankedSite, startRankedSignIn, takeRankedSignInCode, signInWithCode,
+  signUp, takeSignupReturn, confirmSignup,
 } from './accounts.js';
 
 // Security note: everything that comes from other players (names) is inserted with
@@ -311,8 +312,8 @@ function goSignInAtRanked() {
   }
 }
 
-// back from Durak Ranked with a one-time sign-in code: exchange it for our own sign-in
-async function finishRankedSignIn(returned) {
+// Complete an account flow after returning with a one-time code.
+async function finishAccountReturn(returned, complete) {
   if (returned.error) {
     toast(returned.error);
     return;
@@ -320,7 +321,7 @@ async function finishRankedSignIn(returned) {
   state.account.busy = true;
   render();
   try {
-    await signInWithCode(returned.code);
+    await complete(returned);
     state.account.busy = false;
     autoSignIn(); // continues as with a saved sign-in (now, or once connected)
   } catch (error) {
@@ -1641,7 +1642,7 @@ function buildLogin() {
   function updateOpenRooms() {
     const rooms = state.openRooms;
     const signedIn = state.account.signedIn;
-    const disabled = state.status !== 'online' || state.joining || state.account.busy;
+    const disabled = state.status !== 'online' || state.joining || state.account.busy || signingUp;
     // rebuild only when something changed, so the buttons do not flicker every few seconds
     const key = JSON.stringify([rooms, signedIn, disabled, state.maxPlayers]);
     if (key === shownRoomsKey) return;
@@ -1678,6 +1679,7 @@ function buildLogin() {
   }
 
   function submit(room) {
+    if (state.joining || state.account.busy || signingUp) return;
     let name = state.account.username;
     if (!state.account.signedIn) {
       name = nameInput.value.trim();
@@ -1746,7 +1748,6 @@ function buildLogin() {
     maxlength: 128, placeholder: 'Password',
   });
   const signInButton = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Sign in');
-  const signup = signupUrl();
   const signInForm = h('form', {
     class: 'signin-form',
     hidden: true,
@@ -1774,11 +1775,86 @@ function buildLogin() {
   },
   h('label', { for: 'ranked-user' }, 'Username'), userInput,
   h('label', { for: 'ranked-password' }, 'Password'), passwordInput,
-  h('div', { class: 'login-buttons' }, signInButton),
-  signup
-    ? h('p', { class: 'muted small' }, 'No account yet? ',
-      h('a', { href: signup, target: '_blank', rel: 'noopener noreferrer' }, 'Create one at Durak Ranked'), '.')
-    : null);
+  h('div', { class: 'login-buttons' }, signInButton,
+    h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => closeForm(signInForm) }, 'Back')));
+
+  const newUsername = h('input', {
+    id: 'signup-username', name: 'username', autocomplete: 'username', required: true,
+    minlength: 3, maxlength: 22, pattern: '[A-Za-z0-9_]{3,22}',
+    title: '3–22 letters, numbers or underscores', spellcheck: 'false', autocapitalize: 'none',
+  });
+  const newEmail = h('input', {
+    id: 'signup-email', name: 'email', type: 'email', autocomplete: 'email', required: true,
+    spellcheck: 'false', autocapitalize: 'none',
+  });
+  const newPassword = h('input', {
+    id: 'signup-password', name: 'password', type: 'password', autocomplete: 'new-password',
+    required: true, minlength: 10, placeholder: 'At least 10 characters',
+  });
+  const signupNotice = h('p', { class: 'muted small', role: 'status' });
+  const signupButton = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Create account');
+  const signupBack = h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => closeForm(signupForm) }, 'Back');
+  let signingUp = false;
+  const signupForm = h('form', {
+    class: 'signin-form', hidden: true, 'aria-label': 'Create account',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      if (signingUp || state.account.busy || state.joining) return;
+      signingUp = true;
+      signupNotice.textContent = 'Creating your account…';
+      loginView?.update();
+      try {
+        const signedIn = await signUp(newUsername.value.trim(), newEmail.value.trim(), newPassword.value,
+          roomInput.value.trim());
+        newPassword.value = '';
+        if (signedIn) {
+          signupForm.reset();
+          signupForm.hidden = true;
+          signupNotice.textContent = '';
+          await authenticate();
+        } else {
+          signupNotice.textContent = 'Check your email for a confirmation link. Open it in this browser to finish signing in.';
+        }
+      } catch (error) {
+        signupNotice.textContent = error instanceof Error ? error.message : 'Could not create the account.';
+      } finally {
+        signingUp = false;
+        loginView?.update();
+      }
+    },
+  },
+  h('p', { class: 'muted small' }, 'One account works on Durak Online and Durak Ranked.'),
+  h('label', { for: 'signup-username' }, 'Username'), newUsername,
+  h('label', { for: 'signup-email' }, 'Email'), newEmail,
+  h('label', { for: 'signup-password' }, 'Password'), newPassword,
+  h('div', { class: 'login-buttons' }, signupButton, signupBack), signupNotice);
+
+  function openSignIn() {
+    if (state.account.signedIn || signingUp) return;
+    signupForm.hidden = true;
+    newPassword.value = '';
+    signInForm.hidden = false;
+    loginView?.update();
+    userInput.focus();
+  }
+
+  function openSignUp() {
+    if (state.account.signedIn || state.account.busy) return;
+    signInForm.hidden = true;
+    passwordInput.value = '';
+    signupForm.hidden = false;
+    loginView?.update();
+    newUsername.focus();
+  }
+
+  function closeForm(form) {
+    if (state.account.busy || signingUp) return;
+    form.hidden = true;
+    passwordInput.value = '';
+    newPassword.value = '';
+    loginView?.update();
+    (form === signupForm ? showSignupButton : showSignInButton).focus();
+  }
 
   const rankedSignInButton = h('button', {
     type: 'button',
@@ -1788,15 +1864,14 @@ function buildLogin() {
   const showSignInButton = h('button', {
     type: 'button',
     class: 'btn btn-ghost btn-small',
-    onclick: () => {
-      signInForm.hidden = !signInForm.hidden;
-      if (!signInForm.hidden) userInput.focus();
-      loginView?.update();
-    },
+    onclick: openSignIn,
   }, 'Use password');
+  const showSignupButton = h('button', {
+    type: 'button', class: 'btn btn-ghost btn-small', onclick: openSignUp,
+  }, 'Create account');
   const guestRow = h('div', { class: 'account-row' },
-    h('span', { class: 'account-text' }, 'Playing as a guest. Have a Durak Ranked account?'),
-    h('span', { class: 'account-buttons' }, rankedSignInButton, showSignInButton));
+    h('span', { class: 'account-text' }, 'Playing as a guest.'),
+    h('span', { class: 'account-buttons' }, rankedSignInButton, showSignInButton, showSignupButton));
   const accountBusy = h('p', { class: 'muted small', 'aria-live': 'polite' });
   // coming from Durak Ranked ("Create table" in Online mode): help the player into a ranked room
   const fromRanked = params.get('ranked') === '1';
@@ -1804,7 +1879,7 @@ function buildLogin() {
     'Welcome from Durak Ranked! Sign in with the same account, then create your ranked room.');
   if (fromRanked && !rankedSite()) signInForm.hidden = false; // no Durak Ranked website to sign in at
   const accountSection = h('section', { class: 'account', 'aria-label': 'Durak Ranked account', hidden: true },
-    fromRankedNote, signedInRow, guestRow, signInForm, accountBusy);
+    fromRankedNote, signedInRow, guestRow, signInForm, signupForm, accountBusy);
 
   const root = h('div', { class: 'tab-play' },
       h('p', { class: 'tagline' }, 'Play Durak with your friends, wherever they are.'),
@@ -1824,28 +1899,33 @@ function buildLogin() {
 
   return {
     root,
-    openSignIn() {
-      if (state.account.signedIn) return;
-      signInForm.hidden = false;
-      loginView?.update();
-      userInput.focus();
-    },
+    openSignIn,
+    openSignUp,
     update() {
       const { available, signedIn, username, busy } = state.account;
       const offline = state.status !== 'online';
-      createButton.disabled = offline || state.joining || busy;
-      joinButton.disabled = offline || state.joining || busy;
+      createButton.disabled = offline || state.joining || busy || signingUp;
+      joinButton.disabled = offline || state.joining || busy || signingUp;
       status.textContent = offline ? 'Connecting to the server…' : (state.joining ? 'Joining…' : '');
 
       accountSection.hidden = !available;
       fromRankedNote.hidden = !fromRanked || signedIn;
       signedInRow.hidden = !signedIn;
-      guestRow.hidden = signedIn || !signInForm.hidden;
+      guestRow.hidden = signedIn || !signInForm.hidden || !signupForm.hidden;
       rankedSignInButton.hidden = !rankedSite();
       rankedSignInButton.disabled = busy;
-      if (signedIn) signInForm.hidden = true;
+      showSignInButton.disabled = busy;
+      showSignupButton.disabled = busy;
+      if (signedIn) {
+        signInForm.hidden = true;
+        signupForm.hidden = true;
+        signupNotice.textContent = '';
+      }
       accountName.textContent = username;
       signInButton.disabled = busy || offline;
+      signupButton.disabled = busy || signingUp || offline || state.joining;
+      signupBack.disabled = busy || signingUp;
+      for (const input of [newUsername, newEmail, newPassword]) input.readOnly = signingUp;
       signOutButton.disabled = busy || offline;
       accountBusy.textContent = busy ? 'Checking your account…' : '';
 
@@ -1942,7 +2022,14 @@ function buildHome() {
           selectTab('play');
           loginView?.openSignIn();
         },
-      }, 'Use password')));
+      }, 'Use password'),
+      h('button', {
+        type: 'button', class: 'btn btn-ghost',
+        onclick: () => {
+          selectTab('play');
+          loginView?.openSignUp();
+        },
+      }, 'Create account')));
   }
 
   const invitesBox = h('div', {});
@@ -2753,7 +2840,9 @@ onThemeChange(() => {
 onSeatsChange(() => {
   if (state.screen === 'game') render();
 });
-const rankedSignInReturn = takeRankedSignInCode(); // before the first render: it restores ?room=…
+// Before the first render so the room field picks up the restored invite.
+const signupReturn = takeSignupReturn();
+const rankedSignInReturn = signupReturn ? null : takeRankedSignInCode();
 render();
 connection.connect();
 {
@@ -2765,21 +2854,9 @@ connection.connect();
 }
 Promise.all([loadAccountConfig(), loadThemes()]).then(() => {
   state.account.available = accountsAvailable();
-  if (rankedSignInReturn) finishRankedSignIn(rankedSignInReturn);
+  if (signupReturn) finishAccountReturn(signupReturn, confirmSignup);
+  else if (rankedSignInReturn) finishAccountReturn(rankedSignInReturn, ({ code }) => signInWithCode(code));
   else autoSignInFromRanked();
-  if (homeView) { // the sign-in form needs the sign-up link from the config
-    // keep what the player already typed (on a slow connection the config comes seconds later)
-    const typed = ['name', 'room'].map((id) => [id, document.getElementById(id)?.value]);
-    const focused = document.activeElement?.id;
-    loginView = null;
-    homeView = null;
-    render();
-    for (const [id, value] of typed) {
-      const input = document.getElementById(id);
-      if (input && typeof value === 'string') input.value = value;
-    }
-    if (focused) document.getElementById(focused)?.focus();
-  }
   autoSignIn();
   render();
 });

@@ -4,7 +4,9 @@
 Networking/build/
 Client/build/
 Server/build/
-docs/
+# generated code docs are ignored; the space design roadmap is not
+docs/*
+!docs/space/
 build/
 build_test/
 .cache
@@ -26,3 +28,8 @@ tools/card-art/.venv/
 
 # puzzles made so far by tools/make-puzzles.mjs (it goes on from there)
 tools/.make-puzzles-cache.jsonl
+
+# space design (docs/space/ROADMAP.md): raw NASA downloads, reference photos, paid models (never in git)
+tools/space/raw/
+tools/space/references/
+web/themes/space/assets/private/

@@ -1,0 +1,473 @@
+# Space theme roadmap
+
+Branch: `space-theme` · Started: 2026-12-18 · Owner: Noah
+
+This file is the single source of truth for building the space design. Claude Code reads it through the
+`/space-guide` skill and walks you through it one step at a time. Tick a box only when the step's
+**Done when** line is true. Decisions go to `docs/space/DECISIONS.md`, never only into chat.
+
+Order: **Phase 0 (setup) → A (home sky) → B (the journey to the table) → C (landing intro) → D (release).**
+Time figures are *your* active hours, with Claude Code writing the code. Add 50 % when WebGL debugging goes badly.
+
+---
+
+## How to read a step
+
+Every step has the same fields:
+
+| Field | Meaning |
+| --- | --- |
+| **Who** | `CC` = Claude Code does it · `YOU` = only you can do it (look, decide, test on a phone, talk to friends) · `CC+YOU` = both |
+| **Ships to** | Which devices get this feature: `LAPTOP`, `PHONE`, or `BOTH`. You always *work* on the laptop; this says who *sees* the result |
+| **Test on** | Where it must be checked before ticking it off |
+| **Needs** | Packages, tools or earlier steps it depends on |
+| **Decide** | Decisions (D-numbers, see below) that must be made before or during the step |
+| **Done when** | The checkable condition for ticking it off |
+| **Model** | Suggested Claude Code model and effort (Pro limits: use Sonnet for routine work) |
+
+---
+
+## Words you'll meet, in plain terms
+
+You know numerics, C++ and physics; this maps web-graphics words onto that.
+
+| Word | What it is |
+| --- | --- |
+| **WebGL** | The browser's API to the graphics card (GPU). Like OpenGL ES, called from JavaScript. Your old desktop client used OpenGL, so the ideas are the same |
+| **three.js** | A JavaScript library on top of WebGL: scenes, cameras, meshes, materials, loaders. Saves writing raw WebGL |
+| **Shader** | A small program that runs on the GPU for every vertex or pixel (GLSL). The Moon's lighting model will be a shader |
+| **Texture** | An image the GPU samples (Moon colour map, star background) |
+| **Colour space (sRGB vs linear)** | Images are stored gamma-encoded (sRGB); lighting maths must happen in linear space. Mixing them up is the #1 reason scenes look washed out. Colour maps = sRGB, normal/height maps = no colour space. NASA's EXR files are linear |
+| **KTX2 / Basis** | A texture format that stays compressed *on the GPU*. A 4k Moon map then needs ~4× less graphics memory than a JPEG. Needs a small decoder written in WebAssembly |
+| **WebAssembly (wasm)** | Compiled code (from C/C++) that runs in the browser at near-native speed. The KTX2 decoder is wasm |
+| **Web Worker** | A background thread in the browser. The KTX2 decoder runs in one so the page doesn't freeze |
+| **glTF / .glb** | The standard 3D model format for the web (.glb = one binary file). Lander, Lunokhod, cosmonauts |
+| **Draw call** | One "draw this" command to the GPU. Phones get slow with many of them (rule of thumb: keep under ~100 per frame) |
+| **LOD (level of detail)** | Using coarse geometry far away and fine geometry close up, like adaptive mesh refinement |
+| **Floating origin** | Keeping the camera near (0,0,0) and moving the world instead, so 32-bit floats don't lose precision at Earth–Moon distances. Same problem as cancellation error in numerics |
+| **Logarithmic depth buffer** | A depth-buffer trick for scenes spanning metres to 384,000 km; avoids flickering surfaces (z-fighting) |
+| **Tone mapping / exposure** | Turning physically bright values into screen values, like a camera's exposure. Why stars vanish next to a sunlit Moon |
+| **WebGL context loss** | The browser can take the GPU away from the page (iPhone does this when memory runs out or after switching apps). The page must notice and rebuild, or the scene goes blank |
+| **Vendoring** | Copying a library's files into your repo (`web/js/vendor/`) instead of loading from the internet. Your repo has no build step, so this is how libraries get in |
+| **Import map** | A small `<script type="importmap">` block that tells the browser where `import 'three'` lives. Needed because three.js add-ons import `'three'` by name |
+| **MIME type** | The label a server sends with each file ("this is JavaScript", "this is an image"). Your C++ server picks it from the file extension in `mimeType()`. Unknown extensions may be refused or mislabelled, and browsers refuse to run some files with the wrong label |
+| **CSP (Content Security Policy)** | A header the server sends that tells the browser *which code is allowed to run* (only files from your own site, no `eval`, no inline scripts…). It protects players if someone manages to inject a malicious script (XSS). The README says your server has one. New graphics code may need a few narrow exceptions (see D3) |
+| **`blob:` URL** | Code or data created in memory by the page itself. The KTX2 decoder starts its worker from one, which a strict CSP blocks unless `worker-src blob:` is allowed |
+| **`'wasm-unsafe-eval'`** | A CSP exception that allows compiling WebAssembly *only*. It does **not** allow JavaScript `eval`. The broad `'unsafe-eval'` should stay off |
+
+---
+
+## Device plan
+
+Features are switched by **capability**, not by "is it a phone": WebGL2 available, screen size, touch, and a
+Settings switch the player can override. Start conservative; promote features to phones once they pass the
+phone checks.
+
+| Feature | LAPTOP | PHONE (first) | PHONE (later, if tests pass) |
+| --- | --- | --- | --- |
+| Glass UI + space colours | Yes | Yes | — |
+| Home: live sky, Moon, stars | Full (4k maps, all stars, twinkle) | Lite (2k maps, stars to mag 5.5, slow or no twinkle) | — |
+| Lobby: lunar orbit | Full terrain detail, slow motion | Lower-res tiles, capped at 30 fps | — |
+| Screen changes | Continuous flight (B9) | Fade through black (B6) | Shortened flight |
+
+Note: the fade on phones is a deliberate change from the original wish ("one continuous flight, no cut"); phones get
+the flight once it holds 30 fps there (B9). Record acceptance in `DECISIONS.md` with D4.
+| Game: table on the Moon | Full shadows | Smaller shadow map | — |
+| Landing intro | Full (C5) | Skip, or 4-second short version (C7) | Full |
+| No WebGL / Animations off | Still pictures | Still pictures | — |
+
+Settings → **Space graphics: Full / Lite / Off** (built in A9). "Auto" picks Full or Lite from the device.
+
+---
+
+## Decisions
+
+Make each one when its step comes up. `/space-guide` will ask you and write the answer to `DECISIONS.md`.
+
+### D1 · How three.js gets into the page (needed in A3)
+- **a) Import map + vendored ES modules.** Simplest, standard. *Consequence:* the import map is an inline `<script>`; if the CSP blocks inline scripts you need to add its hash to the CSP (a server or Caddy change, see D3).
+- **b) Prebuilt single file.** Bundle three.js + the add-ons once with `esbuild` in `tools/space/` and commit the output. *Consequence:* no import map, no CSP change; but every three.js update means re-running the bundle script, and Node becomes a tool you need.
+- **c) Vendored ES modules, imports rewritten.** Copy three.js and the add-ons used into `web/js/vendor/three/` and rewrite each add-on's `import … from 'three'` to a relative path (`'../three.module.js'`) with a small script in `tools/space/`. *Consequence:* no import map, no CSP change, no Node; re-run the script when updating three.js.
+- *Found in 0.1:* the page CSP is `script-src 'self'` (`Networking/src/network_server.cpp:113`), so inline scripts are blocked, and an import map cannot be loaded from a file (browsers only accept inline ones). Option a therefore **always** needs a server change.
+- **Recommended:** c.
+
+### D2 · Texture format (needed in A4, revisit in B2)
+- **a) JPEG/PNG in phase A, KTX2 from phase B.** (WebP is not served: unknown file types are skipped at server start, `network_server.cpp:464`.) *Consequence:* phase A needs **no** WebAssembly, **no** worker, **no** CSP or server change. Phone memory is fine for a few 2k maps. You learn the pipeline before adding the hard part.
+- **b) KTX2 from the start.** *Consequence:* server and CSP changes happen in week 1, before you have anything to show; more to debug at once.
+- **Recommended:** a.
+
+### D3 · Server and security changes (needed in B0; earlier only if D1 needs it)
+What changes: `mimeType()` in `Networking/src/network_server.cpp` learns `.glb`, `.ktx2`, `.wasm` (and `.ogg`/`.mp3` if you ever add sound); the CSP gains `worker-src 'self' blob:` and `'wasm-unsafe-eval'` in `script-src`, and `img-src` gains `blob:` (three.js's glTF loader shows the textures packed inside a `.glb` through `blob:` URLs; today `img-src 'self' data:` blocks them, so models would load without textures). Alternative to the `img-src` change: keep model textures as separate files. The CSP is set only in `buildSecurityHeaders()`, `Networking/src/network_server.cpp:103–116`; Caddy adds none.
+- *Consequences:* touches the shared C++ server, so the server must be rebuilt and redeployed (not just `web/` files); your friends should agree. Security cost is small if you add exactly these and **never** `'unsafe-eval'`. If the stock three.js transcoder still needs `new Function` (0.1 checks), the choice is: allow `'unsafe-eval'` (no — real risk), use a CSP-safe transcoder build, or stay on JPEG/WebP (more phone memory, see D2).
+- **Recommended:** batch all server changes into one small PR in B0, reviewed by a friend.
+
+### D4 · Device tiers (needed in A9, revisited in B0 and C0)
+- **a) Same scene everywhere.** Consequence: either laptops look worse or phones crash.
+- **b) Full/Lite tiers with Auto + Settings override** (the device plan above). Consequence: two quality paths to test; ~2 h extra in A9.
+- **c) Phones get stills only.** Consequence: easy, but most of your friends probably play on phones.
+- **Recommended:** b. Before deciding, ask friends which phones they use (0.2).
+
+### D5 · Astronomy library (A5)
+- **a) Astronomy Engine** (MIT, ~100 KB, verified, has libration). **b) SunCalc** (tiny, no libration, less precise). **c) Write Meeus yourself.**
+- *Consequences:* a is bigger but correct; c teaches you the most but costs ~5 h and is easy to get subtly wrong.
+- **Recommended:** a.
+
+### D6 · Atmosphere seen from space (B5)
+- **a) Simple rim-glow shader** written for this project. Consequence: ~2 h, looks good from far away, not correct close up.
+- **b) `@takram/three-atmosphere`** (physically based). Consequence: needs the `postprocessing` package, an Earth-centred coordinate frame and more GPU; maybe laptop only.
+- **Recommended:** a first; spike b in a throwaway page only if the flight (B9) needs it.
+
+### D7 · How big the Moon looks on the home screen (A6)
+A realistic Moon is 0.5° across. With a normal phone field of view (~70°) that is **about 3–5 pixels** on a phone — a dot.
+- **a) True size, wide view.** Realistic but disappointing.
+- **b) Telephoto framing** (field of view ~8–15°, horizon and trees in silhouette): the Moon is still true size relative to the sky, like a photo with a long lens. Consequence: fewer stars visible at once; the sky looks like real astrophotography.
+- **c) Enlarged Moon.** Looks "game-like", breaks the realism goal.
+- **Recommended:** b. Possibly a slightly wider view on laptops.
+
+### D8 · 3D models (C0)
+- **a) Free/NASA only** (Lunar Module from NASA 3D Resources, table and flags made in code). **b) Buy** Lunokhod / cosmonauts. **c) Make them in Blender** (Claude Code can script Blender via Python for simple shapes; realistic people need your hands).
+- *Consequences:* b costs money and the files must **never** go into the public git repo (see D12); check the licence allows web use, because a `.glb` on a website can be downloaded by anyone. c costs the most hours.
+
+### D9 · Hammer and sickle (C0, important)
+Public display of Soviet symbols is banned in Lithuania, Latvia and Ukraine (and restricted elsewhere); some players may find it offensive.
+- **a) Keep it** (private site among friends). **b) Settings switch** to a version without the emblem. **c) Never show the emblem**; use СССР lettering and a pennant.
+- Consequence: b adds ~1 h; c removes the decision forever.
+
+### D10 · Intro in ranked games (C0)
+- **a) Same as casual.** **b) Off in ranked** (and for spectators, reloads, rematches).
+- *Found in 0.1:* there is **no turn timer**. The timed things are the reshuffle offer at the start of a game (a countdown) and, in ranked games, the 60-second reconnect deadline.
+- Consequence of a: a player watching the intro may miss the reshuffle countdown or be slow on the first attack while the others play; in a ranked game that is a fairness problem.
+- **Recommended:** b.
+
+### D11 · Where the big asset files are served from (B0)
+`0.1` finds out whether the C++ server loads all of `web/` into memory (the 64 MB limit suggests it does).
+- **a) Keep everything in the C++ server.** Consequence: space assets eat server RAM; budget ≤ 15 MB.
+- **b) Let Caddy serve `web/themes/space/assets/` directly** (deploy config). Consequence: no RAM cost, bigger budget possible; local testing without Caddy must still work.
+- **Recommended:** a while under budget; b only if you need more.
+
+### D12 · Assets and git
+- **a) Commit only final, compressed assets** (raw downloads in `tools/space/raw/`, git-ignored). Consequence: every re-commit of a changed 3 MB texture adds 3 MB to git history *forever* — iterate outside git, commit finals.
+- **b) Git LFS.** Consequence: GitHub's free LFS quota is small and friends need LFS installed.
+- **c) Paid models:** never in git; keep them in a private folder and copy at deploy.
+- **Recommended:** a + c.
+
+### D13 · Hide the unfinished theme (0.2)
+- **a) Hidden until done:** the space design only appears in the picker with `?space=1` (or a localStorage flag). Consequence: you can merge work into the shared branch early without friends seeing half-finished screens.
+- **b) Visible from the start.** Consequence: early feedback, but also early complaints and bug reports.
+- **Recommended:** a until A10, then decide.
+
+### D14 · Commit Claude Code skills to the repo? (0.4)
+- **a) Yes** (`.claude/skills/` in git): friends' Claude Code sessions get them too. **b) No** (add `.claude/skills/` to `.gitignore`, or install globally).
+- Consequence of a: third-party skill code becomes part of the shared repo — read each SKILL.md first.
+
+### D15 · Merging with your friends' work
+- `space-theme` starts from `origin/transition-to-web-app`. Friends keep pushing.
+- **Recommended:** rebase on the latest upstream at the start of every phase; keep hooks in `app.js` and `style.css` tiny so conflicts stay small.
+
+### D16 · Leaving the table (later; for now a fade)
+After every game everybody goes back to the lobby: the camera must go table → orbit. Also leaving the room in the
+middle of a game (table → home). Options: a lift-off (the ascent stage of the lander), a fade, a cut. B6 covers only
+home → lobby → game → home. **Until decided: fade through black.**
+
+### D17 · Game-over and durak screens (later; for now the default ones)
+Stay at the table, or something of their own (e.g. the durak "stranded on the Moon", see `ideas.md`).
+**Until decided: the default game-over and durak screens over the table scene.**
+
+### D18 · Cards (later; for now the default cards)
+Card faces, card back and trump marking are the biggest things on the game screen and may look out of place on a
+realistic Moon table. Options: a space deck (see the card ideas in `ideas.md`), only a new card back, keep the defaults.
+**Until decided: the default cards.** Possibly a phase E.
+
+---
+
+## Phase 0 · Set-up (about 4–5 h)
+
+- [ ] **0.1 Repo facts (read-only)** · Who: CC · Model: Sonnet, medium
+  - Claude Code reads the code and fills in the **Repo facts** section at the end of this file:
+    1. How `web/index.html` loads JavaScript (classic scripts or ES modules?).
+    2. Where the CSP is set (C++ server headers? `deploy/` Caddy config? both?) and its exact current value. Does it allow inline scripts? `blob:` workers? wasm?
+    3. `mimeType()`: the full list, and what happens with an unknown extension (refused? `application/octet-stream`?).
+    4. The 64 MB limit: are `web/` files loaded into RAM at startup? Is the limit per file or total?
+    5. Is there a service worker? (If yes, it may cache 15 MB of assets on every phone — matters for D11.)
+    6. Cache headers and the `?v=` version scheme.
+    7. How `effects.js` registers and loads an effect; how `ascii-backdrop.js` pauses when hidden.
+    8. What `tools/screenshots/shoot.sh` and `tools/test/run.sh` do; does `shoot.sh` use `--disable-gpu`?
+    9. Which three.js version is current, and whether its KTX2 transcoder still uses `new Function` (D3).
+    10. **Baseline measurements** (before anything is added), written to the Measurements table in `DECISIONS.md`:
+        frame rate and CPU use of the home, lobby and game screens in the current default design and in ASCII (its
+        moving background is the closest comparison), and battery drain over 10 minutes on the home screen on one phone.
+        B8's targets are compared against these.
+  - Done when: the Repo facts section is filled in, the baseline is measured, and you've read it.
+
+- [ ] **0.2 Talk to your friends** · Who: YOU · 15 min
+  - Ask: (1) OK to change `mimeType()` and the CSP later (D3)? (2) OK to merge a hidden space design early (D13)? (3) Which phones do you play on? (iPhone/Android, roughly how old) → D4.
+  - Done when: answers are in `DECISIONS.md`.
+
+- [ ] **0.3 Laptop tools for phase A** · Who: CC+YOU · 30 min
+  - Check: `node -v` (≥ 18; needed for `npx skills` and maybe `esbuild`), `python3`, `pip install --user numpy imageio OpenEXR` (EXR reading), `stellarium` (apt or flatpak; for checking the sky).
+  - Later phases (don't install yet): GDAL (B3), KTX-Software `toktx` (B2), `@gltf-transform/cli` (B7/C1), Blender (C3/C4).
+  - Done when: each command prints a version.
+
+- [ ] **0.4 Claude Code skills** · Who: CC+YOU · 20 min · Decide: D14
+  - Install into this project (read each SKILL.md first):
+    - `threejs-skills` (cloudai-x) — three.js API knowledge split by topic.
+    - `three-best-practices` — performance rules; most important for phones.
+  - Install later: `transitions-dev` (A2 or D-phase polish), Anthropic `webapp-testing` (only if `shoot.sh` isn't enough).
+  - Already have: `feature-plan`, `game-audit`, `skill-creator`. **Not installed:** `frontend-design` (A2 mentions it): install it in 0.4 or do A2 without it.
+  - Tell Claude Code which three.js version you pinned; several skills were written for older versions.
+  - Done when: `/skills` lists them in a fresh session.
+
+- [ ] **0.5 Phone test set-up** · Who: YOU (+CC for the debug console) · 1 h · Test on: PHONE
+  - Phone on the same Wi-Fi: open `http://<laptop-LAN-IP>:42069`. (Find the IP with `ip addr`.)
+  - **Android:** USB debugging + `chrome://inspect` on the laptop gives you the phone's console and performance tools. Works on Linux.
+  - **iPhone:** Safari's Web Inspector needs a **Mac**. Without one, add an in-page console (Eruda, MIT licence, vendored) that loads only with `?debug=1`, and/or send WebGL errors through the existing `bug-report.js`. CC builds this.
+  - Note: some features (phone tilt sensors) need HTTPS on iPhone; local HTTP is fine for everything in phase A.
+  - Done when: you can see a console log from your own phone.
+
+- [x] **0.6 Housekeeping** · Who: CC · 15 min
+  - Commit the open `ideas.md` change; add the earlier ideas list (twilight colours, first-person glove, hammer-and-sickle warning marked important, table from lander parts, seated cosmonauts during play).
+  - Rebase `space-theme` on the latest `origin/transition-to-web-app` (D15). Commit `docs/space/`.
+  - Done when: `git status` is clean and the branch is up to date.
+
+---
+
+## Phase A · Home sky (about 18–24 h)
+
+Goal: a live, realistic night sky with the real Moon on the home screen, on laptop and phone. Nothing else changes.
+
+- [ ] **A1 Hidden theme shell** · Who: CC · Ships to: BOTH · Test on: LAPTOP · 1.5 h · Model: Sonnet
+  - Needs: 0.1 · Decide: D13
+  - `web/themes/space/` (copy the structure of `ascii/`: `theme.json`, `theme.css`, `back.css`), entry in `web/themes/index.json` visible only with the flag, plain black background, an empty `moon` effect registered in `effects.js`.
+  - Done when: the design appears only with `?space=1`; `run.sh` green; the other designs are pixel-identical.
+
+- [ ] **A2 Glass UI and font** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 3 h · Model: Sonnet (`frontend-design`)
+  - Dark glass panels, thin light outlines, an OFL font (WOFF2 in `web/fonts/`), space versions of the ★ hardcoded styles from the appendix of the plan.
+  - Watch: `backdrop-filter` (the blur behind glass) is expensive on phones over a moving canvas, and Safari needs `-webkit-backdrop-filter`. Plan a cheaper solid-glass look for the Lite tier.
+  - You: check readability on the phone at full brightness and in a dark room.
+  - Done when: every screen is readable on both devices.
+
+- [ ] **A3 three.js in the page** · Who: CC · Ships to: BOTH · Test on: BOTH · 2 h · Model: Sonnet
+  - Needs: 0.1 · Decide: D1
+  - Vendor one pinned three.js version into `web/js/vendor/three/` (only the files used). A test object renders behind the UI, only in the space design.
+  - Built in from day one: pixel density capped at 2, pause when the tab is hidden, **context-loss handler** (rebuild on `webglcontextrestored`), draw only when something changes, and a complete **`stop()`** (the effect contract in `web/js/effects.js`): when the player picks another design, even in the middle of a flight, dispose every geometry, texture and render target, end the frame loop, remove listeners and the canvas, and remove the `data-scene` mark. Check: switch designs 20 times; GPU memory (`renderer.info`) and the page's memory stay flat.
+  - Done when: no CSP errors in the console on laptop and phone; switching apps on the phone and back doesn't leave a blank screen.
+
+- [ ] **A4 Asset pipeline v1** · Who: CC (+YOU to start downloads) · Runs on: LAPTOP · 2–3 h · Model: Sonnet
+  - Needs: 0.3 · Decide: D2, D12
+  - `tools/space/fetch.sh` downloads into `tools/space/raw/` (git-ignored): NASA CGI Moon Kit colour + elevation, Deep Star Maps 2020 *Milky Way without bright stars* (4k EXR, 34 MB), Yale Bright Star Catalogue.
+  - `tools/space/build.py` converts: linear EXR → sRGB JPEG/WebP (2k phone, 4k laptop), elevation → normal map, catalogue → small binary star list (~100 KB).
+  - A size check in `tools/test/run.sh`: fail above 15 MB for `web/themes/space/`.
+  - The tests (`smoke.mjs` screenshots every design) run the space design in **Lite or Off** (a URL or localStorage switch), so software WebGL with 4k textures can't time out the smoke test. Full mode is only checked by hand and with `shoot.sh`.
+  - Done when: one command rebuilds every asset from scratch; the size check passes.
+
+- [ ] **A5 Stars** · Who: CC · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
+  - Needs: A3, A4 · Decide: D5
+  - Vendor Astronomy Engine. Stars as GPU points: brightness from magnitude, colour from the B−V index. Milky Way on a background sphere. Sidereal time from the clock; place guessed from the time zone (a small table of zone coordinates, ~10 KB).
+  - Battery: the sky turns 0.25° per minute, so redraw about once a second, not 60 times.
+  - Lite: stars to magnitude 5.5, 2k Milky Way.
+  - Done when: Orion, the Big Dipper and the Milky Way are where Stellarium shows them for Zürich tonight.
+
+- [ ] **A5b Reference pictures** · Who: YOU (+CC to find public-domain ones) · Runs on: LAPTOP · 1 h
+  - Collect, into the git-ignored `tools/space/references/`: a photo of tonight's Moon (your phone through binoculars is fine, or a public photo of the same phase), real night-sky photos over a hill or tree line, LRO pictures of Taurus-Littrow from orbit, Apollo 17 surface photos (NASA, public domain), Earth from lunar orbit (Apollo 8/17).
+  - These are the fixed answer to "does it look real?" in A6, A7, A8, B4, B7 and B9.
+  - Done when: at least one picture per item is in the folder.
+
+- [ ] **A6 Moon** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 3–4 h · Model: Opus, high
+  - Needs: A5, A5b · Decide: D7
+  - Sphere with the colour map and normal map; **Lommel-Seeliger shading** (no limb darkening, brighter near full); phase from the Sun direction (Astronomy Engine); libration; earthshine on the dark side.
+  - You: compare with a photo of tonight's Moon. This is the step where realism is won or lost.
+  - Done when: side by side with a real photo of the same phase, it looks like the same object.
+
+- [ ] **A7 The sky from the ground** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
+  - Extinction (stars dimmer and redder near the horizon), twinkle, airglow, light pollution towards the horizon, a generic hills-and-trees silhouette, exposure and tone mapping, fewer stars around full moon.
+  - Lite: twinkle off or at a low frame rate (constant animation = constant battery use).
+  - Done when: it reads as a night photo, not a planetarium.
+
+- [ ] **A8 Check against reality** · Who: YOU (+CC) · Runs on: LAPTOP · 1.5 h · Model: Sonnet
+  - Stellarium for 3 time zones × 3 dates (new moon, full moon, a southern-hemisphere city — the Moon appears flipped there).
+  - **Stop-and-rethink test:** show friends a screenshot next to a real night photo. If they can't tell which is which at a glance, go on. If they can, fix shading and exposure before anything else.
+  - Done when: both checks pass and the results are noted in `DECISIONS.md`.
+
+- [ ] **A9 Tiers, fallbacks, phone pass** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Sonnet
+  - Decide: D4
+  - Settings → Space graphics: Auto / Full / Lite / Off. No-WebGL path. Reduced motion / Animations off → a still.
+  - Stills are rendered by the engine itself through `shoot.sh` with WebGL enabled (SwiftShader; today `shoot.sh` passes `--disable-gpu`, which turns WebGL off: give it a switch instead of changing the default).
+  - `tools/test/run.sh` keeps the space design in Lite or Off (see A4); check its run time stays about the same.
+  - Phone checklist: Android and iPhone; iPhone **Low Power Mode** (caps to 30 fps); switch apps and come back; 10 minutes on the home screen (battery, heat).
+  - Done when: the checklist passes on at least one Android and one iPhone.
+
+- [ ] **A10 Finish phase A** · Who: CC+YOU · 1 h
+  - `/game-audit` (quick), credits line + `CREDITS.md`, merge or keep hidden (D13).
+  - Done when: phase A is merged (hidden or visible) and friends have seen it.
+
+---
+
+## Phase B · The journey to the table (about 35–45 h)
+
+Goal: home → lunar orbit (lobby) → a table on the Moon (game), first with a fade, then (laptop) a continuous flight.
+
+- [ ] **B0 Prepare phase B** · Who: YOU+CC · 2–3 h · Decide: D3, D4, D11
+  - One small server PR: MIME types `.glb`, `.ktx2`, `.wasm`; CSP `worker-src 'self' blob:` and `'wasm-unsafe-eval'` — exactly as found in 0.1. A friend reviews it; redeploy.
+  - Install `toktx` (KTX-Software) and GDAL on the laptop.
+  - Rebase on upstream (D15).
+  - Done when: the deployed server serves a test `.ktx2` with the right type and the browser console shows no CSP errors.
+
+- [ ] **B1 One scene for all screens** · Who: CC · Ships to: BOTH · 3 h · Model: Opus, high
+  - `web/js/space-scene.js`: one renderer and canvas for the whole visit; each screen is a camera pose; floating origin; logarithmic depth; `setScreen` + `data-scene="flying|landing|ready"` hooks on `<html>`; `screen-marks.js` for "already played".
+  - Done when: switching screens moves the camera between poses without reloading anything.
+
+- [ ] **B2 KTX2 textures** · Who: CC · Ships to: BOTH · Test on: BOTH, **deployed server** · 2 h · Model: Sonnet
+  - `build.py` also writes KTX2; KTX2Loader with the vendored transcoder; automatic fallback to JPEG if KTX2 fails.
+  - Done when: graphics memory for the Moon map drops (check with `renderer.info`) and it works on the deployed site, not only locally.
+
+- [ ] **B3 Apollo 17 terrain** · Who: CC (+YOU for downloads) · Runs on: LAPTOP · 5–6 h · Model: Opus, medium
+  - Download the 2 m elevation model (908 MB GeoTIFF) and **one** 0.6 m orthophoto strip (~355 MB TIF) — not the 9.85 GB mosaic.
+  - GDAL: crop around the landing site, write 16-bit height tiles + colour tiles at several detail levels. Lite tiles smaller.
+  - Done when: the tiles for the whole site are a few MB and load in a test page.
+
+- [ ] **B4 Lobby: low lunar orbit** · Who: CC+YOU · Ships to: BOTH · 2–3 h · Model: Opus, medium
+  - Camera over Taurus-Littrow, low morning Sun, long shadows, slow drift; the lobby panel fades in. Phone: capped at 30 fps.
+  - Done when: the lobby runs smoothly on your slowest test phone.
+
+- [ ] **B5 Earth** · Who: CC · Ships to: LAPTOP first · 3–4 h · Model: Opus, medium · Decide: D6
+  - Day map + Black Marble night lights, terminator, simple atmosphere rim. Optional: Earthrise in the lobby (laptop only at first).
+  - Done when: the Earth from lunar orbit looks like the Apollo photos.
+
+- [ ] **B6 Fade-through-black between screens** · Who: CC · Ships to: BOTH · 1 h · Model: Sonnet
+  - The theme is now usable end to end; the flight comes later.
+  - Also game → lobby after every game and table → home when leaving mid-game (fade until D16 is decided).
+  - Done when: home → lobby → game → lobby → home and leaving mid-game work on both devices.
+
+- [ ] **B7 The game table** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH, 2–8 players · 5–6 h · Model: Opus, medium
+  - Ground from the terrain tiles + Poly Haven regolith (CC0) close up; a folding camp table **built in code** (no Blender needed for a table); fitted to the page's table area at every size.
+  - **Cards stay HTML on top of the 3D scene**: the game logic and card handling don't change.
+  - Hard black shadows (one sharp Sun); smaller shadow map on Lite; draw only on change.
+  - Done when: cards are readable in portrait and landscape on a phone with every seat layout.
+
+- [ ] **B8 Performance and size pass** · Who: CC+YOU · Test on: PHONE · 4–5 h · Model: Opus, medium (`three-best-practices`)
+  - KTX2 everywhere; ≥ 30 fps on the slowest test phone; 10-minute game battery test; first load over mobile data (home sky first, orbit and table data in the background while on home).
+  - Done when: all four pass, numbers noted in `DECISIONS.md`.
+
+- [ ] **B9 Continuous flight (laptop only first)** · Who: CC+YOU · Ships to: LAPTOP · 8–12 h · Model: Opus, high
+  - Ground → through the night atmosphere (airglow line ~100 km up) → Earth's night side below → time-lapse coast → lunar orbit; skip button; quick flight back when leaving; no visible detail pops.
+  - Motion sickness: always skippable; off with reduced motion.
+  - Promote to phones only if it holds 30 fps there.
+  - Done when: a friend watches it on your laptop without saying "that's a game".
+
+- [ ] **B10 Finish phase B** · Who: CC+YOU · 2 h
+  - `/game-audit`, `run.sh`, pixel diff of the other designs, update credits.
+
+---
+
+## Phase C · Landing intro (about 25–35 h)
+
+Goal: the first game in a room starts with touchdown, planting the US flag, spotting the Soviet camp, and walking to the table.
+
+- [ ] **C0 Prepare phase C** · Who: YOU · 1 h · Decide: D8, D9, D10, D4 (intro on phones?)
+  - Install `@gltf-transform/cli` (and Blender if D8 = make).
+
+- [ ] **C1 Lunar Module** · Who: CC · 1 h · Model: Sonnet
+  - NASA 3D Resources model (100k polygons) → about 15k with gltf-transform; KTX2 textures; no NASA logos on it.
+
+- [ ] **C2 Flags in code** · Who: CC · 2 h · Model: Opus, medium
+  - US flag with the top rod, swing that dies out slowly (no air); Soviet flag per D9.
+
+- [ ] **C3 Lunokhod** · Who: YOU (+CC to adapt) · 2–4 h
+  - Bought (licence for web use, never in git) or made in Blender.
+
+- [ ] **C4 Cosmonauts** · Who: YOU (+CC scripting Blender) · 6–10 h
+  - Seated, far away, gold visors down; placeholders first so C5 isn't blocked.
+
+- [ ] **C5 Intro timeline (laptop first)** · Who: CC+YOU · Ships to: LAPTOP · 6–8 h · Model: Opus, high
+  - Touchdown with dust in clean arcs (no billowing), plant the flag, the camp comes into view, walk at one sixth gravity with footprints, cosmonauts disappear at the table. First person; only your shadow visible. Tap to skip.
+
+- [ ] **C6 Game integration** · Who: CC · 3 h · Model: Opus, medium
+  - Hand playable from the first second; a reshuffle offer during the intro works; spectators, reloads, rematches and ranked games (D10) skip it; plays once per room.
+  - Test: a real 3-tab game, a reshuffle during the intro, a spectator joining mid-intro.
+
+- [ ] **C7 Phone version of the intro** · Who: CC+YOU · Ships to: PHONE · 2–3 h
+  - Per D4: skip, or a 4-second version without the cosmonauts.
+
+- [ ] **C8 Finish phase C** · Who: CC+YOU · 3–4 h
+  - Credits, `CREDITS.md`, flag switch (D9), final size and phone pass, new stills, `/game-audit`.
+
+---
+
+## Phase D · Release (about 2 h)
+
+- [ ] **D-1** Unhide the design (D13) and merge.
+- [ ] **D-2** Tell friends; ask for screenshots of anything broken (that's the iPhone debug path).
+- [ ] **D-3** Watch bug reports for a week; decide D16–D18 and move later ideas (twilight colours, seated cosmonauts during play, lander-part table, a space deck) from `ideas.md` into a phase E if you want one.
+
+---
+
+## Watch list: things that may come up
+
+- **Colour-space mistakes** make the Moon look grey and flat. Colour maps sRGB, normal and height maps no colour space, EXR data linear.
+- **iPhone drops WebGL** after app switches or when memory is short → the context-loss handler (A3) must work.
+- **Old phones and blocked GPUs:** some browsers turn WebGL off on old drivers → the still-picture path.
+- **`backdrop-filter`** over a canvas can halve the frame rate on phones.
+- **Daylight-saving time and travel:** the time zone guess can be wrong; the sky is then slightly off. Acceptable.
+- **Mobile data:** 15 MB on first visit. Load the home sky first; fetch the rest in the background.
+- **Service worker** (if 0.1 finds one): it may keep old assets after you update them; bump versions.
+- **Git history grows** with every re-committed binary (D12).
+- **Merge conflicts** in `app.js` and `style.css` while friends work (D15).
+- **Claude Pro limits** run out in long Opus sessions → Sonnet for routine steps.
+- **Exams:** phase A is a clean stopping point.
+- **SwiftShader screenshots** look slightly different from a real GPU; judge looks on real devices.
+- **three.js updates** change APIs; stay on the pinned version until a phase is done.
+- **Glass panels over a bright Moon** can fail contrast; check A2 again after A6.
+
+---
+
+## Repo facts
+
+*(Filled in by Claude Code on 2026-12-18 from `space-theme` at `origin/transition-to-web-app` 93c6240; items 9 and 10 still open.
+Re-check after each rebase.)*
+
+1. **Scripts:** `web/index.html` loads `/js/theme-init.js` as a classic script (sets the design before the first paint)
+   and `/js/app.js` as an ES module (`type="module"`). Everything else is ES modules imported from `app.js`; effects
+   are loaded on demand with `import()` (`web/js/effects.js`).
+2. **CSP:** set only by the C++ server, `buildSecurityHeaders()` in `Networking/src/network_server.cpp:103–116`:
+   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' <extra>;
+   object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. No inline scripts, no `blob:` workers
+   (`worker-src` falls back to `script-src 'self'`), no wasm compilation, no `blob:` images. A second policy
+   (`buildSandboxHeaders()`, line 94–101, `script-src 'self' blob:`, no network) is only for the bot arena's test worker
+   `/js/arena/test-worker.js`: a precedent for a narrow, per-file exception. `deploy/Caddyfile` adds only HSTS and gzip/zstd
+   compression, no CSP. Also sent: `Permissions-Policy: camera=(), microphone=(), geolocation=()` (no location: fits
+   the time-zone guess).
+3. **`mimeType()`** (`network_server.cpp:409`): `.html .css .js .json .webmanifest .txt .cpp .hpp` (no-cache) and
+   `.png .jpg .jpeg .svg .ico .woff2 .ttf` (cacheable). An unknown extension returns `""` and the file is **skipped at
+   load time** (line 464), so it is never served (404) and nothing warns about it. No `.webp .glb .bin .ktx2 .wasm`, audio or video.
+4. **64 MB:** `MAX_STATIC_BYTES` (line 72) is a **total**: at start the server reads every served file of `web/` into
+   RAM; past 64 MB it prints a warning and stops loading, so the remaining files are missing. `web/` is 26 MB today
+   (ASCII 20 MB, One Piece 4.9 MB). The server must be restarted to see new or changed files.
+5. **Service worker:** none (no `serviceWorker` anywhere in `web/`).
+6. **Cache:** cacheable types get `Cache-Control: public, max-age=86400` (one day) plus an ETag; JS, CSS and JSON get
+   `no-cache` (re-checked on every load). Changed pictures need a new `?v=N` in `theme.json` (e.g.
+   `cards-neon/{key}.png?v=2`) or a new file name; see `tools/card-art/CLAUDE.md`.
+7. **Effects:** `web/js/effects.js` maps `theme.json` `"effects": { kind: name }` (kinds `backdrop`, `decorate`, `play`)
+   to modules loaded with `import()`; a module exports `start()` → `{ setScreen(name), stop() }`. `updateEffects(screen)`
+   is called on every render (`login | lobby | game | gameover | durak`). `theme.json` `"backdrops"` lists choices for
+   Settings → Background (stored per design in `localStorage` `durak.backdrop`). `ascii-backdrop.js` and `ascii-winter.js`:
+   a fixed canvas at `z-index:-1` with `pointer-events:none`, pixel density capped at 2, a `visibilitychange` listener
+   that stops the loop while hidden, `readMotion`/`onMotionChange` from `web/js/motion.js` for Settings → Animations and
+   reduced motion, a strength per screen.
+8. **Tests:** `tools/test/run.sh` (`all | --fast | --server`) builds and runs the C++ tests, then the JS checks in
+   `tools/test/` (`static-check`, `contract`, `smoke` = every screen in every design, `e2e` = a real game, `fun-facts`,
+   `server-limits`). `tools/screenshots/shoot.sh <out> <designs…>` uses a mock server and headless Chrome **with
+   `--disable-gpu`**, so no WebGL today.
+9. **three.js:** *open* (version to pin; whether `KTX2Loader`'s Basis transcoder needs `new Function`).
+10. **Baseline:** *open* (see step 0.1, item 10).
+
+---
+
+## Discovered during work
+
+*(Claude Code appends anything new here: surprises, new risks, new tasks. Date each entry.)*
+
+- 2026-12-18: `.gitignore` ignored all of `docs/`; changed to `docs/*` + `!docs/space/`. Ignored too:
+  `tools/space/raw/`, `tools/space/references/`, `web/themes/space/assets/private/`. The `space-guide` skill is kept out of git
+  locally (`.git/info/exclude`, D14 still open).
+- 2026-12-18: phase A needs **no server or CSP change** if D1 = c and D2 = a (JPEG/PNG). Only D13 (hidden merge) needs
+  the friends' OK before then.

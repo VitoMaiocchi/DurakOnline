@@ -484,5 +484,9 @@ Re-check after each rebase.)*
 - 2026-12-18: the server runs inside WSL; its addresses (`172.24.x.x`) are reachable from Windows but **not from the
   phone**. Step 0.5 needs WSL mirrored networking (`networkingMode=mirrored` in `%UserProfile%\.wslconfig`, then
   `wsl --shutdown`) or a Windows port forward (`netsh interface portproxy`, as admin), plus a firewall rule for port 42069.
+- 2026-12-18 (0.4): reviewed `CloudAI-X/threejs-skills` (MIT, written for r181–r186) and
+  `emalorenzo/three-agent-skills` → `three-best-practices` (MIT per its SKILL.md, no LICENSE file in the repo; for
+  0.182+). Nothing harmful found. Both use CDN import maps and WebP in their examples, which this repo can't use; a
+  rule in `space-guide` says Repo facts win. Noah installs the skills himself.
 - 2026-12-18: phase A needs **no server or CSP change** if D1 = c and D2 = a (JPEG/PNG). Only D13 (hidden merge) needs
   the friends' OK before then.

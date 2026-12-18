@@ -3,7 +3,9 @@
 // Built-in themes: "classic" is the look of the original desktop client (red table, black text),
 // "cards" and "blue" are the two themes of Durak Ranked. Their styles are in web/css/style.css.
 //
-// Folder themes live in web/themes/<id>/ and are listed in web/themes/index.json:
+// Folder themes live in web/themes/<id>/ and are listed in web/themes/index.json. An entry with "hidden": true
+// (a design still being built) is left out of the picker unless the address has ?preview=<id> or this device
+// already uses it; picking another design hides it again.
 //   theme.json  { "vars":    { "--bg": "#0d3b66", … }        CSS variables (colours, fonts; no url())
 //                 "css":     "theme.css",                     optional stylesheet, url()s relative to it
 //                 "assets":  { "cards":   "cards/{key}.png",  {key} = 2_of_clubs … ace_of_spades
@@ -80,7 +82,9 @@ const storage = {
 
 /** All themes for the picker: the built-in ones, then the folder themes once loadThemes() is done. */
 export function themes() {
-  return list;
+  const preview = new URLSearchParams(location.search).get('preview');
+  const current = readTheme();
+  return list.filter((t) => !t.hidden || t.id === preview || t.id === current);
 }
 
 /** Reads web/themes/index.json ([{ id, name, description, color, swatch: [a, b] }]). Never throws. */
@@ -97,6 +101,7 @@ export async function loadThemes() {
         color: COLOR.test(t.color) ? t.color : '#888888',
         swatch: Array.isArray(t.swatch) && t.swatch.length === 2 && t.swatch.every((c) => COLOR.test(c)) ? t.swatch : null,
         back: typeof t.back === 'string' && SAFE_PATH.test(t.back) && !t.back.includes('..') ? `/themes/${t.id}/${t.back}` : '',
+        hidden: t.hidden === true,
       }));
     list = [...THEMES, ...folder];
   } catch {

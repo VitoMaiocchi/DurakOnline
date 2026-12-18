@@ -244,13 +244,15 @@ card ideas in `ideas.md`: pips as moons, star chart, mission patches, …; it sh
 
 Goal: a live, realistic night sky with the real Moon on the home screen, on laptop and phone. Nothing else changes.
 
-- [ ] **A1 Hidden theme shell** · Who: CC · Ships to: BOTH · Test on: LAPTOP · 1.5 h · Model: Sonnet
+- [x] **A1 Hidden theme shell** · Who: CC · Ships to: BOTH · Test on: LAPTOP · 1.5 h · Model: Sonnet
   - Needs: 0.1 · Decide: D13
   - `web/themes/space/` with `theme.json` and `theme.css` (no `back.css` until the space deck, E1); plain black background.
   - **General hidden designs:** `"hidden": true` on an entry in `web/themes/index.json` keeps it out of the picker unless
     the address has `?preview=<id>`. Works for any future design, not only space.
   - An empty backdrop effect `space` registered in `effects.js`, its code in its own folder `web/js/space/`.
   - Done when: the design appears only with `?preview=space`; `run.sh` green; the other designs are pixel-identical.
+  - Result 2026-12-18: done; `run.sh` green (348 smoke pages, 6 designs), picker checked in a browser, the other
+    designs identical apart from animation frames and timing (see "Discovered during work").
 
 - [ ] **A2 Glass UI and font** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 3 h · Model: Sonnet (`frontend-design`)
   - Dark glass panels, thin light outlines, an OFL font (WOFF2 in `web/fonts/`), space versions of the ★ hardcoded styles from the appendix of the plan.
@@ -510,3 +512,6 @@ Re-check after each rebase.)*
   rule in `space-guide` says Repo facts win. Noah installs the skills himself.
 - 2026-12-18: phase A needs **no server or CSP change** if D1 = c and D2 = a (JPEG/PNG). Only D13 (hidden merge) needs
   the friends' OK before then.
+- 2026-12-18 (A1): "pixel-identical" can't be checked with one screenshot run: two runs of the **same** code already
+  differ in 15 of 60 screenshots (ASCII and One Piece animations, the moment the server connection is up). Compare
+  before/after only for screenshots that don't differ between two "after" runs, and look at the rest by eye.

@@ -14,5 +14,13 @@
     "color": "#07090d",
     "swatch": ["#07090d", "#4de3ff"],
     "back": "back.css"
+  },
+  {
+    "id": "space",
+    "name": "Space",
+    "description": "The real night sky, the Moon, and a table on it",
+    "color": "#000000",
+    "swatch": ["#000000", "#c8d2e0"],
+    "hidden": true
   }
 ]

@@ -14,6 +14,7 @@ const EFFECTS = {
     suits: () => import('./ascii-backdrop.js'), // the ASCII design: suits of characters drifting by
     winter: () => import('./ascii-winter.js'),  // the ASCII design: a snowy cottage at sunset, snow falling
     'winter-bright': () => import('./ascii-winter.js').then((m) => ({ start: m.startBright })), // the same, fuller and glowing
+    space: () => import('./space/backdrop.js'), // the space design: the 3D scene behind the page (docs/space/ROADMAP.md)
   },
   play: {
     dissolve: () => import('./ascii-dissolve.js'), // the ASCII design: cards fall apart into characters, beaten ones burn

@@ -68,6 +68,12 @@ Don't start building until the big ones are answered.
 their own)? Is it OK if the design falls back to default cards on a server without the card files? Do they want
 separate commits per change?
 
+## Building a design in secret
+
+Mark its entry in `web/themes/index.json` with `"hidden": true`: it stays out of Settings → Design unless the address
+has `?preview=<id>` (or the device already uses it), so it can be merged before it is finished. Remove the flag to
+release it. The smoke test still checks it like any other design.
+
 ## Hard rules (things that break otherwise)
 
 - **CSS:** every selector in `theme.css` starts with `:root[data-theme='<id>']`. `url()` is relative to the design folder.

@@ -1,0 +1,3 @@
+/* Space design (docs/space/ROADMAP.md). Hidden in the picker until it is finished: open the site with ?preview=space.
+   Every selector starts with :root[data-theme='space'] (web/themes/CLAUDE.md). The scene behind the page is drawn by
+   the backdrop effect "space" (web/js/space/); the glass panels and the font come in step A2. */

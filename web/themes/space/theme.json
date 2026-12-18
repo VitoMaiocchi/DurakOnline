@@ -1,0 +1,9 @@
+{
+  "css": "theme.css",
+  "effects": {
+    "backdrop": "space"
+  },
+  "vars": {
+    "--bg": "#000000"
+  }
+}

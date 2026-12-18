@@ -182,7 +182,7 @@ realistic Moon table. Options: a space deck (see the card ideas in `ideas.md`), 
 
 ## Phase 0 · Set-up (about 4–5 h)
 
-- [ ] **0.1 Repo facts (read-only)** · Who: CC · Model: Sonnet, medium
+- [x] **0.1 Repo facts (read-only)** · Who: CC · Model: Sonnet, medium
   - Claude Code reads the code and fills in the **Repo facts** section at the end of this file:
     1. How `web/index.html` loads JavaScript (classic scripts or ES modules?).
     2. Where the CSP is set (C++ server headers? `deploy/` Caddy config? both?) and its exact current value. Does it allow inline scripts? `blob:` workers? wasm?
@@ -195,7 +195,7 @@ realistic Moon table. Options: a space deck (see the card ideas in `ideas.md`), 
     9. Which three.js version is current, and whether its KTX2 transcoder still uses `new Function` (D3).
     10. **Baseline measurements** (before anything is added), written to the Measurements table in `DECISIONS.md`:
         frame rate and CPU use of the home, lobby and game screens in the current default design and in ASCII (its
-        moving background is the closest comparison), and battery drain over 10 minutes on the home screen on one phone.
+        moving background is the closest comparison). (The phone battery test was moved to 0.5 on 2026-12-18.)
         B8's targets are compared against these.
   - Done when: the Repo facts section is filled in, the baseline is measured, and you've read it.
 
@@ -222,7 +222,9 @@ realistic Moon table. Options: a space deck (see the card ideas in `ideas.md`), 
   - **Android:** USB debugging + `chrome://inspect` on the laptop gives you the phone's console and performance tools. Works on Linux.
   - **iPhone:** Safari's Web Inspector needs a **Mac**. Without one, add an in-page console (Eruda, MIT licence, vendored) that loads only with `?debug=1`, and/or send WebGL errors through the existing `bug-report.js`. CC builds this.
   - Note: some features (phone tilt sensors) need HTTPS on iPhone; local HTTP is fine for everything in phase A.
-  - Done when: you can see a console log from your own phone.
+  - Phone baseline (moved here from 0.1): ASCII home screen with Winter sunset, brightness ~50 %, auto-brightness off,
+    10 minutes; battery % before and after, phone model, warm or not → Measurements in `DECISIONS.md`.
+  - Done when: you can see a console log from your own phone and the phone baseline is in `DECISIONS.md`.
 
 - [x] **0.6 Housekeeping** · Who: CC · 15 min
   - Commit the open `ideas.md` change; add the earlier ideas list (twilight colours, first-person glove, hammer-and-sickle warning marked important, table from lander parts, seated cosmonauts during play).
@@ -457,8 +459,13 @@ Re-check after each rebase.)*
    `tools/test/` (`static-check`, `contract`, `smoke` = every screen in every design, `e2e` = a real game, `fun-facts`,
    `server-limits`). `tools/screenshots/shoot.sh <out> <designs…>` uses a mock server and headless Chrome **with
    `--disable-gpu`**, so no WebGL today.
-9. **three.js:** *open* (version to pin; whether `KTX2Loader`'s Basis transcoder needs `new Function`).
-10. **Baseline:** *open* (see step 0.1, item 10).
+9. **three.js:** latest is **0.187.0** (npm, 2026-12-18): **pin this version.** Its `KTX2Loader`
+   (`examples/jsm/loaders/KTX2Loader.js`) does **not** use `new Function` or `eval`: it fetches
+   `libs/basis/basis_transcoder.js` + `.wasm`, glues them into a `Blob`, and starts workers from a `blob:` URL
+   (line 342–347); the transcoder compiles the wasm with `WebAssembly.instantiate`. So KTX2 needs exactly
+   `worker-src 'self' blob:` and `'wasm-unsafe-eval'` (D3), never `'unsafe-eval'`. Today both are blocked (no
+   `worker-src`, so it falls back to `script-src 'self'`).
+10. **Baseline:** laptop numbers in `DECISIONS.md` → Measurements (2026-12-18); the phone part is in step 0.5.
 
 ---
 
@@ -469,5 +476,11 @@ Re-check after each rebase.)*
 - 2026-12-18: `.gitignore` ignored all of `docs/`; changed to `docs/*` + `!docs/space/`. Ignored too:
   `tools/space/raw/`, `tools/space/references/`, `web/themes/space/assets/private/`. The `space-guide` skill is kept out of git
   locally (`.git/info/exclude`, D14 still open).
+- 2026-12-18: the local build failed to link (`BugReports::…` undefined): `Server/CMakeLists.txt` collects sources
+  with `file(GLOB …)`, which only runs at configure time, and `bug_reports.cpp` came in later. Fix: `cmake -S . -B build`
+  before `cmake --build build` after pulling new files.
+- 2026-12-18: the server runs inside WSL; its addresses (`172.24.x.x`) are reachable from Windows but **not from the
+  phone**. Step 0.5 needs WSL mirrored networking (`networkingMode=mirrored` in `%UserProfile%\.wslconfig`, then
+  `wsl --shutdown`) or a Windows port forward (`netsh interface portproxy`, as admin), plus a firewall rule for port 42069.
 - 2026-12-18: phase A needs **no server or CSP change** if D1 = c and D2 = a (JPEG/PNG). Only D13 (hidden merge) needs
   the friends' OK before then.

@@ -67,4 +67,14 @@ with a dated note below it.
 
 | Date | What | Device | Result |
 | --- | --- | --- | --- |
-| | | | |
+| 2026-12-18 | Baseline (0.1), Classic: home / lobby / game | Laptop, plugged in, Chrome on Windows (server in WSL) | 31.2 / 40.2 / 49.2 fps · CPU 0–0.1 % on all three |
+| 2026-12-18 | Baseline (0.1), One Piece: home | same | 27 fps · CPU 0–0.1 % |
+| 2026-12-18 | Baseline (0.1), ASCII with Winter sunset: home / lobby / game | same | 30 / 30 / 30 fps · CPU 0.8–2 % / 1 % / 1 % |
+| 2026-12-18 | Baseline, phone: ASCII home, 10 min, brightness ~50 % | *later: moved to step 0.5* | *open* |
+
+Notes on the baseline: Chrome's "frame rendering stats" counter and the Performance monitor's CPU usage, read after
+~10 s per screen, one tab measured, game against one bot without playing. On still pages (Classic, One Piece) the fps
+figure means little (few frames are drawn, the counter averages over them); CPU is the number that counts there.
+The ASCII backdrop draws 12 pictures a second (`web/js/ascii-winter.js`), so its 1–2 % CPU is the cost of a moving
+canvas background drawn on the CPU. The space scene will run mostly on the graphics chip, which this CPU figure barely
+shows: compare it with the phone battery test and GPU timings in B8.

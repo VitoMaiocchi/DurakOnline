@@ -203,10 +203,12 @@ realistic Moon table. Options: a space deck (see the card ideas in `ideas.md`), 
   - Ask: (1) OK to change `mimeType()` and the CSP later (D3)? (2) OK to merge a hidden space design early (D13)? (3) Which phones do you play on? (iPhone/Android, roughly how old) → D4.
   - Done when: answers are in `DECISIONS.md`.
 
-- [ ] **0.3 Laptop tools for phase A** · Who: CC+YOU · 30 min
+- [x] **0.3 Laptop tools for phase A** · Who: CC+YOU · 30 min
   - Check: `node -v` (≥ 18; needed for `npx skills` and maybe `esbuild`), `python3`, `pip install --user numpy imageio OpenEXR` (EXR reading), `stellarium` (apt or flatpak; for checking the sky).
   - Later phases (don't install yet): GDAL (B3), KTX-Software `toktx` (B2), `@gltf-transform/cli` (B7/C1), Blender (C3/C4).
   - Done when: each command prints a version.
+  - Result 2026-12-18 (WSL): node v22.23.2, Python 3.10.12, numpy 2.2.6, imageio 2.38.0, OpenEXR 3.5.2 (pip --user);
+    Stellarium: the web version (stellarium-web.org), no install.
 
 - [ ] **0.4 Claude Code skills** · Who: CC+YOU · 20 min · Decide: D14
   - Install into this project (read each SKILL.md first):

@@ -60,7 +60,7 @@ with a dated note below it.
 ## Friends' answers (step 0.2)
 
 - Server and CSP changes OK?
-- Hidden design merged early OK?
+- Hidden design merged early OK? **Yes** (Noah, 2026-12-18). The other two questions: to ask when the friends are available.
 - Phones used (model, iPhone/Android, age):
 
 ## Measurements

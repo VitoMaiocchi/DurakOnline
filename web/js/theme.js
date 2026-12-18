@@ -29,6 +29,8 @@
 //                                 backdrops (effects.js) the player can pick from, Settings → Background (shown when
 //                                 there are two or more); the first is the default. Replaces effects.backdrop.
 //                                 The choice is stored per device and per design.
+//                 "preload": [ "/fonts/orbitron-var.woff2", … ]   up to 4 font files of web/fonts/ the first screen
+//                                 needs; theme-init.js preloads them on the next visit, before the stylesheet asks
 //                 Any path may end in a version tag, "cards/{key}.jpg?v=2": raise it whenever the pictures change.
 // Decks: the card faces and the card back are one choice, Settings → Cards. A deck is a card set of a folder design
 // (its faces + that design's back), or a built-in design (default faces + its striped back). The built-in decks can
@@ -49,7 +51,7 @@ export const THEMES = [
 ];
 
 const KEY = 'durak.theme';
-const CACHE_KEY = 'durak.themeCache'; // { id, color, vars, css } of the last folder theme, for theme-init.js
+const CACHE_KEY = 'durak.themeCache'; // { id, color, vars, css, preload } of the last folder theme, for theme-init.js
 const DECK_KEY = 'durak.deck'; // the chosen deck, "<theme id>" or "<theme id>:<card set id>"; missing: the design's
 const BACK_CSS_KEY = 'durak.cardBackCss'; // { id, css } of the back of the chosen deck, for theme-init.js
 const BACKDROP_KEY = 'durak.backdrop'; // the chosen backdrops, { "<design id>": "<backdrop id>" }; missing: the first
@@ -241,8 +243,9 @@ export async function applyTheme(id) {
     const vars = cleanVars(data.vars);
     const css = typeof data.css === 'string' && SAFE_PATH.test(data.css) && !data.css.includes('..') ? base + data.css : '';
     const color = (list.find((t) => t.id === id) ?? {}).color ?? vars['--bg'] ?? '#888888';
-    install(theme, COLOR.test(color) ? color : '#888888', vars, css);
-    storage.set(CACHE_KEY, JSON.stringify({ id, color, vars, css }));
+    const preload = cleanPreload(data.preload);
+    install(theme, COLOR.test(color) ? color : '#888888', vars, css, preload);
+    storage.set(CACHE_KEY, JSON.stringify({ id, color, vars, css, preload }));
   } catch (error) {
     console.warn('Theme could not be loaded, using Classic:', error);
     if (mine === applying) install(emptyTheme('classic'), THEMES[0].color, {}, '');
@@ -257,8 +260,15 @@ export function saveTheme(id) {
   return applyTheme(id);
 }
 
-function install(theme, color, vars, css) {
+function install(theme, color, vars, css, preload = []) {
   const root = document.documentElement;
+  // font preloads of the design (a link already added by theme-init.js stays)
+  for (const old of document.querySelectorAll('link.theme-preload')) if (!preload.includes(old.getAttribute('href'))) old.remove();
+  for (const href of preload) {
+    if (document.querySelector(`link.theme-preload[href="${href}"]`)) continue;
+    document.head.append(Object.assign(document.createElement('link'),
+      { rel: 'preload', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous', href, className: 'theme-preload' }));
+  }
   // variables set by an earlier folder theme or by theme-init.js
   for (const name of [...root.style]) if (name.startsWith('--')) root.style.removeProperty(name);
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
@@ -296,6 +306,12 @@ function cleanCardSets(sets) {
   const safe = (path) => typeof path === 'string' && SAFE_PATH.test(path) && !path.includes('..');
   return sets.filter((set) => set && ID.test(set.id) && typeof set.name === 'string' && safe(set.cards) && (!set.trump || safe(set.trump)))
     .map((set) => ({ id: set.id, name: set.name.slice(0, 24), cards: set.cards, trump: set.trump || '' }));
+}
+
+// keep the pattern in sync with web/js/theme-init.js
+const PRELOAD = /^\/fonts\/[a-z0-9-]{1,60}\.woff2$/;
+function cleanPreload(list) {
+  return Array.isArray(list) ? list.filter((href) => typeof href === 'string' && PRELOAD.test(href)).slice(0, 4) : [];
 }
 
 function cleanVars(vars) {

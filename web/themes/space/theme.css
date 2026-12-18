@@ -1,3 +1,161 @@
-/* Space design (docs/space/ROADMAP.md). Hidden in the picker until it is finished: open the site with ?preview=space.
+/* =====================================================================
+   Space design (docs/space/ROADMAP.md). Hidden in the picker until it is finished: open the site with ?preview=space.
    Every selector starts with :root[data-theme='space'] (web/themes/CLAUDE.md). The scene behind the page is drawn by
-   the backdrop effect "space" (web/js/space/); the glass panels and the font come in step A2. */
+   the backdrop effect "space" (web/js/space/).
+
+   Step A2: dark glass over the sky, thin light outlines, two fonts.
+   - Colours and the two font stacks are the "vars" in theme.json (--font-display, --font-body; --font and
+     --font-mono point at --font-body). No font name appears anywhere else.
+   - Orbitron: headings, the logo, buttons. JetBrains Mono: everything else. Neither has the card suits or the ticks
+     ✓ ✕ ✗: a small cut of Noto Sans Symbols 2 draws them (both stacks list it second).
+   - Outlines are inset box-shadows, never borders that add size: the phone game screen must not get taller.
+   - Lite tier (set by step A9 as data-gfx="lite"): solid glass instead of the blur, which is expensive on phones
+     over a moving canvas.
+   ===================================================================== */
+
+/* ---------- fonts (web/fonts/, OFL; built by tools/space/fonts.sh) ---------- */
+
+@font-face {
+  font-family: 'Orbitron Variable';
+  src: url('/fonts/orbitron-var.woff2') format('woff2');
+  font-weight: 400 900; font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  src: url('/fonts/jetbrains-mono-var.woff2') format('woff2');
+  font-weight: 100 800; font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans Symbols 2 Suits';
+  src: url('/fonts/noto-sans-symbols-2-suits.woff2') format('woff2');
+  font-weight: 100 900; font-display: swap;
+  unicode-range: U+2660-2667, U+2713, U+2715, U+2717;
+}
+
+:root[data-theme='space'] { color-scheme: dark; background: var(--bg); }
+:root[data-theme='space'] body { background: transparent; font-size: 0.9375rem; font-weight: 400; line-height: 1.5; }
+
+/* ---------- type: Orbitron for headings, logo and buttons, 500-700, 0.04em, never below 14px ---------- */
+
+:root[data-theme='space'] :is(h1, h2, h3, .btn, .logo, .room-code) {
+  font-family: var(--font-display); letter-spacing: 0.04em;
+}
+:root[data-theme='space'] :is(h1, h2, h3) { font-weight: 600; }
+:root[data-theme='space'] .btn { font-weight: 600; }
+:root[data-theme='space'] .btn-primary { font-weight: 700; }
+
+/* the logo: the name alone, wide and light, like lettering on a spacecraft */
+:root[data-theme='space'] .brand-mark { display: none; }
+:root[data-theme='space'] .logo-ranked { font-weight: 500; letter-spacing: 0.12em; font-size: clamp(1.5rem, 7vw, 2.4rem); }
+:root[data-theme='space'] .tagline { color: var(--muted); }
+
+/* the Rules links: a serif italic everywhere else */
+:root[data-theme='space'] .rules-link { font: 0.9375rem var(--font-body); color: var(--accent); }
+
+/* every text the shared styles set below 14px: at least 14px here (the drawn reaction stickers keep their own
+   fonts and sizes; they are pictures, not text) */
+:root[data-theme='space'] :is(
+  .btn-small, .tag, .account-badge, .stat-grid dt, .tab, .chat-unread, .chat-line-head, .seat-done, .seat-tag,
+  .analysis-legend, .analysis-legend-title, .grade-badge, .review-coach-chance, .review-coach-better,
+  .review-coach-weights, .review-player-name, .review-player-sub, .review-luck, .review-round, .review-move,
+  .review-move-n, .review-counts table, .review-counts thead th, .round-spot .seat-info, .game .topbar .btn,
+  .coach-line, .game .seat-name, .game .seat-info, .game .seat .tag, .seat-mine, .game .seat-done,
+  .game .turn-hint, .game .deck p, .player-row > .tag, .review-coach-title, .review-nav .btn, .toast, .bubble-name,
+  .presence, .open-hand-name, .me-info .show-cards, .motion-callout, .table-note-take, .road-text strong,
+  .road-text > span, .road-person, .small
+) { font-size: 0.875rem; }
+
+/* numbers that change in place keep their width (JetBrains Mono's digits are all the same width; Orbitron's are
+   not and it has no tabular figures, so numbers that tick stay in the body font) */
+:root[data-theme='space'] :is(.stop-vote-count, .seat-info, .deck p, .rating-card strong, .review-accuracy,
+  .replay-count, .readout-value) {
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+}
+:root[data-theme='space'] .room-code { font-weight: 600; letter-spacing: 0.2em; }
+:root[data-theme='space'] .game .seat-info { line-height: 1.25; }
+
+/* ---------- glass ---------- */
+
+:root[data-theme='space'] :is(.panel, .sheet, .seat, .toast, .chat-input) {
+  background: var(--surface);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--shadow);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+}
+:root[data-theme='space'] .sheet { background: var(--sheet-bg); }
+:root[data-theme='space'] .sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
+:root[data-theme='space'] .seat-me { background: transparent; box-shadow: inset 0 0 0 1px var(--line); backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-theme='space'] .seat-attack { box-shadow: inset 0 0 0 2px var(--attack), var(--shadow); }
+:root[data-theme='space'] .seat-defend { box-shadow: inset 0 0 0 2px var(--defend), var(--shadow); }
+
+/* Lite: the same look without the blur (solid, nearly opaque glass) */
+:root[data-theme='space'][data-gfx='lite'] :is(.panel, .sheet, .seat, .toast, .chat-input) {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(12, 16, 24, 0.9);
+}
+
+/* the table: a darker pane, the Moon's surface will show through it from step B7 */
+:root[data-theme='space'] .table {
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 0 40px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- buttons, fields, tabs ---------- */
+
+:root[data-theme='space'] .btn-primary { box-shadow: 0 0 18px rgba(200, 210, 224, 0.18); }
+:root[data-theme='space'] .btn-primary:disabled { box-shadow: none; }
+:root[data-theme='space'] .btn-secondary { background: transparent; }
+:root[data-theme='space'] .actions .btn-secondary { background: rgba(14, 18, 26, 0.7); }
+:root[data-theme='space'] .tab[aria-selected='true'] { background: var(--accent-tint); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+:root[data-theme='space'] .chip[aria-pressed='true'] { background: var(--accent-tint); color: var(--text); border-color: var(--line-strong); }
+:root[data-theme='space'] input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+:root[data-theme='space'] :is(.tag-ok, .tag-account) { color: var(--text); }
+:root[data-theme='space'] .tag-role-attack { background: rgba(232, 194, 122, 0.16); color: var(--attack-ink); }
+:root[data-theme='space'] .tag-role-defend { background: var(--accent-tint); color: var(--defend-ink); }
+:root[data-theme='space'] .avatar { background: #c8d2e0; } /* the default avatar is a dark drawing */
+:root[data-theme='space'] .delta-up { color: #8fd6a4; }
+:root[data-theme='space'] .delta-down { color: var(--danger); }
+
+/* ---------- the light boxes of the shared styles, made glass ---------- */
+
+:root[data-theme='space'] :is(.offline-alert, .stop-vote) { background: rgba(12, 16, 24, 0.92); color: var(--text); }
+:root[data-theme='space'] .offline-alert { border-color: var(--danger); }
+:root[data-theme='space'] .offline-alert-title { color: var(--danger); }
+:root[data-theme='space'] .stop-vote { border-color: var(--line-strong); }
+:root[data-theme='space'] .stop-vote .muted { color: var(--muted); }
+:root[data-theme='space'] .coach { background: rgba(28, 23, 12, 0.94); color: #f6e7c6; border-color: var(--highlight); }
+:root[data-theme='space'] .coach-wait { background: rgba(12, 16, 24, 0.94); color: var(--text); border-color: var(--line-strong); }
+:root[data-theme='space'] .coach-done { background: rgba(12, 26, 18, 0.94); color: #cdebd6; border-color: #8fd6a4; }
+:root[data-theme='space'] .chat-line { background: rgba(14, 18, 26, 0.85); color: var(--text); border-color: var(--line); }
+:root[data-theme='space'] .chat-line-mine { background: rgba(32, 40, 54, 0.9); }
+:root[data-theme='space'] .chat-line-head time { color: var(--muted); }
+:root[data-theme='space'] .chat-line-quiet { background: rgba(26, 22, 46, 0.9); border-color: #8d7ae0; }
+:root[data-theme='space'] .chat-line-mine.chat-line-quiet { background: rgba(37, 31, 69, 0.9); }
+:root[data-theme='space'] .chat-quiet-tag { color: #bfb0ff; }
+:root[data-theme='space'] .bubble { background: #10151e; color: var(--text); border-color: var(--line-strong); }
+:root[data-theme='space'] .bubble::before { border-top-color: var(--line-strong); }
+:root[data-theme='space'] .bubble::after { border-top-color: #10151e; }
+:root[data-theme='space'] .bubble-below::before { border-top-color: transparent; border-bottom-color: var(--line-strong); }
+:root[data-theme='space'] .bubble-below::after { border-top-color: transparent; border-bottom-color: #10151e; }
+:root[data-theme='space'] .bubble-quiet { background: #1a1630; border-color: #8d7ae0; }
+:root[data-theme='space'] .bubble-quiet::after { border-top-color: #1a1630; }
+:root[data-theme='space'] .bubble-quiet.bubble-below::after { border-top-color: transparent; border-bottom-color: #1a1630; }
+:root[data-theme='space'] .bubble-name { color: var(--muted); }
+:root[data-theme='space'] :is(.analysis, .review-more.review-sheet-open) {
+  --analysis-ink: #e6eaf0; --analysis-muted: #9aa4b2; --analysis-line: #252d3a;
+  background: #0c1018;
+}
+:root[data-theme='space'] :is(.review-meter, .review-coach, .review-player) { background: #131a24; }
+:root[data-theme='space'] :is(.review-player:hover, .review-move:hover) { background: #1a2330; }
+:root[data-theme='space'] .review-move-current .review-move { background: #202a3a; }
+:root[data-theme='space'] .review-counts .review-zero { color: #5d6676; }
+:root[data-theme='space'] .analysis-grid { stroke: #252d3a; }
+:root[data-theme='space'] .analysis-hover { stroke: #5d6676; }
+:root[data-theme='space'] :is(.analysis-dot, .analysis-mark) { stroke: #0c1018; }
+:root[data-theme='space'] .round-spot .seat-me { background: #131a24; }
+:root[data-theme='space'] :is(.role-icon, .seat-mine-role) { background: #c8d2e0; box-shadow: 0 0 0 1.5px #0c1018; } /* dark icons */
+
+/* ---------- phone: the mono font is wide; long names are cut with "…" by the shared styles ---------- */
+
+@media (max-width: 720px) {
+  :root[data-theme='space'] .game .topbar { letter-spacing: -0.03em; }
+}

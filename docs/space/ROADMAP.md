@@ -264,11 +264,16 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Result 2026-12-18: done; `run.sh` green (348 smoke pages, 6 designs), picker checked in a browser, the other
     designs identical apart from animation frames and timing (see "Discovered during work").
 
-- [ ] **A2 Glass UI and font** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 3 h · Model: Sonnet (`frontend-design`)
+- [x] **A2 Glass UI and font** · Who: CC+YOU · Ships to: BOTH · Test on: LAPTOP (phone check moved to A9) · 3 h · Model: Sonnet (`frontend-design`)
   - Dark glass panels, thin light outlines, an OFL font (WOFF2 in `web/fonts/`), space versions of the ★ hardcoded styles from the appendix of the plan.
   - Watch: `backdrop-filter` (the blur behind glass) is expensive on phones over a moving canvas, and Safari needs `-webkit-backdrop-filter`. Plan a cheaper solid-glass look for the Lite tier.
-  - You: check readability on the phone at full brightness and in a dark room.
-  - Done when: every screen is readable on both devices.
+  - You: check readability on the laptop. The phone check (full brightness, dark room) moved to A9 on 2026-12-18:
+    the phone can't reach the server in WSL until 0.5.
+  - Done when: every screen is readable on the laptop.
+  - Result 2026-12-18: Orbitron + JetBrains Mono + a suits cut of Noto Sans Symbols 2 (35 KB, `tools/space/fonts.sh`),
+    steel and gold colours, glass panels with a solid Lite version, the shared light boxes made dark, a generic
+    `"preload"` list in `theme.json`; `run.sh` green; other designs identical apart from timing and animation frames;
+    Noah confirmed the fonts on the laptop.
 
 - [ ] **A3 three.js in the page** · Who: CC · Ships to: BOTH · Test on: BOTH · 2 h · Model: Sonnet
   - Needs: 0.1, **0.5** (phone testing) · Decide: D1
@@ -330,6 +335,9 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Stills are rendered by the engine itself through `shoot.sh` with WebGL enabled (SwiftShader; today `shoot.sh` passes `--disable-gpu`, which turns WebGL off: give it a switch instead of changing the default; recent headless Chrome probably also needs `--use-angle=swiftshader --enable-unsafe-swiftshader`, not yet tested here).
   - `tools/test/run.sh` keeps the space design in Lite or Off (see A4); check its run time stays about the same.
   - Phone checklist: Android and iPhone; iPhone **Low Power Mode** (caps to 30 fps); switch apps and come back; 10 minutes on the home screen (battery, heat).
+  - **A2's phone check** (moved here 2026-12-18): home, lobby, game, chat and rules readable at full brightness and in a
+    dark room; the gold marks (selected card, attacker seat) stand out from the steel ones; the status line on the
+    game screen (two lines at 375 px) still leaves the hand fully visible.
   - Done when: the checklist passes on at least one Android and one iPhone.
 
 - [ ] **A10 Finish phase A** · Who: CC+YOU · 1 h
@@ -547,3 +555,13 @@ Re-check after each rebase.)*
 - 2026-12-18 (A1): "pixel-identical" can't be checked with one screenshot run: two runs of the **same** code already
   differ in 15 of 60 screenshots (ASCII and One Piece animations, the moment the server connection is up). Compare
   before/after only for screenshots that don't differ between two "after" runs, and look at the rest by eye.
+- 2026-12-18 (A2): the "★ hardcoded styles" appendix of the plan isn't in the repo. The list was rebuilt from
+  `web/css/style.css`: the light boxes with fixed colours (coach, chat lines, speech bubbles, offline alert, stop vote,
+  analysis and review, role icons), the Rules link's serif, and 67 rules with text under 14px. ASCII's `theme.css`
+  covers the same list; a new shared light box needs a line in both.
+- 2026-12-18 (A2): Orbitron has no tabular figures and its digits differ in width; numbers that tick (countdown,
+  card counts, ratings) use JetBrains Mono. Neither font has the card suits.
+- 2026-12-18 (A2): on the very first visit with a folder design (no cache yet) the page briefly uses Classic's font
+  (Open Sans) until `theme.json` has loaded; true for every folder design, not new. From the second visit the fonts are
+  preloaded.
+- 2026-12-18 (A2): `tools/space/` now exists (`fonts.sh`); A4 adds `fetch.sh` and `build.py` next to it.

@@ -3,7 +3,52 @@
   "effects": {
     "backdrop": "space"
   },
+  "preload": [
+    "/fonts/orbitron-var.woff2",
+    "/fonts/jetbrains-mono-var.woff2"
+  ],
   "vars": {
-    "--bg": "#000000"
+    "--bg": "#000000",
+    "--surface": "rgba(14, 18, 26, 0.62)",
+    "--sunk": "rgba(200, 210, 224, 0.07)",
+    "--line": "rgba(200, 210, 224, 0.2)",
+    "--line-strong": "rgba(200, 210, 224, 0.55)",
+    "--text": "#e6eaf0",
+    "--muted": "#9aa4b2",
+    "--accent": "#c8d2e0",
+    "--accent-deep": "#e6eaf0",
+    "--accent-tint": "rgba(200, 210, 224, 0.14)",
+    "--on-accent": "#0a0d12",
+    "--danger": "#ff7a6b",
+    "--danger-tint": "rgba(255, 122, 107, 0.14)",
+    "--input-bg": "rgba(0, 0, 0, 0.45)",
+    "--input-line": "rgba(200, 210, 224, 0.3)",
+    "--table": "rgba(18, 22, 30, 0.55)",
+    "--table-deep": "rgba(6, 8, 12, 0.7)",
+    "--on-table": "#e6eaf0",
+    "--on-table-muted": "#a7b0bd",
+    "--slot-line": "rgba(200, 210, 224, 0.3)",
+    "--highlight": "#e8c27a",
+    "--attack": "#e8c27a",
+    "--attack-ink": "#f2d9a6",
+    "--defend": "#c8d2e0",
+    "--defend-ink": "#e6eaf0",
+    "--back-a": "#0c1018",
+    "--back-b": "#151b26",
+    "--back-border": "#c8d2e0",
+    "--toast-bg": "rgba(14, 18, 26, 0.92)",
+    "--toast-text": "#e6eaf0",
+    "--focus": "#e8c27a",
+    "--font-display": "'Orbitron Variable', 'Noto Sans Symbols 2 Suits', 'JetBrains Mono Variable', system-ui, sans-serif",
+    "--font-body": "'JetBrains Mono Variable', 'Noto Sans Symbols 2 Suits', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+    "--font": "var(--font-body)",
+    "--font-mono": "var(--font-body)",
+    "--radius": "14px",
+    "--radius-sm": "8px",
+    "--btn-radius": "6px",
+    "--shadow": "0 10px 30px rgba(0, 0, 0, 0.45)",
+    "--chart-bg": "#0c1018",
+    "--peak": "#e8c27a",
+    "--sheet-bg": "rgba(12, 16, 24, 0.9)"
   }
 }

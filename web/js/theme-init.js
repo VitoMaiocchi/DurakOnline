@@ -35,6 +35,19 @@
             root.style.setProperty(name, vars[name]);
           }
         }
+        // the design's fonts (theme.json "preload"; pattern as in theme.js), fetched while the stylesheet loads
+        var preload = Array.isArray(cache.preload) ? cache.preload.slice(0, 4) : [];
+        for (var i = 0; i < preload.length; i++) {
+          if (typeof preload[i] !== 'string' || !/^\/fonts\/[a-z0-9-]{1,60}\.woff2$/.test(preload[i])) continue;
+          var font = document.createElement('link');
+          font.rel = 'preload';
+          font.as = 'font';
+          font.type = 'font/woff2';
+          font.crossOrigin = 'anonymous';
+          font.className = 'theme-preload';
+          font.href = preload[i];
+          document.head.appendChild(font);
+        }
         if (typeof cache.css === 'string' && cache.css.indexOf('/themes/' + saved + '/') === 0 && cache.css.indexOf('..') < 0) {
           var link = document.createElement('link');
           link.id = 'theme-css';

@@ -6,7 +6,7 @@ A changed decision gets a new row; the old row stays, so the history shows why t
 | Date | ID | Decision | Why | Consequences accepted |
 | --- | --- | --- | --- | --- |
 | 2026-12-18 | D18 | **A space deck (faces and back) will be made**, step E1; style and timing still open | Noah: definitely wanted | Until E1 the default cards; a `back.css` and a card script come with E1 |
-| 2026-12-18 | D13 | **a**: hidden until done; the space design appears in the picker only with `?preview=space` (a general switch: `"hidden": true` in `index.json`, for any design) | Lets the work merge into the shared branch early without friends seeing half-finished screens; the friends agreed (step 0.2) | One small hook in the shared `web/js/theme.js`; anyone who knows the flag can turn it on (the files are public anyway); decide again at A10 |
+| 2026-12-18 | D13 | **a**: hidden until done; the space design appears in the picker only with `?preview=space` (a general switch: `"hidden": true` in `index.json`, for any design) | Lets the work merge into the shared branch early without friends seeing half-finished screens; answered yes in step 0.2 ("Friends' answers") | One small hook in the shared `web/js/theme.js`; anyone who knows the flag can turn it on (the files are public anyway); decide again at A10 |
 | 2026-12-18 | D14 | **b**: skills are not committed to the repo; `threejs` and `frontend-design` are personal plugins on Noah's account | `threejs` is Noah's own skill and lives with his account; no third-party skill code in the shared repo | Friends' Claude Code sessions don't get the skills; `space-guide` stays git-ignored (`.git/info/exclude`) as before |
 | 2026-12-18 | D1 | **c**: vendor three.js 0.187.0 into `web/js/vendor/three/` and rewrite each add-on's `from 'three'` to a relative path with a small script in `tools/space/` | No server or CSP change (the CSP blocks the inline import map of option a); the files stay readable and an update shows a reviewable diff, unlike a minified bundle (b); no Node or esbuild needed | Many small module files, fetched in a chain (~3 steps) and re-checked on every visit (`.js` is `no-cache`); r187 ships **no minified builds**, so three.js is ~2.1 MB on disk and in server RAM (~420 KB gzip through Caddy; uncompressed on the local server); re-run the script when updating three.js. If B8 shows a slow first load on mobile data: `modulepreload` hints first, then minifying each file in place, then b |
 
@@ -35,6 +35,8 @@ with a dated note below it.
 - Entering from home: **one continuous flight, no cut**, from the ground to the orbit, about 6–8 s with a skip button;
   the lobby panel fades in on arrival. A reload or coming back from a game starts directly in orbit. Leaving the room
   flies quickly back down to the home sky. (Phones get a fade at first, see the device plan; to be accepted with D4.)
+  *2026-12-18 (roadmap review): the release comes before the flight (phase D before C), so until B9 laptops get the
+  fade between screens too; the flight follows as an update.*
 - Assumed: a low morning Sun at the site (long shadows like the Apollo landings), not the real current Sun there.
 
 **Game: a table on the Moon**

@@ -6,7 +6,9 @@ This file is the single source of truth for building the space design. Claude Co
 `/space-guide` skill and walks you through it one step at a time. Tick a box only when the step's
 **Done when** line is true. Decisions go to `docs/space/DECISIONS.md`, never only into chat.
 
-Order: **Phase 0 (setup) → A (home sky) → B (the journey to the table) → C (landing intro) → D (release).**
+Order: **Phase 0 (setup) → A (home sky) → B (the journey to the table, with fades) → D (release) → C (the flight
+and the landing intro) → E (space deck and later ideas).** Phase D comes before C on purpose: friends get a playable
+design months earlier.
 Time figures are *your* active hours, with Claude Code writing the code. Add 50 % when WebGL debugging goes badly.
 
 ---
@@ -68,15 +70,15 @@ phone checks.
 | Glass UI + space colours | Yes | Yes | — |
 | Home: live sky, Moon, stars | Full (4k maps, all stars, twinkle) | Lite (2k maps, stars to mag 5.5, slow or no twinkle) | — |
 | Lobby: lunar orbit | Full terrain detail, slow motion | Lower-res tiles, capped at 30 fps | — |
-| Screen changes | Continuous flight (B9) | Fade through black (B6) | Shortened flight |
+| Screen changes | Fade through black (B6); continuous flight after release (B9) | Fade through black (B6) | Shortened flight |
+| Game: table on the Moon | Full shadows | Smaller shadow map | — |
+| Landing intro | Full (C5) | Skip, or 4-second short version (C7) | Full |
+| No WebGL / Animations off | One frame, then no redraws; without WebGL a dark background | same | — |
 
 Note: the fade on phones is a deliberate change from the original wish ("one continuous flight, no cut"); phones get
 the flight once it holds 30 fps there (B9). Record acceptance in `DECISIONS.md` with D4.
-| Game: table on the Moon | Full shadows | Smaller shadow map | — |
-| Landing intro | Full (C5) | Skip, or 4-second short version (C7) | Full |
-| No WebGL / Animations off | Still pictures | Still pictures | — |
 
-Settings → **Space graphics: Full / Lite / Off** (built in A9). "Auto" picks Full or Lite from the device.
+Settings → **3D graphics: Auto / Full / Lite / Off** (built in A9, for any 3D design). "Auto" picks Full or Lite from the device.
 
 ---
 
@@ -98,7 +100,7 @@ Make each one when its step comes up. `/space-guide` will ask you and write the 
 
 ### D3 · Server and security changes (needed in B0; earlier only if D1 needs it)
 What changes: `mimeType()` in `Networking/src/network_server.cpp` learns `.glb`, `.ktx2`, `.wasm` (and `.ogg`/`.mp3` if you ever add sound); the CSP gains `worker-src 'self' blob:` and `'wasm-unsafe-eval'` in `script-src`, and `img-src` gains `blob:` (three.js's glTF loader shows the textures packed inside a `.glb` through `blob:` URLs; today `img-src 'self' data:` blocks them, so models would load without textures). Alternative to the `img-src` change: keep model textures as separate files. The CSP is set only in `buildSecurityHeaders()`, `Networking/src/network_server.cpp:103–116`; Caddy adds none.
-- *Consequences:* touches the shared C++ server, so the server must be rebuilt and redeployed (not just `web/` files); your friends should agree. Security cost is small if you add exactly these and **never** `'unsafe-eval'`. If the stock three.js transcoder still needs `new Function` (0.1 checks), the choice is: allow `'unsafe-eval'` (no — real risk), use a CSP-safe transcoder build, or stay on JPEG/WebP (more phone memory, see D2).
+- *Consequences:* touches the shared C++ server, so the server must be rebuilt and redeployed (not just `web/` files); your friends should agree. Security cost is small if you add exactly these and **never** `'unsafe-eval'`. If the stock three.js transcoder still needs `new Function` (0.1 checks), the choice is: allow `'unsafe-eval'` (no — real risk), use a CSP-safe transcoder build, or stay on JPEG/PNG (more phone memory, see D2).
 - **Recommended:** batch all server changes into one small PR in B0, reviewed by a friend.
 
 ### D4 · Device tiers (needed in A9, revisited in B0 and C0)
@@ -117,12 +119,17 @@ What changes: `mimeType()` in `Networking/src/network_server.cpp` learns `.glb`,
 - **b) `@takram/three-atmosphere`** (physically based). Consequence: needs the `postprocessing` package, an Earth-centred coordinate frame and more GPU; maybe laptop only.
 - **Recommended:** a first; spike b in a throwaway page only if the flight (B9) needs it.
 
-### D7 · How big the Moon looks on the home screen (A6)
+### D7 · How big the Moon looks on the home screen (first thing in A5, before final texture sizes)
 A realistic Moon is 0.5° across. With a normal phone field of view (~70°) that is **about 3–5 pixels** on a phone — a dot.
 - **a) True size, wide view.** Realistic but disappointing.
 - **b) Telephoto framing** (field of view ~8–15°, horizon and trees in silhouette): the Moon is still true size relative to the sky, like a photo with a long lens. Consequence: fewer stars visible at once; the sky looks like real astrophotography.
 - **c) Enlarged Moon.** Looks "game-like", breaks the realism goal.
 - **Recommended:** b. Possibly a slightly wider view on laptops.
+- *Found in the review (2026-12-18):* at 8–15° the Moon is only about 60–160 px wide, so a 1–2k Moon map is enough
+  for the home screen (4k is wasted); only ~40–50 naked-eye stars fit in the view, and Orion (~20° tall) does not fit;
+  a whole-sky 4k Milky Way looks blurry when zoomed in that far; and a real photo exposed for the Moon shows no stars.
+  So the choice is also about **exposure**: like the eye (Moon and stars both visible) or like a camera. Decide with a
+  quick test (a view-angle slider and an exposure setting) at the start of A5.
 
 ### D8 · 3D models (C0)
 - **a) Free/NASA only** (Lunar Module from NASA 3D Resources, table and flags made in code). **b) Buy** Lunokhod / cosmonauts. **c) Make them in Blender** (Claude Code can script Blender via Python for simple shapes; realistic people need your hands).
@@ -142,7 +149,8 @@ Public display of Soviet symbols is banned in Lithuania, Latvia and Ukraine (and
 ### D11 · Where the big asset files are served from (B0)
 `0.1` finds out whether the C++ server loads all of `web/` into memory (the 64 MB limit suggests it does).
 - **a) Keep everything in the C++ server.** Consequence: space assets eat server RAM; budget ≤ 15 MB.
-- **b) Let Caddy serve `web/themes/space/assets/` directly** (deploy config). Consequence: no RAM cost, bigger budget possible; local testing without Caddy must still work.
+- **b) Let Caddy serve `web/themes/space/assets/` directly** (deploy config). *Only if the live site uses Caddy:* the
+  Cloudflare-tunnel setup has none (ask in 0.2). Consequence: no RAM cost, bigger budget possible; local testing without Caddy must still work.
 - **Recommended:** a while under budget; b only if you need more.
 
 ### D12 · Assets and git
@@ -201,7 +209,9 @@ card ideas in `ideas.md`: pips as moons, star chart, mission patches, …; it sh
   - Done when: the Repo facts section is filled in, the baseline is measured, and you've read it.
 
 - [ ] **0.2 Talk to your friends** · Who: YOU · 15 min
-  - Ask: (1) OK to change `mimeType()` and the CSP later (D3)? (2) OK to merge a hidden space design early (D13)? (3) Which phones do you play on? (iPhone/Android, roughly how old) → D4.
+  - Ask: (0) Which setup runs the live site: `deploy/docker-compose.yml` (Caddy) or `deploy/docker-compose.tunnel.yml`
+    (Cloudflare tunnel, `deploy/TUNNEL.md`; no Caddy)? This changes D11 b, the compression note in D1 and the watch list.
+    (1) OK to change `mimeType()` and the CSP later (D3)? (2) OK to merge a hidden space design early (D13)? (3) Which phones do you play on? (iPhone/Android, roughly how old) → D4.
   - Done when: answers are in `DECISIONS.md`.
 
 - [x] **0.3 Laptop tools for phase A** · Who: CC+YOU · 30 min
@@ -261,27 +271,37 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Done when: every screen is readable on both devices.
 
 - [ ] **A3 three.js in the page** · Who: CC · Ships to: BOTH · Test on: BOTH · 2 h · Model: Sonnet
-  - Needs: 0.1 · Decide: D1
+  - Needs: 0.1, **0.5** (phone testing) · Decide: D1
   - Vendor one pinned three.js version into `web/js/vendor/three/` (only the files used). A test object renders behind the UI, only in the space design.
   - **Shared for any 3D design:** the vendored three.js and `web/js/three-view.js` (one renderer, drawing only on change,
     context loss, full cleanup; the starting code of the `threejs` skill). Only space-specific code goes in `web/js/space/`.
   - Built in from day one: pixel density capped at 2, pause when the tab is hidden, **context-loss handler** (rebuild on `webglcontextrestored`), draw only when something changes, and a complete **`stop()`** (the effect contract in `web/js/effects.js`): when the player picks another design, even in the middle of a flight, dispose every geometry, texture and render target, end the frame loop, remove listeners and the canvas, and remove the `data-scene` mark. Check: switch designs 20 times; GPU memory (`renderer.info`) and the page's memory stay flat.
-  - Done when: no CSP errors in the console on laptop and phone; switching apps on the phone and back doesn't leave a blank screen.
+  - **Without WebGL** the effect falls back quietly to the black background, with no console error. Needed from the
+    first three.js commit: the smoke tests check the space design too (it is in `index.json`), and their headless
+    Chrome has no graphics chip (`tools/screenshots/cdp.mjs`), on GitHub neither.
+  - Done when: no CSP errors in the console on laptop and phone; switching apps on the phone and back doesn't leave a
+    blank screen; `run.sh` green (space design without WebGL).
 
 - [ ] **A4 Asset pipeline v1** · Who: CC (+YOU to start downloads) · Runs on: LAPTOP · 2–3 h · Model: Sonnet
   - Needs: 0.3 · Decide: D2, D12
+  - Texture sizes are provisional until D7 is decided in A5 (the home Moon probably needs no more than 2k).
   - `tools/space/fetch.sh` downloads into `tools/space/raw/` (git-ignored): NASA CGI Moon Kit colour + elevation, Deep Star Maps 2020 *Milky Way without bright stars* (4k EXR, 34 MB), Yale Bright Star Catalogue.
-  - `tools/space/build.py` converts: linear EXR → sRGB JPEG/WebP (2k phone, 4k laptop), elevation → normal map, catalogue → small binary star list (~100 KB).
-  - A size check in `tools/test/run.sh`: fail above 15 MB for `web/themes/space/`.
+  - `tools/space/build.py` converts: linear EXR → sRGB JPEG (sizes: see D7 and A5), elevation → normal map, catalogue → small binary star list (~100 KB).
+  - A size check in `tools/test/run.sh`: fail above 15 MB for `web/themes/space/`, and above **50 MB for all of `web/`**
+    (the server's 64 MB limit counts every design together; past it files silently go missing).
   - The tests (`smoke.mjs` screenshots every design) run the space design in **Lite or Off** (a URL or localStorage switch), so software WebGL with 4k textures can't time out the smoke test. Full mode is only checked by hand and with `shoot.sh`.
   - Done when: one command rebuilds every asset from scratch; the size check passes.
 
 - [ ] **A5 Stars** · Who: CC · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
-  - Needs: A3, A4 · Decide: D5
+  - Needs: A3, A4 · Decide: D5, **D7 first** (a quick test: view-angle slider and exposure, see D7); then set the
+    final texture sizes in `build.py`.
+  - A debug switch in the address: `?at=<time>&lat=<deg>&lon=<deg>` fixes date and place, and `?fov=<deg>` widens the
+    view. Makes A5's check and A8 repeatable.
   - Vendor Astronomy Engine. Stars as GPU points: brightness from magnitude, colour from the B−V index. Milky Way on a background sphere. Sidereal time from the clock; place guessed from the time zone (a small table of zone coordinates, ~10 KB).
   - Battery: the sky turns 0.25° per minute, so redraw about once a second, not 60 times.
   - Lite: stars to magnitude 5.5, 2k Milky Way.
-  - Done when: Orion, the Big Dipper and the Milky Way are where Stellarium shows them for Zürich tonight.
+  - Done when: with the wide debug view and a fixed date and place, Orion, the Big Dipper and the Milky Way are where
+    Stellarium shows them for Zürich; and the stars inside the chosen view (D7) match Stellarium too.
 
 - [ ] **A5b Reference pictures** · Who: YOU (+CC to find public-domain ones) · Runs on: LAPTOP · 1 h
   - Collect, into the git-ignored `tools/space/references/`: a photo of tonight's Moon (your phone through binoculars is fine, or a public photo of the same phase), real night-sky photos over a hill or tree line, LRO pictures of Taurus-Littrow from orbit, Apollo 17 surface photos (NASA, public domain), Earth from lunar orbit (Apollo 8/17).
@@ -307,7 +327,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
 - [ ] **A9 Tiers, fallbacks, phone pass** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Sonnet
   - Decide: D4
   - Settings → **3D graphics**: Auto / Full / Lite / Off (general, for any 3D design). No-WebGL path. Reduced motion / Animations off → a still.
-  - Stills are rendered by the engine itself through `shoot.sh` with WebGL enabled (SwiftShader; today `shoot.sh` passes `--disable-gpu`, which turns WebGL off: give it a switch instead of changing the default).
+  - Stills are rendered by the engine itself through `shoot.sh` with WebGL enabled (SwiftShader; today `shoot.sh` passes `--disable-gpu`, which turns WebGL off: give it a switch instead of changing the default; recent headless Chrome probably also needs `--use-angle=swiftshader --enable-unsafe-swiftshader`, not yet tested here).
   - `tools/test/run.sh` keeps the space design in Lite or Off (see A4); check its run time stays about the same.
   - Phone checklist: Android and iPhone; iPhone **Low Power Mode** (caps to 30 fps); switch apps and come back; 10 minutes on the home screen (battery, heat).
   - Done when: the checklist passes on at least one Android and one iPhone.
@@ -318,18 +338,21 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
 
 ---
 
-## Phase B · The journey to the table (about 35–45 h)
+## Phase B · The journey to the table (about 27–33 h)
 
-Goal: home → lunar orbit (lobby) → a table on the Moon (game), first with a fade, then (laptop) a continuous flight.
+Goal: home → lunar orbit (lobby) → a table on the Moon (game), with a fade between screens. Then release (phase D);
+the continuous flight (B9) comes after it, in phase C.
 
 - [ ] **B0 Prepare phase B** · Who: YOU+CC · 2–3 h · Decide: D3, D4, D11
-  - One small server PR: MIME types `.glb`, `.ktx2`, `.wasm`; CSP `worker-src 'self' blob:` and `'wasm-unsafe-eval'` — exactly as found in 0.1. A friend reviews it; redeploy.
+  - One small server PR: MIME types `.glb`, `.ktx2`, `.wasm`; CSP `worker-src 'self' blob:`, `'wasm-unsafe-eval'` and `img-src blob:` (textures inside `.glb` files; or keep model textures as separate files, see D3) — exactly as found in 0.1. A friend reviews it; redeploy.
+  - Optional in the same PR: raise `MAX_STATIC_BYTES` (`network_server.cpp:72`; the container has 256 MB) if A4's
+    check over all of `web/` gets close to 50 MB.
   - Install `toktx` (KTX-Software) and GDAL on the laptop.
   - Rebase on upstream (D15).
   - Done when: the deployed server serves a test `.ktx2` with the right type and the browser console shows no CSP errors.
 
 - [ ] **B1 One scene for all screens** · Who: CC · Ships to: BOTH · 3 h · Model: Opus, high
-  - `web/js/space-scene.js`: one renderer and canvas for the whole visit; each screen is a camera pose; floating origin; logarithmic depth; `setScreen` + `data-scene="flying|landing|ready"` hooks on `<html>`; `screen-marks.js` for "already played".
+  - `web/js/space/scene.js` (on top of the shared `web/js/three-view.js`): one renderer and canvas for the whole visit; each screen is a camera pose; floating origin; logarithmic depth; `setScreen` + `data-scene="flying|landing|ready"` hooks on `<html>`; `screen-marks.js` for "already played".
   - Done when: switching screens moves the camera between poses without reloading anything.
 
 - [ ] **B2 KTX2 textures** · Who: CC · Ships to: BOTH · Test on: BOTH, **deployed server** · 2 h · Model: Sonnet
@@ -364,20 +387,31 @@ Goal: home → lunar orbit (lobby) → a table on the Moon (game), first with a 
   - KTX2 everywhere; ≥ 30 fps on the slowest test phone; 10-minute game battery test; first load over mobile data (home sky first, orbit and table data in the background while on home).
   - Done when: all four pass, numbers noted in `DECISIONS.md`.
 
+- [ ] **B10 Finish phase B** · Who: CC+YOU · 2 h
+  - `/game-audit`, `run.sh`, pixel diff of the other designs, update credits. This is the check before the release (phase D).
+
+---
+
+## Phase D · Release (about 2 h)
+
+Right after B10: the design is usable end to end (fades between screens) and passes the phone checks. The
+flight (B9), the landing intro (C) and the space deck (E1) come later as updates.
+
+- [ ] **D-1** Unhide the design (D13) and merge.
+- [ ] **D-2** Tell friends; ask for screenshots of anything broken (that's the iPhone debug path).
+- [ ] **D-3** Watch bug reports for a week; decide D16 and D17 and move later ideas (twilight colours, seated cosmonauts during play, lander-part table) from `ideas.md` into phase E if you want them.
+
+---
+
+## Phase C · After release: the flight and the landing intro (about 35–50 h)
+
+Goal: first the continuous flight (B9, laptop first), then: the first game in a room starts with touchdown, planting the US flag, spotting the Soviet camp, and walking to the table.
+
 - [ ] **B9 Continuous flight (laptop only first)** · Who: CC+YOU · Ships to: LAPTOP · 8–12 h · Model: Opus, high
   - Ground → through the night atmosphere (airglow line ~100 km up) → Earth's night side below → time-lapse coast → lunar orbit; skip button; quick flight back when leaving; no visible detail pops.
   - Motion sickness: always skippable; off with reduced motion.
   - Promote to phones only if it holds 30 fps there.
   - Done when: a friend watches it on your laptop without saying "that's a game".
-
-- [ ] **B10 Finish phase B** · Who: CC+YOU · 2 h
-  - `/game-audit`, `run.sh`, pixel diff of the other designs, update credits.
-
----
-
-## Phase C · Landing intro (about 25–35 h)
-
-Goal: the first game in a room starts with touchdown, planting the US flag, spotting the Soviet camp, and walking to the table.
 
 - [ ] **C0 Prepare phase C** · Who: YOU · 1 h · Decide: D8, D9, D10, D4 (intro on phones?)
   - Install `@gltf-transform/cli` (and Blender if D8 = make).
@@ -409,15 +443,7 @@ Goal: the first game in a room starts with touchdown, planting the US flag, spot
 
 ---
 
-## Phase D · Release (about 2 h)
-
-- [ ] **D-1** Unhide the design (D13) and merge.
-- [ ] **D-2** Tell friends; ask for screenshots of anything broken (that's the iPhone debug path).
-- [ ] **D-3** Watch bug reports for a week; decide D16 and D17 and move later ideas (twilight colours, seated cosmonauts during play, lander-part table) from `ideas.md` into phase E if you want them.
-
----
-
-## Phase E · After release
+## Phase E · Later (space deck and other ideas)
 
 - [ ] **E1 Space card deck** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · Decide: D18 (style)
   - Faces built by a script like `tools/card-art/build_ascii_cards.py` (500 × 726, readable at 32 px wide,
@@ -443,6 +469,11 @@ Goal: the first game in a room starts with touchdown, planting the US flag, spot
 - **SwiftShader screenshots** look slightly different from a real GPU; judge looks on real devices.
 - **three.js updates** change APIs; stay on the pinned version until a phase is done.
 - **Glass panels over a bright Moon** can fail contrast; check A2 again after A6.
+- **Cloudflare in front of the site** (if the tunnel setup is live, 0.2): features such as Rocket Loader or email
+  obfuscation add inline scripts, which the CSP blocks. They must stay off; compression comes from Cloudflare, not Caddy.
+- **The 64 MB for all of `web/`:** past it the server silently stops loading files, in directory order, so any file can
+  be missing, even core JavaScript. Every design shares it (today 26 MB; plus three.js 2.1 MB, the space assets, the
+  space deck and future designs). Check: A4's size check over all of `web/`.
 
 ---
 
@@ -460,7 +491,8 @@ Re-check after each rebase.)*
    (`worker-src` falls back to `script-src 'self'`), no wasm compilation, no `blob:` images. A second policy
    (`buildSandboxHeaders()`, line 94–101, `script-src 'self' blob:`, no network) is only for the bot arena's test worker
    `/js/arena/test-worker.js`: a precedent for a narrow, per-file exception. `deploy/Caddyfile` adds only HSTS and gzip/zstd
-   compression, no CSP. Also sent: `Permissions-Policy: camera=(), microphone=(), geolocation=()` (no location: fits
+   compression, no CSP. *The Cloudflare-tunnel setup (`deploy/docker-compose.tunnel.yml`) has no Caddy; which one is
+   live is asked in 0.2.* Also sent: `Permissions-Policy: camera=(), microphone=(), geolocation=()` (no location: fits
    the time-zone guess).
 3. **`mimeType()`** (`network_server.cpp:409`): `.html .css .js .json .webmanifest .txt .cpp .hpp` (no-cache) and
    `.png .jpg .jpeg .svg .ico .woff2 .ttf` (cacheable). An unknown extension returns `""` and the file is **skipped at

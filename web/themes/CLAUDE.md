@@ -84,7 +84,7 @@ release it. The smoke test still checks it like any other design.
   no inline `<style>` or `<script>`. Fonts: download the file (OFL licence) into `web/fonts/`, licence into `web/fonts/licenses/`.
 - **File types the server serves:** `.png .jpg .jpeg .svg .woff2 .ttf .json .css .js` (+ html, txt, ico, webmanifest).
   **No `.webp`, no audio.** Anything else is silently not delivered.
-- **64 MB** for all served files together (the server stops loading there); today ~14–16 MB are used.
+- **64 MB** for all served files together (the server stops loading there); today ~26 MB are used (2026-12-18), shared by every design.
 - **Phone game screen** (≤ 720 px) fits exactly one screen: never add height there (use `box-shadow: inset` instead of borders).
 - **Cards must read at 32 px wide.** Rank + suit inside the index box. Check with `tools/card-art/preview.html`.
 - **An SVG used as a CSS background can't load other files**; layer images in CSS instead.

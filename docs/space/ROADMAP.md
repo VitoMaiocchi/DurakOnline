@@ -210,7 +210,7 @@ realistic Moon table. Options: a space deck (see the card ideas in `ideas.md`), 
   - Result 2026-12-18 (WSL): node v22.23.2, Python 3.10.12, numpy 2.2.6, imageio 2.38.0, OpenEXR 3.5.2 (pip --user);
     Stellarium: the web version (stellarium-web.org), no install.
 
-- [ ] **0.4 Claude Code skills** · Who: CC+YOU · 20 min · Decide: D14
+- [x] **0.4 Claude Code skills** · Who: CC+YOU · 20 min · Decide: D14
   - Use **`threejs`** (Noah's own skill, installed as a personal plugin; written for three.js r187): loading three.js
     under a strict CSP, phone budget, space scenes, render checks. It replaces `threejs-skills` (cloudai-x) and
     `three-best-practices`, which were reviewed (see "Discovered during work") but are not installed.
@@ -220,6 +220,8 @@ realistic Moon table. Options: a space deck (see the card ideas in `ideas.md`), 
   - Install later: `transitions-dev` (A2 or D-phase polish), Anthropic `webapp-testing` (only if `shoot.sh` isn't enough).
   - Already have: `feature-plan`, `game-audit`, `skill-creator`.
   - Done when: `/skills` lists `threejs` and `frontend-design` in a fresh session and the additions are in `threejs`.
+  - Result 2026-12-18: both listed after `/reload-plugins`; the additions merged into `threejs` and uploaded to
+    Noah's account.
 
 - [ ] **0.5 Phone test set-up** · Who: YOU (+CC for the debug console) · 1 h · Test on: PHONE
   - Phone on the same Wi-Fi: open `http://<laptop-LAN-IP>:42069`. (Find the IP with `ip addr`.)

@@ -9,6 +9,8 @@ This file is the single source of truth for building the space design. Claude Co
 Order: **Phase 0 (setup) → A (home sky) → B (the journey to the table, with fades) → D (release) → C (the flight
 and the landing intro) → E (space deck and later ideas).** Phase D comes before C on purpose: friends get a playable
 design months earlier.
+*2026-12-18 (D19): phase A uses real NASA pictures (no libraries, no server or CSP change); phase B's picture source is
+decided in step BD after A8; the flight (B9) and phase C are frozen. Frozen steps keep their text for later.*
 Time figures are *your* active hours, with Claude Code writing the code. Add 50 % when WebGL debugging goes badly.
 
 ---
@@ -80,6 +82,20 @@ the flight once it holds 30 fps there (B9). Record acceptance in `DECISIONS.md` 
 
 Settings → **3D graphics: Auto / Full / Lite / Off** (built in A9, for any 3D design). "Auto" picks Full or Lite from the device.
 
+**Since D19 (2026-12-18), phase A uses pictures, not 3D.** The table above stays for the 3D parts if they are thawed;
+for pictures this applies:
+
+| Picture rule | Full | Lite | Off / Animations off |
+| --- | --- | --- | --- |
+| Home | Star crop ≤ 4096 px wide, Moon frame ≤ 1024 px, optional slow drift | Star crop ≤ 2560 px, Moon ≤ 512 px, no movement | Same images as the tier, still |
+| One image (decoded = width × height × 4 bytes) | Longest side ≤ 4096 px, ≤ 16 MP (64 MB decoded) | Longest side ≤ 2560 px, ≤ 4 MP (16 MB decoded; safe for iOS decode limits) | as the tier |
+| All images of one screen, decoded | ≤ 96 MB | **≤ 40 MB** | as the tier |
+| Lobby, game | open (D19, step BD) | open | open |
+| Landing intro | frozen (D19) | frozen | — |
+
+Movement uses only `transform` and `opacity` (the GPU recombines finished layers; nothing is redrawn). Images of
+screens that are not shown are released. The Settings switch becomes **Graphics: Auto / Full / Lite / Off** (A9).
+
 ---
 
 ## Decisions
@@ -98,7 +114,7 @@ Make each one when its step comes up. `/space-guide` will ask you and write the 
 - **b) KTX2 from the start.** *Consequence:* server and CSP changes happen in week 1, before you have anything to show; more to debug at once.
 - **Recommended:** a.
 
-### D3 · Server and security changes (needed in B0; earlier only if D1 needs it)
+### D3 · Server and security changes (needed in B0; earlier only if D1 needs it) · *frozen (D19) unless B = 4 or C is thawed*
 What changes: `mimeType()` in `Networking/src/network_server.cpp` learns `.glb`, `.ktx2`, `.wasm` (and `.ogg`/`.mp3` if you ever add sound); the CSP gains `worker-src 'self' blob:` and `'wasm-unsafe-eval'` in `script-src`, and `img-src` gains `blob:` (three.js's glTF loader shows the textures packed inside a `.glb` through `blob:` URLs; today `img-src 'self' data:` blocks them, so models would load without textures). Alternative to the `img-src` change: keep model textures as separate files. The CSP is set only in `buildSecurityHeaders()`, `Networking/src/network_server.cpp:103–116`; Caddy adds none.
 - *Consequences:* touches the shared C++ server, so the server must be rebuilt and redeployed (not just `web/` files); your friends should agree. Security cost is small if you add exactly these and **never** `'unsafe-eval'`. If the stock three.js transcoder still needs `new Function` (0.1 checks), the choice is: allow `'unsafe-eval'` (no — real risk), use a CSP-safe transcoder build, or stay on JPEG/PNG (more phone memory, see D2).
 - **Recommended:** batch all server changes into one small PR in B0, reviewed by a friend.
@@ -109,7 +125,7 @@ What changes: `mimeType()` in `Networking/src/network_server.cpp` learns `.glb`,
 - **c) Phones get stills only.** Consequence: easy, but most of your friends probably play on phones.
 - **Recommended:** b. Before deciding, ask friends which phones they use (0.2).
 
-### D5 · Astronomy library (A5)
+### D5 · Astronomy library (A5) · *frozen (D19): only needed for a live sky*
 - **a) Astronomy Engine** (MIT, ~100 KB, verified, has libration). **b) SunCalc** (tiny, no libration, less precise). **c) Write Meeus yourself.**
 - *Consequences:* a is bigger but correct; c teaches you the most but costs ~5 h and is easy to get subtly wrong.
 - **Recommended:** a.
@@ -131,16 +147,16 @@ A realistic Moon is 0.5° across. With a normal phone field of view (~70°) that
   So the choice is also about **exposure**: like the eye (Moon and stars both visible) or like a camera. Decide with a
   quick test (a view-angle slider and an exposure setting) at the start of A5.
 
-### D8 · 3D models (C0)
+### D8 · 3D models (C0) · *frozen (D19)*
 - **a) Free/NASA only** (Lunar Module from NASA 3D Resources, table and flags made in code). **b) Buy** Lunokhod / cosmonauts. **c) Make them in Blender** (Claude Code can script Blender via Python for simple shapes; realistic people need your hands).
 - *Consequences:* b costs money and the files must **never** go into the public git repo (see D12); check the licence allows web use, because a `.glb` on a website can be downloaded by anyone. c costs the most hours.
 
-### D9 · Hammer and sickle (C0, important)
+### D9 · Hammer and sickle (C0, important) · *frozen (D19)*
 Public display of Soviet symbols is banned in Lithuania, Latvia and Ukraine (and restricted elsewhere); some players may find it offensive.
 - **a) Keep it** (private site among friends). **b) Settings switch** to a version without the emblem. **c) Never show the emblem**; use СССР lettering and a pennant.
 - Consequence: b adds ~1 h; c removes the decision forever.
 
-### D10 · Intro in ranked games (C0)
+### D10 · Intro in ranked games (C0) · *frozen (D19)*
 - **a) Same as casual.** **b) Off in ranked** (and for spectators, reloads, rematches).
 - *Found in 0.1:* there is **no turn timer**. The timed things are the reshuffle offer at the start of a game (a countdown) and, in ranked games, the 60-second reconnect deadline.
 - Consequence of a: a player watching the intro may miss the reshuffle countdown or be slow on the first attack while the others play; in a ranked game that is a fairness problem.
@@ -186,6 +202,41 @@ Card faces, card back and trump marking are the biggest things on the game scree
 realistic Moon table. **Decided: a space deck (faces and back) will be made**, step E1. Still open: which style (the
 card ideas in `ideas.md`: pips as moons, star chart, mission patches, …; it should fit the realistic look) and when
 (after release, or earlier if you want it). **Until then: the default cards.**
+
+### D19 · Where the pictures come from (decided 2026-12-18 for phase A; B open until step BD; C frozen)
+Realism of the pictures (stars, Moon, Moon surface) matters most; a live sky is nice but not required. As few external
+libraries and server changes as possible, without making the site less secure or slower.
+- **1) Real NASA images, no libraries, no server change.** Home: NASA SVS *Moon Phase and Libration 2027* frames
+  (SVS 5691; hourly, NASA renders from LRO data, "the HD and higher resolution frames include an alpha channel"),
+  ~30 frames (one per day of the cycle), today's frame picked from a small table of real new-moon times; a crop of
+  NASA SVS *Deep Star Maps 2020*; our own horizon silhouette. Lobby: the LRO narrow-angle-camera oblique image of
+  Taurus-Littrow (SVS 4302, from M192703697LR, ~4 m/pixel, the Apollo 17 descent stage's shadow centred, 9600 × 3240)
+  with a slow pan. Game: an Apollo 17 Hasselblad photo, table area darkened. Screen changes: CSS fades.
+  *Consequences:* the most realistic Moon (an expert's render of the same LRO data options 3/4 would use); ~150 lines of
+  our own JS/CSS; no CSP or server change; nothing added for an outside attacker or for one who already runs script;
+  ~5–7 MB for both tiers; low battery use if movement stays on `transform`/`opacity`. Lost: the Moon's live position
+  in the sky and live libration (frozen at 2027 values after 2027), a sky that matches tonight's stars, twinkle, our own
+  table, the flags, the Soviet camp, the continuous flight.
+- **2) Offline renders + video** (Blender on the laptop, ship JPEG and MP4). *Consequences:* `.mp4` in `mimeType()` is
+  not enough: the server has no byte-range support (Repo facts 11) and Safari plays MP4 only with `206` answers, so it
+  needs **new HTTP parsing code in the network-facing C++ server** (a small but real risk from outside attackers;
+  single range only, tested). No CSP change (`media-src` falls back to `default-src 'self'`). Videos sit in server RAM:
+  portrait + landscape (+ one intro per player count) is 20–40 MB, over the 15 MB budget. Every change means a re-render.
+  The SVS Taurus-Littrow flyover (SVS 4302) is a render of LOLA elevation data at ~60 m/pixel, not camera images.
+- **3) Hand-written WebGL2, no three.js** (one sky shader, a ray-traced Moon sphere with Lommel-Seeliger lighting).
+  *Consequences:* no library, no CSP change; live Moon position possible; ~500 lines of our own GLSL/JS; risk that it
+  looks computer-made; not suitable for models or the landing intro.
+- **4) Real-time 3D** (the plan before D19: three.js, Astronomy Engine, KTX2). *Consequences:* the most hours and risk;
+  ~2 MB of vendored library code (supply chain: pinned versions, reviewed diffs); the CSP gains `'wasm-unsafe-eval'`,
+  `worker-src blob:` and `img-src blob:` (D3) — no change for outside attackers, slightly more for one who already runs
+  script (wasm and `blob:` workers); highest phone memory and battery use. Loses nothing.
+- **Decided 2026-12-18:** **A = 1. B = open**, decided in step BD after A8 (if B = 4, thaw A3 first). **C (and B9) =
+  frozen.** See `DECISIONS.md`.
+- Licences: SVS content is public domain ("unless otherwise noted", SVS FAQ); credit NASA's Scientific Visualization
+  Studio (Ernie Wright). LROC images: credit NASA/GSFC/Arizona State University. Apollo photos: NASA, public domain;
+  **stitched panoramas** (e.g. on the Apollo Lunar Surface Journal) are mostly volunteers' work with unclear copyright:
+  use single `AS17-…` frames or stitch them ourselves. ESO photos are CC BY 4.0 but need a "clear and visible" credit
+  next to the picture and marked changes: NASA material first. No NASA logos in a way that implies endorsement.
 
 ---
 
@@ -250,9 +301,10 @@ card ideas in `ideas.md`: pips as moons, star chart, mission patches, …; it sh
 
 ---
 
-## Phase A · Home sky (about 18–24 h)
+## Phase A · Home sky (about 18–24 h; since D19 about 11–13 h left after A2)
 
 Goal: a live, realistic night sky with the real Moon on the home screen, on laptop and phone. Nothing else changes.
+*Since D19 (2026-12-18): real NASA pictures, a real phase; no three.js, no library shipped, no server or CSP change.*
 
 - [x] **A1 Hidden theme shell** · Who: CC · Ships to: BOTH · Test on: LAPTOP · 1.5 h · Model: Sonnet
   - Needs: 0.1 · Decide: D13
@@ -275,7 +327,16 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     `"preload"` list in `theme.json`; `run.sh` green; other designs identical apart from timing and animation frames;
     Noah confirmed the fonts on the laptop.
 
-- [ ] **A3 three.js in the page** · Who: CC · Ships to: BOTH · Test on: BOTH · 2 h · Model: Sonnet
+- [ ] **A3n Picture layers** *(new, D19)* · Who: CC · Ships to: BOTH · Test on: LAPTOP · 1 h · Model: Sonnet
+  - Needs: A1
+  - Fixed image layers behind the UI in `web/js/space/`, loaded only when the space design is active (nothing is
+    fetched in the other designs). Movement and fades only with `transform` and `opacity`; `will-change` only on the
+    layer that moves. A complete `stop()`: remove the layers and listeners, release the images (empty `src`), end any
+    timer, remove the `data-scene` mark. Pause while the tab is hidden; still with Animations off / reduced motion.
+  - Done when: switching designs 20 times leaves the page's memory flat; no CSP error in the console; `run.sh` green;
+    the other designs are pixel-identical (see "Discovered during work", A1).
+
+- [ ] **A3 three.js in the page** · *frozen (D19): thawed only if step BD picks option 4 or phase C is thawed* · Who: CC · Ships to: BOTH · Test on: BOTH · 2 h · Model: Sonnet
   - Needs: 0.1, **0.5** (phone testing) · Decide: D1
   - Vendor one pinned three.js version into `web/js/vendor/three/` (only the files used). A test object renders behind the UI, only in the space design.
   - **Shared for any 3D design:** the vendored three.js and `web/js/three-view.js` (one renderer, drawing only on change,
@@ -296,6 +357,23 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     (the server's 64 MB limit counts every design together; past it files silently go missing).
   - The tests (`smoke.mjs` screenshots every design) run the space design in **Lite or Off** (a URL or localStorage switch), so software WebGL with 4k textures can't time out the smoke test. Full mode is only checked by hand and with `shoot.sh`.
   - Done when: one command rebuilds every asset from scratch; the size check passes.
+  - **Since D19 (2026-12-18), A4 does this instead** (2.5 h; the texture and star-catalogue parts above are frozen):
+    - `fetch.sh` downloads into `tools/space/raw/`: ~30 hourly frames of NASA SVS *Moon Phase and Libration 2027*
+      (SVS 5691, the HD frames with alpha; one per day of a lunation), *Deep Star Maps 2020* Milky Way **16k** EXR
+      (SVS 4851, 423 MB; the 4k map gives ~11 px per degree, too blurry for D7's telephoto view). Nothing is ever
+      hotlinked: every file the page uses is served by our server.
+    - `build.py` writes, per tier (device plan): the star crop (linear EXR → sRGB JPEG); each Moon frame as a JPEG on
+      black (a CSS `mask-image` circle replaces the alpha channel: ~40 KB instead of ~150 KB per frame; the dark side
+      still covers the stars, unlike `mix-blend-mode: screen`), with ~1–2 % of the full-moon frame baked under the dark
+      side as earthshine; our own horizon silhouette drawn by the script (PNG, no licence needed); a **new-moon table
+      2027–2040** (~2 KB JSON) calculated with the `astronomy-engine` pip package (MIT; runs only in `tools/`, never
+      shipped). It strips all metadata (EXIF, XMP, comments) from every output and writes
+      `web/themes/space/assets/manifest.json`: per file its size in pixels, tier, source address, licence and credit.
+    - Raster images only (JPEG/PNG): no SVG from outside sources.
+    - Checks in `tools/test/run.sh`: the size check above (space ≤ 15 MB, target ≤ 8 MB; `web/` ≤ 50 MB); the decoded
+      limits of the device plan per image, tier and screen, read from the manifest; every file in `assets/` has a
+      licence and credit in the manifest; no output file carries metadata; no `http` address in the space files.
+    - Done when: one command rebuilds every asset from scratch and all these checks pass.
 
 - [ ] **A5 Stars** · Who: CC · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
   - Needs: A3, A4 · Decide: D5, **D7 first** (a quick test: view-angle slider and exposure, see D7); then set the
@@ -307,6 +385,11 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Lite: stars to magnitude 5.5, 2k Milky Way.
   - Done when: with the wide debug view and a fixed date and place, Orion, the Big Dipper and the Milky Way are where
     Stellarium shows them for Zürich; and the stars inside the chosen view (D7) match Stellarium too.
+  - **Since D19 (2026-12-18), A5 is "Star field crop"** (1 h; Needs: A3n, A4; Decide: D7). Astronomy Engine, GPU
+    points, twinkle and the debug address are frozen. D7 becomes: which crop and how wide. Pick an area near the
+    ecliptic (where the Moon really is) without a famous constellation, so a fixed sky does not stand out as wrong.
+    Done when: the crop is sharp at the chosen view on laptop and phone (no visible blur or JPEG blocks) and within the
+    tier limits.
 
 - [ ] **A5b Reference pictures** · Who: YOU (+CC to find public-domain ones) · Runs on: LAPTOP · 1 h
   - Collect, into the git-ignored `tools/space/references/`: a photo of tonight's Moon (your phone through binoculars is fine, or a public photo of the same phase), real night-sky photos over a hill or tree line, LRO pictures of Taurus-Littrow from orbit, Apollo 17 surface photos (NASA, public domain), Earth from lunar orbit (Apollo 8/17).
@@ -318,16 +401,26 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Sphere with the colour map and normal map; **Lommel-Seeliger shading** (no limb darkening, brighter near full); phase from the Sun direction (Astronomy Engine); libration; earthshine on the dark side.
   - You: compare with a photo of tonight's Moon. This is the step where realism is won or lost.
   - Done when: side by side with a real photo of the same phase, it looks like the same object.
+  - **Since D19 (2026-12-18), A6 is "Moon phase frames"** (2 h; Needs: A4, A5, A5b). Today's frame comes from the
+    new-moon table (A4) and the clock; north-up frame rotated 180° for time zones in the southern hemisphere (the same
+    as the south-up SVS set); the frame's own size change (up to 14 % between perigee and apogee) kept. The sphere,
+    shader and live libration are frozen. Done when: side by side with a real photo of the same phase it looks like
+    the same object, and for 5 dates in 2027 and 2 later dates the phase matches Stellarium within one frame.
 
 - [ ] **A7 The sky from the ground** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
   - Extinction (stars dimmer and redder near the horizon), twinkle, airglow, light pollution towards the horizon, a generic hills-and-trees silhouette, exposure and tone mapping, fewer stars around full moon.
   - Lite: twinkle off or at a low frame rate (constant animation = constant battery use).
   - Done when: it reads as a night photo, not a planetarium.
+  - **Since D19 (2026-12-18)** (1.5 h): our horizon silhouette, a faint horizon glow (CSS gradient), exposure balance
+    between Moon and stars baked in by `build.py`; optional on Full only: a very slow drift (one step per minute,
+    `transform` only). Twinkle and extinction are frozen. Done when: it reads as a night photo, not a planetarium.
 
 - [ ] **A8 Check against reality** · Who: YOU (+CC) · Runs on: LAPTOP · 1.5 h · Model: Sonnet
   - Stellarium for 3 time zones × 3 dates (new moon, full moon, a southern-hemisphere city — the Moon appears flipped there).
   - **Stop-and-rethink test:** show friends a screenshot next to a real night photo. If they can't tell which is which at a glance, go on. If they can, fix shading and exposure before anything else.
   - Done when: both checks pass and the results are noted in `DECISIONS.md`.
+  - **Since D19 (2026-12-18):** Stellarium is compared for the phase and the Moon's orientation (north-up, southern
+    flip), not for star positions. The stop-and-rethink test stays.
 
 - [ ] **A9 Tiers, fallbacks, phone pass** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Sonnet
   - Decide: D4
@@ -339,10 +432,26 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     dark room; the gold marks (selected card, attacker seat) stand out from the steel ones; the status line on the
     game screen (two lines at 375 px) still leaves the hand fully visible.
   - Done when: the checklist passes on at least one Android and one iPhone.
+  - **Since D19 (2026-12-18)** (1.5 h): the Settings switch is **Graphics: Auto / Full / Lite / Off** (still general for
+    any design). Lite = the smaller images and no movement; Off = still. The no-WebGL path and the `shoot.sh` WebGL
+    switch are frozen with A3. Extra checks, noted in the Measurements of `DECISIONS.md`: no CSP error on laptop and
+    phone (a `securitypolicyviolation` counter shown with `?debug=1`); first visit to home ≤ 1.5 MB (DevTools network,
+    cache off); a moving layer drops no frames (Chrome's rendering stats on Android); **10 minutes on home on the
+    phone: battery drop ≤ the ASCII baseline (0.5) + 1 percentage point, phone not warm**; `backdrop-filter` glass
+    over a moving layer only if the frame check still passes (else the solid Lite glass).
 
 - [ ] **A10 Finish phase A** · Who: CC+YOU · 1 h
   - `/game-audit` (quick), credits line + `CREDITS.md`, merge or keep hidden (D13).
   - Done when: phase A is merged (hidden or visible) and friends have seen it.
+  - Since D19: credits come from `manifest.json` (A4) into `CREDITS.md` and Settings (NASA's Scientific Visualization
+    Studio, Ernie Wright; and any LROC or Apollo photo used later).
+
+- [ ] **BD Decide D19 for phase B** *(new, D19)* · Who: YOU (+CC) · 30 min · Needs: A8
+  - With phase A's results (looks, hours, battery): pick B's picture source (D19 options 1–4, or a mix).
+  - If 1: rewrite B4 (LRO oblique image of Taurus-Littrow, SVS 4302, with a slow pan) and B7 (a single Apollo 17
+    Hasselblad frame or our own stitch, table area darkened, cards readable); freeze B1, B2, B3, B5.
+    If 4: thaw A3 first, then B as written. If 2: plan and review the server change (`.mp4` + byte ranges) first.
+  - Done when: the answer is in `DECISIONS.md` and the B steps are updated.
 
 ---
 
@@ -350,6 +459,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
 
 Goal: home → lunar orbit (lobby) → a table on the Moon (game), with a fade between screens. Then release (phase D);
 the continuous flight (B9) comes after it, in phase C.
+*Picture source open (D19), decided in step BD after A8. The steps below are the 3D plan (option 4) until then.*
 
 - [ ] **B0 Prepare phase B** · Who: YOU+CC · 2–3 h · Decide: D3, D4, D11
   - One small server PR: MIME types `.glb`, `.ktx2`, `.wasm`; CSP `worker-src 'self' blob:`, `'wasm-unsafe-eval'` and `img-src blob:` (textures inside `.glb` files; or keep model textures as separate files, see D3) — exactly as found in 0.1. A friend reviews it; redeploy.
@@ -411,42 +521,43 @@ flight (B9), the landing intro (C) and the space deck (E1) come later as updates
 
 ---
 
-## Phase C · After release: the flight and the landing intro (about 35–50 h)
+## Phase C · After release: the flight and the landing intro (about 35–50 h) · *frozen (D19)*
 
 Goal: first the continuous flight (B9, laptop first), then: the first game in a room starts with touchdown, planting the US flag, spotting the Soviet camp, and walking to the table.
+*Frozen by D19 (2026-12-18): kept for later; thawing it brings back A3 (three.js) and the server/CSP change (D3).*
 
-- [ ] **B9 Continuous flight (laptop only first)** · Who: CC+YOU · Ships to: LAPTOP · 8–12 h · Model: Opus, high
+- [ ] **B9 Continuous flight (laptop only first)** · *frozen (D19)* · Who: CC+YOU · Ships to: LAPTOP · 8–12 h · Model: Opus, high
   - Ground → through the night atmosphere (airglow line ~100 km up) → Earth's night side below → time-lapse coast → lunar orbit; skip button; quick flight back when leaving; no visible detail pops.
   - Motion sickness: always skippable; off with reduced motion.
   - Promote to phones only if it holds 30 fps there.
   - Done when: a friend watches it on your laptop without saying "that's a game".
 
-- [ ] **C0 Prepare phase C** · Who: YOU · 1 h · Decide: D8, D9, D10, D4 (intro on phones?)
+- [ ] **C0 Prepare phase C** · *frozen (D19)* · Who: YOU · 1 h · Decide: D8, D9, D10, D4 (intro on phones?)
   - Install `@gltf-transform/cli` (and Blender if D8 = make).
 
-- [ ] **C1 Lunar Module** · Who: CC · 1 h · Model: Sonnet
+- [ ] **C1 Lunar Module** · *frozen (D19)* · Who: CC · 1 h · Model: Sonnet
   - NASA 3D Resources model (100k polygons) → about 15k with gltf-transform; KTX2 textures; no NASA logos on it.
 
-- [ ] **C2 Flags in code** · Who: CC · 2 h · Model: Opus, medium
+- [ ] **C2 Flags in code** · *frozen (D19)* · Who: CC · 2 h · Model: Opus, medium
   - US flag with the top rod, swing that dies out slowly (no air); Soviet flag per D9.
 
-- [ ] **C3 Lunokhod** · Who: YOU (+CC to adapt) · 2–4 h
+- [ ] **C3 Lunokhod** · *frozen (D19)* · Who: YOU (+CC to adapt) · 2–4 h
   - Bought (licence for web use, never in git) or made in Blender.
 
-- [ ] **C4 Cosmonauts** · Who: YOU (+CC scripting Blender) · 6–10 h
+- [ ] **C4 Cosmonauts** · *frozen (D19)* · Who: YOU (+CC scripting Blender) · 6–10 h
   - Seated, far away, gold visors down; placeholders first so C5 isn't blocked.
 
-- [ ] **C5 Intro timeline (laptop first)** · Who: CC+YOU · Ships to: LAPTOP · 6–8 h · Model: Opus, high
+- [ ] **C5 Intro timeline (laptop first)** · *frozen (D19)* · Who: CC+YOU · Ships to: LAPTOP · 6–8 h · Model: Opus, high
   - Touchdown with dust in clean arcs (no billowing), plant the flag, the camp comes into view, walk at one sixth gravity with footprints, cosmonauts disappear at the table. First person; only your shadow visible. Tap to skip.
 
-- [ ] **C6 Game integration** · Who: CC · 3 h · Model: Opus, medium
+- [ ] **C6 Game integration** · *frozen (D19)* · Who: CC · 3 h · Model: Opus, medium
   - Hand playable from the first second; a reshuffle offer during the intro works; spectators, reloads, rematches and ranked games (D10) skip it; plays once per room.
   - Test: a real 3-tab game, a reshuffle during the intro, a spectator joining mid-intro.
 
-- [ ] **C7 Phone version of the intro** · Who: CC+YOU · Ships to: PHONE · 2–3 h
+- [ ] **C7 Phone version of the intro** · *frozen (D19)* · Who: CC+YOU · Ships to: PHONE · 2–3 h
   - Per D4: skip, or a 4-second version without the cosmonauts.
 
-- [ ] **C8 Finish phase C** · Who: CC+YOU · 3–4 h
+- [ ] **C8 Finish phase C** · *frozen (D19)* · Who: CC+YOU · 3–4 h
   - Credits, `CREDITS.md`, flag switch (D9), final size and phone pass, new stills, `/game-audit`.
 
 ---
@@ -463,6 +574,8 @@ Goal: first the continuous flight (B9, laptop first), then: the first game in a 
 
 ## Watch list: things that may come up
 
+- *Since D19 the items about colour spaces in shaders, WebGL context loss, KTX2 and three.js updates apply only once
+  three.js is thawed (step BD or phase C). Colour spaces still matter in `build.py` (EXR is linear, JPEG is sRGB).*
 - **Colour-space mistakes** make the Moon look grey and flat. Colour maps sRGB, normal and height maps no colour space, EXR data linear.
 - **iPhone drops WebGL** after app switches or when memory is short → the context-loss handler (A3) must work.
 - **Old phones and blocked GPUs:** some browsers turn WebGL off on old drivers → the still-picture path.
@@ -480,8 +593,18 @@ Goal: first the continuous flight (B9, laptop first), then: the first game in a 
 - **Cloudflare in front of the site** (if the tunnel setup is live, 0.2): features such as Rocket Loader or email
   obfuscation add inline scripts, which the CSP blocks. They must stay off; compression comes from Cloudflare, not Caddy.
 - **The 64 MB for all of `web/`:** past it the server silently stops loading files, in directory order, so any file can
-  be missing, even core JavaScript. Every design shares it (today 26 MB; plus three.js 2.1 MB, the space assets, the
-  space deck and future designs). Check: A4's size check over all of `web/`.
+  be missing, even core JavaScript. Every design shares it (today 26 MB; plus the space assets, the space deck and
+  future designs; three.js 2.1 MB only if thawed, D19). Check: A4's size check over all of `web/`.
+- **Decoded image size, not file size** (D19): width × height × 4 bytes. iPhones drop images or reload the tab when
+  memory runs short. Keep to the device plan's limits; release images of screens not shown.
+- **`backdrop-filter` over a moving picture** re-blurs every frame, like over a canvas: solid Lite glass on phones.
+- **Stitched Apollo panoramas** (D19) are mostly volunteers' work with unclear copyright: single NASA frames, or our
+  own stitch.
+- **Credits that must be visible:** CC BY sources like ESO want the credit next to the picture, not only in Settings;
+  prefer public-domain NASA material.
+- **No SVG from outside sources** (it can carry scripts) and **no hotlinking** (privacy, CSP, broken links): A4 checks.
+- **After 2027** the Moon frames' libration and size are 2027's; only the phase stays exact (new-moon table to 2040,
+  extend it before then).
 
 ---
 
@@ -530,6 +653,13 @@ Re-check after each rebase.)*
    `worker-src 'self' blob:` and `'wasm-unsafe-eval'` (D3), never `'unsafe-eval'`. Today both are blocked (no
    `worker-src`, so it falls back to `script-src 'self'`).
 10. **Baseline:** laptop numbers in `DECISIONS.md` → Measurements (2026-12-18); the phone part is in step 0.5.
+11. **No byte ranges** (checked 2026-12-18 for D19): the server never reads `Range`; every static file is answered
+    `200` with the whole body from memory and `Connection: close` (`sendHttp()`, `network_server.cpp:373`; ETag →
+    `304` at line 560). Safari plays MP4 only with `206` answers, so video needs new server code. Caddy only proxies
+    (`reverse_proxy`) and as far as known passes the `200` through (not tested); Cloudflare's behaviour not checked.
+    `media-src` is not set, so it falls back to `default-src 'self'`: our own video files need no CSP change. CSS blend
+    modes, filters, masks and animations need none either; setting `el.style` from JS is allowed under
+    `style-src 'self'` (only inline `style="…"` in HTML would be blocked).
 
 ---
 
@@ -565,3 +695,10 @@ Re-check after each rebase.)*
   (Open Sans) until `theme.json` has loaded; true for every folder design, not new. From the second visit the fonts are
   preloaded.
 - 2026-12-18 (A2): `tools/space/` now exists (`fonts.sh`); A4 adds `fetch.sh` and `build.py` next to it.
+- 2026-12-18 (D19): the picture source was re-planned: phase A uses NASA pictures (no library, no server or CSP
+  change); B is decided in the new step BD after A8; A3, B9 and phase C are frozen, not deleted. Checked while
+  deciding: the server has no byte-range support (Repo facts 11), so iPhone video would need new C++ code; the SVS
+  Taurus-Littrow flyover (SVS 4302) is a LOLA elevation render at ~60 m/pixel, not camera images; SVS 2027 frames vary
+  in size (up to 14 %) and tilt; Deep Star Maps needs the 16k file for a sharp telephoto crop; ESO's CC BY wants a
+  visible credit next to the picture; the Apollo Lunar Surface Journal panorama page now redirects to a landing page,
+  so panorama sizes and their copyright were not checked.

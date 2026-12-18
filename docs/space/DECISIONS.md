@@ -5,6 +5,7 @@ A changed decision gets a new row; the old row stays, so the history shows why t
 
 | Date | ID | Decision | Why | Consequences accepted |
 | --- | --- | --- | --- | --- |
+| 2026-12-18 | D19 | **A = 1** (real NASA pictures: SVS Moon Phase and Libration 2027 frames picked by a new-moon table, a Deep Star Maps 2020 crop, our own horizon silhouette); **B = open**, decided in step BD after A8; **C (and B9) = frozen** | Realism of the pictures matters most, a live sky is not required; as few libraries and server changes as possible without making the site less secure or slower. Option 1 adds no library, no CSP or server change and nothing for any attacker; video (2) would need byte-range code in the C++ server and breaks the 15 MB budget | The phase is real, but not the Moon's position in the sky or live libration (2027's after 2027); the stars are a fixed crop, no twinkle; A3 (three.js), D5 and the flight and landing intro are on hold (frozen, not deleted); credits for NASA SVS in `CREDITS.md` and Settings |
 | 2026-12-18 | A2 | **Fonts: Orbitron** (headings, logo, buttons) **+ JetBrains Mono** (everything else), self-hosted from Fontsource and cut to Latin (`tools/space/fonts.sh`); suits and ✓ ✕ ✗ from a 4 KB cut of Noto Sans Symbols 2. **Colours:** pale steel `#c8d2e0` for the UI, warm gold `#e8c27a` only for highlight, trump, selected and attack | Noah's spec; steel + gold was the recommended option | 35 KB of fonts in all; JetBrains Mono without its code ligatures; text at least 14px (the phone game screen's status line can then take two lines; the table gives up the room); numbers that tick stay in JetBrains Mono, because Orbitron has no tabular figures; a generic `"preload"` list in `theme.json` (small hook in `theme.js` and `theme-init.js`) |
 | 2026-12-18 | D18 | **A space deck (faces and back) will be made**, step E1; style and timing still open | Noah: definitely wanted | Until E1 the default cards; a `back.css` and a card script come with E1 |
 | 2026-12-18 | D13 | **a**: hidden until done; the space design appears in the picker only with `?preview=space` (a general switch: `"hidden": true` in `index.json`, for any design) | Lets the work merge into the shared branch early without friends seeing half-finished screens; answered yes in step 0.2 ("Friends' answers") | One small hook in the shared `web/js/theme.js`; anyone who knows the flag can turn it on (the files are public anyway); decide again at A10 |
@@ -20,6 +21,8 @@ with a dated note below it.
 - Everything as realistic as possible: real NASA data, real star positions, nothing cartoon-like or simplified.
 - One journey across the screens: the ground on Earth (home) → low lunar orbit (lobby) → a table on the Moon (game).
 - Renderer: WebGL; a still picture per screen without WebGL or with Animations off / reduced motion.
+  *2026-12-18 (D19): the home screen uses real NASA pictures layered with CSS instead of WebGL; lobby and game are
+  decided in step BD; the continuous flight and the landing intro are frozen.*
 - Main focus: home, lobby and game screen. UI style: dark glass panels (blur behind them), thin light outlines, a clean
   modern font, little colour.
 
@@ -28,6 +31,8 @@ with a dated note below it.
 - Live: real stars, real Moon position and phase for the player's time; the place is guessed from the device's time zone
   (no location pop-up, nothing sent anywhere).
 - Always drawn as night, also in the afternoon (twilight colours: later, in `ideas.md`).
+  *2026-12-18 (D19): the phase stays real (NASA frames, a new-moon table); the Moon's position in the sky, live
+  libration and the real star positions are given up for real pictures. The southern flip is kept.*
 - The Moon's phase is always real; when the Moon is below the horizon it is shown low in the sky instead. Near new moon:
   a thin crescent with earthshine.
 

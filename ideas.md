@@ -236,8 +236,9 @@ device and design; the ASCII decks (and One Piece's) are only offered while thei
   where the pictures come from, so it can always go into git.
 
 ### Space design (branch `space-theme`, ideas from 2026-12-18)
-Planets, spaceships, the universe. Main focus: **lobby and game screen**. Design only, no game logic changes. Nothing
-is built yet; all items below are ideas. ★ = the more unusual ones.
+Planets, spaceships, the universe. Main focus: **lobby and game screen**. Design only, no game logic changes. Being
+built step by step from `docs/space/ROADMAP.md` (progress = its ticked boxes; on 2026-12-18 the hidden shell A1 and the
+glass UI and fonts A2 are done, open with `?preview=space`). The items below are ideas. ★ = the more unusual ones.
 
 **Main idea that ties it together (recommended): the table is a small solar system.**
 - **The deck is a star:** it shrinks and dims as cards are drawn; when the deck runs out it collapses into a white

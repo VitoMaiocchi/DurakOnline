@@ -159,3 +159,20 @@
 @media (max-width: 720px) {
   :root[data-theme='space'] .game .topbar { letter-spacing: -0.03em; }
 }
+
+/* ---------- A3n: picture layers behind the page (web/js/space/backdrop.js, pictures.js; D19) ----------
+   Only opacity fades and transform movement: the GPU recombines finished layers, nothing is redrawn.
+   .still = Animations off / reduced motion: no fades, no movement. .paused = .still or a hidden tab. */
+
+:root[data-theme='space'] .space-layers {
+  position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+}
+:root[data-theme='space'] .space-layer {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; transition: opacity 400ms ease; /* keep equal to FADE_MS in backdrop.js */
+  user-select: none;
+}
+:root[data-theme='space'] .space-layer.shown { opacity: 1; }
+:root[data-theme='space'] .space-layer.moving { will-change: transform; }
+:root[data-theme='space'] .space-layers.still .space-layer { transition: none; }
+:root[data-theme='space'] .space-layers.paused .space-layer.moving { animation-play-state: paused; }

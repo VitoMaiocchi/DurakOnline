@@ -327,14 +327,20 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     `"preload"` list in `theme.json`; `run.sh` green; other designs identical apart from timing and animation frames;
     Noah confirmed the fonts on the laptop.
 
-- [ ] **A3n Picture layers** *(new, D19)* · Who: CC · Ships to: BOTH · Test on: LAPTOP · 1 h · Model: Sonnet
+- [x] **A3n Picture layers** *(new, D19)* · Who: CC · Ships to: BOTH · Test on: LAPTOP · 1 h · Model: Sonnet
   - Needs: A1
   - Fixed image layers behind the UI in `web/js/space/`, loaded only when the space design is active (nothing is
     fetched in the other designs). Movement and fades only with `transform` and `opacity`; `will-change` only on the
-    layer that moves. A complete `stop()`: remove the layers and listeners, release the images (empty `src`), end any
-    timer, remove the `data-scene` mark. Pause while the tab is hidden; still with Animations off / reduced motion.
+    layer that moves. A complete `stop()`: remove the layers and listeners, release the images (remove the `<img>`;
+    its `src` is left alone, see "Discovered during work"), end any timer, remove the `data-scene` mark. Pause while the tab is hidden; still with Animations off / reduced motion.
   - Done when: switching designs 20 times leaves the page's memory flat; no CSP error in the console; `run.sh` green;
     the other designs are pixel-identical (see "Discovered during work", A1).
+  - Result 2026-12-19: `web/js/space/pictures.js` (the layer list per screen group, empty until A4) and
+    `backdrop.js` (decode, then fade with opacity; `data-scene="loading|ready"`; still and paused with Animations off or
+    a hidden tab). With a temporary test picture over 100 Space ↔ Classic switches: Chrome's memory flat (446 → 458 MB,
+    One Piece ↔ Classic 444 → 430 MB), DOM nodes and listeners flat, no image left over, no CSP or JS error; Noah saw
+    the clean console and the drift stop with Animations off on the laptop. `run.sh` green; other designs untouched
+    (no file they load changed, apart from a comment in `effects.js`).
 
 - [ ] **A3 three.js in the page** · *frozen (D19): thawed only if step BD picks option 4 or phase C is thawed* · Who: CC · Ships to: BOTH · Test on: BOTH · 2 h · Model: Sonnet
   - Needs: 0.1, **0.5** (phone testing) · Decide: D1
@@ -702,3 +708,9 @@ Re-check after each rebase.)*
   in size (up to 14 %) and tilt; Deep Star Maps needs the 16k file for a sharp telephoto crop; ESO's CC BY wants a
   visible credit next to the picture; the Apollo Lunar Surface Journal panorama page now redirects to a landing page,
   so panorama sizes and their copyright were not checked.
+- 2026-12-19 (A3n): **never empty an `<img>`'s `src` to free memory in Chrome; just remove the element.** Emptying it
+  off the page keeps the whole element for the rest of the visit (a viewport listener of the document holds it); on
+  the page it keeps a decoded copy of the picture: with a 1.4 MB test picture, Chrome's memory grew ~1.3 MB per design
+  switch (456 → 590 MB over 100 switches). Noah's Task Manager numbers showed it first (37.5 → 44.5 → 48 MB over
+  2 × 20 switches). Measured with headless Chrome and the processes' PSS; DevTools itself adds ~5 MB while open.
+  Matters again for every picture step (A4–A7, B) and for any design that swaps pictures.

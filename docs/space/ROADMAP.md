@@ -152,7 +152,7 @@ Public display of Soviet symbols is banned in Lithuania, Latvia and Ukraine (and
 - **Recommended:** a + c.
 
 ### D13 · Hide the unfinished theme (0.2)
-- **a) Hidden until done:** the space design only appears in the picker with `?space=1` (or a localStorage flag). Consequence: you can merge work into the shared branch early without friends seeing half-finished screens.
+- **a) Hidden until done:** the space design only appears in the picker with `?preview=space` (a general switch: any design marked `"hidden": true` in `web/themes/index.json` can be previewed this way). Consequence: you can merge work into the shared branch early without friends seeing half-finished screens.
 - **b) Visible from the start.** Consequence: early feedback, but also early complaints and bug reports.
 - **Recommended:** a until A10, then decide.
 
@@ -173,10 +173,11 @@ home → lobby → game → home. **Until decided: fade through black.**
 Stay at the table, or something of their own (e.g. the durak "stranded on the Moon", see `ideas.md`).
 **Until decided: the default game-over and durak screens over the table scene.**
 
-### D18 · Cards (later; for now the default cards)
+### D18 · Cards (decided 2026-12-18: a space deck will be made; style and timing open)
 Card faces, card back and trump marking are the biggest things on the game screen and may look out of place on a
-realistic Moon table. Options: a space deck (see the card ideas in `ideas.md`), only a new card back, keep the defaults.
-**Until decided: the default cards.** Possibly a phase E.
+realistic Moon table. **Decided: a space deck (faces and back) will be made**, step E1. Still open: which style (the
+card ideas in `ideas.md`: pips as moons, star chart, mission patches, …; it should fit the realistic look) and when
+(after release, or earlier if you want it). **Until then: the default cards.**
 
 ---
 
@@ -245,8 +246,11 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
 
 - [ ] **A1 Hidden theme shell** · Who: CC · Ships to: BOTH · Test on: LAPTOP · 1.5 h · Model: Sonnet
   - Needs: 0.1 · Decide: D13
-  - `web/themes/space/` (copy the structure of `ascii/`: `theme.json`, `theme.css`, `back.css`), entry in `web/themes/index.json` visible only with the flag, plain black background, an empty `moon` effect registered in `effects.js`.
-  - Done when: the design appears only with `?space=1`; `run.sh` green; the other designs are pixel-identical.
+  - `web/themes/space/` with `theme.json` and `theme.css` (no `back.css` until the space deck, E1); plain black background.
+  - **General hidden designs:** `"hidden": true` on an entry in `web/themes/index.json` keeps it out of the picker unless
+    the address has `?preview=<id>`. Works for any future design, not only space.
+  - An empty backdrop effect `space` registered in `effects.js`, its code in its own folder `web/js/space/`.
+  - Done when: the design appears only with `?preview=space`; `run.sh` green; the other designs are pixel-identical.
 
 - [ ] **A2 Glass UI and font** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 3 h · Model: Sonnet (`frontend-design`)
   - Dark glass panels, thin light outlines, an OFL font (WOFF2 in `web/fonts/`), space versions of the ★ hardcoded styles from the appendix of the plan.
@@ -257,6 +261,8 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
 - [ ] **A3 three.js in the page** · Who: CC · Ships to: BOTH · Test on: BOTH · 2 h · Model: Sonnet
   - Needs: 0.1 · Decide: D1
   - Vendor one pinned three.js version into `web/js/vendor/three/` (only the files used). A test object renders behind the UI, only in the space design.
+  - **Shared for any 3D design:** the vendored three.js and `web/js/three-view.js` (one renderer, drawing only on change,
+    context loss, full cleanup; the starting code of the `threejs` skill). Only space-specific code goes in `web/js/space/`.
   - Built in from day one: pixel density capped at 2, pause when the tab is hidden, **context-loss handler** (rebuild on `webglcontextrestored`), draw only when something changes, and a complete **`stop()`** (the effect contract in `web/js/effects.js`): when the player picks another design, even in the middle of a flight, dispose every geometry, texture and render target, end the frame loop, remove listeners and the canvas, and remove the `data-scene` mark. Check: switch designs 20 times; GPU memory (`renderer.info`) and the page's memory stay flat.
   - Done when: no CSP errors in the console on laptop and phone; switching apps on the phone and back doesn't leave a blank screen.
 
@@ -298,7 +304,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
 
 - [ ] **A9 Tiers, fallbacks, phone pass** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Sonnet
   - Decide: D4
-  - Settings → Space graphics: Auto / Full / Lite / Off. No-WebGL path. Reduced motion / Animations off → a still.
+  - Settings → **3D graphics**: Auto / Full / Lite / Off (general, for any 3D design). No-WebGL path. Reduced motion / Animations off → a still.
   - Stills are rendered by the engine itself through `shoot.sh` with WebGL enabled (SwiftShader; today `shoot.sh` passes `--disable-gpu`, which turns WebGL off: give it a switch instead of changing the default).
   - `tools/test/run.sh` keeps the space design in Lite or Off (see A4); check its run time stays about the same.
   - Phone checklist: Android and iPhone; iPhone **Low Power Mode** (caps to 30 fps); switch apps and come back; 10 minutes on the home screen (battery, heat).
@@ -405,7 +411,17 @@ Goal: the first game in a room starts with touchdown, planting the US flag, spot
 
 - [ ] **D-1** Unhide the design (D13) and merge.
 - [ ] **D-2** Tell friends; ask for screenshots of anything broken (that's the iPhone debug path).
-- [ ] **D-3** Watch bug reports for a week; decide D16–D18 and move later ideas (twilight colours, seated cosmonauts during play, lander-part table, a space deck) from `ideas.md` into a phase E if you want one.
+- [ ] **D-3** Watch bug reports for a week; decide D16 and D17 and move later ideas (twilight colours, seated cosmonauts during play, lander-part table) from `ideas.md` into phase E if you want them.
+
+---
+
+## Phase E · After release
+
+- [ ] **E1 Space card deck** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · Decide: D18 (style)
+  - Faces built by a script like `tools/card-art/build_ascii_cards.py` (500 × 726, readable at 32 px wide,
+    `tools/card-art/SPEC.md`); a card back in `web/themes/space/back.css` (+ `"back": "back.css"` in `index.json`);
+    a `cardSets` entry in `theme.json`, with a `?v=` version tag.
+  - Done when: the deck reads at 32 px on a phone and fits the Moon table next to the default deck.
 
 ---
 
@@ -481,7 +497,7 @@ Re-check after each rebase.)*
 
 - 2026-12-18: `.gitignore` ignored all of `docs/`; changed to `docs/*` + `!docs/space/`. Ignored too:
   `tools/space/raw/`, `tools/space/references/`, `web/themes/space/assets/private/`. The `space-guide` skill is kept out of git
-  locally (`.git/info/exclude`, D14 still open).
+  locally (`.git/info/exclude`; D14 = b).
 - 2026-12-18: the local build failed to link (`BugReports::…` undefined): `Server/CMakeLists.txt` collects sources
   with `file(GLOB …)`, which only runs at configure time, and `bug_reports.cpp` came in later. Fix: `cmake -S . -B build`
   before `cmake --build build` after pulling new files.

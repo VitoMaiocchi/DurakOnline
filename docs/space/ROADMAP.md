@@ -211,13 +211,15 @@ realistic Moon table. Options: a space deck (see the card ideas in `ideas.md`), 
     Stellarium: the web version (stellarium-web.org), no install.
 
 - [ ] **0.4 Claude Code skills** · Who: CC+YOU · 20 min · Decide: D14
-  - Install into this project (read each SKILL.md first):
-    - `threejs-skills` (cloudai-x) — three.js API knowledge split by topic.
-    - `three-best-practices` — performance rules; most important for phones.
+  - Use **`threejs`** (Noah's own skill, installed as a personal plugin; written for three.js r187): loading three.js
+    under a strict CSP, phone budget, space scenes, render checks. It replaces `threejs-skills` (cloudai-x) and
+    `three-best-practices`, which were reviewed (see "Discovered during work") but are not installed.
+  - **`frontend-design`** (Anthropic) is installed as a personal plugin too; A2 uses it.
+  - Before A3, paste the additions written on 2026-12-18 into `threejs`: option c loading (D1), drawing only when
+    the picture changes (half-pixel rule), and context loss.
   - Install later: `transitions-dev` (A2 or D-phase polish), Anthropic `webapp-testing` (only if `shoot.sh` isn't enough).
-  - Already have: `feature-plan`, `game-audit`, `skill-creator`. **Not installed:** `frontend-design` (A2 mentions it): install it in 0.4 or do A2 without it.
-  - Tell Claude Code which three.js version you pinned; several skills were written for older versions.
-  - Done when: `/skills` lists them in a fresh session.
+  - Already have: `feature-plan`, `game-audit`, `skill-creator`.
+  - Done when: `/skills` lists `threejs` and `frontend-design` in a fresh session and the additions are in `threejs`.
 
 - [ ] **0.5 Phone test set-up** · Who: YOU (+CC for the debug console) · 1 h · Test on: PHONE
   - Phone on the same Wi-Fi: open `http://<laptop-LAN-IP>:42069`. (Find the IP with `ip addr`.)
@@ -348,7 +350,7 @@ Goal: home → lunar orbit (lobby) → a table on the Moon (game), first with a 
   - Hard black shadows (one sharp Sun); smaller shadow map on Lite; draw only on change.
   - Done when: cards are readable in portrait and landscape on a phone with every seat layout.
 
-- [ ] **B8 Performance and size pass** · Who: CC+YOU · Test on: PHONE · 4–5 h · Model: Opus, medium (`three-best-practices`)
+- [ ] **B8 Performance and size pass** · Who: CC+YOU · Test on: PHONE · 4–5 h · Model: Opus, medium (`threejs`, section 4)
   - KTX2 everywhere; ≥ 30 fps on the slowest test phone; 10-minute game battery test; first load over mobile data (home sky first, orbit and table data in the background while on home).
   - Done when: all four pass, numbers noted in `DECISIONS.md`.
 

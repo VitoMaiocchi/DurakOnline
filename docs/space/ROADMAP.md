@@ -480,7 +480,8 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     over a moving layer only if the frame check still passes (else the solid Lite glass).
   - Part done 2026-12-19 (plan: `docs/space/plans/A9.md`; D4 in `DECISIONS.md`): Settings → Graphics (`web/js/gfx.js`,
     for designs with `"graphics": true`), `?debug=1` CSP counter. **Open:** step 0.5, the phone checklist, battery,
-    A2's phone check. The first-visit limits count space's own files and pass (DECISIONS.md, 2026-12-19).
+    A2's phone check. **iPhone passed 2026-12-19** (checklist, battery, A2's check; DECISIONS.md); still open: the same
+    on an Android, and 0.5's phone console. The first-visit limits count space's own files and pass (DECISIONS.md, 2026-12-19).
     Test run time about the same: smoke for ascii + space (space in Lite) 164 s, the other design pairs 156–157 s.
 
 - [ ] **A10 Finish phase A** · Who: CC+YOU · 1 h

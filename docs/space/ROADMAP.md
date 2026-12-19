@@ -259,7 +259,7 @@ libraries and server changes as possible, without making the site less secure or
         B8's targets are compared against these.
   - Done when: the Repo facts section is filled in, the baseline is measured, and you've read it.
 
-- [ ] **0.2 Talk to your friends** · Who: YOU · 15 min
+- [x] **0.2 Talk to your friends** · Who: YOU · 15 min
   - Ask: (0) Which setup runs the live site: `deploy/docker-compose.yml` (Caddy) or `deploy/docker-compose.tunnel.yml`
     (Cloudflare tunnel, `deploy/TUNNEL.md`; no Caddy)? This changes D11 b, the compression note in D1 and the watch list.
     (1) OK to change `mimeType()` and the CSP later (D3)? (2) OK to merge a hidden space design early (D13)? (3) Which phones do you play on? (iPhone/Android, roughly how old) → D4.

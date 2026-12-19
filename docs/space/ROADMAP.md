@@ -411,7 +411,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     real phone moves to A9** (its phone checklist), as 0.5's networking was not set up yet. The asset test now allows a
     listed picture to be missing while git ignores it (D12), so a fresh checkout passes.
 
-- [ ] **A5b Reference pictures** · Who: YOU (+CC to find public-domain ones) · Runs on: LAPTOP · 1 h
+- [x] **A5b Reference pictures** · Who: YOU (+CC to find public-domain ones) · Runs on: LAPTOP · 1 h
   - Collect, into the git-ignored `tools/space/references/`: a photo of tonight's Moon (your phone through binoculars is fine, or a public photo of the same phase), real night-sky photos over a hill or tree line, LRO pictures of Taurus-Littrow from orbit, Apollo 17 surface photos (NASA, public domain), Earth from lunar orbit (Apollo 8/17).
   - These are the fixed answer to "does it look real?" in A6, A7, A8, B4, B7 and B9.
   - Done when: at least one picture per item is in the folder.
@@ -419,6 +419,8 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     Commons, licences in `LICENCES.txt` and `NASA-LICENCES.txt` there). **Open: item 1**, Noah's own Moon photo, into
     `tools/space/references/1-moon/`. Not found in NASA's library: the LROC oblique of Taurus-Littrow (M192703697LR,
     D19's lobby picture), on the LROC website; fetch it in BD if phase B uses pictures.
+  - Done 2026-12-19: item 1 is 5 CC0 photos of the Moon (crescent to gibbous) in `references/1-moon/`, found in A6;
+    Noah's own photo was dropped (DECISIONS.md).
 
 - [x] **A6 Moon** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 3–4 h · Model: Opus, high
   - Needs: A5, A5b · Decide: D7
@@ -430,7 +432,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     as the south-up SVS set); the frame's own size change (up to 14 % between perigee and apogee) kept. The sphere,
     shader and live libration are frozen. Done when: side by side with a real photo of the same phase it looks like
     the same object, and for 5 dates in 2027 and 2 later dates the phase matches Stellarium within one frame.
-  - Result 2026-12-19 (started before A5b item 1; checked against 5 CC0 photos in `references/1-moon/`, DECISIONS.md):
+  - Result 2026-12-19 (started before A5b was done; checked against 5 CC0 photos in `references/1-moon/`, DECISIONS.md):
     `web/js/space/moon.js` picks the frame from the new-moon table and the clock (age / that lunation's length × 30),
     masks the disc with CSS, turns it 180° for ~90 southern time zones; one width (3.794 vmax, calibrated) keeps the true
     size. Landscape upper right (84 %, 20 %), portrait upper left above the panel. Testing switches `?at=` and `?tz=`.

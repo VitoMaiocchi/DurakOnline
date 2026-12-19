@@ -1,5 +1,6 @@
 {
   "css": "theme.css",
+  "graphics": true,
   "effects": {
     "backdrop": "space"
   },

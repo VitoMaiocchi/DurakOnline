@@ -9,19 +9,17 @@
 // are then instant.
 // <html data-scene="loading|ready"> says whether the current group's pictures are shown. stop() leaves the page as
 // it found it.
-// Testing switch (step A5, until A9's Settings switch replaces it): ?gfx=lite or ?gfx=full in the address sets
-// <html data-gfx>, which picks the pictures' tier here and their size in theme.css. Without it: Full.
+// The pictures' tier (Full or Lite) and Graphics Off (no movement, no fades) come from ../gfx.js, Settings → Graphics;
+// a change of the choice reloads the current group's pictures.
 
 import { readMotion, onMotionChange } from '../motion.js';
+import { readGfx, onGfxChange } from '../gfx.js';
 import { GROUPS, groupOf } from './pictures.js';
 
 const FADE_MS = 400; // keep equal to the transition in web/themes/space/theme.css
 
 export function start() {
   const html = document.documentElement;
-  const gfx = new URLSearchParams(location.search).get('gfx');
-  const setGfx = (gfx === 'lite' || gfx === 'full') && !html.dataset.gfx;
-  if (setGfx) html.dataset.gfx = gfx;
   const box = document.createElement('div');
   box.className = 'space-layers';
   box.setAttribute('aria-hidden', 'true');
@@ -34,7 +32,7 @@ export function start() {
   let generation = 0;        // a newer group or stop() makes older loads stale
   let stopped = false;
 
-  const still = () => readMotion() === 'off';
+  const still = () => readMotion() === 'off' || readGfx() === 'off';
   function updateMotion() {
     box.classList.toggle('still', still());
     box.classList.toggle('paused', still() || document.hidden);
@@ -42,6 +40,10 @@ export function start() {
   updateMotion();
   document.addEventListener('visibilitychange', updateMotion);
   const offMotion = onMotionChange(updateMotion);
+  const offGfx = onGfxChange(() => {
+    updateMotion();
+    if (group) show(group);
+  });
 
   // The <img> is only removed; its src is left alone. Measured in Chrome (2026-12-19, step A3n): emptying the src
   // keeps memory, it doesn't free it. Off the page, Chrome then keeps the whole element for the rest of the visit (a
@@ -60,7 +62,7 @@ export function start() {
   function picture(layer) {
     const tier = html.dataset.gfx === 'lite' ? 'lite' : 'full';
     const img = document.createElement('img');
-    img.className = `space-layer space-layer-${layer.id}${layer.moving ? ' moving' : ''}`;
+    img.className = `space-layer space-layer-${layer.id} tier-${tier}${layer.moving ? ' moving' : ''}`;
     img.alt = '';
     img.decoding = 'async';
     img.draggable = false;
@@ -119,11 +121,11 @@ export function start() {
       timers.clear();
       document.removeEventListener('visibilitychange', updateMotion);
       offMotion();
+      offGfx();
       [...shown, ...leaving].forEach(release);
       shown = [];
       box.remove();
       delete html.dataset.scene;
-      if (setGfx) delete html.dataset.gfx;
     },
   };
 }

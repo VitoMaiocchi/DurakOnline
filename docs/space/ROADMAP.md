@@ -478,6 +478,9 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     cache off; per tier since A5, Noah 2026-12-19); a moving layer drops no frames (Chrome's rendering stats on Android); **10 minutes on home on the
     phone: battery drop ≤ the ASCII baseline (0.5) + 1 percentage point, phone not warm**; `backdrop-filter` glass
     over a moving layer only if the frame check still passes (else the solid Lite glass).
+  - Part done 2026-12-19 (plan: `docs/space/plans/A9.md`; D4 in `DECISIONS.md`): Settings → Graphics (`web/js/gfx.js`,
+    for designs with `"graphics": true`), `?debug=1` CSP counter. **Open:** step 0.5, the phone checklist, battery,
+    A2's phone check, and the first-visit byte limit (both tiers over for the whole page, see Measurements).
 
 - [ ] **A10 Finish phase A** · Who: CC+YOU · 1 h
   - `/game-audit` (quick), credits line + `CREDITS.md`, merge or keep hidden (D13).
@@ -797,3 +800,6 @@ Re-check after each rebase.)*
   `localhost` (a white page). A small forwarder in the scratchpad (0.0.0.0:47812 → 127.0.0.1:47811), opened through
   the WSL address (`hostname -I`), worked. Remember the design is stored per address: open `/set-theme/space` on the
   same address first (that page is blank on purpose).
+- 2026-12-19 (A9): a first visit with a folder design also downloads Classic's Open Sans (0.44 MB of TTF), because the
+  page starts with Classic's styles before the design's cache exists (noted in A2). It is the largest non-picture part.
+  The other frame check ("a moving layer drops no frames") has nothing to test: no layer moves since A7.

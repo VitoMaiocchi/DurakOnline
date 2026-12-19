@@ -9,7 +9,7 @@
    - Orbitron: headings, the logo, buttons. JetBrains Mono: everything else. Neither has the card suits or the ticks
      ✓ ✕ ✗: a small cut of Noto Sans Symbols 2 draws them (both stacks list it second).
    - Outlines are inset box-shadows, never borders that add size: the phone game screen must not get taller.
-   - Lite tier (set by step A9 as data-gfx="lite"): solid glass instead of the blur, which is expensive on phones
+   - Lite tier (data-gfx="lite", web/js/gfx.js): solid glass instead of the blur, which is expensive on phones
      over a moving canvas.
    ===================================================================== */
 
@@ -182,7 +182,7 @@
 :root[data-theme='space'] .space-layer-stars {
   inset: auto; left: 50%; top: 50%; width: 120vmax; height: 120vmax; translate: -50% -50%;
 }
-:root[data-theme='space'][data-gfx='lite'] .space-layer-stars { width: 106.667vmax; height: 106.667vmax; }
+:root[data-theme='space'] .space-layer-stars.tier-lite { width: 106.667vmax; height: 106.667vmax; }
 
 /* A6: the Moon (DECISIONS.md 2026-12-19): landscape upper right, clear of the ~520 px panel; portrait (phones, where
    the panel covers nearly the whole screen) in the strip above the panel, upper left, away from the corner icons.

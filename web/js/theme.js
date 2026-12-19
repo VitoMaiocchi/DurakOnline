@@ -25,6 +25,7 @@
 //                                 plain look. A plain list instead of { parts, needs } needs no files.
 //                 "effects": { "backdrop": "suits" }   pieces made in code (web/js/effects.js lists them);
 //                                 a design names them, it brings no code of its own
+//                 "graphics": true        the design follows Settings → Graphics (gfx.js), which is shown only then
 //                 "backdrops": [ { "id": "winter-bright", "name": "Winter sunset" }, { "id": "suits", … }, … ]
 //                                 backdrops (effects.js) the player can pick from, Settings → Background (shown when
 //                                 there are two or more); the first is the default. Replaces effects.backdrop.
@@ -73,7 +74,7 @@ const listeners = new Set();
 let applying = 0;
 
 function emptyTheme(id) {
-  return { id, base: '', assets: {}, strings: {}, decor: {}, effects: {}, backdrops: [] };
+  return { id, base: '', assets: {}, strings: {}, decor: {}, effects: {}, backdrops: [], graphics: false };
 }
 
 const storage = {
@@ -233,7 +234,8 @@ export async function applyTheme(id) {
     const data = await response.json();
     if (mine !== applying) return; // another theme was picked meanwhile
     const theme = { ...emptyTheme(id), base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings),
-      decor: cleanDecor(data.decor), effects: cleanEffects(data.effects), backdrops: cleanBackdrops(data.backdrops) };
+      decor: cleanDecor(data.decor), effects: cleanEffects(data.effects), backdrops: cleanBackdrops(data.backdrops),
+      graphics: data.graphics === true };
     // the card pictures come from the deck (Settings → Cards), not from the design
     delete theme.assets.cards;
     delete theme.assets.trump;
@@ -380,6 +382,11 @@ function readBackdrops() {
   } catch {
     return {};
   }
+}
+
+/** Whether the current design follows Settings → Graphics (web/js/gfx.js). */
+export function themeGraphics() {
+  return active.graphics;
 }
 
 /** The backdrops the current design offers to pick from: [{ id, name }], the first is its default. */

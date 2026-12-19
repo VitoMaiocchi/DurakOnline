@@ -7,9 +7,11 @@
 import { h, svg } from './dom.js';
 import {
   themes, readTheme, saveTheme, onThemeChange, cardDecks, readDeck, saveDeck, themeBackdrops, readBackdrop, saveBackdrop,
+  themeGraphics,
 } from './theme.js';
 import { hasEffect } from './effects.js';
 import { readMotion, saveMotion } from './motion.js';
+import { readGfx, saveGfx } from './gfx.js';
 
 // where the players sit on the game screen (app.js seatArea / roundTable)
 const SEATS_KEY = 'durak.seats';
@@ -65,7 +67,8 @@ export function openSettings() {
     h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, 'Settings'), closeButton),
     body);
 
-  const fill = () => body.replaceChildren(designSection(), deckSection(), backdropSection(), seatsSection(), motionSection(),
+  const fill = () => body.replaceChildren(designSection(), deckSection(), backdropSection(), graphicsSection(), seatsSection(),
+    motionSection(),
     h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'));
   fill();
   // the decks are known once the designs are loaded; picking a design also picks its deck
@@ -125,6 +128,21 @@ function backdropSection() {
     (choice) => [h('strong', {}, choice.name)]);
   group.className = 'theme-options seat-options';
   return section('Background', group);
+}
+
+// only for designs that follow it (theme.json "graphics"; web/js/gfx.js)
+const GRAPHICS_CHOICES = [
+  { id: 'auto', name: 'Auto', description: 'Lite on touch devices, else Full' },
+  { id: 'full', name: 'Full', description: 'Large pictures and blurred glass' },
+  { id: 'lite', name: 'Lite', description: 'Smaller pictures and solid panels' },
+  { id: 'off', name: 'Off', description: 'Like Lite, and the background never moves' },
+];
+function graphicsSection() {
+  if (!themeGraphics()) return '';
+  const { group } = radioGroup('theme-option seat-option graphics-option', 'Graphics', GRAPHICS_CHOICES, readGfx(), saveGfx,
+    (choice) => [h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
+  group.className = 'theme-options seat-options';
+  return section('Graphics', group);
 }
 
 function seatsSection() {

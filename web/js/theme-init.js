@@ -10,6 +10,21 @@
   }
 })();
 
+// ?debug=1: counts Content-Security-Policy violations in a small corner badge (docs/space/ROADMAP.md, A9). Here so
+// that the listener is in place before anything else loads.
+(function () {
+  if (!/[?&]debug=1(&|$)/.test(location.search)) return;
+  var count = 0;
+  var badge = document.createElement('div');
+  badge.id = 'csp-count';
+  badge.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:99999;padding:2px 6px;'
+    + 'font:12px monospace;background:#000;color:#fff;pointer-events:none';
+  function show() { badge.textContent = 'CSP: ' + count; }
+  show();
+  document.addEventListener('securitypolicyviolation', function () { count++; show(); });
+  document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(badge); });
+})();
+
 // Built-in themes only need data-theme. For a folder theme (web/themes/<id>/) the colours and the
 // stylesheet are taken from the cache that web/js/theme.js writes; theme.js then loads the theme properly.
 // Keep the keys, the id pattern and the built-in ids in sync with web/js/theme.js.

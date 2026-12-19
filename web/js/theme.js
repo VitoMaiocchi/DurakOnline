@@ -26,6 +26,7 @@
 //                 "effects": { "backdrop": "suits" }   pieces made in code (web/js/effects.js lists them);
 //                                 a design names them, it brings no code of its own
 //                 "graphics": true        the design follows Settings → Graphics (gfx.js), which is shown only then
+//                 "credits": "…"          whom the design's pictures are by, shown at the end of Settings (300 characters)
 //                 "backdrops": [ { "id": "winter-bright", "name": "Winter sunset" }, { "id": "suits", … }, … ]
 //                                 backdrops (effects.js) the player can pick from, Settings → Background (shown when
 //                                 there are two or more); the first is the default. Replaces effects.backdrop.
@@ -74,7 +75,7 @@ const listeners = new Set();
 let applying = 0;
 
 function emptyTheme(id) {
-  return { id, base: '', assets: {}, strings: {}, decor: {}, effects: {}, backdrops: [], graphics: false };
+  return { id, base: '', assets: {}, strings: {}, decor: {}, effects: {}, backdrops: [], graphics: false, credits: '' };
 }
 
 const storage = {
@@ -235,7 +236,8 @@ export async function applyTheme(id) {
     if (mine !== applying) return; // another theme was picked meanwhile
     const theme = { ...emptyTheme(id), base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings),
       decor: cleanDecor(data.decor), effects: cleanEffects(data.effects), backdrops: cleanBackdrops(data.backdrops),
-      graphics: data.graphics === true };
+      graphics: data.graphics === true,
+      credits: typeof data.credits === 'string' ? data.credits.slice(0, 300) : '' };
     // the card pictures come from the deck (Settings → Cards), not from the design
     delete theme.assets.cards;
     delete theme.assets.trump;
@@ -387,6 +389,11 @@ function readBackdrops() {
 /** Whether the current design follows Settings → Graphics (web/js/gfx.js). */
 export function themeGraphics() {
   return active.graphics;
+}
+
+/** Whom the current design's pictures are by (theme.json "credits"), or ''. */
+export function themeCredits() {
+  return active.credits;
 }
 
 /** The backdrops the current design offers to pick from: [{ id, name }], the first is its default. */

@@ -42,7 +42,7 @@ FILM_W, FILM_H = 3840, 2160
 MOON_FRAMES = 30
 MOON_SIZES = {"full": 256, "lite": 128}    # px; at 15 deg across the long side the Moon is at most ~135 device px (D7)
 MOON_QUALITY = {"full": 84, "lite": 82}
-# A5 (Noah, 2026-12-19, test page): brightness on the sRGB values (like CSS brightness()), from x2.0 at new moon down
+# A5 (the owner, 2026-12-19, test page): brightness on the sRGB values (like CSS brightness()), from x2.0 at new moon down
 # to x1.0 at full moon, in proportion to the lit share of the disc
 MOON_GAIN_NEW, MOON_GAIN_FULL = 2.0, 1.0
 DISC_THRESHOLD = 3       # 0..255: brighter pixels belong to the disc (background 0, earthshine side ~5-25)
@@ -61,7 +61,7 @@ STAR_W_DEG, STAR_H_DEG = 18.0, 18.0    # size of the Full crop, degrees (182 px 
 STAR_LITE_DEG, STAR_LITE_PX = 16.0, 2000  # Lite: the central 16 deg, resampled to 2000 px square (4 MP)
 STAR_STRIP = 256                       # rows read at once from the 64k map (~100 MB, not 1.9 GB)
 STAR_EXPOSURE = 0.1                    # linear gain relative to the crop's 99.9th brightness percentile
-STAR_SRGB_GAIN = 3.14                  # A5 (Noah, test page): then x3.14 on the sRGB values, like CSS brightness()
+STAR_SRGB_GAIN = 3.14                  # A5 (the owner, test page): then x3.14 on the sRGB values, like CSS brightness()
 STAR_QUALITY = {"full": 85, "lite": 90}
 SOURCE_STARS = "https://svs.gsfc.nasa.gov/4851 (starmap_2020_64k.exr)"
 CREDIT_STARS = (CREDIT_SVS + "; data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA)")
@@ -278,7 +278,7 @@ def srgb_to_linear(a):
 
 def linear_to_srgb8(a, gain=1.0):
     """sRGB bytes of linear light. `gain` multiplies the sRGB values before clipping, like CSS brightness(): the
-    brightness Noah chose on the A5 test page is baked in this way, so the pictures look exactly as he saw them."""
+    brightness the owner chose on the A5 test page is baked in this way, so the pictures look exactly as they saw them."""
     a = np.clip(a, 0, 1)
     s = np.where(a <= 0.0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - 0.055)
     return (np.clip(s * gain, 0, 1) * 255 + 0.5).astype(np.uint8)
@@ -463,7 +463,7 @@ def periodic_noise(rng, n, octaves):
 def draw_horizon(width, height, ss=4):
     """Low, soft hills (A7: no trees, DECISIONS.md), drawn at ss x size and scaled down (smooth edges): a far ridge
     and a nearer, lower one with more relief; the silhouette is their union. Returns the alpha channel (uint8).
-    The ridge stays below 62 % of the height (A7, Noah: a bit higher than first drawn): CSS crops the empty top on wide screens. Same seed, same shape at every size."""
+    The ridge stays below 62 % of the height (A7, the owner: a bit higher than first drawn): CSS crops the empty top on wide screens. Same seed, same shape at every size."""
     rng = np.random.default_rng(HORIZON_SEED)
     W, H = width * ss, height * ss
     far = 0.40 + 0.09 * periodic_noise(rng, W, [(2, 0.6), (4, 0.3), (9, 0.12), (23, 0.04)]) / 2.0

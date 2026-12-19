@@ -62,7 +62,7 @@
   .coach-line, .game .seat-name, .game .seat-info, .game .seat .tag, .seat-mine, .game .seat-done,
   .game .turn-hint, .game .deck p, .player-row > .tag, .review-coach-title, .review-nav .btn, .toast, .bubble-name,
   .presence, .open-hand-name, .me-info .show-cards, .motion-callout, .table-note-take, .road-text strong,
-  .road-text > span, .road-person, .small
+  .road-text > span, .road-person, .small, .settings-note
 ) { font-size: 0.875rem; }
 
 /* numbers that change in place keep their width (JetBrains Mono's digits are all the same width; Orbitron's are

@@ -70,10 +70,10 @@ const SCENES = {
   settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1, '.deck-option': 3 },
     byDesign: {
       // the hidden space design ("hidden" in web/themes/index.json): not in the picker of other designs, but in its own
-      classic: { none: { '.backdrop-option': 1, '.graphics-option': 1, '.deck-option .card-back[data-back="ascii"]': 1, '.deck-option .card-back[data-back="onepiece"]': 1, [SPACE_OPTION]: 1 } },
+      classic: { none: { '.backdrop-option': 1, '.graphics-option': 1, '.design-credits': 1, '.deck-option .card-back[data-back="ascii"]': 1, '.deck-option .card-back[data-back="onepiece"]': 1, [SPACE_OPTION]: 1 } },
       ascii: { must: { '.deck-option .card-back[data-back="ascii"]': 6, '.backdrop-option': 3 }, none: { '.deck-option .card-back[data-back="onepiece"]': 1 } },
       onepiece: { none: { '.backdrop-option': 1, '.deck-option .card-back[data-back="ascii"]': 1 } },
-      space: { must: { [SPACE_OPTION]: 1, '.graphics-option': 4 } },
+      space: { must: { [SPACE_OPTION]: 1, '.graphics-option': 4, '.design-credits': 1 } },
     } },
   // a recorded game (tools/test/fixtures/replay.json), as opened from a link or the History tab
   replay: { mock: 'login', url: `/?replay=${REPLAY_ID}`, screen: 'replay', must: { '.replay-slider': 1, '.replay-controls button': 2, '.slot': 6 } },

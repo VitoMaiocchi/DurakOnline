@@ -7,7 +7,7 @@
 import { h, svg } from './dom.js';
 import {
   themes, readTheme, saveTheme, onThemeChange, cardDecks, readDeck, saveDeck, themeBackdrops, readBackdrop, saveBackdrop,
-  themeGraphics,
+  themeGraphics, themeCredits,
 } from './theme.js';
 import { hasEffect } from './effects.js';
 import { readMotion, saveMotion } from './motion.js';
@@ -69,7 +69,8 @@ export function openSettings() {
 
   const fill = () => body.replaceChildren(designSection(), deckSection(), backdropSection(), graphicsSection(), seatsSection(),
     motionSection(),
-    h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'));
+    h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'),
+    themeCredits() ? h('p', { class: 'settings-note design-credits' }, themeCredits()) : '');
   fill();
   // the decks are known once the designs are loaded; picking a design also picks its deck
   const stop = onThemeChange(fill);

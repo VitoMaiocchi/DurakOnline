@@ -1,6 +1,6 @@
 # Space theme roadmap
 
-Branch: `space-theme` · Started: 2026-12-18 · Owner: Noah
+Branch: `space-theme` · Started: 2026-12-18
 
 This file is the single source of truth for building the space design. Claude Code reads it through the
 `/space-guide` skill and walks you through it one step at a time. Tick a box only when the step's
@@ -273,7 +273,7 @@ libraries and server changes as possible, without making the site less secure or
     Stellarium: the web version (stellarium-web.org), no install.
 
 - [x] **0.4 Claude Code skills** · Who: CC+YOU · 20 min · Decide: D14
-  - Use **`threejs`** (Noah's own skill, installed as a personal plugin; written for three.js r187): loading three.js
+  - Use **`threejs`** (the owner's own skill, installed as a personal plugin; written for three.js r187): loading three.js
     under a strict CSP, phone budget, space scenes, render checks. It replaces `threejs-skills` (cloudai-x) and
     `three-best-practices`, which were reviewed (see "Discovered during work") but are not installed.
   - **`frontend-design`** (Anthropic) is installed as a personal plugin too; A2 uses it.
@@ -283,7 +283,7 @@ libraries and server changes as possible, without making the site less secure or
   - Already have: `feature-plan`, `game-audit`, `skill-creator`.
   - Done when: `/skills` lists `threejs` and `frontend-design` in a fresh session and the additions are in `threejs`.
   - Result 2026-12-18: both listed after `/reload-plugins`; the additions merged into `threejs` and uploaded to
-    Noah's account.
+    the owner's account.
 
 - [ ] **0.5 Phone test set-up** · Who: YOU (+CC for the debug console) · 1 h · Test on: PHONE
   - Phone on the same Wi-Fi: open `http://<laptop-LAN-IP>:42069`. (Find the IP with `ip addr`.)
@@ -325,7 +325,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Result 2026-12-18: Orbitron + JetBrains Mono + a suits cut of Noto Sans Symbols 2 (35 KB, `tools/space/fonts.sh`),
     steel and gold colours, glass panels with a solid Lite version, the shared light boxes made dark, a generic
     `"preload"` list in `theme.json`; `run.sh` green; other designs identical apart from timing and animation frames;
-    Noah confirmed the fonts on the laptop.
+    the owner confirmed the fonts on the laptop.
 
 - [x] **A3n Picture layers** *(new, D19)* · Who: CC · Ships to: BOTH · Test on: LAPTOP · 1 h · Model: Sonnet
   - Needs: A1
@@ -338,7 +338,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Result 2026-12-19: `web/js/space/pictures.js` (the layer list per screen group, empty until A4) and
     `backdrop.js` (decode, then fade with opacity; `data-scene="loading|ready"`; still and paused with Animations off or
     a hidden tab). With a temporary test picture over 100 Space ↔ Classic switches: Chrome's memory flat (446 → 458 MB,
-    One Piece ↔ Classic 444 → 430 MB), DOM nodes and listeners flat, no image left over, no CSP or JS error; Noah saw
+    One Piece ↔ Classic 444 → 430 MB), DOM nodes and listeners flat, no image left over, no CSP or JS error; the owner saw
     the clean console and the drift stop with Animations off on the laptop. `run.sh` green; other designs untouched
     (no file they load changed, apart from a comment in `effects.js`).
 
@@ -407,7 +407,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     in strips; crop RA 355°, Dec −2° (Pisces, on the ecliptic). Full 3277 px square over 18° (2.15 MB), Lite the
     central 16° at 2000 px (858 KB). Brightness chosen on a test page and baked in by `build.py`: stars ×3.14, Moon ×2.0
     (new) to ×1.0 (full); Moon frames now 256 / 128 px. One CSS rule sizes the layer in `vmax`; testing switch
-    `?gfx=lite`. Noah checked Full and Lite **on the laptop** (sharp, brightness as on the test page); **the check on a
+    `?gfx=lite`. The owner checked Full and Lite **on the laptop** (sharp, brightness as on the test page); **the check on a
     real phone moves to A9** (its phone checklist), as 0.5's networking was not set up yet. The asset test now allows a
     listed picture to be missing while git ignores it (D12), so a fresh checkout passes.
 
@@ -416,11 +416,11 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - These are the fixed answer to "does it look real?" in A6, A7, A8, B4, B7 and B9.
   - Done when: at least one picture per item is in the folder.
   - Progress 2026-12-19: items 2–5 are in (17 pictures: NASA images library and public-domain / CC0 photos from Wikimedia
-    Commons, licences in `LICENCES.txt` and `NASA-LICENCES.txt` there). **Open: item 1**, Noah's own Moon photo, into
+    Commons, licences in `LICENCES.txt` and `NASA-LICENCES.txt` there). **Open: item 1**, the owner's own Moon photo, into
     `tools/space/references/1-moon/`. Not found in NASA's library: the LROC oblique of Taurus-Littrow (M192703697LR,
     D19's lobby picture), on the LROC website; fetch it in BD if phase B uses pictures.
   - Done 2026-12-19: item 1 is 5 CC0 photos of the Moon (crescent to gibbous) in `references/1-moon/`, found in A6;
-    Noah's own photo was dropped (DECISIONS.md).
+    the owner's own photo was dropped (DECISIONS.md).
 
 - [x] **A6 Moon** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 3–4 h · Model: Opus, high
   - Needs: A5, A5b · Decide: D7
@@ -436,7 +436,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     `web/js/space/moon.js` picks the frame from the new-moon table and the clock (age / that lunation's length × 30),
     masks the disc with CSS, turns it 180° for ~90 southern time zones; one width (3.794 vmax, calibrated) keeps the true
     size. Landscape upper right (84 %, 20 %), portrait upper left above the panel. Testing switches `?at=` and `?tz=`.
-    `tools/test/space-moon.mjs` in `run.sh`. Phase: 7 of 7 dates within one frame against PyEphem and Stellarium. Noah:
+    `tools/test/space-moon.mjs` in `run.sh`. Phase: 7 of 7 dates within one frame against PyEphem and Stellarium. The owner:
     the same object; earthshine kept as it is. The 60 frames (476 KB) are committed as final.
 
 - [x] **A7 The sky from the ground** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
@@ -448,13 +448,13 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     `transform` only). Twinkle and extinction are frozen. Done when: it reads as a night photo, not a planetarium.
   - Result 2026-12-19 (plan: `docs/space/plans/A7.md`; decisions in `DECISIONS.md`): hills only, no trees (trees or a
     canyon are in `ideas.md`); `build.py horizon` draws two overlapping soft ridges, 0.6–1.45° above the bottom edge
-    (raised once at Noah's request), 4096 × 640 / 2048 × 320 PNG (41 / 17 KB). A third home layer in `pictures.js`,
+    (raised once at the owner's request), 4096 × 640 / 2048 × 320 PNG (41 / 17 KB). A third home layer in `pictures.js`,
     100vmax wide (the 15° scale) and cropped at the sides on portrait screens. The faint warm town glow is that
     `<img>`'s own CSS background gradient, under the black hills (no bytes, fades with the layer). No drift. Exposure
-    unchanged: checked at new moon, crescent, first quarter and full moon against the reference photos. Noah: reads as
+    unchanged: checked at new moon, crescent, first quarter and full moon against the reference photos. The owner: reads as
     a night photo; glow and hills fine. The hill pictures are committed as final.
 
-- [~] **A8 Check against reality** · *skipped 2026-12-19 (DECISIONS.md): Noah finds it real enough; A6 did the Stellarium phase check; the friends' test may come with A10* · Who: YOU (+CC) · Runs on: LAPTOP · 1.5 h · Model: Sonnet
+- [~] **A8 Check against reality** · *skipped 2026-12-19 (DECISIONS.md): the owner finds it real enough; A6 did the Stellarium phase check; the friends' test may come with A10* · Who: YOU (+CC) · Runs on: LAPTOP · 1.5 h · Model: Sonnet
   - Stellarium for 3 time zones × 3 dates (new moon, full moon, a southern-hemisphere city — the Moon appears flipped there).
   - **Stop-and-rethink test:** show friends a screenshot next to a real night photo. If they can't tell which is which at a glance, go on. If they can, fix shading and exposure before anything else.
   - Done when: both checks pass and the results are noted in `DECISIONS.md`.
@@ -475,7 +475,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     any design). Lite = the smaller images and no movement; Off = still. The no-WebGL path and the `shoot.sh` WebGL
     switch are frozen with A3. Extra checks, noted in the Measurements of `DECISIONS.md`: no CSP error on laptop and
     phone (a `securitypolicyviolation` counter shown with `?debug=1`); first visit to home ≤ 2.5 MB on Full and ≤ 1.5 MB on Lite (DevTools network,
-    cache off; per tier since A5, Noah 2026-12-19); a moving layer drops no frames (Chrome's rendering stats on Android); **10 minutes on home on the
+    cache off; per tier since A5, the owner 2026-12-19); a moving layer drops no frames (Chrome's rendering stats on Android); **10 minutes on home on the
     phone: battery drop ≤ the ASCII baseline (0.5) + 1 percentage point, phone not warm**; `backdrop-filter` glass
     over a moving layer only if the frame check still passes (else the solid Lite glass).
   - Part done 2026-12-19 (plan: `docs/space/plans/A9.md`; D4 in `DECISIONS.md`): Settings → Graphics (`web/js/gfx.js`,
@@ -489,8 +489,12 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Done when: phase A is merged (hidden or visible) and friends have seen it.
   - Since D19: credits come from `manifest.json` (A4) into `CREDITS.md` and Settings (NASA's Scientific Visualization
     Studio, Ernie Wright; and any LROC or Apollo photo used later).
+  - Part done 2026-12-19: quick audit, nothing to fix (no server, network or CSP change, no HTML injection;
+    `run.sh` green); credits in `CREDITS.md` and at the end of Settings (`theme.json` `"credits"`, checked by
+    `space-assets.mjs`). **Open:** the merge (later, DECISIONS.md), squashing the branch before its first push, and
+    friends seeing it.
 
-- [ ] **BD Decide D19 for phase B** *(new, D19)* · Who: YOU (+CC) · 30 min · Needs: A7 (was A8; A8 skipped 2026-12-19, Noah's own judgement after A7 stands in for it)
+- [ ] **BD Decide D19 for phase B** *(new, D19)* · Who: YOU (+CC) · 30 min · Needs: A7 (was A8; A8 skipped 2026-12-19, the owner's own judgement after A7 stands in for it)
   - With phase A's results (looks, hours, battery): pick B's picture source (D19 options 1–4, or a mix).
   - If 1: rewrite B4 (LRO oblique image of Taurus-Littrow, SVS 4302, with a slow pan) and B7 (a single Apollo 17
     Hasselblad frame or our own stitch, table area darkened, cards readable); freeze B1, B2, B3, B5.
@@ -723,7 +727,7 @@ Re-check after each rebase.)*
 - 2026-12-18 (0.4): reviewed `CloudAI-X/threejs-skills` (MIT, written for r181–r186) and
   `emalorenzo/three-agent-skills` → `three-best-practices` (MIT per its SKILL.md, no LICENSE file in the repo; for
   0.182+). Nothing harmful found. Both use CDN import maps and WebP in their examples, which this repo can't use; a
-  rule in `space-guide` says Repo facts win. Noah installs the skills himself.
+  rule in `space-guide` says Repo facts win. The owner installs the skills themselves.
 - 2026-12-18: phase A needs **no server or CSP change** if D1 = c and D2 = a (JPEG/PNG). Only D13 (hidden merge) needs
   the friends' OK before then.
 - 2026-12-18 (A1): "pixel-identical" can't be checked with one screenshot run: two runs of the **same** code already
@@ -749,7 +753,7 @@ Re-check after each rebase.)*
 - 2026-12-19 (A3n): **never empty an `<img>`'s `src` to free memory in Chrome; just remove the element.** Emptying it
   off the page keeps the whole element for the rest of the visit (a viewport listener of the document holds it); on
   the page it keeps a decoded copy of the picture: with a 1.4 MB test picture, Chrome's memory grew ~1.3 MB per design
-  switch (456 → 590 MB over 100 switches). Noah's Task Manager numbers showed it first (37.5 → 44.5 → 48 MB over
+  switch (456 → 590 MB over 100 switches). the owner's Task Manager numbers showed it first (37.5 → 44.5 → 48 MB over
   2 × 20 switches). Measured with headless Chrome and the processes' PSS; DevTools itself adds ~5 MB while open.
   Matters again for every picture step (A4–A7, B) and for any design that swaps pictures.
 - 2026-12-19 (A4): NASA no longer offers SVS 5691's single hourly frames (old addresses give 404, the SVS JSON
@@ -757,7 +761,7 @@ Re-check after each rebase.)*
   the frames are cut from the 4K H.264 film (`phases_2027_plain_2160p30.mp4`, frame n = hour n of 2027 UT, no alpha).
   NASA's frames **already show earthshine** (dark side grey ~5–25, bluish): A4's own earthshine was dropped; whether
   it is too bright is judged in A7 against the stars. A faint vertical seam in NASA's mosaic shows near full moon
-  (Noah: fine).
+  (the owner: fine).
 - 2026-12-19 (A4): the plan's frame check ("darkest frame at hour 188") was wrong twice: 7 Jan 20:24 UT is hour 164.4,
   and the darkest frame is flat for a day around new moon (off by up to 19 h). The build checks the midpoint of the
   waning and waxing 5 %-brightness crossings instead (mean over 12 lunations −0.01 h).
@@ -775,7 +779,7 @@ Re-check after each rebase.)*
   `sources.txt` was trusted.
 - 2026-12-19 (A5): the 64k map reads fast in strips: the 18° crop takes 17 s and 0.8 GB at most; a full read of the
   whole map 143 s.
-- 2026-12-19 (A5): Noah's brightness (stars ×3.14) makes the faint stars visible, and they cost JPEG bytes: the Full star
+- 2026-12-19 (A5): the owner's brightness (stars ×3.14) makes the faint stars visible, and they cost JPEG bytes: the Full star
   picture grew from 959 KB to 2.15 MB, over A9's 1.5 MB first-visit limit; JPEG quality barely helps (q70 ≈ 1.48 MB, with
   blocks). The limit became per tier (Full ≤ 2.5 MB, Lite ≤ 1.5 MB; DECISIONS.md).
 - 2026-12-19 (A5): nothing set `<html data-gfx>` yet, so every device got Full. A testing switch `?gfx=lite|full`
@@ -791,7 +795,7 @@ Re-check after each rebase.)*
   PyEphem's Moon size), so one CSS width (3.794 vmax) keeps the true size and the frame's own size change.
 - 2026-12-19 (A6): side by side with public photos (`references/1-moon/`), **the earthshine is too strong past a thin
   crescent**: at 26 % and 45 % lit the dark side is still clearly blue-grey, while in photos it is gone by then. NASA's
-  earthshine times D7's ×2.0 gain for young moons. Noah judged it not too strong; kept (DECISIONS.md).
+  earthshine times D7's ×2.0 gain for young moons. The owner judged it not too strong; kept (DECISIONS.md).
 - 2026-12-19 (A6): real Moons are tilted against the horizon (an evening crescent lies "on its back", the Tõrva first
   quarter has a horizontal terminator); our frames are always north-up (accepted with D19). Visible side by side; a
   fixed tilt per hemisphere could be an option later.

@@ -18,3 +18,13 @@ travels with the file.
 | `karla-var.woff2` | Karla | see licence file | Cards, One Piece |
 | `libre-caslon-text-*.woff2` | Libre Caslon Text | see licence file | Cards, One Piece |
 | `pirata-one.ttf` | Pirata One | see licence file | One Piece |
+
+## Pictures of the space design (`web/themes/space/assets/`, per file in `manifest.json`)
+
+NASA's pictures are public domain; the credit is shown at the end of Settings while the space design is chosen.
+
+| Files | Source | Credit |
+| --- | --- | --- |
+| `moon/` | NASA SVS 5691, Moon Phase and Libration 2027 | NASA's Scientific Visualization Studio (Ernie Wright) |
+| `stars/` | NASA SVS 4851, Deep Star Maps 2020 | NASA's Scientific Visualization Studio (Ernie Wright); Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA) |
+| `horizon/` | drawn by `tools/space/build.py` | Durak Online contributors (own work) |

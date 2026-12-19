@@ -180,6 +180,18 @@ for (const name of missing) {
   if (!notFinal.has(join(ASSETS, name))) errors.push(`manifest.json lists ${name}, but the file is missing`);
 }
 
+// every source named in the manifest is credited where players and readers see it (our own work needs no credit)
+const read = (path) => readFileSync(join(ROOT, path), 'utf8');
+const shownCredits = { 'web/themes/space/theme.json': JSON.parse(read('web/themes/space/theme.json')).credits || '',
+  'CREDITS.md': read('CREDITS.md') };
+const parts = new Set((manifest.files || []).filter((e) => e.licence !== 'own work')
+  .flatMap((e) => String(e.credit || '').split('; ')).map((p) => p.replace(/^data: /, '')).filter(Boolean));
+for (const part of parts) {
+  for (const [where, text] of Object.entries(shownCredits)) {
+    if (!text.includes(part)) errors.push(`${where} does not credit "${part}" (manifest.json)`);
+  }
+}
+
 // --- 5. nothing from outside -----------------------------------------------------------------------------------
 
 const OUTSIDE = /\bhttps?:\/\/|url\(\s*['"]?\/\//i;

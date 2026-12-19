@@ -415,6 +415,10 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Collect, into the git-ignored `tools/space/references/`: a photo of tonight's Moon (your phone through binoculars is fine, or a public photo of the same phase), real night-sky photos over a hill or tree line, LRO pictures of Taurus-Littrow from orbit, Apollo 17 surface photos (NASA, public domain), Earth from lunar orbit (Apollo 8/17).
   - These are the fixed answer to "does it look real?" in A6, A7, A8, B4, B7 and B9.
   - Done when: at least one picture per item is in the folder.
+  - Progress 2026-12-19: items 2–5 are in (17 pictures: NASA images library and public-domain / CC0 photos from Wikimedia
+    Commons, licences in `LICENCES.txt` and `NASA-LICENCES.txt` there). **Open: item 1**, Noah's own Moon photo, into
+    `tools/space/references/1-moon/`. Not found in NASA's library: the LROC oblique of Taurus-Littrow (M192703697LR,
+    D19's lobby picture), on the LROC website; fetch it in BD if phase B uses pictures.
 
 - [ ] **A6 Moon** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 3–4 h · Model: Opus, high
   - Needs: A5, A5b · Decide: D7

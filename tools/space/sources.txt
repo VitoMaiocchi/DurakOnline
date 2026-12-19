@@ -1,0 +1,16 @@
+# NASA originals for the space design's pictures (docs/space/ROADMAP.md, step A4). Read by fetch.sh.
+# One line per file: <file name in tools/space/raw/> <SHA-256 or -> <address>
+# A "-" means "not yet known": fetch.sh fills it in after the first complete download; commit the result.
+#
+# phases_2027_plain_2160p30.mp4: NASA SVS 5691 "Moon Phase and Libration, 2027", Ernie Wright (USRA).
+#   3840 x 2160, 30 fps, one frame per hour of 2027 UT, no alpha. Public domain.
+#   Credit: NASA's Scientific Visualization Studio.
+# starmap_2020_16k.exr: NASA SVS 4851 "Deep Star Maps 2020", Ernie Wright (USRA). 16384 x 8192, celestial
+#   (RA/Dec, J2000), 0h in the centre, RA increasing to the left; with stars. Public domain.
+#   Credit: NASA's Scientific Visualization Studio; data Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA).
+# starmap_2020_64k.exr: the same map at 65536 x 32768 (182 px per degree; 4.0 GB), for a sharp telephoto crop
+#   (the 16k map is stretched 2.8x at a 15 degree view). Added 2026-12-19 for step A5 (D7).
+
+phases_2027_plain_2160p30.mp4 63b605f7fcb7d03a7b7aa16e1c4f7055668562ce4d6ec112757cc4fdb4288d2e https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a005600/a005691/phases_2027_plain_2160p30.mp4
+starmap_2020_16k.exr 19a1351f00c386a6e5eec4d67af96d5fc71edf6a1189941579b9498b52e7589a https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/starmap_2020_16k.exr
+starmap_2020_64k.exr - https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/starmap_2020_64k.exr

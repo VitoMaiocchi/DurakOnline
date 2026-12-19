@@ -354,7 +354,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Done when: no CSP errors in the console on laptop and phone; switching apps on the phone and back doesn't leave a
     blank screen; `run.sh` green (space design without WebGL).
 
-- [ ] **A4 Asset pipeline v1** · Who: CC (+YOU to start downloads) · Runs on: LAPTOP · 2–3 h · Model: Sonnet
+- [x] **A4 Asset pipeline v1** · Who: CC (+YOU to start downloads) · Runs on: LAPTOP · 2–3 h · Model: Sonnet
   - Needs: 0.3 · Decide: D2, D12
   - Texture sizes are provisional until D7 is decided in A5 (the home Moon probably needs no more than 2k).
   - `tools/space/fetch.sh` downloads into `tools/space/raw/` (git-ignored): NASA CGI Moon Kit colour + elevation, Deep Star Maps 2020 *Milky Way without bright stars* (4k EXR, 34 MB), Yale Bright Star Catalogue.
@@ -380,6 +380,13 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
       limits of the device plan per image, tier and screen, read from the manifest; every file in `assets/` has a
       licence and credit in the manifest; no output file carries metadata; no `http` address in the space files.
     - Done when: one command rebuilds every asset from scratch and all these checks pass.
+  - Result 2026-12-19 (plan: `docs/space/plans/A4.md`): `tools/space/fetch.sh` + `sources.txt` (addresses, SHA-256,
+    licence, credit), `tools/space/build.py` (`build.py [moon|stars|horizon]` for single parts; 2 min 43 s from
+    scratch) and `tools/test/space-assets.mjs` in `run.sh` (every check broken on purpose once: each failed with a clear
+    message). New moons 2026-12 .. 2041 by Meeus ch. 49 (no `astronomy-engine`): 15 NASA times matched within 29 s.
+    30 Moon frames cut from NASA's 2027 film (the single frames are no longer offered), Full 1024 / Lite 512 px,
+    3.6 MB in all. Star crop and horizon are **provisional** (A5, A7). Space design 4.4 MB served, `web/` 28.8 MB.
+    Only `new-moons.json` is committed; pictures and `manifest.json` stay git-ignored until final (D12).
 
 - [ ] **A5 Stars** · Who: CC · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
   - Needs: A3, A4 · Decide: D5, **D7 first** (a quick test: view-angle slider and exposure, see D7); then set the
@@ -714,3 +721,22 @@ Re-check after each rebase.)*
   switch (456 → 590 MB over 100 switches). Noah's Task Manager numbers showed it first (37.5 → 44.5 → 48 MB over
   2 × 20 switches). Measured with headless Chrome and the processes' PSS; DevTools itself adds ~5 MB while open.
   Matters again for every picture step (A4–A7, B) and for any design that swaps pictures.
+- 2026-12-19 (A4): NASA no longer offers SVS 5691's single hourly frames (old addresses give 404, the SVS JSON
+  interface and Dial-a-Moon are gone after the move to science.nasa.gov) and the ProRes film with alpha is gone too:
+  the frames are cut from the 4K H.264 film (`phases_2027_plain_2160p30.mp4`, frame n = hour n of 2027 UT, no alpha).
+  NASA's frames **already show earthshine** (dark side grey ~5–25, bluish): A4's own earthshine was dropped; whether
+  it is too bright is judged in A7 against the stars. A faint vertical seam in NASA's mosaic shows near full moon
+  (Noah: fine).
+- 2026-12-19 (A4): the plan's frame check ("darkest frame at hour 188") was wrong twice: 7 Jan 20:24 UT is hour 164.4,
+  and the darkest frame is flat for a day around new moon (off by up to 19 h). The build checks the midpoint of the
+  waning and waxing 5 %-brightness crossings instead (mean over 12 lunations −0.01 h).
+- 2026-12-19 (A4): **the 16k star map is not sharp enough for D7's telephoto view**: 45.5 px per degree, while a
+  1920 px screen at 15° needs 128 (2.8× stretch, stars become soft blobs; `raw/preview/stars-zoom.jpg`). D19 assumed
+  16k was enough. Recommended for A5 (D7): the 64k map (182 px per degree, 4.0 GB download, in `sources.txt`;
+  `build.py` must then read it in chunks of rows) with the telephoto view; alternatives: a ~40° view with the 16k map
+  (Moon ~25 px) or the 32k map (still 1.4× stretched).
+- 2026-12-19 (A4): at a 15° view the Moon is ~67 px on a 1920 px screen (~130 device px on phones and sharp laptops):
+  the 1024/512 px Moon frames are far too big. Likely 256 / 128 px once D7 is decided in A5 (3.6 → ~0.4 MB).
+- 2026-12-19 (A4): the horizon silhouette looks stylised (spiky conifers, round "lollipop" trees); redraw it in A7 from
+  the A5b reference photos (ragged spruce shapes, smaller in the frame). It must be darker than the sky behind it:
+  black for now; A7's horizon glow makes it readable.

@@ -33,3 +33,7 @@ tools/.make-puzzles-cache.jsonl
 tools/space/raw/
 tools/space/references/
 web/themes/space/assets/private/
+# built space pictures stay out of git until the step that makes each one final (D12); new-moons.json is committed
+web/themes/space/assets/**/*.jpg
+web/themes/space/assets/**/*.png
+web/themes/space/assets/manifest.json

@@ -195,3 +195,13 @@
 @media (orientation: portrait) {
   :root[data-theme='space'] .space-layer-moon { left: 15%; top: 36px; }
 }
+
+/* A7 (DECISIONS.md 2026-12-19): low hills along the bottom, no trees, nothing moving. The picture (6.4 : 1) is
+   100vmax wide at the 15 deg view, so its height is 100 / 6.4 = 15.625vmax; on portrait screens cover keeps that
+   scale and crops the sides. The faint warm town glow is the <img>'s own background, drawn under the black hills,
+   so it fades with them and costs no bytes. */
+:root[data-theme='space'] .space-layer-horizon {
+  inset: auto 0 0 0; height: 15.625vmax;
+  background: linear-gradient(to top, rgb(74 54 38 / 0.38) 0%, rgb(74 54 38 / 0.28) 30%,
+                                      rgb(60 48 42 / 0.10) 65%, rgb(60 48 42 / 0) 100%);
+}

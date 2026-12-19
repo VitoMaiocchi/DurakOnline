@@ -313,6 +313,9 @@ glass UI and fonts A2 are done, open with `?preview=space`). The items below are
   folding camp table.
 - **Cosmonauts at the table during play:** one per other player, gold visors down, sitting around the table while
   the game is played (for now they disappear when the game starts).
+- **A richer home horizon** (2026-12-19, A7): a distant tree line on the hills, or another landscape such as desert
+  mesas or a canyon rim. For now the silhouette is low hills only. At the 15° telephoto view (D7) any trees must look
+  far away and small.
 
 **How it fits the engine:** a folder design `web/themes/space/` with `theme.json` hooks (effects, backgrounds, decks per
 design; the "backdrops" list and per-design decks are on `ascii-theme`, not yet upstream) and a card-building script

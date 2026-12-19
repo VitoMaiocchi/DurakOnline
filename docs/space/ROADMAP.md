@@ -439,13 +439,20 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     `tools/test/space-moon.mjs` in `run.sh`. Phase: 7 of 7 dates within one frame against PyEphem and Stellarium. Noah:
     the same object; earthshine kept as it is. The 60 frames (476 KB) are committed as final.
 
-- [ ] **A7 The sky from the ground** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
+- [x] **A7 The sky from the ground** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
   - Extinction (stars dimmer and redder near the horizon), twinkle, airglow, light pollution towards the horizon, a generic hills-and-trees silhouette, exposure and tone mapping, fewer stars around full moon.
   - Lite: twinkle off or at a low frame rate (constant animation = constant battery use).
   - Done when: it reads as a night photo, not a planetarium.
   - **Since D19 (2026-12-18)** (1.5 h): our horizon silhouette, a faint horizon glow (CSS gradient), exposure balance
     between Moon and stars baked in by `build.py`; optional on Full only: a very slow drift (one step per minute,
     `transform` only). Twinkle and extinction are frozen. Done when: it reads as a night photo, not a planetarium.
+  - Result 2026-12-19 (plan: `docs/space/plans/A7.md`; decisions in `DECISIONS.md`): hills only, no trees (trees or a
+    canyon are in `ideas.md`); `build.py horizon` draws two overlapping soft ridges, 0.6–1.45° above the bottom edge
+    (raised once at Noah's request), 4096 × 640 / 2048 × 320 PNG (41 / 17 KB). A third home layer in `pictures.js`,
+    100vmax wide (the 15° scale) and cropped at the sides on portrait screens. The faint warm town glow is that
+    `<img>`'s own CSS background gradient, under the black hills (no bytes, fades with the layer). No drift. Exposure
+    unchanged: checked at new moon, crescent, first quarter and full moon against the reference photos. Noah: reads as
+    a night photo; glow and hills fine. The hill pictures are committed as final.
 
 - [ ] **A8 Check against reality** · Who: YOU (+CC) · Runs on: LAPTOP · 1.5 h · Model: Sonnet
   - Stellarium for 3 time zones × 3 dates (new moon, full moon, a southern-hemisphere city — the Moon appears flipped there).
@@ -786,3 +793,7 @@ Re-check after each rebase.)*
 - 2026-12-19 (A6): Wikimedia Commons' Moon categories use a lowercase "moon" (`Category:Waxing crescent moon`); the
   capitalised names give 404. The Commons API returns each file's licence (`extmetadata`) and is rate-limited (429).
 - 2026-12-19 (A6): in landscape the Moon at 84 % sits only ~13 px from the panel on an 844 × 390 phone.
+- 2026-12-19 (A7): `mock_server.py` listens on 127.0.0.1 only, and Chrome on Windows did not reach it through
+  `localhost` (a white page). A small forwarder in the scratchpad (0.0.0.0:47812 → 127.0.0.1:47811), opened through
+  the WSL address (`hostname -I`), worked. Remember the design is stored per address: open `/set-theme/space` on the
+  same address first (that page is blank on purpose).

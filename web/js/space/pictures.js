@@ -27,6 +27,11 @@ export const GROUPS = {
       size: { full: [3277, 3277], lite: [2000, 2000] } },
     // A6: today's phase, NASA SVS 5691 (./moon.js); theme.css places it upper right
     { build: moonLayer },
+    // A7: our own low hills (build.py), last so they cover stars and Moon; the warm glow is their CSS background
+    { id: 'horizon',
+      src: { full: '/themes/space/assets/horizon/full.png?v=2', lite: '/themes/space/assets/horizon/lite.png?v=2' },
+      size: { full: [4096, 640], lite: [2048, 320] },
+      position: 'bottom' },
   ],
   lobby: [],
   game: [],

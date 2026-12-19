@@ -2,28 +2,6 @@
  "about": "Every picture in this folder: size, tier, screen, source, licence, credit. Files with the same oneOf are alternatives: a page shows one at a time. tools/space/build.py",
  "files": [
   {
-   "file": "horizon/full.png",
-   "width": 4096,
-   "height": 512,
-   "tier": "full",
-   "screen": "home",
-   "bytes": 111261,
-   "source": "own work (tools/space/build.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
-   "file": "horizon/lite.png",
-   "width": 2048,
-   "height": 256,
-   "tier": "lite",
-   "screen": "home",
-   "bytes": 48340,
-   "source": "own work (tools/space/build.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
    "file": "stars/full.jpg",
    "width": 3277,
    "height": 3277,
@@ -764,6 +742,28 @@
    "source": "https://svs.gsfc.nasa.gov/5691 (phases_2027_plain_2160p30.mp4), frame 856",
    "licence": "public domain (NASA)",
    "credit": "NASA's Scientific Visualization Studio (Ernie Wright)"
+  },
+  {
+   "file": "horizon/full.png",
+   "width": 4096,
+   "height": 640,
+   "tier": "full",
+   "screen": "home",
+   "bytes": 42462,
+   "source": "own work (tools/space/build.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "horizon/lite.png",
+   "width": 2048,
+   "height": 320,
+   "tier": "lite",
+   "screen": "home",
+   "bytes": 17612,
+   "source": "own work (tools/space/build.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
   }
  ],
  "moon": {

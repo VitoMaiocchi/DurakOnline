@@ -16,8 +16,8 @@ Parts so far:
   stars      web/themes/space/assets/stars/{full,lite}.jpg: a crop of NASA SVS 4851 (Deep Star Maps 2020, 64k,
              celestial; step A5, D7). Full is cut at the map's 182 px per degree (never resampled); Lite is the
              central part resampled to 2000 px. Region, size and exposure are parameters below.
-  horizon    web/themes/space/assets/horizon/{full,lite}.png: our own hills-and-trees silhouette (seeded noise,
-             no outside source), repeats seamlessly sideways.
+  horizon    web/themes/space/assets/horizon/{full,lite}.png: our own low-hills silhouette (seeded noise,
+             no outside source; A7), as wide as the screen's longer side.
   preview    tools/space/raw/preview/home-preview.jpg: stars, a Moon frame and the horizon put together at a
              chosen view angle, to judge sharpness and balance (not shipped).
 Needs numpy, Pillow, OpenEXR and ffmpeg.
@@ -66,7 +66,7 @@ STAR_QUALITY = {"full": 85, "lite": 82}
 SOURCE_STARS = "https://svs.gsfc.nasa.gov/4851 (starmap_2020_64k.exr)"
 CREDIT_STARS = (CREDIT_SVS + "; data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA)")
 
-HORIZON_SIZES = {"full": (4096, 512), "lite": (2048, 256)}
+HORIZON_SIZES = {"full": (4096, 640), "lite": (2048, 320)}  # 6.4:1; theme.css: 100vmax wide
 HORIZON_COLOUR = (0, 0, 0)             # black: the sky behind must be brighter (A7 adds a horizon glow)
 HORIZON_SEED = 17
 PREVIEW_FOV = 15.0                     # degrees across the 1920 px preview (D7's telephoto view)
@@ -457,38 +457,18 @@ def periodic_noise(rng, n, octaves):
 
 
 def draw_horizon(width, height, ss=4):
-    """Hills with groups of conifers and a few round trees, drawn at ss x size and scaled down (smooth edges).
-    Returns the alpha channel (uint8). Same seed, same shape at every size."""
+    """Low, soft hills (A7: no trees, DECISIONS.md), drawn at ss x size and scaled down (smooth edges): a far ridge
+    and a nearer, lower one with more relief; the silhouette is their union. Returns the alpha channel (uint8).
+    The ridge stays below 62 % of the height (A7, Noah: a bit higher than first drawn): CSS crops the empty top on wide screens. Same seed, same shape at every size."""
     rng = np.random.default_rng(HORIZON_SEED)
     W, H = width * ss, height * ss
-    ridge = (0.42 + 0.10 * periodic_noise(rng, W, [(2, 0.5), (5, 0.25), (13, 0.1), (31, 0.04)]) / 1.6) * H
+    far = 0.40 + 0.09 * periodic_noise(rng, W, [(2, 0.6), (4, 0.3), (9, 0.12), (23, 0.04)]) / 2.0
+    near = 0.31 + 0.13 * periodic_noise(rng, W, [(3, 0.5), (6, 0.3), (14, 0.1)]) / 1.8
+    rough = 0.004 * periodic_noise(rng, W, [(97, 0.5), (211, 0.3), (433, 0.2)])  # bushes and rocks, ~1 px high
+    ridge = np.clip(np.maximum(far, near) + rough, 0.12, 0.62) * H
     im = Image.new("L", (W, H), 0)
-    d = ImageDraw.Draw(im)
-    d.polygon([(0, H)] + [(x, H - ridge[x]) for x in range(0, W, ss)] + [(W - 1, H - ridge[-1]), (W, H)], fill=255)
-    # tree groups: positions as fractions of the width, so every size gets the same trees
-    for _ in range(26):
-        centre = rng.uniform(0, 1)
-        count = int(rng.integers(3, 18))
-        for _ in range(count):
-            fx = (centre + rng.normal(0, 0.012)) % 1
-            base = H - ridge[int(fx * W) % W] + 0.01 * H
-            tall = rng.uniform(0.10, 0.30) * H
-            conifer = rng.random() < 0.8
-            wide = tall * rng.uniform(0.28, 0.4)
-            blobs = [(rng.normal(0, 0.35), rng.normal(0, 0.3), rng.uniform(0.5, 0.8)) for _ in range(6)]
-            for x in (fx * W - W, fx * W, fx * W + W):  # also one width left and right: the strip repeats
-                if conifer:  # a stack of narrowing triangles on a short trunk
-                    for i in range(5):
-                        t0 = base - tall * i / 5.5
-                        w0 = wide * (1 - i / 6)
-                        d.polygon([(x - w0 / 2, t0), (x + w0 / 2, t0), (x, t0 - tall * 0.42)], fill=255)
-                    d.rectangle([x - wide * 0.04, base - tall * 0.1, x + wide * 0.04, base + 0.02 * H], fill=255)
-                else:        # a round tree: overlapping blobs on a trunk
-                    r = tall * 0.28
-                    d.rectangle([x - r * 0.08, base - tall * 0.5, x + r * 0.08, base + 0.02 * H], fill=255)
-                    for bx, by, br in blobs:
-                        cx, cy, rr = x + bx * r, base - tall * 0.62 + by * r, br * r
-                        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=255)
+    ImageDraw.Draw(im).polygon([(0, H)] + [(x, H - ridge[x]) for x in range(W)] + [(W, H - ridge[-1]), (W, H)],
+                               fill=255)
     return np.asarray(im.resize((width, height), Image.LANCZOS))
 
 
@@ -527,9 +507,9 @@ def home_preview(manifest, moon_frame=8):
     ImageDraw.Draw(mask).ellipse([moon.width / 2 - rr, moon.height / 2 - rr, moon.width / 2 + rr,
                                   moon.height / 2 + rr], fill=255)
     sheet.paste(moon, (int(W * 0.68), int(H * 0.22)), mask)
-    hz = Image.open(OUT / "horizon/full.png")
-    hz = hz.resize((round(hz.width * W / hz.width * 2), round(hz.height * W / hz.width * 2)), Image.LANCZOS)
-    sheet.paste(hz.crop((0, 0, W, hz.height)), (0, H - hz.height), hz.crop((0, 0, W, hz.height)))
+    hz = Image.open(OUT / "horizon/full.png")         # as wide as the screen (theme.css); no glow here
+    hz = hz.resize((W, round(hz.height * W / hz.width)), Image.LANCZOS)
+    sheet.paste(hz, (0, H - hz.height), hz)
     ImageDraw.Draw(sheet).text((10, 8), f"preview, {PREVIEW_FOV:.0f} deg across; Moon {moon_px * 2 * disc['r']:.0f}"
                                f" px; star map stretched {k:.1f}x", fill=(255, 200, 120))
     PREVIEW.mkdir(parents=True, exist_ok=True)

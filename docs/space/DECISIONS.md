@@ -5,6 +5,7 @@ A changed decision gets a new row; the old row stays, so the history shows why t
 
 | Date | ID | Decision | Why | Consequences accepted |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | A8 | **Skip A8 for now**: marked `[~]` in ROADMAP.md, its text kept; BD now needs A7 instead | Noah: after A7 it already looks real enough to him; A6 already compared the phase with Stellarium (7 of 7 within one frame) | No outside realism test (friends' screenshot test) before BD; the southern flip is tested by `space-moon.mjs` but not compared with Stellarium by eye; the friends' test can still come with A10 |
 | 2026-12-19 | A7 (horizon) | **Low hills only, no trees**: our own soft ridge line, drawn by `build.py` | Noah: option 2; trees or another landscape (desert, canyon) noted in `ideas.md` for later | Plainer than the reference photos, but nothing that can look stylised at the 15° telephoto view; the A4 tree code is replaced |
 | 2026-12-19 | A7 (glow) | **Faint warm town glow**: a CSS gradient, warm grey-orange low on the horizon, fading into the sky | Noah picked the recommended option: it matches most reference photos and makes the black hills readable | No extra picture or bytes; implies a town somewhere beyond the hills (not a dark-site sky) |
 | 2026-12-19 | A7 (drift) | **No drift**: the home sky stays still on every tier | Noah picked the recommended option: a still photo, like the references | No battery or frame cost, nothing for A9 to test there; the 18° crop margin stays unused for now |

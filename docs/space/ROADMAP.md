@@ -454,7 +454,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     unchanged: checked at new moon, crescent, first quarter and full moon against the reference photos. Noah: reads as
     a night photo; glow and hills fine. The hill pictures are committed as final.
 
-- [ ] **A8 Check against reality** · Who: YOU (+CC) · Runs on: LAPTOP · 1.5 h · Model: Sonnet
+- [~] **A8 Check against reality** · *skipped 2026-12-19 (DECISIONS.md): Noah finds it real enough; A6 did the Stellarium phase check; the friends' test may come with A10* · Who: YOU (+CC) · Runs on: LAPTOP · 1.5 h · Model: Sonnet
   - Stellarium for 3 time zones × 3 dates (new moon, full moon, a southern-hemisphere city — the Moon appears flipped there).
   - **Stop-and-rethink test:** show friends a screenshot next to a real night photo. If they can't tell which is which at a glance, go on. If they can, fix shading and exposure before anything else.
   - Done when: both checks pass and the results are noted in `DECISIONS.md`.
@@ -485,7 +485,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Since D19: credits come from `manifest.json` (A4) into `CREDITS.md` and Settings (NASA's Scientific Visualization
     Studio, Ernie Wright; and any LROC or Apollo photo used later).
 
-- [ ] **BD Decide D19 for phase B** *(new, D19)* · Who: YOU (+CC) · 30 min · Needs: A8
+- [ ] **BD Decide D19 for phase B** *(new, D19)* · Who: YOU (+CC) · 30 min · Needs: A7 (was A8; A8 skipped 2026-12-19, Noah's own judgement after A7 stands in for it)
   - With phase A's results (looks, hours, battery): pick B's picture source (D19 options 1–4, or a mix).
   - If 1: rewrite B4 (LRO oblique image of Taurus-Littrow, SVS 4302, with a slow pan) and B7 (a single Apollo 17
     Hasselblad frame or our own stitch, table area darkened, cards readable); freeze B1, B2, B3, B5.

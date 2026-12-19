@@ -51,6 +51,7 @@ if [ "$MODE" != --server ]; then
   step "protocol contract (client vs server numbers)" node tools/test/contract.mjs
   step "fun facts (end of game)" node tools/test/fun-facts.mjs
   step "space design files (size, licences, metadata)" node tools/test/space-assets.mjs
+  step "space Moon (phase frame, hemisphere)" node tools/test/space-moon.mjs
   step "browser smoke tests" node tools/test/smoke.mjs ${SMOKE_OUT:+--out "$SMOKE_OUT"}
 fi
 if [ "$MODE" != --fast ]; then

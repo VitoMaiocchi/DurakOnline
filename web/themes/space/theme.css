@@ -183,3 +183,15 @@
   inset: auto; left: 50%; top: 50%; width: 120vmax; height: 120vmax; translate: -50% -50%;
 }
 :root[data-theme='space'][data-gfx='lite'] .space-layer-stars { width: 106.667vmax; height: 106.667vmax; }
+
+/* A6: the Moon (DECISIONS.md 2026-12-19): landscape upper right, clear of the ~520 px panel; portrait (phones, where
+   the panel covers nearly the whole screen) in the strip above the panel, upper left, away from the corner icons.
+   One frame spans 0.569 deg of sky (calibrated against the Moon's real size), so 0.569 / 15 deg = 3.794vmax in
+   every tier; the disc's own size change is in the frames.
+   backdrop.js masks the disc and turns the picture for southern time zones (the rotate property, not transform). */
+:root[data-theme='space'] .space-layer-moon {
+  inset: auto; left: 84%; top: 20%; width: 3.794vmax; height: 3.794vmax; translate: -50% -50%;
+}
+@media (orientation: portrait) {
+  :root[data-theme='space'] .space-layer-moon { left: 15%; top: 36px; }
+}

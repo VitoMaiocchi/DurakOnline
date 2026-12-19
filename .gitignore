@@ -40,3 +40,5 @@ web/themes/space/assets/manifest.json
 # final, committed: the star crop (A5) and the manifest (a listed picture may be missing while it is ignored)
 !web/themes/space/assets/stars/*.jpg
 !web/themes/space/assets/manifest.json
+# final, committed: the Moon frames (A6)
+!web/themes/space/assets/moon/**/*.jpg

@@ -66,6 +66,14 @@ export function start() {
     img.draggable = false;
     img.style.objectFit = layer.fit || 'cover';
     img.style.objectPosition = layer.position || 'center';
+    if (layer.disc) {
+      const { x, y, r } = layer.disc;
+      // closest-side of a centred square picture is half its width, so the stops are in units of that
+      const mask = `radial-gradient(circle closest-side at ${x * 100}% ${y * 100}%, #000 ${r * 200 - 0.6}%, transparent ${r * 200}%)`;
+      img.style.webkitMaskImage = mask;
+      img.style.maskImage = mask;
+    }
+    if (layer.flip) img.style.rotate = '180deg';
     img.src = layer.src[tier];
     return img;
   }
@@ -73,7 +81,10 @@ export function start() {
   async function show(name) {
     const mine = ++generation;
     html.dataset.scene = 'loading';
-    const next = (GROUPS[name] || []).map(picture);
+    // layers that depend on the moment (the Moon) are built now; one that fails is left out
+    const layers = await Promise.all((GROUPS[name] || []).map((l) => (l.build ? l.build().catch(() => null) : l)));
+    if (stopped || mine !== generation) return;
+    const next = layers.filter(Boolean).map(picture);
     // a picture that fails to load is left out; the others still show
     const ok = await Promise.all(next.map((img) => img.decode().then(() => true, () => false)));
     if (stopped || mine !== generation) { next.forEach(release); return; }

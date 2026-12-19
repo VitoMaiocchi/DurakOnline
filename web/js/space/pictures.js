@@ -7,11 +7,17 @@
 //            device plan's limits by A4's tests)
 //   position CSS object-position (which part stays visible when the screen's shape differs), default 'center'
 //   fit      CSS object-fit, default 'cover'
+//   disc     { x, y, r }: keep only this circle (fractions of the picture's width) with a CSS mask
+//   flip     true: turned 180 degrees
 //   moving   true: the layer moves (a CSS animation in theme.css, .space-layer-<id>.moving); only these get
 //            will-change, and they stand still with Animations off, reduced motion or a hidden tab
 //
+// A layer can instead be { build }: an async function that returns the layer when its group is shown (the Moon,
+// whose picture depends on the date); if it fails, that layer is left out.
 // fetch.sh / build.py (A4) write the pictures and their manifest.json with sizes, licences and credits; A5–A7 add
 // the layers here. An empty group fetches nothing.
+
+import { moonLayer } from './moon.js';
 
 export const GROUPS = {
   home: [
@@ -19,6 +25,8 @@ export const GROUPS = {
     { id: 'stars',
       src: { full: '/themes/space/assets/stars/full.jpg?v=1', lite: '/themes/space/assets/stars/lite.jpg?v=1' },
       size: { full: [3277, 3277], lite: [2000, 2000] } },
+    // A6: today's phase, NASA SVS 5691 (./moon.js); theme.css places it upper right
+    { build: moonLayer },
   ],
   lobby: [],
   game: [],

@@ -2,28 +2,6 @@
  "about": "Every picture in this folder: size, tier, screen, source, licence, credit. Files with the same oneOf are alternatives: a page shows one at a time. tools/space/build.py",
  "files": [
   {
-   "file": "stars/full.jpg",
-   "width": 3277,
-   "height": 3277,
-   "tier": "full",
-   "screen": "home",
-   "bytes": 2204571,
-   "source": "https://svs.gsfc.nasa.gov/4851 (starmap_2020_64k.exr)",
-   "licence": "public domain (NASA)",
-   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA)"
-  },
-  {
-   "file": "stars/lite.jpg",
-   "width": 2000,
-   "height": 2000,
-   "tier": "lite",
-   "screen": "home",
-   "bytes": 878928,
-   "source": "https://svs.gsfc.nasa.gov/4851 (starmap_2020_64k.exr)",
-   "licence": "public domain (NASA)",
-   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA)"
-  },
-  {
    "file": "moon/full/moon-00.jpg",
    "width": 256,
    "height": 256,
@@ -764,6 +742,28 @@
    "source": "own work (tools/space/build.py)",
    "licence": "own work",
    "credit": "Durak Online contributors"
+  },
+  {
+   "file": "stars/full.jpg",
+   "width": 3277,
+   "height": 3277,
+   "tier": "full",
+   "screen": "home",
+   "bytes": 2204571,
+   "source": "https://svs.gsfc.nasa.gov/4851 (starmap_2020_64k.exr)",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA)"
+  },
+  {
+   "file": "stars/lite.jpg",
+   "width": 2000,
+   "height": 2000,
+   "tier": "lite",
+   "screen": "home",
+   "bytes": 1068704,
+   "source": "https://svs.gsfc.nasa.gov/4851 (starmap_2020_64k.exr)",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA)"
   }
  ],
  "moon": {

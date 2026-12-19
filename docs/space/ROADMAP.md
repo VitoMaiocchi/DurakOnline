@@ -807,4 +807,5 @@ Re-check after each rebase.)*
 - 2026-12-19 (A9, laptop check): **Lite shows visibly more stars than Full.** Same 16° region in the files: mean pixel
   value 5.1 (Lite) vs 3.1 (Full); on a 1280 px screenshot 4.7 vs 2.7, about twice the bright pixels. `build.py`
   resamples Lite in linear light, while the browser shrinks Full (182 px per degree) in sRGB values, which dims
-  point-like stars. So Full's look also depends on the window size. Which look to keep: open.
+  point-like stars. So Full's look also depends on the window size. Fixed the same day: Lite is now shrunk by nearest
+  pixel to match Full (DECISIONS.md).

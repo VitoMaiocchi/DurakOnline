@@ -15,7 +15,7 @@ Parts so far:
              Preview for checking by eye: tools/space/raw/preview/moon-contact.jpg.
   stars      web/themes/space/assets/stars/{full,lite}.jpg: a crop of NASA SVS 4851 (Deep Star Maps 2020, 64k,
              celestial; step A5, D7). Full is cut at the map's 182 px per degree (never resampled); Lite is the
-             central part resampled to 2000 px. Region, size and exposure are parameters below.
+             central part shrunk to 2000 px by nearest pixel, so it looks like Full on screen. Region, size and exposure are parameters below.
   horizon    web/themes/space/assets/horizon/{full,lite}.png: our own low-hills silhouette (seeded noise,
              no outside source; A7), as wide as the screen's longer side.
   preview    tools/space/raw/preview/home-preview.jpg: stars, a Moon frame and the horizon put together at a
@@ -62,7 +62,7 @@ STAR_LITE_DEG, STAR_LITE_PX = 16.0, 2000  # Lite: the central 16 deg, resampled 
 STAR_STRIP = 256                       # rows read at once from the 64k map (~100 MB, not 1.9 GB)
 STAR_EXPOSURE = 0.1                    # linear gain relative to the crop's 99.9th brightness percentile
 STAR_SRGB_GAIN = 3.14                  # A5 (Noah, test page): then x3.14 on the sRGB values, like CSS brightness()
-STAR_QUALITY = {"full": 85, "lite": 82}
+STAR_QUALITY = {"full": 85, "lite": 90}
 SOURCE_STARS = "https://svs.gsfc.nasa.gov/4851 (starmap_2020_64k.exr)"
 CREDIT_STARS = (CREDIT_SVS + "; data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA)")
 
@@ -431,10 +431,14 @@ def build_stars(manifest):
     h, w = lin.shape[:2]
     ppd = STAR_MAP_W / 360
     m = round((STAR_W_DEG - STAR_LITE_DEG) / 2 * ppd)  # Lite: the central STAR_LITE_DEG of the Full crop
-    lite = resize_linear(lin[m:h - m, m:w - m], (STAR_LITE_PX, STAR_LITE_PX))
-    for tier, img in (("full", lin), ("lite", lite)):
+    full = linear_to_srgb8(lin, STAR_SRGB_GAIN)
+    # Lite takes every nearest pixel of Full, without averaging: that is how Full looks on screen, where the browser
+    # shrinks it and faint point stars drop out. A proper (linear-light) resize keeps them all and showed about twice
+    # as many stars as Full (A9, DECISIONS.md 2026-12-19).
+    lite = np.asarray(Image.fromarray(full[m:h - m, m:w - m]).resize((STAR_LITE_PX, STAR_LITE_PX), Image.NEAREST))
+    for tier, img in (("full", full), ("lite", lite)):
         name = f"stars/{tier}.jpg"
-        save_jpeg(linear_to_srgb8(img, STAR_SRGB_GAIN), OUT / name, STAR_QUALITY[tier])
+        save_jpeg(img, OUT / name, STAR_QUALITY[tier])
         add_file(manifest, name, tier, SOURCE_STARS, LICENCE_NASA, CREDIT_STARS)
     manifest["stars"] = {"ra": STAR_RA, "dec": STAR_DEC, "widthDeg": STAR_W_DEG, "heightDeg": STAR_H_DEG,
                          "liteDeg": STAR_LITE_DEG,

@@ -23,7 +23,7 @@ export const GROUPS = {
   home: [
     // A5 (D7): NASA SVS 4851 crop on the ecliptic in Pisces; theme.css sizes it so 15 deg span the longer screen side
     { id: 'stars',
-      src: { full: '/themes/space/assets/stars/full.jpg?v=1', lite: '/themes/space/assets/stars/lite.jpg?v=1' },
+      src: { full: '/themes/space/assets/stars/full.jpg?v=1', lite: '/themes/space/assets/stars/lite.jpg?v=2' },
       size: { full: [3277, 3277], lite: [2000, 2000] } },
     // A6: today's phase, NASA SVS 5691 (./moon.js); theme.css places it upper right
     { build: moonLayer },

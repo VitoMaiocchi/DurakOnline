@@ -5,6 +5,18 @@ A changed decision gets a new row; the old row stays, so the history shows why t
 
 | Date | ID | Decision | Why | Consequences accepted |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | Game start (cards during the pan) | **Decide later**, once the finished animation's length is known | The owner's choice | The pan is built so both can be tried: cards over the animation, or animation alone first |
+| 2026-12-19 | Landing (replay) | **Once per room by default**; Settings offers every lobby visit, once per day, or animations off | The owner's choice | A new setting to build and test |
+| 2026-12-19 | D16 | **How to get back after a game or on leaving: decide later**, once the other parts are built and tested; fade until then | The owner's choice | Stays open |
+| 2026-12-19 | D9 | **Hammer and sickle with a Settings switch** that hides it | The owner's choice | Two flag pictures and one setting; the emblem shows by default |
+| 2026-12-19 | Art source (D8) | **Blender renders** (flat pictures, made on the laptop) for what no real photo covers: flags, table, cosmonauts | The owner's choice; other options are reconsidered if the result does not look good | Blender is a build tool only, nothing new ships to players; some learning time |
+| 2026-12-19 | Landing (length) | **About 5 s, full screen**, then the lobby panel; tap to skip | The owner's choice | Approach, landing and flag planting get under 2 s each |
+| 2026-12-19 | Cosmonauts | **Small idle movements** (a few looping pictures) | The owner's choice | They do not react to the game |
+| 2026-12-19 | Game view | **Look down at the table** for now; a seated view facing the cosmonauts could be added later | The owner's choice | Cosmonauts are mainly seen during the zoom to the table |
+| 2026-12-19 | D19 (phase B) | **Option 1 for now: layered pictures** moved, scaled and cross-faded with CSS, for the Moon approach, the landing and the pan to the table | The owner's choice; wants minimal server changes, efficient performance, and zero to no external libraries | Depth and perspective are faked; every picture has a zoom limit; the landing and cosmonaut scenes, frozen with phase C, come back in picture form; the roadmap is rewritten once the remaining questions are decided |
+| 2026-12-19 | Landing (view) | **First person**: the viewer is the astronaut who lands and plants the US flag | The owner's choice | No astronaut figure to animate for the viewer |
+| 2026-12-19 | Landing (timing) | **Full screen, then the lobby panel, if the animation is short; behind the panel if it is long**; the length is still open | The owner's choice | A full-screen version needs tap-to-skip and makes players wait a few seconds |
+| 2026-12-19 | Phones | **Same animation with lighter pictures if possible; a short version if it is too heavy** | The owner's choice | Decided for real only after a phone test |
 | 2026-12-19 | D13 (A10) | **Merge later**; the design stays hidden on `space-theme` | The owner's choice in step A10 | A10 stays open: friends have not seen phase A; the branch must be rebased on upstream again before the merge |
 | 2026-12-19 | Public docs | **No names or device details in committed files** (the repo is public): "the owner", "iPhone" without model or battery health | The owner picked the recommended option in step A10 | The commits already on the branch still contain them: squash before the first push (ask first) |
 | 2026-12-19 | A9 (Lite stars) | **Lite is rebuilt to match Full's look**: `build.py` shrinks it from Full's pixels by nearest pixel (no averaging), JPEG quality 90; Full unchanged | The owner: "rebuild Lite to match the Full look"; Full is the sky judged in A5–A7 | Bright-pixel counts within 2 % of Full at 1920 device px (mean 10 % lower); smaller windows still show fewer faint stars on Full than on Lite; Lite stars 0.88 → 1.07 MB (within 1.5 MB); Lite is a picture re-committed in git history |
@@ -46,6 +58,9 @@ with a dated note below it.
 - Renderer: WebGL; a still picture per screen without WebGL or with Animations off / reduced motion.
   *2026-12-18 (D19): the home screen uses real NASA pictures layered with CSS instead of WebGL; lobby and game are
   decided in step BD; the continuous flight and the landing intro are frozen.*
+*2026-12-19 (phase B): the sections on the lobby, the game and the landing intro below are replaced by the
+2026-12-19 rows above and phase B of `ROADMAP.md`: the landing plays when the lobby opens, the pan to the camp at
+game start.*
 - Main focus: home, lobby and game screen. UI style: dark glass panels (blur behind them), thin light outlines, a clean
   modern font, little colour.
 

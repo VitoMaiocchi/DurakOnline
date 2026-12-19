@@ -5,6 +5,10 @@ A changed decision gets a new row; the old row stays, so the history shows why t
 
 | Date | ID | Decision | Why | Consequences accepted |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | B1 (split) | **Lobby entry: zoom, landing, flag. Game start: binoculars, Soviet flag, walk to the table** | The owner picked the recommended option | The discovery happens when the game starts, so the cards question (B7) matters more |
+| 2026-12-19 | B1 (landing) | **Build both and compare:** seen through the lander window, and looking straight down; a rendered film clip only if neither looks good | The owner's choice | Two landing versions in the test page, one is thrown away |
+| 2026-12-19 | B1 (lengths) | **Decide later**, after the animations are finished | The owner wants the animations first | The test page uses roomy lengths with a speed slider; the 5 s decision of this date is open again |
+| 2026-12-19 | B1 (storyboard) | **Six beats:** (1) zoom to the Moon, if possible starting at the home screen's Moon size; (2) a better landing; (3) a hand plants the US flag; (4) the astronaut takes out binoculars; (5) sees the Soviet flag in the distance; (6) approaches and arrives at the durak table | The owner, after the motion test: the first zoom is good; the rest feels rushed and unfinished; the orbit photo is dark on the right | B1 stays open; a hand and binoculars are new art; lengths and where the beats split are still open |
 | 2026-12-19 | Game start (cards during the pan) | **Decide later**, once the finished animation's length is known | The owner's choice | The pan is built so both can be tried: cards over the animation, or animation alone first |
 | 2026-12-19 | Landing (replay) | **Once per room by default**; Settings offers every lobby visit, once per day, or animations off | The owner's choice | A new setting to build and test |
 | 2026-12-19 | D16 | **How to get back after a game or on leaving: decide later**, once the other parts are built and tested; fade until then | The owner's choice | Stays open |

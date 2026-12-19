@@ -725,6 +725,9 @@ Re-check after each rebase.)*
 
 *(Claude Code appends anything new here: surprises, new risks, new tasks. Date each entry.)*
 
+- 2026-12-19 (B1): starting the zoom from the home screen's Moon means zooming into **today's phase**. The landing site
+  (about 31° E) is sunlit only from about day 5 to day 20 of a lunation, so on other days the zoom would end in the
+  dark; and south of the equator the home Moon is turned 180°, so the zoom target must turn with it. Open for B2.
 - 2026-12-19 (BD): the SVS 4302 page moved to science.nasa.gov and still offers the Taurus-Littrow TIFs (9600 × 3240
   and 5760 × 3240). Licence: the SVS FAQ says its content is public domain unless noted; the LROC terms say images on
   the LROC site are copyrighted (schools and similar may use them with credit, commercial use needs permission), while

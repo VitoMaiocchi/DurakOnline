@@ -481,6 +481,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - Part done 2026-12-19 (plan: `docs/space/plans/A9.md`; D4 in `DECISIONS.md`): Settings → Graphics (`web/js/gfx.js`,
     for designs with `"graphics": true`), `?debug=1` CSP counter. **Open:** step 0.5, the phone checklist, battery,
     A2's phone check, and the first-visit byte limit (both tiers over for the whole page, see Measurements).
+    Test run time about the same: smoke for ascii + space (space in Lite) 164 s, the other design pairs 156–157 s.
 
 - [ ] **A10 Finish phase A** · Who: CC+YOU · 1 h
   - `/game-audit` (quick), credits line + `CREDITS.md`, merge or keep hidden (D13).

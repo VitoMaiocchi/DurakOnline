@@ -5,6 +5,7 @@ A changed decision gets a new row; the old row stays, so the history shows why t
 
 | Date | ID | Decision | Why | Consequences accepted |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | B1 (closed) | **B1 is done**; lengths are set once the real pictures are in, replacing the earlier "about 5 s" | The owner approved the roadmap changes | B4 and B7 each have a length still to choose |
 | 2026-12-19 | B1 (landing chosen) | **Straight down**; the window version is dropped; the phone view, small binocular circles included, is fine | The owner, after comparing both in the test page: "now it's better" | No window frame to draw and no film clip; the ground seen from above needs a sharp chain of pictures (B2) |
 | 2026-12-19 | B1 (split) | **Lobby entry: zoom, landing, flag. Game start: binoculars, Soviet flag, walk to the table** | The owner picked the recommended option | The discovery happens when the game starts, so the cards question (B7) matters more |
 | 2026-12-19 | B1 (landing) | **Build both and compare:** seen through the lander window, and looking straight down; a rendered film clip only if neither looks good | The owner's choice | Two landing versions in the test page, one is thrown away |

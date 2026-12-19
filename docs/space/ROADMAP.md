@@ -508,40 +508,44 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
 
 ---
 
-## Phase B · The journey to the table (layered pictures; time open until B1)
+## Phase B · The journey to the table (layered pictures; lengths set once the real pictures are in)
 
 *Rewritten 2026-12-19 after BD. The earlier 3D steps (old B0–B10) are in git history (commit 9efbfd3).*
 
-Goal, first person: opening the lobby zooms into the Moon, lands, and plants the US flag (about 5 s, tap to skip);
-when a game starts the view pans to the Soviet flag and the camp table in the distance and zooms in on cosmonauts
-playing durak; during the game you look down at the table.
+Goal, first person, in six beats. Opening the lobby: (1) zoom from the home screen's Moon to the Moon, (2) land,
+looking straight down, (3) a gloved hand plants the US flag (tap to skip). Starting a game: (4) binoculars come up,
+(5) the Soviet flag and the camp table appear in the distance, (6) walk to the table where cosmonauts play durak.
+During the game you look down at the table. Lengths are chosen once the real pictures are in.
 
 Rules for every step: flat JPEG/PNG layers moved only with `transform` and `opacity` (`web/js/space/pictures.js`);
 real NASA pictures where they exist, Blender renders (laptop only) for the rest; no library, no server or CSP change;
 size and decoded-memory limits of the device plan; credits and licence in the manifest; Animations off / reduced
 motion = stills; no change to game logic or timing; the other designs stay identical.
 
-- [ ] **B1 Rough motion test** · Who: CC+YOU · Test on: LAPTOP · about 2 h
-  - Placeholder pictures only: Moon zoom → landing → flag, then pan → table. Behind a testing switch.
-  - Done when: you have judged the zoom and whether 5 s is enough, and the length of the pan is chosen (2–3 s proposed).
+- [x] **B1 Rough motion test** · Who: CC+YOU · Test on: LAPTOP
+  - Placeholder pictures in `tools/space/motion-test.html` (opened as a file; never served).
+  - Done when: the storyboard feels right and the landing version is chosen.
+  - Result 2026-12-19: six beats; straight-down landing; phone view fine (`DECISIONS.md`). Lengths postponed.
 
 - [ ] **B2 Moon approach pictures** · Who: CC · Ships to: BOTH · Needs: B1
   - A chain of real NASA pictures, cross-faded: whole Moon → region → landing site (candidate: the Taurus-Littrow
-    image, SVS 4302, with its own portrait crop). Check its licence first: SVS says public domain, the LROC site calls
+    image, SVS 4302, with its own portrait crop). The descent is seen straight down, so the chain ends in ground seen
+    from above. Decide what the zoom shows while the landing site is dark ("Discovered during work", 2026-12-19). Check its licence first: SVS says public domain, the LROC site calls
     its own images copyrighted and asks for credit; commercial use needs permission.
   - Done when: the approach is sharp all the way on laptop and phone, within the limits.
 
 - [ ] **B3 Blender set-up and flags** · Who: CC+YOU · Needs: B1
   - Install Blender; scripted scene in `tools/space/`: lunar ground, US flag, Soviet flag with and without the hammer
-    and sickle (D9). No NASA logos.
+    and sickle (D9), the gloved hand with the flag, and the binoculars. No NASA logos.
   - **Stop-and-rethink test:** if the renders look fake next to the Apollo reference photos, reconsider the art source
     before building on it.
   - Done when: you accept the look.
 
 - [ ] **B4 Landing and flag planting** · Who: CC+YOU · Ships to: BOTH · Needs: B2, B3
-  - First person, full screen, tap to skip, then the lobby panel over the still flag scene. For the planting only,
+  - First person, looking straight down (no window, no film clip), the lander's shadow and dust, then the gloved hand
+    plants the flag; full screen, tap to skip, then the lobby panel over the still flag scene. For the planting only,
     a short picture sequence of the moving part (size to be measured; about 1 MB is an assumption).
-  - Done when: the whole arrival takes about 5 s, skipping works, and a failed or slow picture load still shows the
+  - Done when: the arrival has the length you chose, skipping works, and a failed or slow picture load still shows the
     lobby at once.
 
 - [ ] **B5 Settings** · Who: CC · Ships to: BOTH · Needs: B4
@@ -549,13 +553,14 @@ motion = stills; no change to game logic or timing; the other designs stay ident
   - Done when: each choice behaves as named, also after a reload.
 
 - [ ] **B6 Table and cosmonauts** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH, 2–8 players · Needs: B3
-  - Camp table and cosmonauts rendered in Blender, with small idle loops; decide how the number of cosmonauts
+  - Camp table, cosmonauts and the Soviet flag in the distance rendered in Blender, with small idle loops; decide how the number of cosmonauts
     follows the number of players. During play: a look down at the table, cards readable.
   - Done when: cards are readable in portrait and landscape with every seat layout.
   - Later idea: a seated view facing the cosmonauts.
 
-- [ ] **B7 Pan to the table** · Who: CC+YOU · Ships to: BOTH · Needs: B4, B6 · Decide: cards during the pan, D10
-  - Pan to the Soviet flag and table, zoom to the cosmonauts. Build it so that both can be tried: cards shown at once
+- [ ] **B7 Binoculars, sighting, walk to the table** · Who: CC+YOU · Ships to: BOTH · Needs: B4, B6 · Decide: cards during the pan, D10
+  - At game start: the binoculars come up, the Soviet flag and table are found through them, then the walk to the
+    cosmonauts. Build it so that both can be tried: cards shown at once
     over the animation, or animation first. Fade back afterwards (D16 open).
   - Done when: you have chosen, and a reshuffle offer, a spectator, a reload and a rematch all behave sensibly.
 

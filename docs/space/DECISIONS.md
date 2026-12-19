@@ -94,7 +94,7 @@ with a dated note below it.
 
 - Server and CSP changes OK?
 - Hidden design merged early OK? **Yes** (Noah, 2026-12-18). The other two questions: to ask when the friends are available.
-- Phones used (model, iPhone/Android, age):
+- Phones used (model, iPhone/Android, age): **iPhones, Samsung and Huawei, some on the newest iOS and Android versions** (Noah, 2026-12-19); exact models and ages not asked. Fits D4 (b): touch devices get Lite by Auto
 
 ## Measurements
 

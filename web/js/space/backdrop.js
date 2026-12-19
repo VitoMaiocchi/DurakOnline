@@ -9,6 +9,8 @@
 // are then instant.
 // <html data-scene="loading|ready"> says whether the current group's pictures are shown. stop() leaves the page as
 // it found it.
+// Testing switch (step A5, until A9's Settings switch replaces it): ?gfx=lite or ?gfx=full in the address sets
+// <html data-gfx>, which picks the pictures' tier here and their size in theme.css. Without it: Full.
 
 import { readMotion, onMotionChange } from '../motion.js';
 import { GROUPS, groupOf } from './pictures.js';
@@ -17,6 +19,9 @@ const FADE_MS = 400; // keep equal to the transition in web/themes/space/theme.c
 
 export function start() {
   const html = document.documentElement;
+  const gfx = new URLSearchParams(location.search).get('gfx');
+  const setGfx = (gfx === 'lite' || gfx === 'full') && !html.dataset.gfx;
+  if (setGfx) html.dataset.gfx = gfx;
   const box = document.createElement('div');
   box.className = 'space-layers';
   box.setAttribute('aria-hidden', 'true');
@@ -107,6 +112,7 @@ export function start() {
       shown = [];
       box.remove();
       delete html.dataset.scene;
+      if (setGfx) delete html.dataset.gfx;
     },
   };
 }

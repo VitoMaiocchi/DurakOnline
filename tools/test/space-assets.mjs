@@ -18,6 +18,7 @@
 // fully on the laptop that ran tools/space/build.py. Exit code 1 if anything is wrong. No npm packages.
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join, dirname, relative, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -166,8 +167,17 @@ for (const [key, s] of Object.entries(screens)) {
     errors.push(`the ${screen} screen's ${tier} pictures take ${mb(bytes)} decoded, the limit is ${mb(LIMITS[tier].screen)}`);
   }
 }
-for (const name of entries.keys()) {
-  if (!existsSync(join(ASSETS, name))) errors.push(`manifest.json lists ${name}, but the file is missing`);
+// A listed file may be missing only while git ignores it: built pictures are committed by the step that makes them
+// final (D12), so a fresh checkout has the manifest but not yet every picture in it.
+const missing = [...entries.keys()].filter((name) => !existsSync(join(ASSETS, name)));
+const notFinal = new Set();
+if (missing.length) {
+  const paths = missing.map((name) => join(ASSETS, name));
+  const git = spawnSync('git', ['check-ignore', '--stdin'], { cwd: ROOT, input: paths.join('\n'), encoding: 'utf8' });
+  for (const line of (git.stdout || '').split('\n')) if (line) notFinal.add(line);
+}
+for (const name of missing) {
+  if (!notFinal.has(join(ASSETS, name))) errors.push(`manifest.json lists ${name}, but the file is missing`);
 }
 
 // --- 5. nothing from outside -----------------------------------------------------------------------------------

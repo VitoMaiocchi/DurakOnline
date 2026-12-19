@@ -13,4 +13,4 @@
 
 phases_2027_plain_2160p30.mp4 63b605f7fcb7d03a7b7aa16e1c4f7055668562ce4d6ec112757cc4fdb4288d2e https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a005600/a005691/phases_2027_plain_2160p30.mp4
 starmap_2020_16k.exr 19a1351f00c386a6e5eec4d67af96d5fc71edf6a1189941579b9498b52e7589a https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/starmap_2020_16k.exr
-starmap_2020_64k.exr - https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/starmap_2020_64k.exr
+starmap_2020_64k.exr a600a5dbd1149c7f7831c56e6f8db831e2ffc02345c3465fe3b7009814d20ae3 https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/starmap_2020_64k.exr

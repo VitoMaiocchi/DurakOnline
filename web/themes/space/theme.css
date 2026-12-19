@@ -176,3 +176,10 @@
 :root[data-theme='space'] .space-layer.moving { will-change: transform; }
 :root[data-theme='space'] .space-layers.still .space-layer { transition: none; }
 :root[data-theme='space'] .space-layers.paused .space-layer.moving { animation-play-state: paused; }
+
+/* A5 (D7): 15 degrees of sky across the screen's longer side, in every orientation. The star crop is square:
+   Full covers 18 deg (120vmax), Lite 16 deg (106.67vmax); centred with translate, so A7's drift can use transform. */
+:root[data-theme='space'] .space-layer-stars {
+  inset: auto; left: 50%; top: 50%; width: 120vmax; height: 120vmax; translate: -50% -50%;
+}
+:root[data-theme='space'][data-gfx='lite'] .space-layer-stars { width: 106.667vmax; height: 106.667vmax; }

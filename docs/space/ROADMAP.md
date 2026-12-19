@@ -388,7 +388,7 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     3.6 MB in all. Star crop and horizon are **provisional** (A5, A7). Space design 4.4 MB served, `web/` 28.8 MB.
     Only `new-moons.json` is committed; pictures and `manifest.json` stay git-ignored until final (D12).
 
-- [ ] **A5 Stars** · Who: CC · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
+- [x] **A5 Stars** · Who: CC · Ships to: BOTH · Test on: BOTH · 2–3 h · Model: Opus, medium
   - Needs: A3, A4 · Decide: D5, **D7 first** (a quick test: view-angle slider and exposure, see D7); then set the
     final texture sizes in `build.py`.
   - A debug switch in the address: `?at=<time>&lat=<deg>&lon=<deg>` fixes date and place, and `?fov=<deg>` widens the
@@ -403,6 +403,13 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
     ecliptic (where the Moon really is) without a famous constellation, so a fixed sky does not stand out as wrong.
     Done when: the crop is sharp at the chosen view on laptop and phone (no visible blur or JPEG blocks) and within the
     tier limits.
+  - Result 2026-12-19 (D7 in `DECISIONS.md`): 15° across the screen's longer side; the 64k map (182 px per degree), read
+    in strips; crop RA 355°, Dec −2° (Pisces, on the ecliptic). Full 3277 px square over 18° (2.15 MB), Lite the
+    central 16° at 2000 px (858 KB). Brightness chosen on a test page and baked in by `build.py`: stars ×3.14, Moon ×2.0
+    (new) to ×1.0 (full); Moon frames now 256 / 128 px. One CSS rule sizes the layer in `vmax`; testing switch
+    `?gfx=lite`. Noah checked Full and Lite **on the laptop** (sharp, brightness as on the test page); **the check on a
+    real phone moves to A9** (its phone checklist), as 0.5's networking was not set up yet. The asset test now allows a
+    listed picture to be missing while git ignores it (D12), so a fresh checkout passes.
 
 - [ ] **A5b Reference pictures** · Who: YOU (+CC to find public-domain ones) · Runs on: LAPTOP · 1 h
   - Collect, into the git-ignored `tools/space/references/`: a photo of tonight's Moon (your phone through binoculars is fine, or a public photo of the same phase), real night-sky photos over a hill or tree line, LRO pictures of Taurus-Littrow from orbit, Apollo 17 surface photos (NASA, public domain), Earth from lunar orbit (Apollo 8/17).
@@ -448,8 +455,8 @@ Goal: a live, realistic night sky with the real Moon on the home screen, on lapt
   - **Since D19 (2026-12-18)** (1.5 h): the Settings switch is **Graphics: Auto / Full / Lite / Off** (still general for
     any design). Lite = the smaller images and no movement; Off = still. The no-WebGL path and the `shoot.sh` WebGL
     switch are frozen with A3. Extra checks, noted in the Measurements of `DECISIONS.md`: no CSP error on laptop and
-    phone (a `securitypolicyviolation` counter shown with `?debug=1`); first visit to home ≤ 1.5 MB (DevTools network,
-    cache off); a moving layer drops no frames (Chrome's rendering stats on Android); **10 minutes on home on the
+    phone (a `securitypolicyviolation` counter shown with `?debug=1`); first visit to home ≤ 2.5 MB on Full and ≤ 1.5 MB on Lite (DevTools network,
+    cache off; per tier since A5, Noah 2026-12-19); a moving layer drops no frames (Chrome's rendering stats on Android); **10 minutes on home on the
     phone: battery drop ≤ the ASCII baseline (0.5) + 1 percentage point, phone not warm**; `backdrop-filter` glass
     over a moving layer only if the frame check still passes (else the solid Lite glass).
 
@@ -737,6 +744,19 @@ Re-check after each rebase.)*
   (Moon ~25 px) or the 32k map (still 1.4× stretched).
 - 2026-12-19 (A4): at a 15° view the Moon is ~67 px on a 1920 px screen (~130 device px on phones and sharp laptops):
   the 1024/512 px Moon frames are far too big. Likely 256 / 128 px once D7 is decided in A5 (3.6 → ~0.4 MB).
+- 2026-12-19 (A5): **two downloads of the same file must never run at once**: `fetch.sh` resumes with `curl -C -`,
+  which appends, so two runs interleave their bytes. It happened here (another session was already downloading the 64k
+  map); the file was cut back to its last known-good size and resumed. The finished file was checked by size
+  (NASA's `content-length`) and a full read of all 32,768 rows (each ZIP block has a checksum), before its SHA-256 in
+  `sources.txt` was trusted.
+- 2026-12-19 (A5): the 64k map reads fast in strips: the 18° crop takes 17 s and 0.8 GB at most; a full read of the
+  whole map 143 s.
+- 2026-12-19 (A5): Noah's brightness (stars ×3.14) makes the faint stars visible, and they cost JPEG bytes: the Full star
+  picture grew from 959 KB to 2.15 MB, over A9's 1.5 MB first-visit limit; JPEG quality barely helps (q70 ≈ 1.48 MB, with
+  blocks). The limit became per tier (Full ≤ 2.5 MB, Lite ≤ 1.5 MB; DECISIONS.md).
+- 2026-12-19 (A5): nothing set `<html data-gfx>` yet, so every device got Full. A testing switch `?gfx=lite|full`
+  (in `backdrop.js`) now sets it; A9's Settings switch replaces it.
+- 2026-12-19 (A5): the smoke test is not slowed by the Full star picture (468 s without the layer, 413 s with it).
 - 2026-12-19 (A4): the horizon silhouette looks stylised (spiky conifers, round "lollipop" trees); redraw it in A7 from
   the A5b reference photos (ragged spruce shapes, smaller in the frame). It must be darker than the sky behind it:
   black for now; A7's horizon glow makes it readable.

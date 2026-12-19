@@ -13,9 +13,9 @@ Parts so far:
              dark side, so the whole disc stands out from the black background and is fitted as one circle.
              Disc centre and radius per frame go into manifest.json for the page's CSS mask.
              Preview for checking by eye: tools/space/raw/preview/moon-contact.jpg.
-  stars      web/themes/space/assets/stars/{full,lite}.jpg: a crop of NASA SVS 4851 (Deep Star Maps 2020, 16k,
-             celestial). PROVISIONAL: region, size and exposure are parameters below; step A5 (D7) decides them.
-             The 16k map has 45.5 px per degree; the crop is cut at that resolution (never upscaled here).
+  stars      web/themes/space/assets/stars/{full,lite}.jpg: a crop of NASA SVS 4851 (Deep Star Maps 2020, 64k,
+             celestial; step A5, D7). Full is cut at the map's 182 px per degree (never resampled); Lite is the
+             central part resampled to 2000 px. Region, size and exposure are parameters below.
   horizon    web/themes/space/assets/horizon/{full,lite}.png: our own hills-and-trees silhouette (seeded noise,
              no outside source), repeats seamlessly sideways.
   preview    tools/space/raw/preview/home-preview.jpg: stars, a Moon frame and the horizon put together at a
@@ -40,8 +40,11 @@ PREVIEW = RAW / "preview"
 FILM = RAW / "phases_2027_plain_2160p30.mp4"
 FILM_W, FILM_H = 3840, 2160
 MOON_FRAMES = 30
-MOON_SIZES = {"full": 1024, "lite": 512}  # output width = height in pixels, per tier
+MOON_SIZES = {"full": 256, "lite": 128}    # px; at 15 deg across the long side the Moon is at most ~135 device px (D7)
 MOON_QUALITY = {"full": 84, "lite": 82}
+# A5 (Noah, 2026-12-19, test page): brightness on the sRGB values (like CSS brightness()), from x2.0 at new moon down
+# to x1.0 at full moon, in proportion to the lit share of the disc
+MOON_GAIN_NEW, MOON_GAIN_FULL = 2.0, 1.0
 DISC_THRESHOLD = 3       # 0..255: brighter pixels belong to the disc (background 0, earthshine side ~5-25)
 LIT_THRESHOLD = 40       # 0..255: brighter pixels count as the sunlit part (only for the "lit" share in the manifest)
 MAX_RADIUS_JUMP = 0.02   # neighbouring frames (~1 day apart): the true size changes at most ~1.6 % a day
@@ -49,15 +52,18 @@ CREDIT_SVS = "NASA's Scientific Visualization Studio (Ernie Wright)"
 LICENCE_NASA = "public domain (NASA)"
 SOURCE_FILM = "https://svs.gsfc.nasa.gov/5691 (phases_2027_plain_2160p30.mp4)"
 
-STAR_MAP = RAW / "starmap_2020_16k.exr"
-STAR_MAP_W, STAR_MAP_H = 16384, 8192   # equirectangular, RA 0h in the middle, RA increasing to the left, north up
-# PROVISIONAL (A5, D7): a faint stretch of Pisces next to the ecliptic, no famous constellation
+STAR_MAP = RAW / "starmap_2020_64k.exr"
+STAR_MAP_W, STAR_MAP_H = 65536, 32768  # equirectangular, RA 0h in the middle, RA increasing to the left, north up
+# A5 (D7): a faint stretch of Pisces on the ecliptic, no famous constellation. The page shows 15 deg across the
+# screen's longer side (theme.css sizes the layer in vmax); Full is 18 deg square (room for A7's drift), Lite 16 deg.
 STAR_RA, STAR_DEC = 355.0, -2.0        # centre of the crop, degrees
-STAR_W_DEG, STAR_H_DEG = 40.0, 26.0    # size of the crop, degrees
+STAR_W_DEG, STAR_H_DEG = 18.0, 18.0    # size of the Full crop, degrees (182 px per degree, never resampled)
+STAR_LITE_DEG, STAR_LITE_PX = 16.0, 2000  # Lite: the central 16 deg, resampled to 2000 px square (4 MP)
+STAR_STRIP = 256                       # rows read at once from the 64k map (~100 MB, not 1.9 GB)
 STAR_EXPOSURE = 0.1                    # linear gain relative to the crop's 99.9th brightness percentile
-STAR_LITE_SCALE = 0.7                  # Lite = Full scaled down by this
+STAR_SRGB_GAIN = 3.14                  # A5 (Noah, test page): then x3.14 on the sRGB values, like CSS brightness()
 STAR_QUALITY = {"full": 85, "lite": 82}
-SOURCE_STARS = "https://svs.gsfc.nasa.gov/4851 (starmap_2020_16k.exr)"
+SOURCE_STARS = "https://svs.gsfc.nasa.gov/4851 (starmap_2020_64k.exr)"
 CREDIT_STARS = (CREDIT_SVS + "; data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA)")
 
 HORIZON_SIZES = {"full": (4096, 512), "lite": (2048, 256)}
@@ -270,10 +276,12 @@ def srgb_to_linear(a):
     return np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
 
 
-def linear_to_srgb8(a):
+def linear_to_srgb8(a, gain=1.0):
+    """sRGB bytes of linear light. `gain` multiplies the sRGB values before clipping, like CSS brightness(): the
+    brightness Noah chose on the A5 test page is baked in this way, so the pictures look exactly as he saw them."""
     a = np.clip(a, 0, 1)
     s = np.where(a <= 0.0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - 0.055)
-    return (s * 255 + 0.5).astype(np.uint8)
+    return (np.clip(s * gain, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
 def resize_linear(lin, size, box=None):
@@ -337,6 +345,7 @@ def build_moon(table, manifest):
     r_max = max(d[2] for d in discs)
     half = r_max * 1.02  # half the side of every crop, in film pixels: one common scale for all frames
     full_j = int(np.argmax(lit))
+    gains = [MOON_GAIN_NEW - (MOON_GAIN_NEW - MOON_GAIN_FULL) * lit[j] / lit[full_j] for j in range(MOON_FRAMES)]
     entries = []
     for tier, size in MOON_SIZES.items():
         scale = size / (2 * half)
@@ -346,7 +355,7 @@ def build_moon(table, manifest):
             img = crop_linear(raw[j], cx, cy, half, size)
             img[np.hypot(xx - size / 2, yy - size / 2) > r * scale + 1.5] = 0  # pure black outside the disc
             name = f"moon/{tier}/moon-{j:02d}.jpg"
-            save_jpeg(linear_to_srgb8(img), OUT / name, MOON_QUALITY[tier])
+            save_jpeg(linear_to_srgb8(img, gains[j]), OUT / name, MOON_QUALITY[tier])
             entries.append({"file": name, "width": size, "height": size, "tier": tier, "screen": "home",
                             "oneOf": "moon",
                             "bytes": (OUT / name).stat().st_size, "source": f"{SOURCE_FILM}, frame {frame}",
@@ -356,7 +365,7 @@ def build_moon(table, manifest):
         "frames": MOON_FRAMES,
         "about": "Frame j shows the Moon at age j/frames of a lunation (new moon = 0). The disc's centre and "
                  "radius are fractions of the picture's width, for the CSS mask; north is up.",
-        "discs": [{"frame": f"moon-{j:02d}", "filmFrame": frames[j], "lit": round(lit[j], 4), "cx": 0.5, "cy": 0.5,
+        "discs": [{"frame": f"moon-{j:02d}", "filmFrame": frames[j], "lit": round(lit[j], 4), "gain": round(gains[j], 3), "cx": 0.5, "cy": 0.5,
                    "r": round(discs[j][2] / (2 * half), 4)} for j in range(MOON_FRAMES)],
     }
     sizes = {t: sum(e["bytes"] for e in entries if e["tier"] == t) for t in MOON_SIZES}
@@ -386,18 +395,26 @@ def contact_sheet(discs):
 # --- star field crop (NASA SVS 4851) ------------------------------------------------------------------------
 
 def read_star_crop():
-    """Linear RGB float32 of the crop. Only the rows of the crop are read from the 16k map (~250 MB, not 1.6 GB)."""
+    """Linear RGB float32 of the crop. Only the crop's rows are read, STAR_STRIP rows at a time, and only its columns
+    are kept, so memory stays near the crop's own size."""
     import Imath
     import OpenEXR
     ppd = STAR_MAP_W / 360
-    y0 = round((90 - (STAR_DEC + STAR_H_DEG / 2)) * ppd)
-    y1 = round((90 - (STAR_DEC - STAR_H_DEG / 2)) * ppd)
+    nh, nw = round(STAR_H_DEG * ppd), round(STAR_W_DEG * ppd)  # one rounding per side: an 18 x 18 deg crop is square
+    y0 = round((90 - STAR_DEC) * ppd - nh / 2)
+    y1 = y0 + nh
     f = OpenEXR.InputFile(str(STAR_MAP))
     half = Imath.PixelType(Imath.PixelType.HALF)
     xc = STAR_MAP_W / 2 - STAR_RA * ppd
-    cols = np.arange(round(xc - STAR_W_DEG / 2 * ppd), round(xc + STAR_W_DEG / 2 * ppd)) % STAR_MAP_W
-    return np.dstack([np.frombuffer(f.channel(c, half, y0, y1 - 1), np.float16).reshape(-1, STAR_MAP_W)[:, cols]
-                      .astype(np.float32) for c in "RGB"])
+    x0 = round(xc - nw / 2)
+    cols = np.arange(x0, x0 + nw) % STAR_MAP_W
+    out = np.empty((y1 - y0, len(cols), 3), np.float32)
+    for a in range(y0, y1, STAR_STRIP):
+        b = min(a + STAR_STRIP, y1)
+        for i, c in enumerate("RGB"):
+            rows = np.frombuffer(f.channel(c, half, a, b - 1), np.float16).reshape(-1, STAR_MAP_W)
+            out[a - y0:b - y0, :, i] = rows[:, cols]
+    return out
 
 
 def add_file(manifest, name, tier, source, licence, credit, screen="home"):
@@ -412,17 +429,19 @@ def build_stars(manifest):
     lin = read_star_crop()
     lin = lin * (STAR_EXPOSURE / np.percentile(lin.mean(2), 99.9))
     h, w = lin.shape[:2]
-    sizes = {"full": (w, h), "lite": (round(w * STAR_LITE_SCALE), round(h * STAR_LITE_SCALE))}
-    for tier, size in sizes.items():
-        img = lin if size == (w, h) else resize_linear(lin, size)
+    ppd = STAR_MAP_W / 360
+    m = round((STAR_W_DEG - STAR_LITE_DEG) / 2 * ppd)  # Lite: the central STAR_LITE_DEG of the Full crop
+    lite = resize_linear(lin[m:h - m, m:w - m], (STAR_LITE_PX, STAR_LITE_PX))
+    for tier, img in (("full", lin), ("lite", lite)):
         name = f"stars/{tier}.jpg"
-        save_jpeg(linear_to_srgb8(img), OUT / name, STAR_QUALITY[tier])
+        save_jpeg(linear_to_srgb8(img, STAR_SRGB_GAIN), OUT / name, STAR_QUALITY[tier])
         add_file(manifest, name, tier, SOURCE_STARS, LICENCE_NASA, CREDIT_STARS)
     manifest["stars"] = {"ra": STAR_RA, "dec": STAR_DEC, "widthDeg": STAR_W_DEG, "heightDeg": STAR_H_DEG,
+                         "liteDeg": STAR_LITE_DEG,
                          "about": "Centre and size of the crop in degrees (RA, Dec J2000); north up, east left."}
     print("stars: " + ", ".join(f"{e['tier']} {e['width']}x{e['height']} {e['bytes'] / 1024:.0f} KB"
                                  for e in manifest["files"] if e["file"].startswith("stars/"))
-          + f"; {STAR_MAP_W / 360:.1f} px per degree (PROVISIONAL crop, A5 decides)")
+          + f"; {ppd:.1f} px per degree")
 
 
 # --- horizon silhouette (our own) ---------------------------------------------------------------------------

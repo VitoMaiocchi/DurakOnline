@@ -10,11 +10,16 @@
 //   moving   true: the layer moves (a CSS animation in theme.css, .space-layer-<id>.moving); only these get
 //            will-change, and they stand still with Animations off, reduced motion or a hidden tab
 //
-// Empty until step A4 builds the pictures (fetch.sh / build.py write them and their manifest.json with sizes,
-// licences and credits); then A5–A7 add the layers here. An empty group fetches nothing.
+// fetch.sh / build.py (A4) write the pictures and their manifest.json with sizes, licences and credits; A5–A7 add
+// the layers here. An empty group fetches nothing.
 
 export const GROUPS = {
-  home: [],
+  home: [
+    // A5 (D7): NASA SVS 4851 crop on the ecliptic in Pisces; theme.css sizes it so 15 deg span the longer screen side
+    { id: 'stars',
+      src: { full: '/themes/space/assets/stars/full.jpg?v=1', lite: '/themes/space/assets/stars/lite.jpg?v=1' },
+      size: { full: [3277, 3277], lite: [2000, 2000] } },
+  ],
   lobby: [],
   game: [],
 };

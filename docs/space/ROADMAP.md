@@ -551,8 +551,10 @@ motion = stills; no change to game logic or timing; the other designs stay ident
   - First person, looking straight down (no window, no film clip), the lander's shadow and dust, then the gloved hand
     plants the flag; full screen, tap to skip, then the lobby panel over the still flag scene. For the planting only,
     a short picture sequence of the moving part (size to be measured; about 1 MB is an assumption).
+  - **Hands check (added 2026-12-20):** judge the gloved hands in motion before building further on them (B3 kept
+    them although they still look odd). If they look wrong: a free-licensed glove model or hand-modelling.
   - Done when: the arrival has the length you chose, skipping works, and a failed or slow picture load still shows the
-    lobby at once.
+    lobby at once, and you accept how the hands look in motion.
 
 - [ ] **B5 Settings** · Who: CC · Ships to: BOTH · Needs: B4
   - Landing: once per room (default) / every lobby visit / once per day / off. Switch to hide the hammer and sickle.
@@ -863,3 +865,15 @@ Re-check after each rebase.)*
   150 m) from them. Hard vertical strips are still visible in the 33 km and 10 km pictures (fallback to check: the
   LROC controlled low-Sun mosaics NAC_ROI_APOLLO17LOA/B/C). Sun direction matches between wide and narrow camera
   (both lit from the west). The originals are about 3 GB.
+- 2026-12-20 (B4): **an invisible layer is still drawn.** A Moon picture at opacity 0 kept growing with the zoom (scale
+  22,000) and froze the page at about a third of the arrival. Hide faded layers with `visibility` and cap their scale;
+  in part 2, check frame times during a real play, not only screenshots of frozen moments.
+- 2026-12-20 (B4): the arrival is now two clips (zoom, short blink, landing seen from the window). The landing is a
+  small WebGL shader on a rendered ground picture and horizon panorama (`blender.py -- landing`, packed by
+  `tools/space/descent.py` because a page opened from a file may only hand WebGL pictures that are inside a script).
+  Dust is modelled on the Apollo 11 landing film (reference frames in `tools/space/references/8-landing/`,
+  git-ignored). Two cheats, both for the picture: the shadow is drawn 7 m further out than real so the legs stay in
+  view, and in the phone frame the sun stands further south. Part 2: decide between this shader and three.js (D1),
+  handle a lost or missing WebGL context, and measure frame times on a real phone (only software rendering so far).
+- 2026-12-20 (B4): the test page's look is accepted. Possible later: a transition between the zoom and the landing
+  instead of the short blink.

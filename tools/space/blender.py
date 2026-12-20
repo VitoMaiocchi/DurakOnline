@@ -1,6 +1,6 @@
 """Blender scene for the space design (ROADMAP step B3). Build tool only: nothing here ships to players.
 
-    blender -b --factory-startup --python tools/space/blender.py -- ground|hand|binoculars|flag-us|flag-su|flag-su-plain [--width 1280] [--samples 48]
+    blender -b --factory-startup --python tools/space/blender.py -- ground|hand|binoculars|flag-us|flag-su|flag-su-plain|landing [--width 1280] [--samples 48]
 
 Writes tools/space/raw/blender/<shot>.png (git-ignored). Everything is made here; no downloaded textures or models.
 Units are metres. The camera stands at the origin and looks along +Y (north), so the west sun comes from the left.
@@ -44,13 +44,25 @@ class Ground:
     def __init__(self, r_min=0.7, r_max=4000.0, half_angle=60.0, rings=1100, spokes=1000):
         self.r = np.geomspace(r_min, r_max, rings)
         self.a = np.linspace(-math.radians(half_angle), math.radians(half_angle), spokes)
+        if half_angle >= 180:
+            self.r[0] = 0.0      # close the hole in the middle: straight-down views look right at it
         rr, aa = np.meshgrid(self.r, self.a, indexing="ij")
         self.x, self.y = rr * np.sin(aa), rr * np.cos(aa)
         self.z = -rr**2 / (2 * MOON_RADIUS)
         for seed, (cell, height) in enumerate([(60, 0.9), (14, 0.22), (3, 0.06), (0.7, 0.018), (0.2, 0.007), (0.06, 0.0025)]):
             fade = np.clip(1.5 - rr / (cell * 250), 0, 1)   # too fine to see far away: would only shimmer
             self.z += height * fade * value_noise(self.x, self.y, cell, seed)
-        self._craters()
+        self.full = half_angle >= 180
+        for _ in range(3 if self.full else 1):      # the counts are for a third of a circle
+            self._craters()
+        if self.full:                               # deeper, larger ones: from above they carry the picture
+            for r_small, r_big, count, far in [(0.1, 0.6, 80, 9), (0.5, 3, 60, 40), (2, 10, 45, 160), (8, 45, 40, 700)]:
+                for _ in range(count):
+                    radius = 1 / rng.uniform(1 / r_big, 1 / r_small)
+                    dist = math.sqrt(rng.uniform(25, far**2))     # none right under the viewer's feet
+                    if dist > radius * 1.2:
+                        self._dent(dist, rng.uniform(-math.pi, math.pi), radius,
+                                   radius * (0.04 + 0.2 * rng.uniform() ** 2))
         self._hills()
 
     def _craters(self):
@@ -62,6 +74,10 @@ class Ground:
                 self._dent(dist, angle, radius, radius * 0.28 * rng.uniform(0.15, 1) ** 2)    # most are old and shallow
 
     def _dent(self, dist, angle, radius, depth):
+        for turn in (-2 * math.pi, 0, 2 * math.pi) if self.full else (0,):
+            self._dent_at(dist, angle + turn, radius, depth)
+
+    def _dent_at(self, dist, angle, radius, depth):
         reach = 2.0 * radius
         i0, i1 = np.searchsorted(self.r, [dist - reach, dist + reach])
         spread = math.pi if dist <= reach else math.asin(reach / dist)
@@ -658,6 +674,94 @@ def build_binoculars():
         obj.matrix_world = tip @ obj.matrix_world
 
 
+# --- landing motion test (step B4) -------------------------------------------
+
+HEADING = 50            # degrees east of north: where the descent looks, down-sun enough to see the own shadow ahead
+PLANT_FRAMES = 24
+
+
+def full_ground():
+    """The same kind of ground all round the viewer, so straight-down and forward views show one place."""
+    ground = Ground(r_min=0.05, half_angle=180.0, rings=1100, spokes=1800)
+    ground.add(regolith(albedo=ALBEDO * 0.8))     # nearer the tone of the last NASA picture
+    for _ in range(3):                  # add_rocks' counts are for a third of a circle
+        add_rocks(ground)
+    add_sun_and_sky()
+    add_camera(ground.height(0.7, 0) + EYE)
+    return ground
+
+
+def added(build):
+    """Run `build` and return the objects it put into the scene."""
+    before = set(bpy.context.scene.collection.objects)
+    build()
+    return list(set(bpy.context.scene.collection.objects) - before)
+
+
+def landing(width, samples, only, part):
+    """Every picture of tools/space/landing-test.html, from one scene. `only` renders one group."""
+    out = OUT / "landing"
+    out.mkdir(parents=True, exist_ok=True)
+    ground = full_ground()
+    cam = bpy.context.scene.camera
+
+    def view(z, pitch, x=0.0, y=0.0):
+        cam.location = (x, y, z)
+        cam.rotation_euler = (math.radians(90 + pitch), 0, 0)
+
+    eye = ground.height(0.7, 0) + EYE
+
+    if only in (None, "near"):
+        # the ground seen straight down, for the descent: landing-test.html lays it flat and flies over it
+        heading = math.radians(HEADING)
+        cam.data.type = "ORTHO"
+        cam.data.ortho_scale = 90                       # metres across; centred 28 m ahead of the spot
+        view(2000, -90, 28 * math.sin(heading), 28 * math.cos(heading))
+        render("landing/near", width, samples, square=True)
+        cam.data.type = "PERSP"
+
+    if only in (None, "sky"):
+        cam.data.type = "PANO"
+        cam.data.panorama_type = "EQUIRECTANGULAR"
+        cam.data.latitude_min, cam.data.latitude_max = math.radians(-10), math.radians(35)
+        cam.data.longitude_min, cam.data.longitude_max = -math.pi, math.pi
+        view(eye, 0)                                    # the middle of the picture looks north
+        render("landing/sky", width, samples, size=(width, width // 8))
+        cam.data.type = "PERSP"
+
+    x, y = -0.13, 0.74
+    if only in (None, "plant"):
+        base = ground.height(math.hypot(x, y), math.atan2(x, y))
+        flag = added(lambda: add_flag(ground, us_flag(*grid_points(1140, 600)), x, y, height=1.85))
+        hand = added(lambda: add_glove(x, y, base + 1.2))
+        rest = {o: o.matrix_world.copy() for o in flag + hand}
+        view(eye, -9, 0.45, -1.0)
+        from mathutils import Matrix, Vector
+        pivot = Vector((x, y, base))
+        for k in range(part[0], PLANT_FRAMES, part[1]):     # part: share the frames between two runs
+            u = k / (PLANT_FRAMES - 1)
+            left = (1 - u) ** 2                                  # fast at first, then pressed in
+            lift = Matrix.Translation((0, 0, 0.32 * left))
+            lean = Matrix.Rotation(math.radians(9 * left), 4, "Y")
+            swing = Matrix.Rotation(math.radians(14 * (1 - u) * math.sin(7 * u)), 4, "Z")
+            move = lift @ Matrix.Translation(pivot) @ lean
+            for obj, start in rest.items():
+                about = swing if obj.name.startswith("cloth") else Matrix.Identity(4)
+                obj.matrix_world = move @ about @ Matrix.Translation(-pivot) @ start
+            bpy.context.view_layer.update()
+            render(f"landing/plant-{k}", width, samples)
+        for obj in flag + hand:
+            bpy.data.objects.remove(obj)
+
+    if only in (None, "still"):
+        # the flag stays where it was planted; the viewer steps back to see all of it
+        add_flag(ground, us_flag(*grid_points(1140, 600)), x, y, height=1.85)
+        view(eye, -5, x + 0.56, y - 2.76)
+        render("landing/still", width, samples)
+        view(eye, -5, x + 0.87, y - 3.9)                # a phone held upright: farther back, centred on the flag
+        render("landing/still-tall", width, samples, tall=True)
+
+
 SHOTS = {
     "ground": build_ground,
     "hand": build_hand,
@@ -668,28 +772,37 @@ SHOTS = {
 }
 
 
-def render(shot, width, samples):
+def render(shot, width, samples, square=False, tall=False, size=None):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = samples
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 3
     scene.view_settings.view_transform = "Standard"     # no film curve: tones stay comparable with the NASA pictures
-    scene.render.resolution_x, scene.render.resolution_y = width, width * 9 // 16
+    scene.render.resolution_x, scene.render.resolution_y = width, width if square else width * 9 // 16
+    if tall:
+        scene.render.resolution_x, scene.render.resolution_y = width * 9 // 19, width
+    if size:
+        scene.render.resolution_x, scene.render.resolution_y = size
     scene.render.filepath = str(OUT / f"{shot}.png")
     bpy.ops.render.render(write_still=True)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("shot", choices=SHOTS)
+    parser.add_argument("shot", choices=[*SHOTS, "landing"])
+    parser.add_argument("--only", choices=["near", "sky", "plant", "still"], help="landing: one group of pictures")
+    parser.add_argument("--part", type=int, nargs=2, default=(0, 1), metavar=("FIRST", "STEP"), help="landing plant")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--samples", type=int, default=48)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    SHOTS[args.shot]()
-    render(args.shot, args.width, args.samples)
+    if args.shot == "landing":
+        landing(args.width, args.samples, args.only, args.part)
+    else:
+        SHOTS[args.shot]()
+        render(args.shot, args.width, args.samples)
 
 
 main()

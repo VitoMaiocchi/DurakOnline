@@ -5,6 +5,9 @@ A changed decision gets a new row; the old row stays, so the history shows why t
 
 | Date | ID | Decision | Why | Consequences accepted |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | B3 (closed) | **B3 is done**: ground, flags, glove version B and binoculars; the hands stay as they are for now | The owner: the hands still look weird, but keep them like this for now | The hands may need another round before B4 and B7 use them |
+| 2026-12-20 | B3 (glove) | **Version B:** grey woven-metal glove with pale blue fingertips and a white gauntlet, gripping the pole from above | The owner's choice from four versions | From the game's viewpoint most fingers are hidden behind the pole |
+| 2026-12-20 | D9 (hidden version) | **With the emblem hidden the Soviet flag is red with a gold star** | The owner picked the recommended option in step B3 | The star is itself a Soviet symbol, restricted in some countries |
 | 2026-12-20 | B2 (result) | **7 pictures look good; the zoom a bit slower** (test page default 9 s instead of 6; B4 sets the final length) | The owner, after trying the test page | Visible strips at 10-30 km and the short doubled image in the first cross-fade stay as they are |
 | 2026-12-20 | B2 (sharpness) | **Judge from a test page:** start with about 7 pictures (each covers 4x less ground than the one before); switch to about 12 (2x) if it doesn't look good | The owner picked the test and named 7 as the first try | One extra round; soft edges while moving may remain; 12 pictures would take the theme to about 11 of 15 MB (estimate) |
 | 2026-12-20 | B2 (source) | **Top-down orbital maps** replace the slanted SVS 4302 picture: NASA's global Moon colour map, then LRO mosaics from the PDS archive (public domain) | The owner picked the recommended option; the landing is seen straight down | About 1-2 GB of downloads on the laptop, not committed; sun direction must be matched between sources |

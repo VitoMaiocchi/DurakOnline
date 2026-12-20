@@ -537,12 +537,15 @@ motion = stills; no change to game logic or timing; the other designs stay ident
   - Result 2026-12-20: 7 pictures accepted on laptop and phone (`tools/space/approach-test.html`); a slower zoom
     (9 s in the test page; B4 sets the length). Not wired into the game yet.
 
-- [ ] **B3 Blender set-up and flags** · Who: CC+YOU · Needs: B1
+- [x] **B3 Blender set-up and flags** · Who: CC+YOU · Needs: B1
   - Install Blender; scripted scene in `tools/space/`: lunar ground, US flag, Soviet flag with and without the hammer
     and sickle (D9), the gloved hand with the flag, and the binoculars. No NASA logos.
   - **Stop-and-rethink test:** if the renders look fake next to the Apollo reference photos, reconsider the art source
     before building on it.
   - Done when: you accept the look.
+  - Result 2026-12-20: `tools/space/blender.py` renders `ground`, `flag-us`, `flag-su`, `flag-su-plain`, `hand` and
+    `binoculars` to `tools/space/raw/blender/` (git-ignored). Ground and flags accepted; glove version B; the hands on
+    the binoculars still look odd and are kept for now.
 
 - [ ] **B4 Landing and flag planting** · Who: CC+YOU · Ships to: BOTH · Needs: B2, B3
   - First person, looking straight down (no window, no film clip), the lander's shadow and dust, then the gloved hand
@@ -733,6 +736,14 @@ Re-check after each rebase.)*
 
 *(Claude Code appends anything new here: surprises, new risks, new tasks. Date each entry.)*
 
+- 2026-12-20 (B3): **hands are the weak point of scripted models.** Shapes welded from spheres got the ground,
+  flags and binoculars accepted quickly, but the hands took many rounds and still look odd. Revisit before B4 and
+  B7 build on them: judge them in motion first; otherwise a free-licensed glove model (check the licence) or
+  hand-modelling. The flagpole hand still has curved fingers without joints.
+- 2026-12-20 (B3): a grip has a handedness: check a new one from above (a left hand with the thumb up goes round the
+  far side of the pole). From the player's viewpoint the pole hides most of those fingers.
+- 2026-12-20 (B3): Blender 5.0 finds no graphics card for Cycles on the laptop and renders on the processor: about
+  20 to 50 s per 1280 px shot.
 - 2026-12-19 (B1): starting the zoom from the home screen's Moon means zooming into **today's phase**. The landing site
   (about 31° E) is sunlit only from about day 5 to day 20 of a lunation, so on other days the zoom would end in the
   dark; and south of the equator the home Moon is turned 180°, so the zoom target must turn with it. Open for B2.

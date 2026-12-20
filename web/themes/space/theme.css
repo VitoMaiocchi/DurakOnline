@@ -205,3 +205,36 @@
   background: linear-gradient(to top, rgb(74 54 38 / 0.38) 0%, rgb(74 54 38 / 0.28) 30%,
                                       rgb(60 48 42 / 0.10) 65%, rgb(60 48 42 / 0) 100%);
 }
+
+/* B4: the lobby's still picture (the planted flag): landscape and upright versions, one shown by orientation */
+:root[data-theme='space'] .space-layer-still-tall { display: none; }
+@media (orientation: portrait) {
+  :root[data-theme='space'] .space-layer-still { display: none; }
+  :root[data-theme='space'] .space-layer-still-tall { display: block; }
+}
+
+/* B4: the arrival (web/js/space/landing.js), full screen over the page until it ends or is skipped. Black until the
+   last blink, then see-through so that the lobby's still picture shows. Movement only with transform and opacity;
+   a picture that is not shown is hidden with visibility (an invisible one is still drawn). */
+.space-arrival {
+  position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #000; cursor: pointer;
+  touch-action: none; user-select: none;
+}
+.space-arrival.arrived { background: transparent; }
+.space-arrival .space-layer { transition: none; }
+.space-arrival .arrival-turn, .space-arrival .arrival-gl, .space-arrival .arrival-plant, .space-arrival .arrival-veil {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+}
+.space-arrival .arrival-gl { visibility: hidden; }
+.space-arrival .arrival-pic {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; will-change: transform; visibility: hidden;
+}
+/* soft edges, so a narrower picture melts into the wider one below it */
+.space-arrival .arrival-pic.soft {
+  -webkit-mask: linear-gradient(90deg, #0000, #000 8%, #000 92%, #0000), linear-gradient(#0000, #000 8%, #000 92%, #0000);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, #0000, #000 8%, #000 92%, #0000), linear-gradient(#0000, #000 8%, #000 92%, #0000);
+  mask-composite: intersect;
+}
+.space-arrival .arrival-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.space-arrival .arrival-veil { background: #000; opacity: 0; }

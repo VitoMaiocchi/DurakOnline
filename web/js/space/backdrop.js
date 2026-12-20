@@ -42,6 +42,7 @@ export function start() {
   const offMotion = onMotionChange(updateMotion);
   const offGfx = onGfxChange(() => {
     updateMotion();
+    if (still()) endArrival();
     if (group) show(group);
   });
 
@@ -52,6 +53,28 @@ export function start() {
   function release(img) {
     img.remove();
     leaving.delete(img);
+  }
+
+  // The arrival (./landing.js, ROADMAP step B4): entering the lobby from the home screen plays the zoom, the landing
+  // and the flag planting over the page. Not with Graphics Off, Animations off or reduced motion (then the lobby shows
+  // its still picture at once), not in a hidden tab, and not without WebGL. Any change of group ends it: the host may
+  // start the game while it plays.
+  let arrival = null;
+  function endArrival() {
+    arrival?.cancel();
+    arrival = null;
+  }
+  async function maybeArrive() {
+    if (still() || document.hidden) return;
+    const find = (id) => shown.find((img) => img.classList.contains(`space-layer-${id}`) && img.classList.contains('shown'));
+    const home = { stars: find('stars'), moon: find('moon'), hills: find('horizon') };
+    if (!home.stars || !home.moon) return;     // the home pictures were not there yet: nothing to zoom from
+    const { playArrival, canArrive } = await import('./landing.js');
+    if (stopped || group !== 'lobby' || !canArrive()) return;
+    const mineArrival = playArrival({ home, tier: html.dataset.gfx === 'lite' ? 'lite' : 'full' });
+    arrival = mineArrival;
+    await mineArrival.done;
+    if (arrival === mineArrival) arrival = null;
   }
 
   function later(fn, ms) {
@@ -111,12 +134,16 @@ export function start() {
     setScreen(screen) {
       const name = groupOf(screen);
       if (name === group) return;
+      const from = group;
       group = name;
+      endArrival();
+      if (from === 'home' && name === 'lobby') maybeArrive();   // reads the home pictures before show() replaces them
       show(name);
     },
     stop() {
       stopped = true;
       generation++;
+      endArrival();
       for (const id of timers) clearTimeout(id);
       timers.clear();
       document.removeEventListener('visibilitychange', updateMotion);

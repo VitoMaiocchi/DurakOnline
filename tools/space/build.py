@@ -731,7 +731,51 @@ def build_approach(manifest):
     sheet.save(PREVIEW / "approach-contact.jpg", quality=90)
 
 
-PARTS = ["moon", "stars", "horizon", "approach"]
+# --- arrival: landing and flag planting (step B4 part 2) -----------------------------------------------------
+# Blender renders (tools/space/blender.py -- landing) packed per tier for web/js/space/landing.js. The ground and the
+# panorama are textures of the landing shader; the planting frames and the two stills (landscape, upright phone) are
+# plain pictures. Screens in the manifest: the stills belong to the lobby, the other two sets are decoded one phase at
+# a time ("arrival-landing", "arrival-plant"), so each is checked against the screen limit on its own.
+
+LANDING_RAW = RAW / "blender/landing"
+LANDING_SIZES = {   # tier: (ground, panorama, planting frame, still landscape, still upright), widths in px
+    "full": (2048, 4096, 960, 1280, 606),
+    "lite": (1024, 2048, 640, 960, 454),
+}
+LANDING_FRAMES = {"full": 24, "lite": 12}
+LANDING_QUALITY = {"near": 87, "sky": 87, "plant": 80, "still": 84}
+LANDING_SOURCE = "own work (tools/space/blender.py: ground, lander and flag are our own scene)"
+
+
+def landing_picture(name, size, quality, tier, out_name, screen, manifest):
+    im = Image.open(LANDING_RAW / f"{name}.png").convert("RGB")
+    if im.size != size:
+        im = im.resize(size, Image.LANCZOS)
+    path = OUT / "landing" / tier / out_name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path, "JPEG", quality=quality, optimize=True, progressive=True, subsampling="4:2:0")
+    add_file(manifest, f"landing/{tier}/{out_name}", tier, LANDING_SOURCE, "own work", "Durak Online contributors", screen)
+
+
+def build_landing(manifest):
+    for tier, (ground, sky, plant, still, tall) in LANDING_SIZES.items():
+        landing_picture("near", (ground, ground), LANDING_QUALITY["near"], tier, "near.jpg", "arrival-landing", manifest)
+        landing_picture("sky", (sky, sky // 8), LANDING_QUALITY["sky"], tier, "sky.jpg", "arrival-landing", manifest)
+        n = LANDING_FRAMES[tier]
+        for k in range(n):
+            src = round(k * 23 / (n - 1))              # the 24 rendered frames; Lite takes every second or so
+            landing_picture(f"plant-{src}", (plant, plant * 9 // 16), LANDING_QUALITY["plant"], tier,
+                            f"plant-{k}.jpg", "arrival-plant", manifest)
+        landing_picture("still", (still, still * 9 // 16), LANDING_QUALITY["still"], tier, "still.jpg", "lobby", manifest)
+        landing_picture("still-tall", (tall, tall * 1280 // 606), LANDING_QUALITY["still"], tier, "still-tall.jpg",
+                        "lobby", manifest)
+    mine = [e for e in manifest["files"] if e["file"].startswith("landing/")]
+    for tier in LANDING_SIZES:
+        print(f"landing: {tier} {sum(e['bytes'] for e in mine if e['tier'] == tier) / 1e6:.2f} MB in "
+              f"{sum(1 for e in mine if e['tier'] == tier)} pictures")
+
+
+PARTS = ["moon", "stars", "horizon", "approach", "landing"]
 
 
 def main():
@@ -756,6 +800,8 @@ def main():
         build_horizon(manifest)
     if "approach" in parts:
         build_approach(manifest)
+    if "landing" in parts:
+        build_landing(manifest)
     path.write_text(json.dumps(manifest, indent=1) + "\n")
     if "moon" in manifest:
         home_preview(manifest)

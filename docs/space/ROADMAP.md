@@ -555,6 +555,11 @@ motion = stills; no change to game logic or timing; the other designs stay ident
     them although they still look odd). If they look wrong: a free-licensed glove model or hand-modelling.
   - Done when: the arrival has the length you chose, skipping works, and a failed or slow picture load still shows the
     lobby at once, and you accept how the hands look in motion.
+  - Part 1 done 2026-12-20 (`tools/space/landing-test.html`, look accepted, `DECISIONS.md`). Part 2 built 2026-12-20, **open:
+    the owner's check in the real game** (laptop, then a phone): `web/js/space/landing.js` (own shader, D1 stays closed),
+    hooked into `backdrop.js` on a change from the home group to the lobby group; the lobby group shows the still flag
+    scene (`pictures.js`); `build.py landing` (Full 2.8 MB, Lite 0.9 MB); `tools/test/space-arrival.mjs` in `run.sh`
+    (plays and ends, tap, Escape, game start, no WebGL, Off, 20 repeats). Lengths: zoom 5.5 s, landing 5.5 s, 16 s in all.
 
 - [ ] **B5 Settings** · Who: CC · Ships to: BOTH · Needs: B4
   - Landing: once per room (default) / every lobby visit / once per day / off. Switch to hide the hammer and sickle.
@@ -877,3 +882,13 @@ Re-check after each rebase.)*
   handle a lost or missing WebGL context, and measure frame times on a real phone (only software rendering so far).
 - 2026-12-20 (B4): the test page's look is accepted. Possible later: a transition between the zoom and the landing
   instead of the short blink.
+- 2026-12-20 (B4 part 2): **the arrival's hand-over order matters.** `backdrop.js` reads the home pictures before
+  `show('lobby')` replaces them, and the check "still in the lobby after the await" must use the group, not
+  `generation` (show() raises it at once, which silently cancelled every arrival: caught by the browser test).
+- 2026-12-20 (B4 part 2): memory is kept low by phases: the zoom's 7 pictures are removed at the cut, the planting frames
+  decode during the landing (Full 24 × 2 MB decoded, Lite 12 × 0.9 MB). The asset test counts them as the screens
+  `arrival-landing` and `arrival-plant`. Not measured on a real phone yet; frame times from software rendering mean nothing.
+- 2026-12-20 (B4 part 2): a reload straight into a room starts on the home group and then reaches the lobby, so it
+  plays the arrival too (until B5's setting). The host starting the game, Escape, a tap, a hidden tab and a 24 s failsafe
+  all end it at the lobby over its still.
+- 2026-12-20 (B4 part 2): the space design now serves 10.4 MB (target 8, limit 15); the arrival's JPEGs are 3.7 MB of it.

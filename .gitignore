@@ -44,3 +44,5 @@ web/themes/space/assets/manifest.json
 !web/themes/space/assets/moon/**/*.jpg
 # final, committed: the horizon hills (A7)
 !web/themes/space/assets/horizon/*.png
+# final, committed: the arrival, landing and flag planting (B4)
+!web/themes/space/assets/landing/**/*.jpg

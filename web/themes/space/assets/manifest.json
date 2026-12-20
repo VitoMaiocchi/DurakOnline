@@ -764,6 +764,160 @@
    "source": "https://svs.gsfc.nasa.gov/4851 (starmap_2020_64k.exr)",
    "licence": "public domain (NASA)",
    "credit": "NASA's Scientific Visualization Studio (Ernie Wright); data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA)"
+  },
+  {
+   "file": "approach/full/approach-0.jpg",
+   "width": 1536,
+   "height": 1536,
+   "tier": "full",
+   "screen": "lobby",
+   "bytes": 259993,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/full/approach-1.jpg",
+   "width": 1536,
+   "height": 1536,
+   "tier": "full",
+   "screen": "lobby",
+   "bytes": 329521,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/full/approach-2.jpg",
+   "width": 1536,
+   "height": 1536,
+   "tier": "full",
+   "screen": "lobby",
+   "bytes": 275862,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/full/approach-3.jpg",
+   "width": 1536,
+   "height": 1536,
+   "tier": "full",
+   "screen": "lobby",
+   "bytes": 247738,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/full/approach-4.jpg",
+   "width": 1536,
+   "height": 1536,
+   "tier": "full",
+   "screen": "lobby",
+   "bytes": 294645,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/full/approach-5.jpg",
+   "width": 1536,
+   "height": 1536,
+   "tier": "full",
+   "screen": "lobby",
+   "bytes": 375927,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/full/approach-6.jpg",
+   "width": 1536,
+   "height": 1536,
+   "tier": "full",
+   "screen": "lobby",
+   "bytes": 493651,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/lite/approach-0.jpg",
+   "width": 1024,
+   "height": 1024,
+   "tier": "lite",
+   "screen": "lobby",
+   "bytes": 122992,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/lite/approach-1.jpg",
+   "width": 1024,
+   "height": 1024,
+   "tier": "lite",
+   "screen": "lobby",
+   "bytes": 154123,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/lite/approach-2.jpg",
+   "width": 1024,
+   "height": 1024,
+   "tier": "lite",
+   "screen": "lobby",
+   "bytes": 131360,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/lite/approach-3.jpg",
+   "width": 1024,
+   "height": 1024,
+   "tier": "lite",
+   "screen": "lobby",
+   "bytes": 130065,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/lite/approach-4.jpg",
+   "width": 1024,
+   "height": 1024,
+   "tier": "lite",
+   "screen": "lobby",
+   "bytes": 134194,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/lite/approach-5.jpg",
+   "width": 1024,
+   "height": 1024,
+   "tier": "lite",
+   "screen": "lobby",
+   "bytes": 172961,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
+  },
+  {
+   "file": "approach/lite/approach-6.jpg",
+   "width": 1024,
+   "height": 1024,
+   "tier": "lite",
+   "screen": "lobby",
+   "bytes": 255972,
+   "source": "NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics",
+   "licence": "public domain (NASA)",
+   "credit": "NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University"
   }
  ],
  "moon": {
@@ -1049,5 +1203,18 @@
   "heightDeg": 18.0,
   "liteDeg": 16.0,
   "about": "Centre and size of the crop in degrees (RA, Dec J2000); north up, east left."
+ },
+ "approach": {
+  "widthsM": [
+   3860889,
+   1170648,
+   354948,
+   107623,
+   32632,
+   9894,
+   3000
+  ],
+  "ratio": 3.2981,
+  "about": "Width on the ground of picture k; straight down over the Apollo 17 lander, north up."
  }
 }

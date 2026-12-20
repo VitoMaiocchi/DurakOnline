@@ -1,7 +1,7 @@
 {
   "css": "theme.css",
   "graphics": true,
-  "credits": "Moon and stars: NASA's Scientific Visualization Studio (Ernie Wright). Star data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA).",
+  "credits": "Moon and stars: NASA's Scientific Visualization Studio (Ernie Wright). Star data: Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA). Moon surface: NASA/GSFC/Arizona State University.",
   "effects": {
     "backdrop": "space"
   },

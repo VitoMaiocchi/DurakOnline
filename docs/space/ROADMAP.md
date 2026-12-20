@@ -527,12 +527,15 @@ motion = stills; no change to game logic or timing; the other designs stay ident
   - Done when: the storyboard feels right and the landing version is chosen.
   - Result 2026-12-19: six beats; straight-down landing; phone view fine (`DECISIONS.md`). Lengths postponed.
 
-- [ ] **B2 Moon approach pictures** · Who: CC · Ships to: BOTH · Needs: B1
-  - A chain of real NASA pictures, cross-faded: whole Moon → region → landing site (candidate: the Taurus-Littrow
-    image, SVS 4302, with its own portrait crop). The descent is seen straight down, so the chain ends in ground seen
-    from above. Decide what the zoom shows while the landing site is dark ("Discovered during work", 2026-12-19). Check its licence first: SVS says public domain, the LROC site calls
-    its own images copyrighted and asks for credit; commercial use needs permission.
-  - Done when: the approach is sharp all the way on laptop and phone, within the limits.
+- [x] **B2 Moon approach pictures** · Who: CC · Ships to: BOTH · Needs: B1
+  - A chain of real NASA pictures seen straight down, cross-faded: whole Moon → region → landing site. Sources: NASA
+    SVS 4720 (CGI Moon Kit colour map) and LRO mosaics from the PDS archive (public domain; credit NASA/GSFC and the
+    camera team). Early in the zoom the home screen's phase cross-fades to a sunlit Moon. About 7 pictures first,
+    judged in a test page; about 12 if it doesn't look good (`DECISIONS.md` 2026-12-20). Ends at the finest orbital
+    picture; the ground at touchdown belongs to B4.
+  - Done when: the approach is sharp enough to you on laptop and phone, within the limits.
+  - Result 2026-12-20: 7 pictures accepted on laptop and phone (`tools/space/approach-test.html`); a slower zoom
+    (9 s in the test page; B4 sets the length). Not wired into the game yet.
 
 - [ ] **B3 Blender set-up and flags** · Who: CC+YOU · Needs: B1
   - Install Blender; scripted scene in `tools/space/`: lunar ground, US flag, Soviet flag with and without the hammer
@@ -841,3 +844,11 @@ Re-check after each rebase.)*
   resamples Lite in linear light, while the browser shrinks Full (182 px per degree) in sRGB values, which dims
   point-like stars. So Full's look also depends on the window size. Fixed the same day: Lite is now shrunk by nearest
   pixel to match Full (DECISIONS.md).
+- 2026-12-20 (B2): SVS 4302 is a slanted view, so it doesn't fit the straight-down landing. The LROC terms (read again)
+  say products from the PDS archive are public domain; images from the LROC website are copyrighted. PDS has Apollo 17
+  orthophoto mosaics at 5, 2 and 1.2 m per pixel (100 MB to 4 GB) and narrow-camera mosaics to 0.5 m or so.
+- 2026-12-20 (B2): the narrow camera's 5 m and 2 m mosaics are camera passes of very different brightness (rectangles
+  with hard edges). `build.py` takes the tones from the 100 m wide camera map and only the detail (shapes under about
+  150 m) from them. Hard vertical strips are still visible in the 33 km and 10 km pictures (fallback to check: the
+  LROC controlled low-Sun mosaics NAC_ROI_APOLLO17LOA/B/C). Sun direction matches between wide and narrow camera
+  (both lit from the west). The originals are about 3 GB.

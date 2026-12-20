@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space approach test (B2)</title>
+<!-- The Moon approach (docs/space/ROADMAP.md step B2): judges sharpness and the look of the built pictures; never
+     served by the game. Open this file in a browser after `tools/space/build.py approach`.
+     Testing switches: ?tier=lite|full &portrait=1 &south=1 &t=<0..1> freezes one moment. -->
+<style>
+  body { margin: 0; background: #16181d; color: #e6eaf0; font: 14px system-ui, sans-serif; }
+  #bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 12px; }
+  button, select { font: inherit; padding: 3px 10px; }
+  #stage { position: relative; overflow: hidden; background: #000; margin: 0 auto;
+    width: min(100vw, (100vh - 100px) * 16 / 9); height: min(100vh - 100px, 100vw * 9 / 16); }
+  #stage.portrait { width: min(100vw, (100vh - 100px) * 9 / 19); height: min(100vh - 100px, 100vw * 19 / 9); }
+  #turn { position: absolute; inset: 0; }
+  .pic, #home, #moon { position: absolute; left: 50%; top: 50%; translate: -50% -50%; will-change: transform, opacity; }
+  /* soft edges, so a narrower picture melts into the wider one below it */
+  .pic.soft { -webkit-mask: linear-gradient(90deg, #0000, #000 8%, #000 92%, #0000),
+      linear-gradient(#0000, #000 8%, #000 92%, #0000); -webkit-mask-composite: source-in;
+    mask: linear-gradient(90deg, #0000, #000 8%, #000 92%, #0000), linear-gradient(#0000, #000 8%, #000 92%, #0000);
+    mask-composite: intersect; }
+  #home { object-fit: cover; }
+  #moon { clip-path: circle(38% at 50% 50%); }
+  #info { position: absolute; left: 8px; bottom: 6px; padding: 2px 8px; background: #000a; border-radius: 4px; }
+  #missing { position: absolute; top: 8px; left: 8px; color: #ff7a6b; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="play">Play</button>
+  <label>length <input id="secs" type="range" min="2" max="18" step="0.5" value="9"> <output id="secsOut"></output></label>
+  <label>scrub <input id="scrub" type="range" min="0" max="1" step="0.001" value="0"></label>
+  <label>pictures <select id="tier"><option>full</option><option>lite</option></select></label>
+  <label><input id="portrait" type="checkbox"> phone frame</label>
+  <label><input id="south" type="checkbox"> southern hemisphere</label>
+</div>
+<div id="stage">
+  <img id="home" alt="">
+  <div id="turn"></div>
+  <img id="moon" alt="" src="../../web/themes/space/assets/moon/full/moon-08.jpg">
+  <div id="info"></div>
+  <div id="missing"></div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const q = new URLSearchParams(location.search);
+  const ASSETS = '../../web/themes/space/assets/';
+  // the same numbers as tools/space/build.py (APPROACH_*)
+  const N = 7, FIRST = 2 * 1737400 / 0.9, LAST = 3000, RATIO = (FIRST / LAST) ** (1 / (N - 1));
+  const INTRO = 0.22; // share of the length in which the home screen's Moon moves in and turns into picture 0
+
+  const pics = Array.from({ length: N }, (_, k) => {
+    const img = document.createElement('img');
+    img.className = k ? 'pic soft' : 'pic';
+    $('turn').append(img);
+    return img;
+  });
+  $('home').src = ASSETS + 'stars/full.jpg';
+  const fail = (e) => { $('missing').textContent = 'Picture missing: ' + e.target.getAttribute('src'); };
+  for (const img of [...pics, $('moon'), $('home')]) img.onerror = fail;
+
+  const clamp = (u) => Math.min(Math.max(u, 0), 1);
+  const smooth = (u) => { u = clamp(u); return u * u * (3 - 2 * u); };
+  const lerp = (a, b, u) => a + (b - a) * u;
+
+  let at = 0, raf = 0;
+  function draw(t) {
+    at = t;
+    const W = $('stage').clientWidth, H = $('stage').clientHeight, L = Math.max(W, H), S = Math.min(W, H);
+    // the view on screen is as wide (in metres) as `view` across the screen's longer side
+    const i = smooth(t / INTRO);
+    const fit = FIRST * L / (0.9 * S);                   // picture 0 whole on the screen: its disc fills 81 % of it
+    const z = clamp((t - INTRO) / (1 - INTRO));
+    const view = fit * (LAST / fit) ** (z * z * (3 - 2 * z) * 0.5 + z * 0.5);
+    pics.forEach((img, k) => {
+      const width = FIRST / RATIO ** k;                  // metres
+      const px = L * width / view;                       // on screen
+      // too small to matter, or completely hidden under the solid middle of the next picture
+      const shown = px > 0.02 * L && !(k < N - 1 && px / RATIO * 0.84 > L * 1.02);
+      img.style.visibility = shown ? 'visible' : 'hidden';
+      if (!shown) return;
+      // laid out at L and scaled, so the browser never lays out a giant box
+      img.style.width = img.style.height = `${L}px`;
+      img.style.transform = `scale(${px / L})`;
+    });
+    // the home Moon: from its place and size on the home screen to picture 0's disc, fading into the sunlit globe
+    const portrait = H > W;
+    const home = portrait ? [0.15 * W - W / 2, 36 - H / 2] : [0.34 * W, -0.3 * H];
+    const homeSize = 0.0379 * L;
+    const discSize = 0.9 * L * FIRST / fit / 0.76;       // the frame is wider than its disc
+    const size = homeSize * (discSize / homeSize) ** i;
+    const x = lerp(home[0], 0, i), y = lerp(home[1], 0, i);
+    $('moon').style.width = $('moon').style.height = `${L}px`;
+    $('moon').style.transform = `translate(${x}px, ${y}px) scale(${size / L})`;
+    $('moon').style.opacity = 1 - smooth((i - 0.45) / 0.45);
+    $('turn').style.opacity = smooth((i - 0.3) / 0.45);
+    const south = $('south').checked ? 180 * (1 - smooth(t / 0.6)) : 0;
+    $('turn').style.transform = `translate(${x}px, ${y}px) rotate(${south}deg) scale(${size / discSize})`;
+    $('moon').style.rotate = `${south}deg`;
+    $('home').style.width = $('home').style.height = `${1.2 * L}px`;
+    $('home').style.opacity = 1 - smooth(i);
+    $('info').textContent = `${view > 1e4 ? Math.round(view / 1000) + ' km' : Math.round(view) + ' m'} across`;
+    $('scrub').value = t;
+  }
+
+  function play() {
+    cancelAnimationFrame(raf);
+    const length = Number($('secs').value) * 1000;
+    let start;
+    const step = (now) => {
+      start ??= now;
+      const t = clamp((now - start) / length);
+      draw(t);
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+
+  async function load() {
+    cancelAnimationFrame(raf);
+    pics.forEach((img, k) => { img.src = `${ASSETS}approach/${$('tier').value}/approach-${k}.jpg`; });
+    if (q.has('t')) draw(Number(q.get('t')));
+    // decode everything first, so the first play does not stutter
+    await Promise.all([...pics, $('moon')].map((img) => img.decode().catch(() => {})));
+    if (q.has('t')) draw(Number(q.get('t'))); else play();
+  }
+
+  const secs = () => { $('secsOut').textContent = $('secs').value + ' s'; };
+  $('secs').oninput = secs;
+  $('play').onclick = play;
+  $('scrub').oninput = () => { cancelAnimationFrame(raf); draw(Number($('scrub').value)); };
+  $('tier').onchange = load;
+  $('portrait').onchange = () => { $('stage').classList.toggle('portrait', $('portrait').checked); draw(at); };
+  $('south').onchange = () => draw(at);
+  addEventListener('resize', () => draw(at));
+  secs();
+  if (q.get('tier')) $('tier').value = q.get('tier');
+  else if (matchMedia('(pointer: coarse)').matches) $('tier').value = 'lite';
+  if (q.has('south')) $('south').checked = true;
+  if (q.has('portrait')) { $('portrait').checked = true; $('stage').classList.add('portrait'); }
+  load();
+</script>
+</body>
+</html>

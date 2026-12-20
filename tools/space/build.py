@@ -20,10 +20,14 @@ Parts so far:
              no outside source; A7), as wide as the screen's longer side.
   preview    tools/space/raw/preview/home-preview.jpg: stars, a Moon frame and the horizon put together at a
              chosen view angle, to judge sharpness and balance (not shipped).
+  approach   web/themes/space/assets/approach/{full,lite}/approach-K.jpg: 7 nested straight-down views from the whole
+             globe to 3 km around the Apollo 17 lander (step B2), from NASA's CGI Moon Kit colour map and LRO mosaics.
+             Preview: tools/space/raw/preview/approach-contact.jpg. Test page: tools/space/approach-test.html.
 Needs numpy, Pillow, OpenEXR and ffmpeg.
 """
 import json
 import math
+import multiprocessing
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -523,11 +527,215 @@ def home_preview(manifest, moon_frame=8):
     print(f"preview: {(PREVIEW / 'home-preview.jpg').relative_to(REPO)} (+ stars-zoom.jpg, 4x zoom of its centre)")
 
 
-PARTS = ["moon", "stars", "horizon"]
+# --- Moon approach (step B2) --------------------------------------------------------------------------------
+# Nested squares, all in one view: straight down (orthographic) over the Apollo 17 lander, north up. Picture k is
+# APPROACH_RATIO times narrower than picture k-1, so the page only has to scale them about their common centre.
+# Each pixel takes the finest source that has data there; sources are matched in brightness and feathered.
+
+SITE_LAT, SITE_LON = 20.1908, 30.7717   # the Apollo 17 lander
+MOON_R = 1737400.0                      # metres
+APPROACH_N = 7
+APPROACH_FIRST_M = 2 * MOON_R / 0.9     # picture 0: the whole globe, filling 90 % of the width
+APPROACH_LAST_M = 3000.0                # picture 6: 3 km, 1.95 m per pixel at 1536 (the data has 2 m)
+APPROACH_RATIO = (APPROACH_FIRST_M / APPROACH_LAST_M) ** (1 / (APPROACH_N - 1))
+APPROACH_SIZES = {"full": 1536, "lite": 1024}
+APPROACH_QUALITY = {"full": 80, "lite": 80}
+COLOUR_MAP = RAW / "lroc_color_poles.tif"
+CREDIT_LRO = "NASA/GSFC/Arizona State University"
+DETAIL_M = 150.0                        # metres: larger shapes keep the wide camera's tones
+SOURCE_APPROACH = ("NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, "
+                   "NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics")
+
+
+class Source:
+    """A greyscale map in equirectangular projection: x = R cos(lat0) (lon - lon0), y = R lat."""
+
+    def __init__(self, data, scale, col0, row0, lat0=0.0, lon0=0.0):
+        self.data, self.scale, self.col0, self.row0 = data, scale, col0, row0
+        self.kx, self.lon0 = MOON_R * math.cos(math.radians(lat0)), lon0
+
+    def pixels(self, lat, lon):
+        col = self.col0 + np.radians(lon - self.lon0) * self.kx / self.scale
+        row = self.row0 - np.radians(lat) * MOON_R / self.scale
+        return col, row
+
+    def sample(self, lat, lon, step):
+        """Values (NaN where there is no data) at the given points, spaced `step` metres apart: the source is
+        block-averaged down to that spacing first (no aliasing), then read bilinearly."""
+        col, row = self.pixels(lat, lon)
+        h, w = self.data.shape[:2]
+        out = np.full(lat.shape, np.nan, np.float32)
+        x0, x1 = max(int(col.min()) - 2, 0), min(int(col.max()) + 3, w)
+        y0, y1 = max(int(row.min()) - 2, 0), min(int(row.max()) + 3, h)
+        if x1 - x0 < 2 or y1 - y0 < 2:
+            return out
+        f = max(1, int(step / self.scale))
+        f = min(f, x1 - x0, y1 - y0)
+        ny, nx = (y1 - y0) // f, (x1 - x0) // f
+        acc = np.empty((ny, nx), np.float32)
+        for i in range(0, ny, 256):
+            part = np.asarray(self.data[y0 + i * f:y0 + min(i + 256, ny) * f, x0:x0 + nx * f], np.float32)
+            if part.ndim == 3:
+                part = part[..., :3] @ np.float32([0.2126, 0.7152, 0.0722])
+            part = np.where(part > 0, part, np.nan)  # 0 and the PDS null values: no data
+            acc[i:i + part.shape[0] // f] = part.reshape(-1, f, nx, f).mean((1, 3))
+        cx, cy = (col - x0 + 0.5) / f - 0.5, (row - y0 + 0.5) / f - 0.5
+        inside = (cx >= -0.5) & (cy >= -0.5) & (cx <= nx - 0.5) & (cy <= ny - 0.5)
+        cx, cy = np.clip(cx, 0, nx - 1.001), np.clip(cy, 0, ny - 1.001)
+        ix, iy = cx.astype(np.int32), cy.astype(np.int32)
+        fx, fy = (cx - ix).astype(np.float32), (cy - iy).astype(np.float32)
+        v = ((acc[iy, ix] * (1 - fx) + acc[iy, ix + 1] * fx) * (1 - fy)
+             + (acc[iy + 1, ix] * (1 - fx) + acc[iy + 1, ix + 1] * fx) * fy)
+        out[inside] = v[inside]
+        return out
+
+
+def pds_label(path):
+    with open(path, "rb") as f:
+        text = f.read(20000).decode("latin1").split("\nEND\r")[0]
+    out = {}
+    for line in text.splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            out.setdefault(key.strip(), value.split("<")[0].strip().strip('"'))
+    return out
+
+
+def pds_source(label_file, data=None):
+    lab = pds_label(label_file)
+    lines, samples = int(lab["LINES"]), int(lab["LINE_SAMPLES"])
+    if data is None:
+        kind = {("PC_REAL", "32"): "<f4", ("LSB_INTEGER", "16"): "<i2", ("MSB_INTEGER", "16"): ">i2",
+                ("UNSIGNED_INTEGER", "8"): "u1", ("LSB_UNSIGNED_INTEGER", "16"): "<u2"}[
+                    (lab["SAMPLE_TYPE"], lab["SAMPLE_BITS"])]
+        offset = (int(lab["^IMAGE"]) - 1) * int(lab["RECORD_BYTES"])
+        data = np.memmap(label_file, kind, "r", offset, (lines, samples))
+    elif data.shape[:2] != (lines, samples):
+        sys.exit(f"approach: {label_file.name} label says {samples} x {lines}, the picture is {data.shape}")
+    return Source(data, float(lab["MAP_SCALE"]), float(lab["SAMPLE_PROJECTION_OFFSET"]),
+                  float(lab["LINE_PROJECTION_OFFSET"]), float(lab["CENTER_LATITUDE"]), float(lab["CENTER_LONGITUDE"]))
+
+
+def approach_sources():
+    """Coarsest first. The 2 m mosaic comes as a TIFF with the same grid as its PDS image; the grid's numbers are
+    taken from that image's label."""
+    Image.MAX_IMAGE_PIXELS = None
+    colour = np.asarray(Image.open(COLOUR_MAP))
+    h, w = colour.shape[:2]
+    deg_m = math.radians(1) * MOON_R
+    globe = Source(colour, 360 / w * deg_m, w / 2 - 0.5, h / 2 - 0.5)
+    wac = pds_source(RAW / "WAC_GLOBAL_E300N0450_100M.IMG")
+    nac5 = pds_source(RAW / "NAC_DTM_APOLLO17_MOSAIC_5M.IMG")
+    nac2 = np.asarray(Image.open(RAW / "NAC_DTM_APOLLO17_2M_MOSAIC_2M.TIF"))
+    lab = Source(nac2, 2.0, 2132956.5, 314975.5, 20.0, 180.0)  # from NAC_DTM_APOLLO17_2M_MOSAIC_2M.IMG's label
+    if nac2.shape[:2] != (19760, 12049):
+        sys.exit(f"approach: the 2 m TIFF is {nac2.shape}, its PDS label says 12049 x 19760")
+    return [("colour", globe), ("wac", wac), ("nac5", nac5), ("nac2", lab)]
+
+
+def view_latlon(width_m, size):
+    """Latitude and longitude of every pixel of a straight-down square view; NaN beside the globe."""
+    c = (np.arange(size) + 0.5) / size - 0.5
+    x, y = np.meshgrid(c * width_m, -c * width_m)
+    rho = np.hypot(x, y)
+    with np.errstate(invalid="ignore"):
+        cc = np.arcsin(rho / MOON_R)
+    p0 = math.radians(SITE_LAT)
+    ratio = np.divide(y, rho, out=np.zeros_like(y), where=rho > 0)
+    lat = np.arcsin(np.cos(cc) * math.sin(p0) + ratio * np.sin(cc) * math.cos(p0))
+    lon = np.arctan2(x * np.sin(cc), rho * np.cos(cc) * math.cos(p0) - y * np.sin(cc) * math.sin(p0))
+    return np.degrees(lat), (SITE_LON + np.degrees(lon) + 180) % 360 - 180
+
+
+def box_blur(a, r):
+    s = np.cumsum(np.cumsum(np.pad(a, ((r + 1, r), (r + 1, r)), mode="edge"), 0), 1)
+    n = 2 * r + 1
+    return (s[n:, n:] - s[:-n, n:] - s[n:, :-n] + s[:-n, :-n]) / (n * n)
+
+
+def compose(sources, gains, width_m, size):
+    """One view in the colour map's brightness, plus the list of sources used. `gains` (name -> (a, b), value ->
+    a * value + b) is filled the first time a source overlaps what is below it, and reused for every narrower view,
+    so neighbouring pictures agree."""
+    lat, lon = view_latlon(width_m, size)
+    on = np.isfinite(lat)
+    lat, lon = np.where(on, lat, 0), np.where(on, lon, 0)
+    out, used = np.zeros((size, size), np.float32), []
+    step = width_m / size
+    for name, src in sources:
+        v = src.sample(lat, lon, step)
+        have = np.isfinite(v) & on
+        if have.mean() < 0.01 or (name != "colour" and step > 40 * src.scale):
+            continue
+        if name.startswith("nac"):
+            # The narrow camera's mosaics are passes of very different brightness (rectangles with hard edges), the
+            # wide camera's map is even. So: the tones from what is below, only the detail (the ratio to the local
+            # mean, over DETAIL_M on the ground) from here.
+            d = max(round(DETAIL_M / step), 2)
+            filled = np.where(have, np.nan_to_num(v), 0)
+            local = box_blur(box_blur(filled, d), d) / np.maximum(box_blur(box_blur(have * 1.0, d), d), 1e-6)
+            base = box_blur(box_blur(out * 1.0, d), d)
+            new = base * (filled / np.maximum(local, 1e-6))
+        else:
+            if name not in gains:
+                if name == "colour":
+                    gains[name] = (1.0, 0.0)
+                else:
+                    a = float(out[have].std() / v[have].std())
+                    gains[name] = (a, float(out[have].mean() - a * v[have].mean()))
+            a, b = gains[name]
+            new = a * np.nan_to_num(v) + b
+        # feather into what is below over the outer 24th of the picture's width of this source's data
+        r = max(size // 48, 1)
+        w = np.clip(box_blur(have.astype(np.float64), r) * 2 - 1, 0, 1).astype(np.float32)
+        if name == "colour":
+            w = have.astype(np.float32)
+        out = np.where(have, out * (1 - w) + new * w, out).astype(np.float32)
+        used.append(name)
+    return np.clip(out, 0, 255), used
+
+
+def approach_tier(tier):
+    """Writes one tier's pictures; returns one report line per picture."""
+    size, gains, lines = APPROACH_SIZES[tier], {}, []
+    for k, width in enumerate(_approach_widths):
+        img, used = compose(_approach_sources, gains, width, size)
+        path = OUT / f"approach/{tier}/approach-{k}.jpg"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray((img + 0.5).astype(np.uint8), "L").save(
+            path, "JPEG", quality=APPROACH_QUALITY[tier], optimize=True, progressive=True)
+        lines.append(f"approach: {tier} {k}: {width / 1000:8.1f} km, {width / size:7.1f} m/px, "
+                     f"{path.stat().st_size / 1024:4.0f} KB, from {'+'.join(used)}")
+    return lines
+
+
+def build_approach(manifest):
+    sources = approach_sources()
+    widths = [APPROACH_FIRST_M / APPROACH_RATIO ** k for k in range(APPROACH_N)]
+    # the two tiers don't depend on each other: one process each (forked, so they share the loaded sources)
+    global _approach_sources, _approach_widths
+    _approach_sources, _approach_widths = sources, widths
+    with multiprocessing.get_context("fork").Pool(len(APPROACH_SIZES)) as pool:
+        for tier, lines in zip(APPROACH_SIZES, pool.map(approach_tier, APPROACH_SIZES)):
+            for k, line in enumerate(lines):
+                add_file(manifest, f"approach/{tier}/approach-{k}.jpg", tier, SOURCE_APPROACH, LICENCE_NASA,
+                         CREDIT_SVS + "; " + CREDIT_LRO, "lobby")
+                print(line)
+    manifest["approach"] = {"widthsM": [round(w) for w in widths], "ratio": round(APPROACH_RATIO, 4),
+                            "about": "Width on the ground of picture k; straight down over the Apollo 17 lander, north up."}
+    PREVIEW.mkdir(parents=True, exist_ok=True)
+    sheet = Image.new("L", (4 * 512, 2 * 512))
+    for k in range(APPROACH_N):
+        sheet.paste(Image.open(OUT / f"approach/full/approach-{k}.jpg").resize((512, 512), Image.LANCZOS),
+                    (k % 4 * 512, k // 4 * 512))
+    sheet.save(PREVIEW / "approach-contact.jpg", quality=90)
+
+
+PARTS = ["moon", "stars", "horizon", "approach"]
 
 
 def main():
-    """build.py              everything (new moons, moon, stars, horizon, preview)
+    """build.py              everything (new moons, moon, stars, horizon, approach, preview)
     build.py stars horizon  only these parts; the others stay as they are in manifest.json"""
     parts = sys.argv[1:] or PARTS
     if any(p not in PARTS for p in parts):
@@ -546,6 +754,8 @@ def main():
         build_stars(manifest)
     if "horizon" in parts:
         build_horizon(manifest)
+    if "approach" in parts:
+        build_approach(manifest)
     path.write_text(json.dumps(manifest, indent=1) + "\n")
     if "moon" in manifest:
         home_preview(manifest)

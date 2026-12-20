@@ -27,4 +27,5 @@ NASA's pictures are public domain; the credit is shown at the end of Settings wh
 | --- | --- | --- |
 | `moon/` | NASA SVS 5691, Moon Phase and Libration 2027 | NASA's Scientific Visualization Studio (Ernie Wright) |
 | `stars/` | NASA SVS 4851, Deep Star Maps 2020 | NASA's Scientific Visualization Studio (Ernie Wright); Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA) |
+| `approach/` | NASA SVS 4720, CGI Moon Kit; LRO Wide and Narrow Angle Camera mosaics (LROC PDS archive) | NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University |
 | `horizon/` | drawn by `tools/space/build.py` | Durak Online contributors (own work) |

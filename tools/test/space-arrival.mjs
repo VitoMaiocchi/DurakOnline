@@ -115,6 +115,27 @@ try {
     check(await until(`!${overlay}`, 1000), 'game: the overlay stayed after the screen changed');
     await clean('game');
 
+    // 4b. slow pictures (a real network or disk): the home sky is covered at once, and the zoom still runs
+    await open('slow');
+    await browser.evaluate(`(() => {
+      const decode = HTMLImageElement.prototype.decode;
+      HTMLImageElement.prototype.decode = function () {
+        return /approach-/.test(this.src) ? new Promise((r) => setTimeout(r, 1500)).then(() => decode.call(this)) : decode.call(this);
+      };
+    })()`);
+    await browser.evaluate(PLAY);
+    check(await until(overlay, 1000), 'slow: the overlay did not cover the page while the pictures load');
+    // the Moon in the overlay must move and stay a number once the zoom runs
+    const moonAt = `(() => { const m = document.querySelector('.space-arrival .space-layer-moon'); return m ? getComputedStyle(m).transform : 'none-element'; })()`;
+    await sleep(600);
+    const first = await browser.evaluate(moonAt);       // still the home sky: the pictures are not ready
+    await sleep(2400);
+    const second = await browser.evaluate(moonAt);
+    check(first !== second && !/NaN|Infinity/.test(first + second) && first !== 'none-element', `slow: the zoom does not move the Moon (${first} -> ${second})`);
+    await browser.evaluate(`document.querySelector('.space-arrival')?.dispatchEvent(new PointerEvent('pointerdown'))`);
+    check(await until(`!${overlay}`, 1500), 'slow: the overlay stayed');
+    await clean('slow');
+
     // 5. repeats leave nothing behind
     await open('repeat');
     for (let i = 0; i < 20; i++) {

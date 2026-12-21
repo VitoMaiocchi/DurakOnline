@@ -892,3 +892,9 @@ Re-check after each rebase.)*
   plays the arrival too (until B5's setting). The host starting the game, Escape, a tap, a hidden tab and a 24 s failsafe
   all end it at the lobby over its still.
 - 2026-12-20 (B4 part 2): the space design now serves 10.4 MB (target 8, limit 15); the arrival's JPEGs are 3.7 MB of it.
+- 2026-12-22 (B4, the owner's first check): with a real page load the arrival showed the lobby still first, then the home sky
+  with no zoom, then only the landing. Cause: the Moon's place was read from the home picture after the arrival's pictures
+  had decoded, by when `show()` had already removed it (zero size, so the zoom was all NaN). Fixed: backdrop.js measures and
+  copies the home pictures before anything awaits, and the overlay now goes up at once (home sky) while its pictures
+  decode. Test case "slow" (pictures delayed by 1.5 s) fails on the old code. The headless test missed it because its
+  pictures decode in a few ms.

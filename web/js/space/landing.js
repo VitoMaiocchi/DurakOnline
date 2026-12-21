@@ -260,6 +260,23 @@ export function playArrival({ home, tier }) {
       return false;
     }
 
+    // the Moon's place and size on the home screen (measured by backdrop.js before the home pictures were replaced):
+    // the zoom starts exactly there. The overlay goes up now, showing the home sky, while the pictures decode
+    const rect = home.rect;
+    const W = innerWidth, H = innerHeight, L = Math.max(W, H);
+    const homeOff = [rect.left + rect.width / 2 - W / 2, rect.top + rect.height / 2 - H / 2];
+    const disc0 = 2 * DISC * rect.width / L;              // the Moon's diameter on screen, in longer sides
+    const southern = home.southern;
+    const tall = H > W;
+
+    document.body.append(overlay);
+    if (app) app.inert = true;
+    overlay.style.setProperty('--arrival-tall', tall ? '1' : '0');
+    overlay.addEventListener('pointerdown', handle.cancel);
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('visibilitychange', onHidden);
+    failsafe = setTimeout(handle.cancel, FAILSAFE_MS);
+
     // --- decode everything of clip 1 and the landing's textures; late or failed means no arrival ----------------
     const ground = picture(`${dir}landing/${tier}/near.jpg${V}`, '');
     const panorama = picture(`${dir}landing/${tier}/sky.jpg${V}`, '');
@@ -296,23 +313,7 @@ export function playArrival({ home, tier }) {
     gl.uniform2f(uniform.centre, NEAR_AHEAD * Math.sin(HEADING), NEAR_AHEAD * Math.cos(HEADING));
     if (gl.isContextLost() || aborted()) { stop(); return false; }
 
-    // --- go ------------------------------------------------------------------------------------------------------
-    // the Moon's place and size on the home screen: the zoom starts exactly there
-    const rect = home.moon.getBoundingClientRect();
-    const W = innerWidth, H = innerHeight, L = Math.max(W, H);
-    const homeOff = [rect.left + rect.width / 2 - W / 2, rect.top + rect.height / 2 - H / 2];
-    const disc0 = 2 * DISC * rect.width / L;              // the Moon's diameter on screen, in longer sides
-    const southern = getComputedStyle(home.moon).rotate === '180deg';
-    const tall = H > W;
-
-    document.body.append(overlay);
-    if (app) app.inert = true;
-    overlay.style.setProperty('--arrival-tall', tall ? '1' : '0');
-    overlay.addEventListener('pointerdown', handle.cancel);
-    document.addEventListener('keydown', onKey, true);
-    document.addEventListener('visibilitychange', onHidden);
-    failsafe = setTimeout(handle.cancel, FAILSAFE_MS);
-
+    // --- go ---------------------------------------------------------------------------------------------------
     // the planting frames load while the zoom and the landing play, and are checked at the end of the landing
     let plantReady = false;
     const plantFrames = Array.from({ length: frames }, (_, k) => picture(`${dir}landing/${tier}/plant-${k}.jpg${V}`, 'arrival-frame'));

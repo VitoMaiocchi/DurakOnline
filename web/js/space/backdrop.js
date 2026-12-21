@@ -67,8 +67,14 @@ export function start() {
   async function maybeArrive() {
     if (still() || document.hidden) return;
     const find = (id) => shown.find((img) => img.classList.contains(`space-layer-${id}`) && img.classList.contains('shown'));
-    const home = { stars: find('stars'), moon: find('moon'), hills: find('horizon') };
-    if (!home.stars || !home.moon) return;     // the home pictures were not there yet: nothing to zoom from
+    const found = { stars: find('stars'), moon: find('moon'), hills: find('horizon') };
+    if (!found.stars || !found.moon) return;   // the home pictures were not there yet: nothing to zoom from
+    // measured and copied now: show() replaces the home pictures while the arrival's pictures load
+    const rect = found.moon.getBoundingClientRect();
+    const home = {
+      stars: found.stars.cloneNode(false), moon: found.moon.cloneNode(false), hills: found.hills?.cloneNode(false),
+      rect, southern: getComputedStyle(found.moon).rotate === '180deg',
+    };
     const { playArrival, canArrive } = await import('./landing.js');
     if (stopped || group !== 'lobby' || !canArrive()) return;
     const mineArrival = playArrival({ home, tier: html.dataset.gfx === 'lite' ? 'lite' : 'full' });

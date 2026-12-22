@@ -59,7 +59,7 @@ const FRAGMENT = `
   uniform sampler2D near, sky, shade;
   uniform vec3 eye, forward, right, up;
   uniform vec2 lens, centre, nadir, sun, look;
-  uniform float base, dust, gone, time;
+  uniform float base, dust, gone, time, offset, pixel;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
@@ -72,7 +72,14 @@ const FRAGMENT = `
     vec3 ray = normalize(forward + v.x * lens.x * right + v.y * lens.y * up);
     float azimuth = atan(ray.x, ray.y), height = asin(ray.z);
     vec3 skyline = texture2D(sky, vec2(azimuth / 6.2831853 + 0.5, (0.6108652 - height) / 0.7853982)).rgb;
-    if (ray.z > -0.004) { gl_FragColor = vec4(skyline, 1.0); return; }
+    if (ray.z > -0.004) {
+      // a few faint stars, fixed in the sky; only where the panorama is black, so that the hills hide them
+      vec2 cell = vec2(azimuth, height) * 90.0, i = floor(cell);
+      float off = length(fract(cell) - 0.2 - 0.6 * vec2(hash(i + 1.7), hash(i + 5.3))) / 90.0;
+      float star = step(0.975, hash(i)) * (1.0 - smoothstep(0.5 * pixel, 1.4 * pixel, off)) * (0.2 + 0.5 * hash(i + 9.1));
+      gl_FragColor = vec4(skyline + star * (1.0 - step(0.02, max(skyline.r, skyline.g))), 1.0);
+      return;
+    }
     vec2 g = eye.xy - ray.xy * (eye.z / ray.z);
     float away = length(g - eye.xy);
 
@@ -87,13 +94,13 @@ const FRAGMENT = `
       // the angle from the heading, so that the seam of atan lies behind the window
       float a = atan(from.x * look.y - from.y * look.x, dot(from, look));
       thick = noise(vec2(a * 14.0, r * 0.5 - time * 11.0)) * 0.6 + noise(vec2(a * 32.0, r * 1.1 - time * 14.0)) * 0.4;
-      float reach = exp(-r / (14.0 + 30.0 * noise(vec2(a * 5.0, 3.0)))) * smoothstep(0.0, 3.0, r);
+      float reach = exp(-r / (14.0 + 30.0 * noise(vec2(a * 5.0, 3.0)))) * smoothstep(1.0, 8.0, r);
       // once the engine stops, the grains in flight leave and the view clears from under the craft outwards
       cover = clamp(dust * reach * (0.2 + 1.4 * thick), 0.0, 0.7) * smoothstep(gone * 45.0 - 14.0, gone * 45.0, r);
     }
     // further out, the same picture again, larger and mirrored so that it has no seams
     vec3 wide = texture2D(near, abs(fract(g / 440.0 + 0.73) * 2.0 - 1.0), cover * 2.5).rgb;
-    wide = mix(wide, vec3(0.4), 0.45);
+    wide = mix(wide, vec3(0.4), 0.2);
     vec3 close = texture2D(near, vec2(n.x, -n.y) + 0.5, cover * 2.5).rgb;
     float edge = smoothstep(0.34, 0.5, max(abs(n.x), abs(n.y)));
     vec3 ground = mix(close, wide, edge);
@@ -105,14 +112,17 @@ const FRAGMENT = `
     ground = mix(ground, vec3(0.52, 0.515, 0.5) * (0.82 + 0.36 * thick), cover);
 
     // the lander's shadow: a point this far along the sun's direction is shaded by the craft at that height.
-    // It is drawn 7 m further out than the window would have it, so that legs and pads stay in the picture.
-    float along = dot(rel, sun) - 7.0, across = dot(rel, vec2(sun.y, -sun.x));
+    // It is drawn further out than the window would have it (offset), so that legs and pads stay in the picture.
+    float along = dot(rel, sun) - offset, across = dot(rel, vec2(sun.y, -sun.x));
     float level = along / 2.747 - base;
     vec2 at = vec2((across + 8.0) / 16.0, (8.0 - level) / 10.0);
     if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0) {
-      float soft = 0.002 + base * 0.00012 + cover * 0.004;
-      float shadow = (texture2D(shade, at + vec2(soft, soft)).a + texture2D(shade, at + vec2(-soft, soft)).a
-        + texture2D(shade, at + vec2(soft, -soft)).a + texture2D(shade, at - vec2(soft, soft)).a) / 4.0;
+      // a soft edge of the same width in metres both ways: twelve taps on a spiral over a disc
+      float soft = 0.05 + base * 0.004 + cover * 0.03, shadow = 0.0;
+      for (int k = 0; k < 12; k++) {
+        float turn = float(k) * 2.399963, out_ = sqrt((float(k) + 0.5) / 12.0) * soft;
+        shadow += texture2D(shade, at + vec2(cos(turn) / 16.0, sin(turn) / 10.0) * out_).a / 12.0;
+      }
       ground *= 1.0 - 0.88 * shadow * (1.0 - 0.25 * cover);
     }
     gl_FragColor = vec4(mix(ground, skyline, smoothstep(120.0, 300.0, length(g))), 1.0);
@@ -312,7 +322,7 @@ export function playArrival({ home, tier }) {
       }
     });
     for (const name of ['near', 'sky', 'shade', 'eye', 'forward', 'right', 'up', 'lens', 'centre', 'nadir',
-      'sun', 'look', 'base', 'dust', 'gone', 'time']) uniform[name] = gl.getUniformLocation(program, name);
+      'sun', 'look', 'base', 'dust', 'gone', 'time', 'offset', 'pixel']) uniform[name] = gl.getUniformLocation(program, name);
     ['near', 'sky', 'shade'].forEach((name, unit) => gl.uniform1i(uniform[name], unit));
     gl.uniform2f(uniform.centre, NEAR_AHEAD * Math.sin(HEADING), NEAR_AHEAD * Math.cos(HEADING));
     if (gl.isContextLost() || aborted()) { stop(); return false; }
@@ -382,14 +392,18 @@ export function playArrival({ home, tier }) {
       const down = Math.max(s - DOWN, 0);
       const spring = Math.exp(-2.6 * down) * Math.sin(8 * down);
       const sink = -0.22 * spring, creep = 0.27 * (1 - Math.exp(-4 * down));
-      const pitch = -(20 - 6 * smooth(u)) * Math.PI / 180 - 0.022 * spring - 0.02 * smooth(part(s, DOWN + 0.4, TURN + 0.25));
+      // upright phones see only half as wide: a little wider lens, looking further down, and the shadow further out
+      const lens = tall ? 0.875 : 0.7;
+      const pitch = -((tall ? 30 : 20) - 6 * smooth(u)) * Math.PI / 180 - 0.022 * spring - 0.02 * smooth(part(s, DOWN + 0.4, TURN + 0.25));
       const sh = Math.sin(HEADING), ch = Math.cos(HEADING), sp = Math.sin(pitch), cp = Math.cos(pitch);
       const ex = (creep - back) * sh, ey = (creep - back) * ch;
       gl.uniform3f(uniform.eye, ex, ey, base + EYE + sink);
       gl.uniform3f(uniform.forward, sh * cp, ch * cp, sp);
       gl.uniform3f(uniform.right, ch, -sh, 0);
       gl.uniform3f(uniform.up, -sh * sp, -ch * sp, cp);
-      gl.uniform2f(uniform.lens, 0.7 * W / L, 0.7 * H / L);
+      gl.uniform2f(uniform.lens, lens * W / L, lens * H / L);
+      gl.uniform1f(uniform.offset, tall ? 15 : 7);
+      gl.uniform1f(uniform.pixel, 2 * lens * H / L / h);
       gl.uniform2f(uniform.nadir, ex, ey);
       gl.uniform2f(uniform.look, sh, ch);
       const sunFrom = tall ? 233 * Math.PI / 180 : SUN_FROM;

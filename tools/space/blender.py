@@ -515,17 +515,17 @@ def add_glove(px, py, pz, shoulder=False):
     outer, white, tips = glove_materials()
 
     def around(angle, reach, z):
-        a = math.radians(angle)         # 180 = left of the pole, 90 = behind it, -90 = towards the viewer
+        a = math.radians(angle + GRIP_TURN)         # 180 = left of the pole, 90 = behind it, -90 = towards the viewer
         return np.array((px + reach * math.cos(a), py + reach * math.sin(a), z))
 
     # the fingers leave the knuckles on the left, go round the far side and come back on the right
-    fingers = [(218, 0.062), (185, 0.054), (162, 0.047), (130, 0.042), (98, 0.040), (45, 0.037), (8, 0.035)]
+    fingers = [(218, 0.066), (185, 0.058), (160, 0.052), (128, 0.047), (96, 0.045), (52, 0.045), (14, 0.044)]
     knuckles = []
-    for i, size in enumerate([1.0, 1.06, 1.0, 0.84]):
-        z = pz - i * 0.041
-        curl = 1 - 0.07 * i                       # the little finger closes tighter, and each finger is a little apart
+    for i, size in enumerate([1.0, 1.05, 1.0, 0.86]):
+        z = pz - i * 0.039
+        curl = 1 - 0.05 * i                       # the little finger closes tighter, and each finger is a little apart
         chain = [around(a + 5 * i, r * curl, z - 0.0015 * j) for j, (a, r) in enumerate(fingers)]
-        radius = 0.0140 * size
+        radius = 0.0185 * size
         padded(f"finger{i}", chain[:-1], [radius * k for k in (1.25, 1.1, 1.18, 0.95, 1.1, 0.95)], outer,
                wrinkle=0.0009)
         padded(f"tip{i}", chain[-2:], [radius * 1.08, radius], tips, wrinkle=0.0002)
@@ -535,17 +535,17 @@ def add_glove(px, py, pz, shoulder=False):
         knuckles.append(chain[0])
 
     thumb = [around(a, r, pz + dz) for a, r, dz in [(236, 0.070, -0.038), (262, 0.048, 0.004), (292, 0.040, 0.018)]]
-    padded("thumb", thumb[:2], [0.031, 0.022], outer, wrinkle=0.0012)
-    padded("thumbtip", thumb[1:], [0.022, 0.0185], tips, wrinkle=0.0002)
+    padded("thumb", thumb[:2], [0.037, 0.027], outer, wrinkle=0.0012)
+    padded("thumbtip", thumb[1:], [0.027, 0.023], tips, wrinkle=0.0002)
 
-    wrist = np.array((px - 0.11, py - 0.088, pz - 0.092))
+    wrist = around(219, 0.141, pz - 0.092)
     for i, knuckle in enumerate(knuckles):
-        padded(f"palm{i}", [wrist, knuckle], [0.042, 0.022], outer, wrinkle=0.0015)
-    padded("heel", [wrist, thumb[0], thumb[1]], [0.043, 0.033, 0.022], outer, wrinkle=0.0015)
+        padded(f"palm{i}", [wrist, knuckle], [0.050, 0.030], outer, wrinkle=0.0015)
+    padded("heel", [wrist, thumb[0], thumb[1]], [0.052, 0.040, 0.027], outer, wrinkle=0.0015)
 
     # the shoulder is half a metre from the wrist, down-left of the viewer's head: a first-person arm
     gauntlet(wrist, (-0.55, -0.73, -0.40), white, (0.35, 0.02, 0.015),     # the left wrist ring was red
-             shoulder=wrist + np.array((-0.21, -0.43, 0.15)) if shoulder else None)
+             shoulder=wrist + np.array(GLOVE_SHOULDER) if shoulder else None)
 
 
 # --- binoculars --------------------------------------------------------------
@@ -694,6 +694,9 @@ def build_binoculars():
 
 HEADING = 50            # degrees east of north: where the descent looks, down-sun enough to see the own shadow ahead
 PLANT_FRAMES = 24
+GRIP_TURN = 0.0       # the hand is turned this far round the pole
+GLOVE_EYE = (-0.14, -0.578)    # where the head is, from the pole
+GLOVE_SHOULDER = (-0.21, -0.43, 0.15)    # from the wrist: half a metre, down-left of the head
 PLANT_FOV, PLANT_PITCH, PLANT_YAW = 75.0, -27.0, -14.0
 
 
@@ -754,7 +757,7 @@ def landing(width, samples, only, part):
         rest = {o: o.matrix_world.copy() for o in flag + hand}
         # first person at arm's length: the head is 0.5 m from the pole, the left shoulder just below and beside it
         cam.data.angle = math.radians(PLANT_FOV)
-        view(eye, PLANT_PITCH, x - 0.14, y - 0.578, PLANT_YAW)
+        view(eye, PLANT_PITCH, x + GLOVE_EYE[0], y + GLOVE_EYE[1], PLANT_YAW)
         from mathutils import Matrix, Vector
         pivot = Vector((x, y, base))
         for k in range(part[0], PLANT_FRAMES, part[1]):     # part: share the frames between two runs
@@ -780,6 +783,26 @@ def landing(width, samples, only, part):
         render("landing/still", width, samples)
         view(eye, -5, x + 0.87, y - 3.9)                # a phone held upright: farther back, centred on the flag
         render("landing/still-tall", width, samples, tall=True)
+
+
+def glove_views(width, samples):
+    """The glove alone on its pole from four sides (for checking its shape against the reference photos)."""
+    from mathutils import Vector
+    add_sun_and_sky()
+    bpy.context.scene.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.22, 0.22, 0.24, 1)
+    tube((0, 0, 0.3), (0, 0, 1.9), 0.016, metal())
+    add_glove(0, 0, 1.2, shoulder=True)
+    cam = add_camera(1.5, fov=45.0)
+    cam = bpy.context.scene.camera
+    target = Vector((-0.02, 0.0, 1.12))
+    views = {"player": ((GLOVE_EYE[0], GLOVE_EYE[1], 1.478), PLANT_FOV, PLANT_PITCH, PLANT_YAW), "top": ((-0.02, 0, 2.2), 45.0, -90.0, 0.0),
+             "right": ((0.9, 0, 1.2), 45.0, 0.0, 90.0), "front": ((0, 0.9, 1.25), 45.0, 0.0, 180.0),
+             "left": ((-0.9, 0, 1.2), 45.0, 0.0, -90.0), "low": ((-0.3, -0.7, 0.75), 45.0, 18.0, -10.0)}
+    for name, (loc, fov, pitch, yaw) in views.items():
+        cam.data.angle = math.radians(fov)
+        cam.location = loc
+        cam.rotation_euler = (math.radians(90 + pitch), 0, math.radians(yaw))
+        render(f"glove-{name}", width, samples)
 
 
 SHOTS = {
@@ -810,7 +833,7 @@ def render(shot, width, samples, square=False, tall=False, size=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("shot", choices=[*SHOTS, "landing"])
+    parser.add_argument("shot", choices=[*SHOTS, "landing", "glove"])
     parser.add_argument("--only", choices=["near", "sky", "plant", "still"], help="landing: one group of pictures")
     parser.add_argument("--part", type=int, nargs=2, default=(0, 1), metavar=("FIRST", "STEP"), help="landing plant")
     parser.add_argument("--width", type=int, default=1280)
@@ -820,6 +843,8 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     if args.shot == "landing":
         landing(args.width, args.samples, args.only, args.part)
+    elif args.shot == "glove":
+        glove_views(args.width, args.samples)
     else:
         SHOTS[args.shot]()
         render(args.shot, args.width, args.samples)

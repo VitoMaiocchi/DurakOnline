@@ -14,7 +14,7 @@
 
 const ASSETS = '/themes/space/assets/';
 const V = '?v=1';
-const V2 = '?v=2';                    // the planting frames were made again (first-person arm)
+const V2 = '?v=3';                    // the planting frames were made again (first-person arm)
 
 // clip 1: widths on the ground in metres (build.py APPROACH_*)
 const N = 7;

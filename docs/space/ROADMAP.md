@@ -903,3 +903,8 @@ Re-check after each rebase.)*
   at arm's reach (`tools/space/blender.py`: head 0.58 m from the pole, a forearm and an upper arm bending towards a shoulder
   out of frame, 75° view, looking 27° down). The tall-screen crop moved to the hand and pole (58 %). `mock_server.py` got
   the scene `home_lobby` (home screen; Create or Join opens the lobby) so the whole arrival can be tried without the server.
+- 2026-12-22 (B4, the owner: "the hand looks crooked"): compared with a NASA photo of a suited hand gripping a rod
+  (Apollo 17 frame AS17-134-20426, NASA, reference only, not kept in the repo). A real glove is a fat fist as wide as the cuff, the
+  fingers touching and the tips tucked in; ours were thin, gapped sausages. `blender.py glove` renders the glove alone from
+  six sides for such checks. Tried turning the grip round the pole (GRIP_TURN) so the back of the hand faces the head:
+  the arm then points straight at the camera and the hand shows end-on like a stump, so it stays 0. Pictures cache tag `?v=3`.

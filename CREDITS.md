@@ -29,3 +29,11 @@ NASA's pictures are public domain; the credit is shown at the end of Settings wh
 | `stars/` | NASA SVS 4851, Deep Star Maps 2020 | NASA's Scientific Visualization Studio (Ernie Wright); Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA) |
 | `approach/` | NASA SVS 4720, CGI Moon Kit; LRO Wide and Narrow Angle Camera mosaics (LROC PDS archive) | NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University |
 | `horizon/` | drawn by `tools/space/build.py` | Durak Online contributors (own work) |
+
+## 3D models (used only to render pictures of the space design; the model file is not served or committed)
+
+| Model | Author | Licence | Source | Changes | Pictures |
+| --- | --- | --- | --- | --- | --- |
+| "Apollo 11 Lunar Extravehicular Gloves" | Andriano Milanovic ([andriano82](https://sketchfab.com/andriano82)) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Sketchfab](https://sketchfab.com/3d-models/apollo-11-lunar-extravehicular-gloves-f7df16f14b6a44b49753ce349c2d646e) | Wrist and cuff narrowed; texture seams welded; fingers and wrist reposed round a flagpole; original thumb reduced and a new one added using the glove's textures and a copy of the middle finger's cap; small openings closed; cloth pressed clear of the pole; recoloured to cream and grey with the original normal maps kept; a sleeve added using the gauntlet's texture; rendered to still pictures | `landing/*/plant-*.jpg` |
+
+Glove model: Andriano Milanovic (andriano82), CC BY 4.0.

@@ -1,6 +1,7 @@
 """Blender scene for the space design (ROADMAP step B3). Build tool only: nothing here ships to players.
 
     blender -b --factory-startup --python tools/space/blender.py -- ground|hand|binoculars|flag-us|flag-su|flag-su-plain|landing [--width 1280] [--samples 48]
+    ... landing --only plant|plant-tall|still --out preview-b --frames 0 4 8 --glove quilted|posed
 
 Writes tools/space/raw/blender/<shot>.png (git-ignored). Everything is made here; no downloaded textures or models.
 Units are metres. The camera stands at the origin and looks along +Y (north), so the west sun comes from the left.
@@ -53,6 +54,7 @@ class Ground:
             fade = np.clip(1.5 - rr / (cell * 250), 0, 1)   # too fine to see far away: would only shimmer
             self.z += height * fade * value_noise(self.x, self.y, cell, seed)
         self.full = half_angle >= 180
+        self.dents = []
         for _ in range(3 if self.full else 1):      # the counts are for a third of a circle
             self._craters()
         if self.full:                               # deeper, larger ones: from above they carry the picture
@@ -74,6 +76,7 @@ class Ground:
                 self._dent(dist, angle, radius, radius * 0.28 * rng.uniform(0.15, 1) ** 2)    # most are old and shallow
 
     def _dent(self, dist, angle, radius, depth):
+        self.dents.append((dist, angle, radius, depth))
         for turn in (-2 * math.pi, 0, 2 * math.pi) if self.full else (0,):
             self._dent_at(dist, angle + turn, radius, depth)
 
@@ -160,21 +163,21 @@ def regolith(name="regolith", albedo=ALBEDO):
 
 # --- scene parts -------------------------------------------------------------
 
-def rock_mesh(name, material):
+def rock_mesh(name, material, gen=rng):
     """A lumpy, angular stone about 1 m across."""
     import bmesh
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=3, radius=0.5)
-    cuts = rng.normal(size=(9, 3))
+    cuts = gen.normal(size=(9, 3))
     cuts /= np.linalg.norm(cuts, axis=1)[:, None]
-    limits = rng.uniform(0.25, 0.45, len(cuts))
+    limits = gen.uniform(0.25, 0.45, len(cuts))
     for v in bm.verts:
         p = np.array(v.co)
         for n, limit in zip(cuts, limits):          # flat broken faces
             over = p @ n - limit
             if over > 0:
                 p -= n * over
-        v.co = p * (1 + rng.uniform(-0.09, 0.09))
+        v.co = p * (1 + gen.uniform(-0.09, 0.09))
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -254,16 +257,19 @@ def paint(img, mask, rgb):
     img[mask] = np.array(rgb) / 255
 
 
-def us_flag(x, y):
+def us_flag(x, y, white=(236, 236, 232)):
     img = np.empty(x.shape + (3,))
     stripe = np.minimum((y * 13).astype(int), 12)
     paint(img, stripe % 2 == 0, (178, 34, 52))
-    paint(img, stripe % 2 == 1, (236, 236, 232))
+    paint(img, stripe % 2 == 1, white)
     paint(img, (x < 0.76) & (y < 7 / 13), (45, 50, 100))
+    cols_x, rows_y = x[0], y[:, 0]
     for row in range(9):
         for col in range(6 if row % 2 == 0 else 5):
-            cx = (2 * col + 1 + row % 2) * 0.76 / 12
-            paint(img, star(x, y, cx, (row + 1) * 7 / 130, 0.0308), (236, 236, 232))
+            cx, cy = (2 * col + 1 + row % 2) * 0.76 / 12, (row + 1) * 7 / 130
+            i = slice(*np.searchsorted(rows_y, (cy - 0.04, cy + 0.04)))      # only round the star: fast when large
+            j = slice(*np.searchsorted(cols_x, (cx - 0.04, cx + 0.04)))
+            paint(img[i, j], star(x[i, j], y[i, j], cx, cy, 0.0308), white)
     return img
 
 
@@ -358,6 +364,13 @@ def add_flag(ground, pixels, x, y, height=2.05):
 
     cols, rows = 240, 140
     u, v = np.meshgrid(np.linspace(0, 1, cols), np.linspace(0, 1, rows))    # along the bar, downwards
+    dx, dy, dz = cloth_shape(u, v, fly, hoist)
+    verts = np.stack([x + dx, y + dy, top + dz], axis=-1).reshape(-1, 3)
+    cloth_object(verts, u, v, flag_material("flag", pixels))
+
+
+def cloth_shape(u, v, fly, hoist, sharp=1.0):
+    """Where each point of the cloth hangs, from the top of the pole; `sharp` scales the fold creases."""
     hang = v ** 0.7                                                         # the top is held straight by the bar
     ripple = (0.030 * np.sin(2 * math.pi * (3.2 * u + 0.25 * v)) + 0.008 * np.sin(2 * math.pi * (7.3 * u - 0.6 * v) + 1.3))
 
@@ -365,19 +378,23 @@ def add_flag(ground, pixels, x, y, height=2.05):
         return 2 * np.abs((t * count / 2 + 0.25) % 1 - 0.5) - 0.5
 
     crease = 0.008 * folds(u, 9) + 0.006 * folds(v, 5) + 0.0015 * value_noise(u * fly, v * hoist, 0.09, 60)
-    px = x + 0.02 + u * fly * (1 - 0.035 * hang) + 0.02 * hang * np.sin(5 * u)
-    py = y + ripple * (0.25 + 0.75 * hang) + crease
-    pz = top - 0.012 - v * hoist - 0.03 * u**2 * v + 0.012 * hang * np.sin(2 * math.pi * 3.2 * u)
-    verts = np.stack([px, py, pz], axis=-1).reshape(-1, 3)
+    dx = 0.02 + u * fly * (1 - 0.035 * hang) + 0.02 * hang * np.sin(5 * u)
+    dy = ripple * (0.25 + 0.75 * hang) + crease * sharp
+    dz = -0.012 - v * hoist - 0.03 * u**2 * v + 0.012 * hang * np.sin(2 * math.pi * 3.2 * u)
+    return dx, dy, dz
+
+
+def cloth_object(verts, u, v, material):
+    rows, cols = u.shape
     k = np.arange(rows * cols).reshape(rows, cols)
     faces = np.stack([k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]], axis=-1).reshape(-1, 4)
-    mesh = new_mesh("cloth", verts, faces, flag_material("flag", pixels))
+    mesh = new_mesh("cloth", verts, faces, material)
     uv = mesh.uv_layers.new()
     corners = faces.ravel()
     uvs = np.stack([u.ravel()[corners], 1 - v.ravel()[corners]], axis=-1)
     uv.data.foreach_set("uv", uvs.astype(np.float32).ravel())
     mesh.polygons.foreach_set("use_smooth", np.ones(len(faces), bool))
-    new_object("cloth", mesh)
+    return new_object("cloth", mesh)
 
 
 # --- gloved hand -------------------------------------------------------------
@@ -417,7 +434,7 @@ def cloth_material(name, colour, roughness=0.85, dust=0.35):
     return mat
 
 
-def padded(name, points, radii, material, wrinkle=0.003, more=()):
+def padded(name, points, radii, material, wrinkle=0.003, more=(), spacing=0.25):
     """One smooth stuffed shape along a chain of points, its thickness given at each point. Further (points, radii)
     chains in `more` are welded into the same surface.
     """
@@ -427,7 +444,7 @@ def padded(name, points, radii, material, wrinkle=0.003, more=()):
     for chain, sizes in [(points, radii), *more]:
         chain = np.array(chain, float)
         for i in range(len(chain) - 1):
-            steps = max(2, int(np.linalg.norm(chain[i + 1] - chain[i]) / (min(sizes[i], sizes[i + 1]) * 0.25)))
+            steps = max(2, int(np.linalg.norm(chain[i + 1] - chain[i]) / (min(sizes[i], sizes[i + 1]) * spacing)))
             for t in np.linspace(0, 1, steps):
                 centre = chain[i] * (1 - t) + chain[i + 1] * t
                 bmesh.ops.create_icosphere(bm, subdivisions=2, radius=sizes[i] * (1 - t) + sizes[i + 1] * t,
@@ -542,7 +559,7 @@ def band(a, b, at, radius, width, material):
     tube(centre - axis * width / 2, centre + axis * width / 2, radius, material)
 
 
-def gauntlet(wrist, back, white, ring_colour, shoulder=None):
+def gauntlet(wrist, back, white, ring_colour, shoulder=None, reach=0.55, elbow_at=0.40, sleeve=None):
     """The wide cuff, the anodised wrist ring and the suit's arm; `back` points from the wrist to the elbow. With a
     `shoulder` (a point), the upper arm bends at the elbow towards it, so the arm is joined to a body out of the frame.
     """
@@ -560,15 +577,19 @@ def gauntlet(wrist, back, white, ring_colour, shoulder=None):
         padded("arm", arm, [0.06, 0.076, 0.065, 0.08, 0.069, 0.083, 0.073, 0.086, 0.078, 0.087], white, wrinkle=0.008)
         return
     # a suit arm is a stack of soft rings (convolutes): the forearm widens towards the elbow, which bends
-    elbow = wrist + back * 0.40
+    elbow = wrist + back * elbow_at
     fore = [start + back * 0.05 + (elbow - start - back * 0.05) * t for t in np.linspace(0, 1, 7)]
-    upper = [elbow + (np.array(shoulder, float) - elbow) * t for t in np.linspace(0, 0.55, 5)]   # the rest is out of the frame
+    upper = [elbow + (np.array(shoulder, float) - elbow) * t for t in np.linspace(0, reach, 5)]   # the rest is out of the frame
+    if sleeve:          # one smooth, full sleeve in a plain cloth
+        padded("arm", fore, [0.069, 0.071, 0.070, 0.074, 0.073, 0.077, 0.077], sleeve, wrinkle=0.004, spacing=0.1,
+               more=[(upper, [0.079, 0.083, 0.082, 0.086, 0.086])])
+        return
     radii = [0.060, 0.066, 0.062, 0.070, 0.066, 0.074, 0.071]
     padded("arm", fore, radii, white, wrinkle=0.003,
            more=[(upper, [0.074, 0.082, 0.078, 0.085, 0.084])])
 
 
-def add_glove(px, py, pz, shoulder=False):
+def add_glove(px, py, pz, shoulder=False, reach=0.55, back=(-0.55, -0.73, -0.40), elbow_at=0.40, sleeve=False):
     """A left glove of an Apollo suit, closed round an upright pole at (px, py), thumb up; pz is the height of the
     forefinger. Four fingers of three padded segments each (rounded tip caps, ringed joints), the thumb on the other
     side of the pole, a quilted back of the hand and a cuff with seams. The same rigid model is moved in every frame.
@@ -611,8 +632,11 @@ def add_glove(px, py, pz, shoulder=False):
     padded("heel", [wrist, thumb[0], thumb[1]], [0.052, 0.040, 0.029], outer, wrinkle=0.0012)
 
     # the shoulder is half a metre from the wrist, down-left of the viewer's head: a first-person arm
-    gauntlet(wrist, (-0.55, -0.73, -0.40), white, (0.35, 0.02, 0.015),     # the left wrist ring was red
-             shoulder=wrist + np.array(GLOVE_SHOULDER) if shoulder else None)
+    gauntlet(wrist, back, white, (0.35, 0.02, 0.015),     # the left wrist ring was red
+             shoulder=None if shoulder is False else wrist + np.array(GLOVE_SHOULDER if shoulder is True else shoulder),
+             reach=reach, elbow_at=elbow_at,
+             sleeve=crinkled(cloth_material("sleeve", (0.66, 0.63, 0.57), roughness=0.85, dust=0.25), 0.0016)
+             if sleeve else None)
 
 
 # --- binoculars --------------------------------------------------------------
@@ -760,11 +784,10 @@ def build_binoculars():
 # --- landing motion test (step B4) -------------------------------------------
 
 HEADING = 50            # degrees east of north: where the descent looks, down-sun enough to see the own shadow ahead
-PLANT_FRAMES = 24
 GRIP_TURN = 0.0       # the hand is turned this far round the pole
 GLOVE_EYE = (-0.14, -0.578)    # where the head is, from the pole
 GLOVE_SHOULDER = (-0.21, -0.43, 0.15)    # from the wrist: half a metre, down-left of the head
-PLANT_FOV, PLANT_PITCH, PLANT_YAW = 75.0, -27.0, -14.0
+PLANT_FOV, PLANT_PITCH, PLANT_YAW = 75.0, -27.0, -14.0    # the 'player' check view of the glove (shot "glove")
 
 
 def full_ground():
@@ -778,6 +801,305 @@ def full_ground():
     return ground
 
 
+# --- flag planting (step B4) ------------------------------------------------------------------------------------
+# Everything about the planting is written in the "planting frame": origin where the pole enters the ground, +Y the way
+# the viewer faces, +X to the right. An empty puts that frame into the world, turned to PLANT_HEADING. One function of
+# time (plant_state) says where everything is; the pictures and the lobby's still are samples of it, so the last picture
+# and the still are the same view.
+
+PLANT_HEADING = 35          # degrees east of north: the sun is behind-left, so shadows run on to the right, in view
+PLANT_AT = (-0.13, 0.74)    # the pole, on the ground
+PLANT_SECONDS = 2.4
+# When each picture is shown, seconds from the start of the planting (landing.js must use the same table): close
+# together while something moves fast (the thrust, the step back), far apart while little happens
+PLANT_TIMES = [0.00, 0.09, 0.16, 0.22, 0.34, 0.55, 0.74, 0.83, 0.91, 0.99, 1.07, 1.16,
+               1.26, 1.34, 1.41, 1.47, 1.53, 1.59, 1.66, 1.73, 1.82, 1.93, 2.10, 2.40]
+EXPOSURE = 0.015            # motion blur: seconds of movement in one picture
+POLE_TOP = 1.98             # length of the pole; FINAL_DEPTH of it ends up in the ground
+FINAL_DEPTH = 0.13
+GRIP_HEIGHT = 1.02          # the forefinger above the ground once planted
+FLAG_HOIST, FLAG_FLY = 0.9, 0.9 * 1.9
+RELEASE = 1.22              # the hand lets go
+HAND_GONE = 1.56
+
+# (time, value). Pole: height of its lower end above the ground (negative: in the ground), and its lean in degrees
+POLE_Z = [(0, 0.11), (0.09, 0.17), (0.17, 0.05), (0.23, -0.06), (0.32, -0.052), (0.55, -0.045), (0.74, -0.052),
+          (0.84, -0.138), (0.95, -0.125), (1.10, -0.13), (2.4, -0.13)]
+LEAN_SIDE = [(0, 8), (0.23, 5), (0.55, 3.5), (0.84, 0.8), (0.98, -0.6), (1.12, 0.3), (1.25, 0), (2.4, 0)]
+LEAN_AHEAD = [(0, 7), (0.23, 4), (0.55, 3), (0.84, 0.5), (1.1, 0), (2.4, 0)]
+# (time, x, y, height, yaw to the right, pitch) of the head. It follows the pole into the ground, looks up at the flag,
+# then steps back to where the lobby's still is seen from
+CAM_WIDE = [(0.00, 0.12, -0.92, 1.57, 0, -37), (0.09, 0.12, -0.92, 1.575, 0, -37), (0.22, 0.12, -0.92, 1.545, 0, -37),
+            (0.55, 0.12, -0.92, 1.565, 0, -37), (0.84, 0.12, -0.92, 1.545, 0, -37), (1.22, 0.14, -0.98, 1.57, 0, -18),
+            (2.15, 1.50, -2.33, 1.55, 0, -4), (2.40, 1.50, -2.33, 1.55, 0, -4)]
+CAM_TALL = [(0.00, 0.19, -0.92, 1.58, 0, -32), (0.09, 0.19, -0.92, 1.585, 0, -32), (0.22, 0.19, -0.92, 1.555, 0, -32),
+            (0.55, 0.19, -0.92, 1.575, 0, -32), (0.84, 0.19, -0.92, 1.555, 0, -32), (1.22, 0.19, -0.95, 1.57, 0, -23),
+            (2.15, 0.87, -2.65, 1.55, 0, -2.5), (2.40, 0.87, -2.65, 1.55, 0, -2.5)]
+FOV_WIDE, FOV_TALL = 82.0, 88.0      # across a 16:9 picture's width; down a tall one's height
+SHIFT_WIDE = -0.10          # at the end the lens is shifted down instead of the head tipped, so the pole stands upright
+
+def curve(keys, t):
+    """Smooth through the (time, value, ...) keys without overshooting (monotone cubic); values may be several."""
+    keys = np.array(keys, float)
+    x, y = keys[:, 0], keys[:, 1:]
+    t = min(max(t, x[0]), x[-1])
+    h = np.diff(x)[:, None]
+    d = np.diff(y, axis=0) / h
+    m = np.zeros_like(y)
+    same = d[:-1] * d[1:] > 0
+    m[1:-1][same] = 2 / (1 / d[:-1][same] + 1 / d[1:][same])
+    i = min(int(np.searchsorted(x, t, "right")) - 1, len(x) - 2)
+    s = (t - x[i]) / h[i, 0]
+    out = ((2 * s**3 - 3 * s**2 + 1) * y[i] + (s**3 - 2 * s**2 + s) * h[i, 0] * m[i]
+           + (3 * s**2 - 2 * s**3) * y[i + 1] + (s**3 - s**2) * h[i, 0] * m[i + 1])
+    return out if len(out) > 1 else float(out[0])
+
+
+def ramp(t, start, end):
+    u = min(max((t - start) / (end - start), 0.0), 1.0)
+    return u * u * (3 - 2 * u)
+
+
+def plant_state(t, tall):
+    from mathutils import Matrix, Vector
+    cam_keys = CAM_TALL if tall else CAM_WIDE
+    z = curve(POLE_Z, t)
+    lean = (Matrix.Rotation(math.radians(curve(LEAN_SIDE, t)), 4, "Y")
+            @ Matrix.Rotation(math.radians(curve(LEAN_AHEAD, t)), 4, "X"))
+    pole = lean @ Matrix.Translation((0, 0, z))
+    cam = curve(cam_keys, t)
+    # the hand holds the pole; letting go, it slides down it and out of view
+    hand = lean @ Matrix.Translation((0, 0, z + FINAL_DEPTH))
+    away = lean.to_3x3() @ Vector((0.0, 0.0, -0.85)) * ramp(t, RELEASE, HAND_GONE)
+    hand = Matrix.Translation(away) @ hand
+    # how far the soil has been broken: never heals
+    broken = max(min(max(-curve(POLE_Z, s) / FINAL_DEPTH, 0.0), 1.0) for s in np.linspace(0, t, 120))
+    return pole, hand, cam, broken
+
+
+def cloth_points(u, v, t, base_shape):
+    """The flag on its crossbar in a vacuum: each jolt of the pole sets the free cloth swinging out of its plane, the
+    swing runs from the pole to the fly end and dies only very slowly (no air to stop it). The top stays on the bar."""
+    dx, dy, dz = base_shape
+    swing = np.zeros_like(u)
+    for start, size, hz in [(0.20, 0.085, 0.95), (0.80, 0.055, 1.25)]:
+        since = t - start
+        if since > 0:
+            env = (1 - math.exp(-since / 0.12)) * math.exp(-since / 5.0)
+            swing = swing + size * env * np.sin(2 * math.pi * hz * since - 2.6 * u)
+    swing = swing * v ** 1.3 * (0.35 + 0.65 * u)
+    lag = 0.05 * ramp(t, 0.10, 0.20) * (1 - ramp(t, 0.24, 0.55))      # the hem is left behind by the thrust
+    px, py = dx + 0.25 * swing * u, dy + swing
+    pz = POLE_TOP + dz + v**2 * (lag * (0.3 + u) + 0.3 * np.abs(swing))
+    return np.stack([px, py, pz], axis=-1).reshape(-1, 3)
+
+
+def flag_picture():
+    """The flag at 2280 x 1200, each point the average of four, so the star edges are smooth; whites held below paper."""
+    big = us_flag(*grid_points(4560, 2400), white=(226, 226, 221))
+    return big.reshape(1200, 2, 2280, 2, 3).mean(axis=(1, 3)) * 0.72     # the sun is nearly square on to it
+
+
+def woven(mat):
+    """Nylon: a weave and small wrinkles too fine for the mesh, so that the cloth is not a smooth sheet."""
+    nodes, link = mat.node_tree.nodes, mat.node_tree.links.new
+    bsdf = nodes["Principled BSDF"]
+    bsdf.inputs["Emission Strength"].default_value = 0.05
+    bsdf.inputs["Roughness"].default_value = 0.6
+    pos = nodes.new("ShaderNodeTexCoord").outputs["UV"]
+    normal = None
+    for scale, depth, stretch in [(16, 0.006, (1.9, 1, 1)), (420, 0.0006, (1.9, 1, 1))]:
+        size = nodes.new("ShaderNodeVectorMath")
+        size.operation = "MULTIPLY"
+        size.inputs[1].default_value = stretch
+        link(pos, size.inputs[0])
+        noise = nodes.new("ShaderNodeTexNoise")
+        noise.inputs["Scale"].default_value = scale
+        link(size.outputs[0], noise.inputs["Vector"])
+        bump = nodes.new("ShaderNodeBump")
+        bump.inputs["Distance"].default_value = depth
+        link(noise.outputs["Fac"], bump.inputs["Height"])
+        if normal:
+            link(normal, bump.inputs["Normal"])
+        normal = bump.outputs["Normal"]
+    link(normal, bsdf.inputs["Normal"])
+    return mat
+
+
+def empty(name, parent=None):
+    obj = new_object(name, None)
+    obj.parent = parent
+    return obj
+
+
+def bake_modifiers(objects):
+    """The glove's wrinkles are fixed in world space: freeze them, or they crawl over it as it moves."""
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    meshes = [(o, bpy.data.meshes.new_from_object(o.evaluated_get(graph))) for o in objects if o.modifiers]
+    for obj, mesh in meshes:
+        obj.modifiers.clear()
+        obj.data = mesh
+
+
+def glove_quilted(parent):
+    """The glove made in this file (add_glove), designed for a view turned 14 degrees to the right."""
+    turned = empty("glove-turn", parent)
+    turned.rotation_euler = (0, 0, math.radians(14))
+    # the forearm runs down towards the viewer, the upper arm comes from a shoulder under the head
+    parts = added(lambda: add_glove(0, 0, GRIP_HEIGHT, shoulder=(-0.25, -0.70, 0.10), reach=1.0,
+                                    back=(-0.55, -0.60, -0.55), elbow_at=0.30, sleeve=True))
+    bake_modifiers(parts)
+    # the sun is behind the viewer now: the white cloth burns out unless it is a shade darker
+    for mat in {slot.material for obj in parts for slot in obj.material_slots}:
+        for node in mat.node_tree.nodes:
+            if node.type == "MIX" and node.blend_type == "MIX" and node.data_type == "RGBA" and not node.inputs[6].is_linked:
+                node.inputs[6].default_value = [c * 0.7 for c in node.inputs[6].default_value[:3]] + [1]
+    for obj in parts:
+        obj.parent = turned
+    return parts
+
+
+def glove_posed(parent):
+    """The glove posed by tools/space/glove_pose.py: objects "glove_*" in the grip frame (pole = Z, forefinger Z = 0)."""
+    with bpy.data.libraries.load(str(OUT / "glove-posed.blend")) as (source, target):
+        target.objects = [name for name in source.objects if name.startswith("glove_")]
+    turned = empty("glove-turn", parent)
+    turned.location = (0, 0, GRIP_HEIGHT)
+    turned.rotation_euler = (0, 0, math.radians(14))
+    for obj in target.objects:
+        bpy.context.scene.collection.objects.link(obj)
+        obj.parent = turned
+    return list(target.objects)
+
+
+GLOVES = {"quilted": glove_quilted, "posed": glove_posed}
+
+
+class Planting:
+    """The pole, flag, hand, broken soil and head, in the landing's ground; pose(t) sets all of it to one moment."""
+
+    def __init__(self, ground, glove):
+        from mathutils import Matrix, Vector
+        x, y = PLANT_AT
+        base = ground.height(math.hypot(x, y), math.atan2(x, y))
+        self.rig = empty("plant")
+        self.rig.location = (x, y, base)
+        self.rig.rotation_euler = (0, 0, -math.radians(PLANT_HEADING))
+        to_world = Matrix.Translation((x, y, base)) @ Matrix.Rotation(-math.radians(PLANT_HEADING), 4, "Z")
+        self.pole, self.hand = empty("pole", self.rig), empty("hand", self.rig)
+        self.cam = bpy.context.scene.camera
+        self.cam.parent = self.rig
+
+        steel = metal()
+        parts = [tube((0, 0, 0), (0, 0, POLE_TOP + 0.03), 0.016, steel, capped=True),
+                 tube((0, 0, POLE_TOP), (FLAG_FLY + 0.02, 0, POLE_TOP), 0.011, steel, capped=True)]
+        cols, rows = 320, 180
+        self.u, self.v = np.meshgrid(np.linspace(0, 1, cols), np.linspace(0, 1, rows))
+        self.shape = cloth_shape(self.u, self.v, FLAG_FLY, FLAG_HOIST, sharp=1.7)
+        self.cloth = cloth_object(cloth_points(self.u, self.v, 0, self.shape), self.u, self.v,
+                                  woven(flag_material("flag", flag_picture())))
+        for obj in [*parts, self.cloth]:
+            obj.parent = self.pole
+        self.gloves = GLOVES[glove](self.hand)
+        # The arm ends somewhere behind the head with no body to it, so its shadow would be a black club lying on the
+        # ground: only the hand (and the pole and flag) cast shadows
+        for obj in self.gloves:
+            if obj.name.split(".")[0] in ("arm", "glove_sleeve", "glove_sleeve_far"):
+                obj.visible_shadow = False
+        # no loose stone right in front of the head, where it would be a big blur of a ball
+        heads = [to_world @ Vector(key[1:4]) for keys in (CAM_WIDE, CAM_TALL) for key in keys]
+        for obj in bpy.data.objects:
+            if obj.name == "r" or obj.name.startswith("r."):
+                if max(obj.scale) > 0.07 and min(math.hypot(obj.location.x - h.x, obj.location.y - h.y) for h in heads) < 0.9:
+                    obj.hide_render = True
+
+        # the ground round the pole, to be pressed in
+        obj = bpy.data.objects["ground"]
+        self.ground_mesh = obj.data
+        gx, gy, gz = ground.x.ravel(), ground.y.ravel(), ground.z.ravel().copy()
+        # Near the viewer's feet in the last picture some small craters read as eggs: take exactly those out again
+        inverse = to_world.inverted()
+        for dist, angle, radius, depth in ground.dents:
+            cx, cy = dist * math.sin(angle), dist * math.cos(angle)
+            local = inverse @ Vector((cx, cy, base))
+            if 0.04 < radius < 0.5 and -0.2 < local.x < 1.9 and -1.55 < local.y < -0.35:
+                d = np.hypot(gx - cx, gy - cy)
+                i = np.nonzero(d < 2 * radius)[0]
+                q = d[i] / radius
+                gz[i] -= depth * (np.where(q < 1, q**2 - 1, 0) + 0.22 * np.exp(-(((q - 1.05) / 0.3) ** 2))) * np.clip(2 - q, 0, 1)
+                for j, height in zip(i.tolist(), gz[i].tolist()):
+                    self.ground_mesh.vertices[j].co.z = height
+
+        d = np.hypot(gx - x, gy - y)
+        self.near = np.nonzero(d < 0.14)[0]
+        d = d[self.near]
+        self.rest = gz[self.near]
+        lumps = 1 + 0.6 * value_noise(gx[self.near], gy[self.near], 0.018, 90)
+        self.press = (0.022 * np.exp(-(((d - 0.047) / 0.018) ** 2)) * lumps - 0.04 * np.exp(-((d / 0.022) ** 2)))
+
+        # clods thrown out by the two jolts: no air, so each flies its own arc (lunar gravity) and stays where it lands
+        gen = np.random.default_rng(5)
+        soil = regolith("disturbed", ALBEDO * 0.55)
+        meshes = [rock_mesh(f"clod{i}", soil, gen) for i in range(5)]
+        self.clods = []
+        for start, count, force in [(0.21, 90, 1.0), (0.81, 45, 0.7)]:
+            for _ in range(count):
+                angle, size = gen.uniform(0, 2 * math.pi), 1 / gen.uniform(1 / 0.030, 1 / 0.006)
+                out, up, r0 = gen.uniform(0.04, 0.34) * force, gen.uniform(0.1, 0.55) * force, gen.uniform(0.02, 0.045)
+                obj = new_object("clod", meshes[gen.integers(len(meshes))])
+                obj.parent = self.rig
+                obj.scale = size * gen.uniform(0.7, 1.3, 3)
+                obj.rotation_euler = tuple(gen.uniform(0, 6.3, 3))
+                end_r = r0 + out * 2 * up / 1.62
+                wx, wy, _ = to_world @ Vector((end_r * math.cos(angle), end_r * math.sin(angle), 0))
+                end_z = ground.height(math.hypot(wx, wy), math.atan2(wx, wy)) - base + size * 0.2
+                self.clods.append((obj, start, angle, r0, out, up, end_z))
+
+    def keys(self, t, tall):
+        """Positions of everything that moves as a whole (for one time)."""
+        pole, hand, cam, broken = plant_state(t, tall)
+        self.pole.matrix_basis = pole
+        self.hand.matrix_basis = hand
+        self.cam.location = tuple(cam[:3])
+        self.cam.rotation_euler = (math.radians(90 + cam[4]), 0, math.radians(-cam[3]))
+        self.cam.data.shift_y = 0.0 if tall else SHIFT_WIDE * ramp(t, 1.0, 2.15)
+        moving = [self.pole, self.hand, self.cam]
+        for obj, start, angle, r0, out, up, end_z in self.clods:
+            since = max(t - start, 0.0)
+            flight = min(since, 2 * up / 1.62)
+            r = r0 + out * flight
+            z = max(up * since - 0.81 * since**2, end_z)
+            obj.location = (r * math.cos(angle), r * math.sin(angle), z)
+            moving.append(obj)
+        return moving
+
+    def pose(self, t, tall=False, blur=True, hand=True):
+        _, _, _, broken = plant_state(t, tall)
+        self.cam.data.sensor_fit = "VERTICAL" if tall else "HORIZONTAL"
+        self.cam.data.angle = math.radians(FOV_TALL if tall else FOV_WIDE)
+        for obj in self.gloves:
+            obj.hide_render = not hand or t >= HAND_GONE
+            # once it has let go, the hand's shadow is a blob with no arm on it: none from picture 13 on
+            if obj.name.split(".")[0] not in ("arm", "glove_sleeve", "glove_sleeve_far"):
+                obj.visible_shadow = t < 1.3
+        for obj, start, *_ in self.clods:
+            obj.hide_render = t <= start
+        self.cloth.data.vertices.foreach_set("co", cloth_points(self.u, self.v, t, self.shape).astype(np.float32).ravel())
+        self.cloth.data.update()
+        for i, height in zip(self.near.tolist(), (self.rest + broken * self.press).tolist()):
+            self.ground_mesh.vertices[i].co.z = height
+        self.ground_mesh.update()
+        # motion blur: the shutter is open from half a frame before 10 to half after; keys two half-frames apart
+        half = EXPOSURE if blur else 0.0
+        for frame, moment in [(9, t - half), (10, t), (11, t + half)]:
+            for obj in self.keys(max(moment, 0.0), tall):
+                obj.keyframe_insert("location", frame=frame)
+                obj.keyframe_insert("rotation_euler", frame=frame)
+            self.cam.data.keyframe_insert("shift_y", frame=frame)
+        bpy.context.scene.frame_set(10)
+
+
 def added(build):
     """Run `build` and return the objects it put into the scene."""
     before = set(bpy.context.scene.collection.objects)
@@ -785,10 +1107,11 @@ def added(build):
     return list(set(bpy.context.scene.collection.objects) - before)
 
 
-def landing(width, samples, only, part):
-    """Every picture of tools/space/landing-test.html, from one scene. `only` renders one group."""
-    out = OUT / "landing"
+def landing(args):
+    """Every picture of the arrival that comes from this scene. `only` renders one group."""
+    out = OUT / args.out
     out.mkdir(parents=True, exist_ok=True)
+    only, width, samples = args.only, args.width, args.samples
     ground = full_ground()
     cam = bpy.context.scene.camera
 
@@ -804,7 +1127,7 @@ def landing(width, samples, only, part):
         cam.data.type = "ORTHO"
         cam.data.ortho_scale = 90                       # metres across; centred 28 m ahead of the spot
         view(2000, -90, 28 * math.sin(heading), 28 * math.cos(heading))
-        render("landing/near", width, samples, square=True)
+        render(f"{args.out}/near", width, samples, square=True)
         cam.data.type = "PERSP"
 
     if only in (None, "sky"):
@@ -813,43 +1136,25 @@ def landing(width, samples, only, part):
         cam.data.latitude_min, cam.data.latitude_max = math.radians(-10), math.radians(35)
         cam.data.longitude_min, cam.data.longitude_max = -math.pi, math.pi
         view(eye, 0)                                    # the middle of the picture looks north
-        render("landing/sky", width, samples, size=(width, width // 8))
+        render(f"{args.out}/sky", width, samples, size=(width, width // 8))
         cam.data.type = "PERSP"
 
-    x, y = -0.13, 0.74
-    if only in (None, "plant"):
-        base = ground.height(math.hypot(x, y), math.atan2(x, y))
-        flag = added(lambda: add_flag(ground, us_flag(*grid_points(1140, 600)), x, y, height=1.85))
-        hand = added(lambda: add_glove(x, y, eye - 0.278, shoulder=True))
-        rest = {o: o.matrix_world.copy() for o in flag + hand}
-        # first person at arm's length: the head is 0.5 m from the pole, the left shoulder just below and beside it
-        cam.data.angle = math.radians(PLANT_FOV)
-        view(eye, PLANT_PITCH, x + GLOVE_EYE[0], y + GLOVE_EYE[1], PLANT_YAW)
-        from mathutils import Matrix, Vector
-        pivot = Vector((x, y, base))
-        for k in range(part[0], PLANT_FRAMES, part[1]):     # part: share the frames between two runs
-            u = k / (PLANT_FRAMES - 1)
-            left = (1 - u) ** 2                                  # fast at first, then pressed in
-            lift = Matrix.Translation((0, 0, 0.12 * left))
-            lean = Matrix.Rotation(math.radians(9 * left), 4, "Y")
-            swing = Matrix.Rotation(math.radians(14 * (1 - u) * math.sin(7 * u)), 4, "Z")
-            move = lift @ Matrix.Translation(pivot) @ lean
-            for obj, start in rest.items():
-                about = swing if obj.name.startswith("cloth") else Matrix.Identity(4)
-                obj.matrix_world = move @ about @ Matrix.Translation(-pivot) @ start
-            bpy.context.view_layer.update()
-            render(f"landing/plant-{k}", width, samples)
-        for obj in flag + hand:
-            bpy.data.objects.remove(obj)
-        cam.data.angle = math.radians(70.0)
-
-    if only in (None, "still"):
-        # the flag stays where it was planted; the viewer steps back to see all of it
-        add_flag(ground, us_flag(*grid_points(1140, 600)), x, y, height=1.85)
-        view(eye, -5, x + 0.56, y - 2.76)
-        render("landing/still", width, samples)
-        view(eye, -5, x + 0.87, y - 3.9)                # a phone held upright: farther back, centred on the flag
-        render("landing/still-tall", width, samples, tall=True)
+    if only in (None, "plant", "plant-tall", "still"):
+        planting = Planting(ground, args.glove)
+        scene = bpy.context.scene
+        bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
+        scene.render.use_motion_blur = True
+        scene.render.motion_blur_shutter = 1.0
+        for tall in (False, True):
+            suffix = "-tall" if tall else ""
+            if only in (None, "plant" + suffix):
+                for k in (args.frames or range(args.part[0], len(PLANT_TIMES), args.part[1])):
+                    planting.pose(PLANT_TIMES[k], tall)
+                    render(f"{args.out}/plant{suffix}-{k}", width, samples, tall=tall)
+            if only in (None, "still"):
+                # the same moment as the last picture: the flag stays where it was planted, seen from where we ended
+                planting.pose(PLANT_SECONDS, tall, blur=False, hand=False)
+                render(f"{args.out}/still{suffix}", width, samples, tall=tall)
 
 
 def glove_views(width, samples):
@@ -882,10 +1187,31 @@ SHOTS = {
 }
 
 
+def use_gpu(scene):
+    """Render on the graphics card when there is one that Cycles can use; otherwise on the processor."""
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    for kind in ("OPTIX", "CUDA", "HIP", "ONEAPI"):
+        try:
+            prefs.compute_device_type = kind
+        except TypeError:
+            continue
+        prefs.get_devices()
+        found = [d for d in prefs.devices if d.type == kind]
+        if found:
+            for d in prefs.devices:
+                d.use = d.type == kind
+            scene.cycles.device = "GPU"
+            print("rendering on the graphics card:", kind)
+            return
+    prefs.compute_device_type = "NONE"
+    print("rendering on the processor")
+
+
 def render(shot, width, samples, square=False, tall=False, size=None):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = samples
+    use_gpu(scene)
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 3
     scene.view_settings.view_transform = "Standard"     # no film curve: tones stay comparable with the NASA pictures
@@ -901,7 +1227,11 @@ def render(shot, width, samples, square=False, tall=False, size=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("shot", choices=[*SHOTS, "landing", "glove"])
-    parser.add_argument("--only", choices=["near", "sky", "plant", "still"], help="landing: one group of pictures")
+    parser.add_argument("--only", choices=["near", "sky", "plant", "plant-tall", "still"],
+                        help="landing: one group of pictures")
+    parser.add_argument("--frames", type=int, nargs="+", help="landing plant: only these pictures")
+    parser.add_argument("--out", default="landing", help="landing: folder under raw/blender for the pictures")
+    parser.add_argument("--glove", choices=["quilted", "posed"], default="posed", help="which glove holds the pole")
     parser.add_argument("--part", type=int, nargs=2, default=(0, 1), metavar=("FIRST", "STEP"), help="landing plant")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--samples", type=int, default=48)
@@ -909,7 +1239,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OUT.mkdir(parents=True, exist_ok=True)
     if args.shot == "landing":
-        landing(args.width, args.samples, args.only, args.part)
+        landing(args)
     elif args.shot == "glove":
         glove_views(args.width, args.samples)
     else:

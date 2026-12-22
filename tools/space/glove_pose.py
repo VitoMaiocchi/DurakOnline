@@ -57,8 +57,8 @@ THUMB_THICK = 1.18
 THUMB_UV = (0.66, 0.77, 0.40, 0.93)     # u0, u1, v0, v1 on the body's texture
 SLEEVE_UV = (0.08, 0.35, 0.18, 0.90)    # the same on the gauntlet's texture
 
-CREAM = (0.46, 0.44, 0.38)
-CAP_GREY = (0.27, 0.27, 0.27)
+CREAM = (0.41, 0.39, 0.34)
+CAP_GREY = (0.15, 0.15, 0.15)
 
 
 def say(*a):

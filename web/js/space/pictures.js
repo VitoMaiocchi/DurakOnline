@@ -37,10 +37,10 @@ export const GROUPS = {
     // B4: the planted flag, where the arrival (./landing.js) ends; the upright picture is for phones held upright
     // (theme.css shows one of the two by orientation); Blender renders, build.py landing
     { id: 'still',
-      src: { full: '/themes/space/assets/landing/full/still.jpg?v=1', lite: '/themes/space/assets/landing/lite/still.jpg?v=1' },
+      src: { full: '/themes/space/assets/landing/full/still.jpg?v=2', lite: '/themes/space/assets/landing/lite/still.jpg?v=2' },
       size: { full: [1280, 720], lite: [960, 540] } },
     { id: 'still-tall',
-      src: { full: '/themes/space/assets/landing/full/still-tall.jpg?v=1', lite: '/themes/space/assets/landing/lite/still-tall.jpg?v=1' },
+      src: { full: '/themes/space/assets/landing/full/still-tall.jpg?v=2', lite: '/themes/space/assets/landing/lite/still-tall.jpg?v=2' },
       size: { full: [606, 1280], lite: [454, 960] } },
   ],
   game: [],

@@ -14,7 +14,7 @@
 
 const ASSETS = '/themes/space/assets/';
 const V = '?v=1';
-const V2 = '?v=4';                    // the planting frames were made again (first-person arm)
+const V2 = '?v=5';                    // the planting frames were made again (new camera, weight, shadows)
 
 // clip 1: widths on the ground in metres (build.py APPROACH_*)
 const N = 7;
@@ -35,6 +35,12 @@ const END = PLANTED + 1.2;
 const READY_MS = 4000;                // pictures and shader must be ready by then, else no arrival
 const PLANT_BY = TURN;                // the planting frames must be decoded by the end of the landing
 const FAILSAFE_MS = (END + 8) * 1000;
+
+// when each planting picture appears, seconds after START (close together where the hand moves fast), and which of them
+// Lite has (build.py LANDING_LITE, the same list)
+const PLANT_T = [0, .09, .16, .22, .34, .55, .74, .83, .91, .99, 1.07, 1.16, 1.26, 1.34, 1.41, 1.47, 1.53, 1.59, 1.66,
+  1.73, 1.82, 1.93, 2.10, 2.40];
+const PLANT_LITE = [0, 3, 8, 10, 13, 15, 16, 17, 18, 19, 21, 23];
 
 const HEADING = 50 * Math.PI / 180;   // blender.py HEADING: where the camera looks, east of north
 const NEAR = 90;
@@ -180,7 +186,8 @@ export function playArrival({ home, tier }) {
   return handle;
 
   async function run() {
-    const frames = tier === 'lite' ? 12 : 24;
+    const times = tier === 'lite' ? PLANT_LITE.map((i) => PLANT_T[i]) : PLANT_T;
+    const frames = times.length;
     const dir = `${ASSETS}`;
 
     // --- the elements ------------------------------------------------------------------------------------------
@@ -315,12 +322,10 @@ export function playArrival({ home, tier }) {
     // --- go ---------------------------------------------------------------------------------------------------
     // the planting frames load while the zoom and the landing play, and are checked at the end of the landing
     let plantReady = false;
-    const plantFrames = Array.from({ length: frames }, (_, k) => picture(`${dir}landing/${tier}/plant-${k}.jpg${V2}`, 'arrival-frame'));
-    // the hand and the pole are in the middle of the pictures, so a tall screen shows that part
+    const plantFrames = Array.from({ length: frames }, (_, k) => picture(`${dir}landing/${tier}/plant${tall ? '-tall' : ''}-${k}.jpg${V2}`, 'arrival-frame'));
     Promise.all(plantFrames.map((img) => img.decode())).then(() => {
       if (aborted()) return;
-      plantFrames.forEach((img) => { img.style.objectPosition = tall ? '58% 50%' : '50% 50%';
-        plantBox.append(img); plant.push(img); });
+      plantFrames.forEach((img) => { plantBox.append(img); plant.push(img); });
       plantReady = true;
     }, () => {});
 
@@ -420,24 +425,18 @@ export function playArrival({ home, tier }) {
         landingClip(s);
         veilOpacity = Math.max(1 - smooth(part(s, ZOOM, ZOOM + 0.07)), smooth(part(s, TURN, TURN + 0.22)));
       }
-      if (s >= TURN + 0.25) {
-        if (s < PLANTED) {
-          if (!plantReady) { handle.cancel(); return; }            // too slow: straight to the still
-          veilOpacity = 1 - smooth(part(s, TURN + 0.25, START));
-          const k = Math.min(frames - 1, Math.floor(part(s, START, PLANTED) * frames));
-          showFrame(plant[k]);
-        } else {
-          // a blink while stepping back: two viewpoints blended would show two flags
-          const back = part(s, PLANTED, END);
-          showFrame(back < 0.5 ? plant[frames - 1] : null);
-          veilOpacity = back < 0.5 ? smooth(part(back, 0.4, 0.5)) : 1 - smooth(part(back, 0.5, 0.6));
-          if (back >= 0.5 && !arrived) {
-            // the lobby's still picture is behind the overlay: let it show through the veil
-            arrived = true;
-            overlay.classList.add('arrived');
-            plantBox.remove();
-          }
-        }
+      if (s >= TURN + 0.25 && !arrived) {
+        if (!plantReady) { handle.cancel(); return; }              // too slow: straight to the still
+        veilOpacity = 1 - smooth(part(s, TURN + 0.25, START));
+        let k = 0;
+        while (k < frames - 1 && times[k + 1] <= s - START + 1e-6) k++;
+        showFrame(plant[k]);
+      }
+      // the last picture is the lobby's still seen from the same camera: hold it, then fade from one to the other
+      const back = part(s, PLANTED + 0.6, END);
+      if (back > 0) {
+        if (!arrived) { arrived = true; overlay.classList.add('arrived'); hide(canvas, true); }
+        plantBox.style.opacity = 1 - smooth(back);
       }
       veil.style.opacity = veilOpacity;
     }

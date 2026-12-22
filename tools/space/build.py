@@ -866,9 +866,14 @@ LANDING_SIZES = {   # tier: (ground, panorama, planting frame, still landscape, 
     "full": (2048, 4096, 960, 1280, 606),
     "lite": (1024, 2048, 640, 960, 454),
 }
-LANDING_FRAMES = {"full": 24, "lite": 12}
+LANDING_PLANT_TALL = {"full": 454, "lite": 340}   # width of the upright planting pictures
+LANDING_LITE = [0, 3, 8, 10, 13, 15, 16, 17, 18, 19, 21, 23]   # the pictures Lite has (landing.js PLANT_LITE)
 LANDING_QUALITY = {"near": 87, "sky": 87, "plant": 80, "still": 84}
 LANDING_SOURCE = "own work (tools/space/blender.py: ground, lander and flag are our own scene)"
+GLOVE_SOURCE = ("own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", "
+                "https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)")
+GLOVE_LICENCE = "CC BY 4.0"
+GLOVE_CREDIT = "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
 
 
 def landing_picture(name, size, quality, tier, out_name, screen, manifest):
@@ -878,18 +883,23 @@ def landing_picture(name, size, quality, tier, out_name, screen, manifest):
     path = OUT / "landing" / tier / out_name
     path.parent.mkdir(parents=True, exist_ok=True)
     im.save(path, "JPEG", quality=quality, optimize=True, progressive=True, subsampling="4:2:0")
-    add_file(manifest, f"landing/{tier}/{out_name}", tier, LANDING_SOURCE, "own work", "Durak Online contributors", screen)
+    # the planting pictures hold the CC BY glove; the ground, the sky and the stills (no hand in them) are all ours
+    about = ((GLOVE_SOURCE, GLOVE_LICENCE, GLOVE_CREDIT) if name.startswith("plant-")
+             else (LANDING_SOURCE, "own work", "Durak Online contributors"))
+    add_file(manifest, f"landing/{tier}/{out_name}", tier, *about, screen)
 
 
 def build_landing(manifest):
     for tier, (ground, sky, plant, still, tall) in LANDING_SIZES.items():
         landing_picture("near", (ground, ground), LANDING_QUALITY["near"], tier, "near.jpg", "arrival-landing", manifest)
         landing_picture("sky", (sky, sky // 8), LANDING_QUALITY["sky"], tier, "sky.jpg", "arrival-landing", manifest)
-        n = LANDING_FRAMES[tier]
-        for k in range(n):
-            src = round(k * 23 / (n - 1))              # the 24 rendered frames; Lite takes every second or so
+        frames = LANDING_LITE if tier == "lite" else range(24)
+        for k, src in enumerate(frames):
             landing_picture(f"plant-{src}", (plant, plant * 9 // 16), LANDING_QUALITY["plant"], tier,
                             f"plant-{k}.jpg", "arrival-plant", manifest)
+            upright = LANDING_PLANT_TALL[tier]
+            landing_picture(f"plant-tall-{src}", (upright, upright * 1280 // 606), LANDING_QUALITY["plant"], tier,
+                            f"plant-tall-{k}.jpg", "arrival-plant-tall", manifest)
         landing_picture("still", (still, still * 9 // 16), LANDING_QUALITY["still"], tier, "still.jpg", "lobby", manifest)
         landing_picture("still-tall", (tall, tall * 1280 // 606), LANDING_QUALITY["still"], tier, "still-tall.jpg",
                         "lobby", manifest)

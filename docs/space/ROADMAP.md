@@ -917,3 +917,9 @@ Re-check after each rebase.)*
   stitched seams, in object coordinates so the pattern moves with the glove; the old world-position weave slid over the glove
   while it moved), fingers of three padded segments with ringed joints and tip caps, a longer thumb apart from the first finger.
   The binoculars hands (B7) still use the old grey glove. Pictures cache tag `?v=4`.
+- 2026-12-22 (B4 audit): the soft, blocky patches in the zoom were playback, not pictures: `will-change: transform` on a
+  growing picture keeps a stale low-resolution raster.
+- 2026-12-22 (B4 audit): the narrow camera's 5 m mosaic has an undeclared zero offset of about 147, which made its detail
+  about 2.3 times too weak.
+- 2026-12-22 (B4 audit): the planting had no moving ground shadows because they fell 2.6 to 5 m to the side, out of
+  frame (low sun, camera looking north).

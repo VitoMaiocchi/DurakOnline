@@ -30,7 +30,9 @@ check; side-by-side sheets, a v2 snapshot next to v1, and a way to play both ver
 
 ## Still open after the night
 - R1: one straight detail edge in approach picture 5 (about 4.7 to 5.2 s): improved, not solved.
-- R12: planting steps are larger than before (camera moves more): check by eye.
+- R12: **worse by the numbers** (median change per picture 12 to 31, because the camera moves more). If it looks choppy,
+  add pull-back pictures (there is room under 15 MB).
+- Track C had no independent audit.
 - R14: the lobby card still covers the flag (fully on upright phones): a layout choice.
 - Glove fingertips look like plain grey beads; a fix needs a 75 minute re-render.
 - Track C leftovers: R2, R7, R8, R18; not judged on a real phone.

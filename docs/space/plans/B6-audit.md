@@ -9,7 +9,7 @@ hood and visor). Waiting for the owner's verdict.
 **P2 only softened:** on the close-up, about 33 % of the lit pixels of a boot and 24 % of a chest patch still clip.
 **Then, at the owner's request:** P1 (own lean and head turn per seat, two mirrored, one laying a card), P3 (flag
 further back and lower, pole between helmets), P4 (deeper table on thicker trestles, deck, trump, played cards, bigger
-hand cards) and P5 (boot prints and scuffs, arrival view only). Waiting for the owner's verdict.
+hand cards) and P5 (boot prints and scuffs, arrival view only). The owner accepted this picture on 2026-12-22 (`../DECISIONS.md`).
 **Still open:** S4–S6, P6–P9, the upright layout; some stool legs show broken white dashes in the arrival view.
 The cut-out sizes in `B6.md` were measured on the old suit: measure again before building the figures.
 

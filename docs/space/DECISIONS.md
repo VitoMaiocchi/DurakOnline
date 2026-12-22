@@ -197,3 +197,9 @@ shows: compare it with the phone battery test and GPU timings in B8.
   not wait, a reshuffle offer stays visible and clickable); length **short**; walk in **low-gravity hops**.
   As recommended: first game in a room only; off in ranked, for spectators, reloads and rematches; the cosmonauts
   vanish on arrival.
+
+## 2026-12-22 · B6: the arrival picture
+
+The owner accepted the landscape arrival picture (suit, poses, flag, table, boot prints) as the base to build on.
+Known and accepted for now: modest head turns, small cards on the table, some lit patches clipping to white, no folds
+or pockets on the suit. The upright-phone layout is not covered.

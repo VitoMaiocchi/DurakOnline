@@ -159,3 +159,12 @@ figure means little (few frames are drawn, the counter averages over them); CPU 
 The ASCII backdrop draws 12 pictures a second (`web/js/ascii-winter.js`), so its 1–2 % CPU is the cost of a moving
 canvas background drawn on the CPU. The space scene will run mostly on the graphics chip, which this CPU figure barely
 shows: compare it with the phone battery test and GPU timings in B8.
+
+## 2026-12-22 · B4 after the audit: tracks A and B (the owner)
+
+- **Glove:** decide without the owner: judge the pose against the reference, then materials and render; if it looks
+  worse than the current cream glove, the current one stays. Before/after pictures in the morning.
+- **Commits:** local only, on `space-theme`; nothing pushed. Old and new versions must stay comparable
+  (tag `space-arrival-v1`).
+- **Size:** try to stay near 10.5 MB; go up to 15 MB only for a substantial improvement that needs it.
+- Plan and status: `plans/B4-audit.md`.

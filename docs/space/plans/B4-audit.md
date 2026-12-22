@@ -1,0 +1,29 @@
+# B4 after the audit: tracks A and B
+
+Saved baseline: tag `space-arrival-v1` (plus renders and captures in `tools/space/raw/snapshots/arrival-v1/`).
+Audit: `audit/REPORT.md` (kept out of git). B4 stays unticked until the owner has checked on laptop and phone.
+
+## Files and order
+- Track A: `tools/space/build.py` approach `compose()` (R1 seams, R22 soft patches, R21 last-picture coverage), then
+  R19 halo in `web/js/space/landing.js`. Define blend widths in ground metres; keep the six hand-overs clean.
+- Track B: `tools/space/blender.py`, `glove_pose.py`. Camera framing first (R13, R10, R14, R9 together), glove in
+  parallel (max about 3 critic rounds, switch old/new), then weight/contact, ground shadows, frame spacing (R12:
+  uneven spacing of the same 24 frames), surface quality; one final render pass after a critic accepts previews.
+- Edits to `landing.js`, landing packing, picture version tags and commits: the main session only.
+- Out of scope: track C (R3-R6, R15-R17), server, CSP, other designs.
+
+## Finish
+Fresh auditors judge new captures (landscape, portrait, Lite) against v1 per R-number; arrival test, run.sh, size
+check; side-by-side sheets, a v2 snapshot next to v1, and a way to play both versions.
+
+## Status
+- [ ] A: zoom pictures
+- [ ] B: glove
+- [ ] B: framing and motion
+- [ ] B: final render
+- [ ] Audit and comparison
+
+## Added the same night (the owner: "all three"), separate files, own commits
+- [ ] B6 prep: model shortlist, references, `tools/space/camp.py` block-out, `plans/B6.md`
+- [ ] B7 motion test: `tools/space/sighting-test.html`, `plans/B7.md`
+- [ ] B5 settings (also fixes R15); for old/new comparison set "every lobby visit"

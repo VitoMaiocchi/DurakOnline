@@ -43,7 +43,13 @@ export const GROUPS = {
       src: { full: '/themes/space/assets/landing/full/still-tall.jpg?v=2', lite: '/themes/space/assets/landing/lite/still-tall.jpg?v=2' },
       size: { full: [606, 1280], lite: [454, 960] } },
   ],
-  game: [],
+  // B6: the Moon's ground seen from straight above under a high sun (camp.py "play", build.py camp). One square picture
+  // for both orientations; the table on it is the page's own .table box (theme.css), so it fits every seat layout
+  game: [
+    { id: 'ground',
+      src: { full: '/themes/space/assets/camp/full/ground.jpg?v=1', lite: '/themes/space/assets/camp/lite/ground.jpg?v=1' },
+      size: { full: [1920, 1920], lite: [1280, 1280] } },
+  ],
 };
 
 /** Which group a screen of the app (web/js/effects.js updateEffects) belongs to. */

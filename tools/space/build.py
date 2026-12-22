@@ -909,7 +909,48 @@ def build_landing(manifest):
               f"{sum(1 for e in mine if e['tier'] == tier)} pictures")
 
 
-PARTS = ["moon", "stars", "horizon", "approach", "landing"]
+# --- the camp, step B6: the game screen's ground and tabletop ---------------------------------------------------
+# The ground is camp.py's "play" render (straight down, high sun, nothing on it), darkened so the page's light text
+# reads on it; the page draws the table itself (theme.css), with this seamless dull paint on top.
+
+CAMP_RAW = RAW / "blender/camp"
+CAMP_SIZES = {"full": 1920, "lite": 1280}       # the square ground, px
+CAMP_GAIN = 0.42                                # on the render's sRGB values, like CSS brightness()
+CAMP_QUALITY = 80
+TABLE_TILE, TABLE_COLOUR = 256, (30, 35, 33)    # px; dull dark grey-green
+
+
+def table_tile():
+    """Seamless matte paint: noise filtered in Fourier space repeats by construction."""
+    gen = np.random.default_rng(6)
+    f = np.hypot(np.fft.fftfreq(TABLE_TILE)[:, None], np.fft.fftfreq(TABLE_TILE)[None, :])
+
+    def noise(low, high):
+        n = np.fft.ifft2(np.fft.fft2(gen.normal(size=(TABLE_TILE, TABLE_TILE))) * ((f >= low) & (f < high))).real
+        return n / n.std()
+
+    shade = 2.2 * noise(0.15, 0.5) + 1.3 * noise(0.008, 0.04)     # grain and faint wear
+    return np.clip(np.array(TABLE_COLOUR) + shade[:, :, None], 0, 255).astype(np.uint8)
+
+
+def build_camp(manifest):
+    ground = np.asarray(Image.open(CAMP_RAW / "play.png").convert("RGB"), np.float32) * CAMP_GAIN
+    ground = Image.fromarray(np.rint(ground).astype(np.uint8))
+    for tier, side in CAMP_SIZES.items():
+        name = f"camp/{tier}/ground.jpg"
+        (OUT / name).parent.mkdir(parents=True, exist_ok=True)
+        ground.resize((side, side), Image.LANCZOS).save(OUT / name, "JPEG", quality=CAMP_QUALITY, optimize=True,
+                                                        progressive=True, subsampling="4:2:0")
+        add_file(manifest, name, tier, "own work (tools/space/camp.py)", "own work", "Durak Online contributors", "game")
+    name = "camp/table.jpg"                     # one small tile for both tiers, so it counts under Lite
+    save_jpeg(table_tile(), OUT / name, 85)
+    add_file(manifest, name, "lite", "own work (tools/space/build.py)", "own work", "Durak Online contributors", "game")
+    for e in manifest["files"]:
+        if e["file"].startswith("camp/"):
+            print(f"camp: {e['file']} {e['bytes'] / 1e3:.0f} KB")
+
+
+PARTS = ["moon", "stars", "horizon", "approach", "landing", "camp"]
 
 
 def main():
@@ -936,6 +977,8 @@ def main():
         build_approach(manifest)
     if "landing" in parts:
         build_landing(manifest)
+    if "camp" in parts:
+        build_camp(manifest)
     path.write_text(json.dumps(manifest, indent=1) + "\n")
     if "moon" in manifest:
         home_preview(manifest)

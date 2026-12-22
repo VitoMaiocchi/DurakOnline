@@ -3,7 +3,7 @@
 //
 //   node tools/test/space-assets.mjs
 //
-// 1. Size: everything the server serves from web/themes/space/ ≤ 15 MB (a warning above the 8 MB target), and from
+// 1. Size: everything the server serves from web/themes/space/ ≤ 17 MB (a warning above the 8 MB target), and from
 //    all of web/ ≤ 50 MB: the server loads every served file into memory and silently drops files past 64 MB.
 // 2. Memory: each picture's size read from its own header (not from the manifest) within the device plan's limits
 //    for its tier, and all pictures of one screen together (of alternatives, `oneOf`, only the largest counts).
@@ -32,7 +32,7 @@ const MB = 1024 * 1024;
 const SERVED = new Set(['.html', '.css', '.js', '.json', '.webmanifest', '.txt', '.cpp', '.hpp', '.png', '.jpg',
   '.jpeg', '.svg', '.ico', '.woff2', '.ttf']);
 const LIMITS = {
-  space: 15 * MB, spaceTarget: 8 * MB, web: 50 * MB,
+  space: 17 * MB, spaceTarget: 8 * MB, web: 50 * MB,
   // device plan (ROADMAP.md): longest side, pixels of one picture, decoded bytes of one screen (4 bytes a pixel)
   full: { side: 4096, pixels: 16e6, screen: 96 * MB },
   lite: { side: 2560, pixels: 4e6, screen: 40 * MB },

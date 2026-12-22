@@ -94,9 +94,16 @@
   -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(12, 16, 24, 0.9);
 }
 
-/* the table: a darker pane, the Moon's surface will show through it from step B7 */
+/* B6: the game screen's text lies on sunlit ground: a dark edge keeps the thin grey lines readable */
+:root[data-theme='space'] .game { text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+
+/* B6: the table is a folding camp table standing on the ground of the backdrop: dull paint (camp/table.jpg), a metal
+   rim, and a hard shadow up and to the right, the way the ground's own shadows fall (sun from the lower left). All
+   shadows, so the box keeps its size */
 :root[data-theme='space'] .table {
-  box-shadow: inset 0 0 0 1px var(--line), inset 0 0 40px rgba(0, 0, 0, 0.5);
+  background: #1e2321 url('/themes/space/assets/camp/table.jpg?v=1') repeat;
+  box-shadow: inset 0 0 0 3px #8b9096, inset 0 0 0 4px #2b2e31, inset 0 0 30px rgba(0, 0, 0, 0.35),
+    0 0 0 1px #3a3d41, 18px -12px 3px rgba(0, 0, 0, 0.55);
 }
 
 /* ---------- buttons, fields, tabs ---------- */

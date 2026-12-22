@@ -1798,6 +1798,39 @@
    "source": "own work (tools/space/blender.py: ground, lander and flag are our own scene)",
    "licence": "own work",
    "credit": "Durak Online contributors"
+  },
+  {
+   "file": "camp/full/ground.jpg",
+   "width": 1920,
+   "height": 1920,
+   "tier": "full",
+   "screen": "game",
+   "bytes": 251183,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "camp/lite/ground.jpg",
+   "width": 1280,
+   "height": 1280,
+   "tier": "lite",
+   "screen": "game",
+   "bytes": 116770,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "camp/table.jpg",
+   "width": 256,
+   "height": 256,
+   "tier": "lite",
+   "screen": "game",
+   "bytes": 4876,
+   "source": "own work (tools/space/build.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
   }
  ],
  "moon": {

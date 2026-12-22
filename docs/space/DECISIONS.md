@@ -203,3 +203,7 @@ shows: compare it with the phone battery test and GPU timings in B8.
 The owner accepted the landscape arrival picture (suit, poses, flag, table, boot prints) as the base to build on.
 Known and accepted for now: modest head turns, small cards on the table, some lit patches clipping to white, no folds
 or pockets on the suit. The upright-phone layout is not covered.
+- **Loops:** heads and a card: one or two helmets turn slowly and one figure lifts and lays a card. The owner picked
+  the recommended option.
+- **Upright phones, arrival:** crop the landscape picture, no separate upright set. The owner's choice. Accepted: the
+  outer cosmonauts are not seen there.

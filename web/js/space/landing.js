@@ -59,7 +59,7 @@ const FRAGMENT = `
   uniform sampler2D near, sky, shade;
   uniform vec3 eye, forward, right, up;
   uniform vec2 lens, centre, nadir, sun, look;
-  uniform float base, dust, time;
+  uniform float base, dust, gone, time;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
@@ -79,24 +79,22 @@ const FRAGMENT = `
     vec2 rel = g - nadir;
     vec2 n = (g - centre) / ${NEAR}.0;
 
-    // dust: a veil flat on the ground that washes it out, with soft streaks racing away from under the engine
+    // dust: thin sheets on straight rays from under the engine, grains running outward; with no air nothing billows
     float cover = 0.0, thick = 0.0;
     if (dust > 0.0) {
       vec2 from = rel - look * 3.0;
       float r = length(from);
-      vec2 way = from / max(r, 0.01);
-      way += (vec2(noise(g * 0.5 - time * 2.0), noise(g * 0.5 + 31.0 + time * 1.7)) - 0.5) * 0.025;
-      float fan = noise(way * 4.0) * 0.65 + noise(way * 11.0 + 7.0) * 0.35;
-      float sheets = noise(way * 7.0 + vec2(r * 0.19 - time * 9.0)) * 0.6 + noise(g * 0.3 - way * time * 6.0) * 0.4;
-      float racing = noise(way * 30.0 + vec2(r * 0.3 - time * 18.0));
-      thick = smoothstep(0.2, 0.8, sheets * 0.5 + fan * 0.35 + racing * 0.15);
-      float reach = exp(-r / (14.0 + 34.0 * fan)) * smoothstep(0.0, 3.0, r);
-      cover = clamp(dust * reach * (0.25 + 1.3 * thick), 0.0, 0.82);
+      // the angle from the heading, so that the seam of atan lies behind the window
+      float a = atan(from.x * look.y - from.y * look.x, dot(from, look));
+      thick = noise(vec2(a * 14.0, r * 0.5 - time * 11.0)) * 0.6 + noise(vec2(a * 32.0, r * 1.1 - time * 14.0)) * 0.4;
+      float reach = exp(-r / (14.0 + 30.0 * noise(vec2(a * 5.0, 3.0)))) * smoothstep(0.0, 3.0, r);
+      // once the engine stops, the grains in flight leave and the view clears from under the craft outwards
+      cover = clamp(dust * reach * (0.2 + 1.4 * thick), 0.0, 0.7) * smoothstep(gone * 45.0 - 14.0, gone * 45.0, r);
     }
     // further out, the same picture again, larger and mirrored so that it has no seams
-    vec3 wide = texture2D(near, abs(fract(g / 440.0 + 0.73) * 2.0 - 1.0), cover * 4.0).rgb;
+    vec3 wide = texture2D(near, abs(fract(g / 440.0 + 0.73) * 2.0 - 1.0), cover * 2.5).rgb;
     wide = mix(wide, vec3(0.4), 0.45);
-    vec3 close = texture2D(near, vec2(n.x, -n.y) + 0.5, cover * 4.0).rgb;
+    vec3 close = texture2D(near, vec2(n.x, -n.y) + 0.5, cover * 2.5).rgb;
     float edge = smoothstep(0.34, 0.5, max(abs(n.x), abs(n.y)));
     vec3 ground = mix(close, wide, edge);
     ground = max((ground - 0.36) * 1.3 + 0.39, 0.14);
@@ -104,7 +102,7 @@ const FRAGMENT = `
     float grain = noise(g * 9.0) * 0.6 + noise(g * 31.0) * 0.4;
     ground *= 1.0 + (grain - 0.5) * 0.3 * (1.0 - smoothstep(6.0, 35.0, away));
 
-    ground = mix(ground, vec3(0.56, 0.54, 0.5) * (0.86 + 0.28 * thick), cover);
+    ground = mix(ground, vec3(0.52, 0.515, 0.5) * (0.82 + 0.36 * thick), cover);
 
     // the lander's shadow: a point this far along the sun's direction is shaded by the craft at that height.
     // It is drawn 7 m further out than the window would have it, so that legs and pads stay in the picture.
@@ -314,7 +312,7 @@ export function playArrival({ home, tier }) {
       }
     });
     for (const name of ['near', 'sky', 'shade', 'eye', 'forward', 'right', 'up', 'lens', 'centre', 'nadir',
-      'sun', 'look', 'base', 'dust', 'time']) uniform[name] = gl.getUniformLocation(program, name);
+      'sun', 'look', 'base', 'dust', 'gone', 'time']) uniform[name] = gl.getUniformLocation(program, name);
     ['near', 'sky', 'shade'].forEach((name, unit) => gl.uniform1i(uniform[name], unit));
     gl.uniform2f(uniform.centre, NEAR_AHEAD * Math.sin(HEADING), NEAR_AHEAD * Math.cos(HEADING));
     if (gl.isContextLost() || aborted()) { stop(); return false; }
@@ -379,12 +377,15 @@ export function playArrival({ home, tier }) {
       const u = part(s, ZOOM, DOWN), left = 1 - u;
       const base = 42 * (0.9 * left ** 1.8 + 0.1 * left);
       const back = 85 * (0.93 * left ** 1.9 + 0.07 * left);
-      const bump = part(s, DOWN, DOWN + 0.45);
-      const jolt = bump > 0 && bump < 1 ? Math.sin(bump * Math.PI * 5) * (1 - bump) ** 2 * 0.012 : 0;
-      const pitch = -(20 - 6 * smooth(u)) * Math.PI / 180 + jolt;
+      // touchdown: the craft keeps its speed for an instant, sinks on its legs and nods, and settles; then the eye
+      // drops a little towards the way out. Nothing stands still before the cut.
+      const down = Math.max(s - DOWN, 0);
+      const spring = Math.exp(-2.6 * down) * Math.sin(8 * down);
+      const sink = -0.22 * spring, creep = 0.27 * (1 - Math.exp(-4 * down));
+      const pitch = -(20 - 6 * smooth(u)) * Math.PI / 180 - 0.022 * spring - 0.02 * smooth(part(s, DOWN + 0.4, TURN + 0.25));
       const sh = Math.sin(HEADING), ch = Math.cos(HEADING), sp = Math.sin(pitch), cp = Math.cos(pitch);
-      const ex = -back * sh, ey = -back * ch;
-      gl.uniform3f(uniform.eye, ex, ey, base + EYE + jolt * 6);
+      const ex = (creep - back) * sh, ey = (creep - back) * ch;
+      gl.uniform3f(uniform.eye, ex, ey, base + EYE + sink);
       gl.uniform3f(uniform.forward, sh * cp, ch * cp, sp);
       gl.uniform3f(uniform.right, ch, -sh, 0);
       gl.uniform3f(uniform.up, -sh * sp, -ch * sp, cp);
@@ -394,8 +395,9 @@ export function playArrival({ home, tier }) {
       const sunFrom = tall ? 233 * Math.PI / 180 : SUN_FROM;
       gl.uniform2f(uniform.sun, -Math.sin(sunFrom), -Math.cos(sunFrom));
       gl.uniform1f(uniform.base, base);
-      // the engine reaches the ground from about 30 m and stops at touchdown: with no air the dust is gone at once
-      gl.uniform1f(uniform.dust, smooth(part(34 - base, 0, 30)) * (1 - part(s, DOWN, DOWN + 0.22)));
+      // the engine reaches the ground from about 30 m and stops at touchdown; the dust then flies off (see the shader)
+      gl.uniform1f(uniform.dust, smooth(part(34 - base, 0, 30)) * (1 - smooth(part(s, DOWN + 0.6, DOWN + 1.1))));
+      gl.uniform1f(uniform.gone, down);
       gl.uniform1f(uniform.time, s);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }

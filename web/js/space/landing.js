@@ -165,8 +165,8 @@ export function canArrive() {
 }
 
 /**
- * Plays the arrival over the page. `home` is { stars, moon, hills }: the home group's <img> elements, which are cloned
- * (the originals stay for backdrop.js to fade). Resolves with true if it played to the end or was skipped, false if
+ * Plays the arrival over the page. `home` is { stars, moon, hills, overlay, rect, southern }: copies of the home group's <img> elements, already inside
+ * `overlay` (built by backdrop.js). Resolves with true if it played to the end or was skipped, false if
  * it could not start; either way everything is cleaned up. `cancel()` ends it at once.
  */
 export function playArrival({ home, tier }) {
@@ -176,7 +176,7 @@ export function playArrival({ home, tier }) {
     cancel() { cancelled = true; stop(); },
     done: null,
   };
-  handle.done = run().catch((error) => { console.warn('The arrival could not be played:', error); stop(); return false; });
+  handle.done = run().catch((error) => { console.warn('The arrival could not be played:', error); stop(); home.overlay?.remove(); return false; });
   return handle;
 
   async function run() {
@@ -184,17 +184,15 @@ export function playArrival({ home, tier }) {
     const dir = `${ASSETS}`;
 
     // --- the elements ------------------------------------------------------------------------------------------
-    const overlay = document.createElement('div');
-    overlay.className = 'space-arrival';
-    overlay.setAttribute('aria-hidden', 'true');
+    // backdrop.js has already put the overlay up with the home sky (copies of the home pictures), the moment the
+    // screen changed, so that the lobby is never seen before the arrival; the rest is added here
+    const overlay = home.overlay;
     const turn = document.createElement('div');
     turn.className = 'arrival-turn';
     const approach = WIDTHS.map((_, k) => picture(`${dir}approach/${tier}/approach-${k}.jpg`, k ? 'arrival-pic soft' : 'arrival-pic'));
     turn.append(...approach);
-    const stars = home.stars?.cloneNode(false);
-    const moon = home.moon?.cloneNode(false);
-    const hills = home.hills?.cloneNode(false);
-    if (!stars || !moon) return false;
+    const { stars, moon, hills } = home;
+    if (!stars || !moon) { overlay.remove(); return false; }
     for (const el of [stars, moon, hills]) if (el) { el.classList.remove('moving'); el.style.transition = 'none'; }
     const canvas = document.createElement('canvas');
     canvas.className = 'arrival-gl';
@@ -203,13 +201,14 @@ export function playArrival({ home, tier }) {
     plantBox.className = 'arrival-plant';
     const veil = document.createElement('div');
     veil.className = 'arrival-veil';
-    overlay.append(stars, ...(hills ? [hills] : []), turn, moon, canvas, plantBox, veil);
+    moon.before(turn);
+    overlay.append(canvas, plantBox, veil);
 
     // --- the shader and its pictures ---------------------------------------------------------------------------
     const gl = canvas.getContext('webgl', { antialias: true });
-    if (!gl) return false;
+    if (!gl) { overlay.remove(); return false; }
     const highp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
-    if (!highp || highp.precision <= 0) { gl.getExtension('WEBGL_lose_context')?.loseContext(); return false; }
+    if (!highp || highp.precision <= 0) { gl.getExtension('WEBGL_lose_context')?.loseContext(); overlay.remove(); return false; }
     const textures = [];
     let program = null;
     const app = document.getElementById('app');
@@ -270,7 +269,6 @@ export function playArrival({ home, tier }) {
     const southern = home.southern;
     const tall = H > W;
 
-    document.body.append(overlay);
     if (app) app.inert = true;
     overlay.style.setProperty('--arrival-tall', tall ? '1' : '0');
     overlay.addEventListener('pointerdown', handle.cancel);

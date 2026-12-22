@@ -69,15 +69,28 @@ export function start() {
     const find = (id) => shown.find((img) => img.classList.contains(`space-layer-${id}`) && img.classList.contains('shown'));
     const found = { stars: find('stars'), moon: find('moon'), hills: find('horizon') };
     if (!found.stars || !found.moon) return;   // the home pictures were not there yet: nothing to zoom from
-    // measured and copied now: show() replaces the home pictures while the arrival's pictures load
+    // measured and copied now: show() replaces the home pictures while the arrival's pictures load. The cover goes up
+    // in the same moment, showing the home sky, so that the lobby is not seen for an instant before the arrival
     const rect = found.moon.getBoundingClientRect();
+    const overlay = document.createElement('div');
+    overlay.className = 'space-arrival';
+    overlay.setAttribute('aria-hidden', 'true');
     const home = {
       stars: found.stars.cloneNode(false), moon: found.moon.cloneNode(false), hills: found.hills?.cloneNode(false),
-      rect, southern: getComputedStyle(found.moon).rotate === '180deg',
+      overlay, rect, southern: getComputedStyle(found.moon).rotate === '180deg',
     };
-    const { playArrival, canArrive } = await import('./landing.js');
-    if (stopped || group !== 'lobby' || !canArrive()) return;
-    const mineArrival = playArrival({ home, tier: html.dataset.gfx === 'lite' ? 'lite' : 'full' });
+    overlay.append(home.stars, ...(home.hills ? [home.hills] : []), home.moon);
+    document.body.append(overlay);
+    let mineArrival = null;
+    try {
+      const { playArrival, canArrive } = await import('./landing.js');
+      if (stopped || group !== 'lobby' || !canArrive()) { overlay.remove(); return; }
+      mineArrival = playArrival({ home, tier: html.dataset.gfx === 'lite' ? 'lite' : 'full' });
+    } catch (error) {
+      console.warn('The arrival could not be started:', error);
+      overlay.remove();
+      return;
+    }
     arrival = mineArrival;
     await mineArrival.done;
     if (arrival === mineArrival) arrival = null;

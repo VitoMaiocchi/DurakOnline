@@ -123,8 +123,13 @@ try {
         return /approach-/.test(this.src) ? new Promise((r) => setTimeout(r, 1500)).then(() => decode.call(this)) : decode.call(this);
       };
     })()`);
-    await browser.evaluate(PLAY);
-    check(await until(overlay, 1000), 'slow: the overlay did not cover the page while the pictures load');
+    // the page's own arrival (it opened in the lobby from the home screen) is skipped first, so that nothing is up
+    await until(overlay, 3000);
+    await browser.evaluate(`document.querySelector('.space-arrival')?.dispatchEvent(new PointerEvent('pointerdown'))`);
+    check(await until(`!${overlay}`, 2000), 'slow: the first arrival did not end');
+    // the cover must be up in the very task that changes the screen: not a frame of the lobby before the arrival
+    const covered = await browser.evaluate(PLAY.replace("fx.updateEffects('lobby');", "const before = document.querySelectorAll('.space-arrival').length; fx.updateEffects('lobby'); return before === 0 && document.querySelectorAll('.space-arrival').length === 1;"));
+    check(covered === true, 'slow: the page was not covered at once (the lobby shows before the arrival)');
     // the Moon in the overlay must move and stay a number once the zoom runs
     const moonAt = `(() => { const m = document.querySelector('.space-arrival .space-layer-moon'); return m ? getComputedStyle(m).transform : 'none-element'; })()`;
     await sleep(600);

@@ -908,3 +908,7 @@ Re-check after each rebase.)*
   fingers touching and the tips tucked in; ours were thin, gapped sausages. `blender.py glove` renders the glove alone from
   six sides for such checks. Tried turning the grip round the pole (GRIP_TURN) so the back of the hand faces the head:
   the arm then points straight at the camera and the hand shows end-on like a stump, so it stays 0. Pictures cache tag `?v=3`.
+- 2026-12-22 (B4, the owner's second check): the lobby showed for an instant before the arrival started, because the
+  cover went up only after `import('./landing.js')` and the shader compile (slow on a real GPU). Now backdrop.js puts the
+  cover (copies of the home sky) up in the same task that changes the screen and hands it to landing.js. The "slow" case
+  of `space-arrival.mjs` checks it and fails on the old code. (The mock server sends `no-store`, so the owner was seeing the new pictures.)

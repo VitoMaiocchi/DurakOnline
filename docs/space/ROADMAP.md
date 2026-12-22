@@ -912,3 +912,8 @@ Re-check after each rebase.)*
   cover went up only after `import('./landing.js')` and the shader compile (slow on a real GPU). Now backdrop.js puts the
   cover (copies of the home sky) up in the same task that changes the screen and hands it to landing.js. The "slow" case
   of `space-arrival.mjs` checks it and fails on the old code. (The mock server sends `no-store`, so the owner was seeing the new pictures.)
+- 2026-12-22 (B4, glove look): the owner's reference picture (cream quilted glove, four fingertips on the far side of the pole,
+  thumb on top) replaced the grey glove. `blender.py`: `glove_materials(cream=True)`, `quilted()` (panels with sunk, darker,
+  stitched seams, in object coordinates so the pattern moves with the glove; the old world-position weave slid over the glove
+  while it moved), fingers of three padded segments with ringed joints and tip caps, a longer thumb apart from the first finger.
+  The binoculars hands (B7) still use the old grey glove. Pictures cache tag `?v=4`.

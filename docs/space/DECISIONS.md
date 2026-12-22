@@ -5,6 +5,7 @@ A changed decision gets a new row; the old row stays, so the history shows why t
 
 | Date | ID | Decision | Why | Consequences accepted |
 | --- | --- | --- | --- | --- |
+| 2026-12-22 | B4 (glove look) | **The owner's reference picture replaces version B:** light cream quilted cloth with stitched seams, four separate rounded fingertips on the far side of the pole, the thumb on top with a pale pad, no blue fingertips | The owner supplied a reference image and two tips (separate fingers, a visible thumb opposite them, padded construction, the same rigid hand in every frame) | The binoculars hands (B7) still use the old grey glove until they are redone to match |
 | 2026-12-20 | B4 part 2 (drawing) | **The landing is drawn by our own small WebGL shader**, moved from the test page into `web/js/space/` | The owner picked the recommended option | No library, no CSP or server change (D1 stays closed); WebGL loss and failure are ours to handle |
 | 2026-12-20 | B4 part 2 (Off) | **Graphics Off, Animations off or reduced motion: the still flag scene at once**, no zoom or landing | The owner picked the recommended option | The still picture is the lobby's background in those modes |
 | 2026-12-20 | B4 part 2 (no WebGL) | **No WebGL or context lost: jump to the still flag scene** and the lobby panel | The owner picked the recommended option | Such devices never see the landing or the planting; one failure path to test |

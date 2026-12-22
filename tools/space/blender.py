@@ -390,7 +390,7 @@ def cloth_material(name, colour, roughness=0.85, dust=0.35):
     bsdf = nodes["Principled BSDF"]
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Specular IOR Level"].default_value = 0.25
-    pos = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+    pos = nodes.new("ShaderNodeTexCoord").outputs["Object"]
 
     def noise(scale, detail):
         n = nodes.new("ShaderNodeTexNoise")
@@ -453,7 +453,7 @@ def crinkled(mat, depth):
     """Adds the creases of a stiff woven layer on top of the fine weave."""
     nodes, link = mat.node_tree.nodes, mat.node_tree.links.new
     bsdf = nodes["Principled BSDF"]
-    pos = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+    pos = nodes.new("ShaderNodeTexCoord").outputs["Object"]
     creases = nodes.new("ShaderNodeTexNoise")
     creases.inputs["Scale"].default_value = 130
     creases.inputs["Detail"].default_value = 3
@@ -466,8 +466,68 @@ def crinkled(mat, depth):
     return mat
 
 
-def glove_materials(tip_colour=(0.30, 0.37, 0.47)):
-    """Grey woven metal, the white of the gauntlet, pale fingertips."""
+def quilted(mat, scale=34, depth=0.0012, seam=0.28):
+    """Padded panels with stitched seams, on top of the weave: a layer of brick-shaped panels whose seams are sunk in,
+    darker, and stitched (dashes along the seams). Sticks to the object, so it moves with the glove."""
+    nodes, link = mat.node_tree.nodes, mat.node_tree.links.new
+    bsdf = nodes["Principled BSDF"]
+    coord = nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    brick = nodes.new("ShaderNodeTexBrick")
+    brick.inputs["Color1"].default_value = brick.inputs["Color2"].default_value = (1, 1, 1, 1)
+    brick.inputs["Mortar"].default_value = (0, 0, 0, 1)
+    brick.inputs["Scale"].default_value = scale
+    brick.inputs["Mortar Size"].default_value = 0.02
+    brick.inputs["Mortar Smooth"].default_value = 0.35
+    brick.inputs["Brick Width"].default_value = 1.7
+    brick.inputs["Row Height"].default_value = 0.6
+    link(coord, brick.inputs["Vector"])
+    panel = nodes.new("ShaderNodeRGBToBW")
+    link(brick.outputs["Color"], panel.inputs["Color"])
+    dash = nodes.new("ShaderNodeTexWave")
+    dash.wave_type, dash.bands_direction = "BANDS", "DIAGONAL"
+    dash.inputs["Scale"].default_value = 300
+    link(coord, dash.inputs["Vector"])
+    # the seam is 1 - panel; the stitches are the seam where the dashes are on
+    stitch = nodes.new("ShaderNodeMath")
+    stitch.operation = "MULTIPLY"
+    inverse = nodes.new("ShaderNodeMath")
+    inverse.operation = "SUBTRACT"
+    inverse.inputs[0].default_value = 1.0
+    link(panel.outputs["Val"], inverse.inputs[1])
+    link(inverse.outputs["Value"], stitch.inputs[0])
+    link(dash.outputs["Fac"], stitch.inputs[1])
+    height = nodes.new("ShaderNodeMath")
+    height.operation = "SUBTRACT"
+    link(panel.outputs["Val"], height.inputs[0])
+    link(stitch.outputs["Value"], height.inputs[1])
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = depth
+    link(height.outputs["Value"], bump.inputs["Height"])
+    old_normal = bsdf.inputs["Normal"].links[0].from_socket
+    link(old_normal, bump.inputs["Normal"])
+    link(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    # darker in the seams
+    shade = nodes.new("ShaderNodeMix")
+    shade.data_type, shade.blend_type = "RGBA", "MULTIPLY"
+    colour = bsdf.inputs["Base Color"].links[0].from_socket
+    link(colour, shade.inputs[6])
+    shade.inputs[7].default_value = (0.62, 0.6, 0.56, 1)
+    link(inverse.outputs["Value"], shade.inputs[0])
+    shade.inputs[0].default_value = seam
+    link(inverse.outputs["Value"], shade.inputs[0])
+    link(shade.outputs[2], bsdf.inputs["Base Color"])
+    return mat
+
+
+def glove_materials(tip_colour=(0.30, 0.37, 0.47), cream=False):
+    """Grey woven metal, the white of the gauntlet, pale fingertips; or (cream) the light quilted cloth of the owner's
+    reference picture, with fingertips and thumb pad of the same cloth, a little lighter."""
+    if cream:
+        outer = quilted(crinkled(cloth_material("outer", (0.66, 0.63, 0.57), roughness=0.82, dust=0.2), 0.0016))
+        white = quilted(crinkled(cloth_material("gauntlet", (0.68, 0.66, 0.61), roughness=0.85, dust=0.28), 0.0016),
+                        scale=14, depth=0.0016)
+        tips = cloth_material("thimble", (0.74, 0.72, 0.67), roughness=0.75, dust=0.15)
+        return outer, white, tips
     outer = crinkled(cloth_material("outer", (0.30, 0.29, 0.27), roughness=0.5, dust=0.15), 0.0022)
     outer.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 0.55
     white = cloth_material("gauntlet", (0.66, 0.65, 0.61), dust=0.33)
@@ -510,38 +570,45 @@ def gauntlet(wrist, back, white, ring_colour, shoulder=None):
 
 def add_glove(px, py, pz, shoulder=False):
     """A left glove of an Apollo suit, closed round an upright pole at (px, py), thumb up; pz is the height of the
-    forefinger.
+    forefinger. Four fingers of three padded segments each (rounded tip caps, ringed joints), the thumb on the other
+    side of the pole, a quilted back of the hand and a cuff with seams. The same rigid model is moved in every frame.
     """
-    outer, white, tips = glove_materials()
+    outer, white, tips = glove_materials(cream=True)
+    seam = cloth_material("seam", (0.55, 0.52, 0.47), roughness=0.9, dust=0.2)
 
     def around(angle, reach, z):
-        a = math.radians(angle + GRIP_TURN)         # 180 = left of the pole, 90 = behind it, -90 = towards the viewer
+        a = math.radians(angle + GRIP_TURN)   # 180 = left of the pole, 90 = behind it, -90 = towards the viewer
         return np.array((px + reach * math.cos(a), py + reach * math.sin(a), z))
 
-    # the fingers leave the knuckles on the left, go round the far side and come back on the right
-    fingers = [(218, 0.066), (185, 0.058), (160, 0.052), (128, 0.047), (96, 0.045), (52, 0.045), (14, 0.044)]
+    # the fingers leave the knuckles on the left, go round the far side and come back out on the right
+    fingers = [(218, 0.066), (185, 0.058), (160, 0.052), (128, 0.047), (96, 0.045), (52, 0.046), (8, 0.049), (-22, 0.051)]
+    #           knuckle      first joint   .            second joint  .           third joint   tip start    tip end
     knuckles = []
     for i, size in enumerate([1.0, 1.05, 1.0, 0.86]):
         z = pz - i * 0.039
         curl = 1 - 0.05 * i                       # the little finger closes tighter, and each finger is a little apart
         chain = [around(a + 5 * i, r * curl, z - 0.0015 * j) for j, (a, r) in enumerate(fingers)]
         radius = 0.0185 * size
-        padded(f"finger{i}", chain[:-1], [radius * k for k in (1.25, 1.1, 1.18, 0.95, 1.1, 0.95)], outer,
-               wrinkle=0.0009)
-        padded(f"tip{i}", chain[-2:], [radius * 1.08, radius], tips, wrinkle=0.0002)
-        band(chain[-3], chain[-2], 1.0, radius * 1.02, 0.004, tips)
-        for at in (0.35, 0.7):                    # the joints: a darker seam across the finger
-            band(chain[1], chain[2], at, radius * 1.06, 0.0025, tips)
+        # three padded segments with waists at the joints (the waist is where the glove bends)
+        padded(f"finger{i}a", chain[0:3], [radius * k for k in (1.28, 1.12, 0.92)], outer, wrinkle=0.0007)
+        padded(f"finger{i}b", chain[2:5], [radius * k for k in (1.0, 1.08, 0.9)], outer, wrinkle=0.0007)
+        padded(f"finger{i}c", chain[4:7], [radius * k for k in (0.98, 1.06, 1.02)], outer, wrinkle=0.0007)
+        padded(f"tip{i}", chain[6:8], [radius * 1.06, radius * 0.96], tips, wrinkle=0.0002)   # the reinforced cap
+        for at, (j, k) in ((0.5, (0, 1)), (0.55, (2, 3)), (0.5, (4, 5))):                       # ringed joints
+            band(chain[j], chain[k], at, radius * 1.05, 0.0042, seam)
+        band(chain[6], chain[7], 0.0, radius * 1.04, 0.003, seam)                              # where the cap starts
         knuckles.append(chain[0])
 
-    thumb = [around(a, r, pz + dz) for a, r, dz in [(236, 0.070, -0.038), (262, 0.048, 0.004), (292, 0.040, 0.018)]]
-    padded("thumb", thumb[:2], [0.037, 0.027], outer, wrinkle=0.0012)
-    padded("thumbtip", thumb[1:], [0.027, 0.023], tips, wrinkle=0.0002)
+    thumb = [around(a, r, pz + dz) for a, r, dz in [(238, 0.072, -0.034), (258, 0.054, 0.014), (282, 0.046, 0.040),
+                                                    (308, 0.047, 0.054)]]
+    padded("thumb", thumb[:3], [0.039, 0.030, 0.026], outer, wrinkle=0.001)
+    padded("thumbtip", thumb[2:], [0.027, 0.0235], tips, wrinkle=0.0002)
+    band(thumb[1], thumb[2], 0.5, 0.0295, 0.004, seam)
 
     wrist = around(219, 0.141, pz - 0.092)
     for i, knuckle in enumerate(knuckles):
-        padded(f"palm{i}", [wrist, knuckle], [0.050, 0.030], outer, wrinkle=0.0015)
-    padded("heel", [wrist, thumb[0], thumb[1]], [0.052, 0.040, 0.027], outer, wrinkle=0.0015)
+        padded(f"palm{i}", [wrist, knuckle], [0.053, 0.031], outer, wrinkle=0.0012)
+    padded("heel", [wrist, thumb[0], thumb[1]], [0.052, 0.040, 0.029], outer, wrinkle=0.0012)
 
     # the shoulder is half a metre from the wrist, down-left of the viewer's head: a first-person arm
     gauntlet(wrist, (-0.55, -0.73, -0.40), white, (0.35, 0.02, 0.015),     # the left wrist ring was red

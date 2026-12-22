@@ -183,6 +183,7 @@ try {
       await browser.evaluate(`document.querySelector('.space-arrival')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
       await sleep(150);
     }
+    await until(`!${overlay}`, 2000);   // the last skip fades out
     await clean('repeat');
   }
 

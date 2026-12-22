@@ -9,8 +9,8 @@
 //
 // Everything that can go wrong ends in the same place, the lobby over its still: no WebGL or no high precision,
 // a picture that is not ready in time, a lost context, a hidden tab, a tap or Escape, the failsafe timer, or the
-// host starting the game (backdrop.js calls cancel()). Nothing here waits for the player, and a stuck overlay cannot
-// outlive FAILSAFE_MS. D1 stays closed: no library, no CSP change.
+// host starting the game (backdrop.js calls cancel()). A skip, a late picture and a change of screen fade out. Nothing
+// here waits for the player, and a stuck overlay cannot outlive FAILSAFE_MS. D1 stays closed: no library, no CSP change.
 
 const ASSETS = '/themes/space/assets/';
 const V = '?v=1';
@@ -33,6 +33,8 @@ const START = TURN + 0.5;
 const PLANTED = START + 2.4;
 const END = PLANTED + 1.2;
 const READY_MS = 4000;                // pictures and shader must be ready by then, else no arrival
+const WAIT_HINT_MS = 500;             // waiting longer than this shows that something is coming
+const FADE_MS = 220;                  // how an arrival that is cut short leaves
 const PLANT_BY = TURN;                // the planting frames must be decoded by the end of the landing
 const FAILSAFE_MS = (END + 8) * 1000;
 
@@ -181,13 +183,13 @@ export function canArrive() {
 /**
  * Plays the arrival over the page. `home` is { stars, moon, hills, overlay, rect, southern }: copies of the home group's <img> elements, already inside
  * `overlay` (built by backdrop.js). Resolves with true if it played to the end or was skipped, false if
- * it could not start; either way everything is cleaned up. `cancel()` ends it at once.
+ * it could not start; either way everything is cleaned up. `cancel()` ends it at once, `cancel(true)` with a short fade.
  */
 export function playArrival({ home, tier }) {
   let cancelled = false;
   let stop = () => {};
   const handle = {
-    cancel() { cancelled = true; stop(); },
+    cancel(fade) { cancelled = true; stop(fade); },
     done: null,
   };
   handle.done = run().catch((error) => { console.warn('The arrival could not be played:', error); stop(); home.overlay?.remove(); return false; });
@@ -231,11 +233,19 @@ export function playArrival({ home, tier }) {
     let raf = 0;
     let failsafe = 0;
 
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); handle.cancel(); } };
+    const skip = () => handle.cancel(true);
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); skip(); } };
+    const onResize = () => {
+      // turned over: the planting pictures and the still are made for one orientation, so straight to the lobby
+      if ((innerHeight > innerWidth) !== tall) { skip(); return; }
+      W = innerWidth; H = innerHeight; L = Math.max(W, H);
+      // the home Moon is placed by the screen's size, and the zoom starts from it (-50% translate: offset = centre)
+      if (moon.isConnected) homeOff.splice(0, 2, moon.offsetLeft - W / 2, moon.offsetTop - H / 2);
+    };
     const onLost = (e) => { e.preventDefault(); handle.cancel(); };
     const onHidden = () => { if (document.hidden) handle.cancel(); };
 
-    stop = () => {
+    stop = (fade) => {
       if (finished) return;
       finished = true;
       cancelAnimationFrame(raf);
@@ -243,7 +253,17 @@ export function playArrival({ home, tier }) {
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('visibilitychange', onHidden);
       canvas.removeEventListener('webglcontextlost', onLost);
-      overlay.removeEventListener('pointerdown', handle.cancel);
+      overlay.removeEventListener('pointerdown', skip);
+      removeEventListener('resize', onResize);
+      if (app) app.inert = false;
+      // the overlay stays for the fade and takes the rest of the tap, so that it does not press a lobby button
+      if (fade && !document.hidden && !gl.isContextLost()) {
+        overlay.style.transition = `opacity ${FADE_MS}ms`;
+        overlay.style.opacity = 0;
+        setTimeout(release, FADE_MS);
+      } else release();
+    };
+    const release = () => {
       if (!gl.isContextLost()) {
         for (const t of textures) gl.deleteTexture(t);
         if (program) gl.deleteProgram(program);
@@ -252,7 +272,6 @@ export function playArrival({ home, tier }) {
       canvas.width = canvas.height = 0;
       // the elements are only removed; their src is left alone (see backdrop.js release())
       overlay.remove();
-      if (app) app.inert = false;
     };
     const aborted = () => cancelled || finished;
 
@@ -278,7 +297,7 @@ export function playArrival({ home, tier }) {
     // the Moon's place and size on the home screen (measured by backdrop.js before the home pictures were replaced):
     // the zoom starts exactly there. The overlay goes up now, showing the home sky, while the pictures decode
     const rect = home.rect;
-    const W = innerWidth, H = innerHeight, L = Math.max(W, H);
+    let W = innerWidth, H = innerHeight, L = Math.max(W, H);
     const homeOff = [rect.left + rect.width / 2 - W / 2, rect.top + rect.height / 2 - H / 2];
     const disc0 = 2 * (Number(home.moon.dataset.discR) || DISC) * rect.width / L;              // the Moon's diameter on screen, in longer sides
     const southern = home.southern;
@@ -286,17 +305,22 @@ export function playArrival({ home, tier }) {
 
     if (app) app.inert = true;
     overlay.style.setProperty('--arrival-tall', tall ? '1' : '0');
-    overlay.addEventListener('pointerdown', handle.cancel);
+    overlay.addEventListener('pointerdown', skip);
+    addEventListener('resize', onResize);
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('visibilitychange', onHidden);
-    failsafe = setTimeout(handle.cancel, FAILSAFE_MS);
+    failsafe = setTimeout(skip, FAILSAFE_MS);
+    const waiting = document.createElement('div');
+    const hint = setTimeout(() => { waiting.className = 'arrival-wait'; overlay.append(waiting); }, WAIT_HINT_MS);
 
     // --- decode everything of clip 1 and the landing's textures; late or failed means no arrival ----------------
     const ground = picture(`${dir}landing/${tier}/near.jpg${V}`, '');
     const panorama = picture(`${dir}landing/${tier}/sky.jpg${V}`, '');
     const ready = Promise.all([...approach, ground, panorama, stars, moon].map((img) => img.decode()));
     const late = new Promise((_, reject) => setTimeout(() => reject(new Error('pictures not ready in time')), READY_MS));
-    try { await Promise.race([ready, late]); } catch { stop(); return false; }
+    try { await Promise.race([ready, late]); } catch { stop(true); return false; }
+    finally { clearTimeout(hint); }
+    waiting.remove();
     if (aborted() || document.hidden) { stop(); return false; }
 
     gl.useProgram(program);
@@ -442,7 +466,7 @@ export function playArrival({ home, tier }) {
         veilOpacity = Math.max(1 - smooth(part(s, ZOOM, ZOOM + 0.07)), smooth(part(s, TURN, TURN + 0.22)));
       }
       if (s >= TURN + 0.25 && !arrived) {
-        if (!plantReady) { handle.cancel(); return; }              // too slow: straight to the still
+        if (!plantReady) { skip(); return; }              // too slow: straight to the still
         veilOpacity = 1 - smooth(part(s, TURN + 0.25, START));
         let k = 0;
         while (k < frames - 1 && times[k + 1] <= s - START + 1e-6) k++;
@@ -459,7 +483,10 @@ export function playArrival({ home, tier }) {
 
     return new Promise((resolve) => {
       const origStop = stop;
-      stop = () => { origStop(); resolve(true); };
+      stop = (fade) => { origStop(fade); resolve(true); };
+      // one throwaway draw, waited for: what the driver puts off until the first draw would stall the cut to the landing
+      landingClip(ZOOM);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       const first = performance.now();
       const step = (now) => {
         if (aborted()) return;

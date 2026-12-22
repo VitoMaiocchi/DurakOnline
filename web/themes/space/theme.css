@@ -238,3 +238,9 @@
 }
 .space-arrival .arrival-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
 .space-arrival .arrival-veil { background: #000; opacity: 0; }
+/* the pictures take a while: a small turning arc under the home sky */
+.space-arrival .arrival-wait {
+  position: absolute; left: 50%; bottom: 8%; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%;
+  border: 2px solid #fff3; border-top-color: #fffc; animation: arrival-wait 0.9s linear infinite;
+}
+@keyframes arrival-wait { to { transform: rotate(360deg); } }

@@ -61,8 +61,8 @@ export function start() {
   // its still picture at once), not in a hidden tab, and not without WebGL. Any change of group ends it: the host may
   // start the game while it plays. How often it plays is a setting (./prefs.js).
   let arrival = null;
-  function endArrival() {
-    arrival?.cancel();
+  function endArrival(fade) {
+    arrival?.cancel(fade);
     arrival = null;
   }
   async function maybeArrive() {
@@ -161,7 +161,7 @@ export function start() {
       if (name === group) return;
       const from = group;
       group = name;
-      endArrival();
+      endArrival(true);   // the host started the game, or back home: fade the film out
       if (from === 'home' && name === 'lobby') maybeArrive();   // reads the home pictures before show() replaces them
       show(name);
     },

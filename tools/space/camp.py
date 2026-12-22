@@ -87,7 +87,7 @@ def materials():
     return {"suit": cloth("suit", (0.46, 0.39, 0.27), 0.82, 0.3), "pack": cloth("pack", (0.30, 0.27, 0.21), 0.8, 0.3),
             "white": cloth("white", (0.70, 0.69, 0.64), 0.7, 0.25),
             "visor": paint("visor", (0.83, 0.56, 0.14), 0.06, 1.0), "back": paint("back", (0.05, 0.08, 0.20), 0.5),
-            "face": paint("face", (0.75, 0.74, 0.68), 0.5), "steel": B["metal"](), "red": paint("red", (0.45, 0.02, 0.02), 0.6),
+            "face": paint("face", (0.75, 0.74, 0.68), 0.5), "steel": paint("steel", (0.45, 0.45, 0.47), 0.55, 1.0), "red": paint("red", (0.45, 0.02, 0.02), 0.6),
             "top": paint("top", (0.09, 0.11, 0.09), 0.75), "canvas": paint("canvas", (0.12, 0.13, 0.08), 0.95)}
 
 
@@ -143,6 +143,15 @@ def around(centre, normal, radius, count=48):
             for t in np.linspace(0, 2 * math.pi, count, endpoint=False)]
 
 
+def rounded(points, radii, cut=0.4, steps=10):
+    """A three-point limb with its joint rounded off, so that "outwards" turns smoothly round the elbow or knee."""
+    a, b, c = (np.array((*p, r)) for p, r in zip(points, radii))
+    into, out = b + cut * (a - b), b + cut * (c - b)
+    bend = [(1 - t) ** 2 * into + 2 * t * (1 - t) * b + t ** 2 * out for t in np.linspace(0, 1, steps)]
+    path = [a, *bend, c]
+    return [p[:3] for p in path], [p[3] for p in path]
+
+
 def stripes(obj, chains, material, colour):
     """Flat tape on the outer face of the limbs, painted on the suit's own surface, so it follows every fold. Each
     point of the surface gets its distance inside the tape's edge (metres); the shader cuts at zero, so the edge stays
@@ -155,18 +164,28 @@ def stripes(obj, chains, material, colour):
     at = at.reshape(-1, 3)
     inside = np.full(len(at), -0.01, np.float32)
     for points, radii, side in chains:
-        for i in range(len(points) - 1):
-            a, b = np.array(points[i]), np.array(points[i + 1])
-            u = (b - a) / np.linalg.norm(b - a)
-            out = np.array((side, 0.0, 0.0)) - side * u[0] * u
-            out /= np.linalg.norm(out)
-            t = np.clip((at - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
-            r = at - (a + t[:, None] * (b - a))
-            length = np.linalg.norm(r, axis=1)
-            thick = radii[i] + (radii[i + 1] - radii[i]) * t
-            angle = np.arccos(np.clip(r @ out / np.maximum(length, 1e-9), -1, 1))
-            on = (length > 0.6 * thick) & (length < 1.3 * thick) & (t < (0.9 if i == len(points) - 2 else 2.0))
-            inside = np.where(on, np.maximum(inside, np.clip(0.014 - angle * length, -0.01, 0.01)), inside)
+        # The limb bends in one plane; the tape lies on the face of the limb that looks out of that plane, and its width
+        # is measured within the plane, so it runs round the joint without a break.
+        a, b, c = (np.array(p) for p in points)
+        n = np.cross(b - a, c - b)
+        n *= math.copysign(1.0, n[0] * side) / np.linalg.norm(n)
+        path, thick = rounded(points, radii)
+        flat = at - np.outer((at - a) @ n, n)                            # every point, dropped onto the plane
+        nearest, along, size, travelled = np.full(len(at), np.inf), np.zeros(len(at)), np.zeros(len(at)), 0.0
+        for k in range(len(path) - 1):
+            p, q = (v - ((v - a) @ n) * n for v in (np.array(path[k]), np.array(path[k + 1])))
+            step = np.linalg.norm(q - p)
+            t = np.clip((flat - p) @ (q - p) / step ** 2, 0, 1)
+            d = np.linalg.norm(flat - (p + t[:, None] * (q - p)), axis=1)
+            closer = d < nearest
+            nearest = np.where(closer, d, nearest)
+            along = np.where(closer, travelled + t * step, along)
+            size = np.where(closer, thick[k] + (thick[k + 1] - thick[k]) * t, size)
+            travelled += step
+        height = (at - a) @ n
+        value = np.minimum(0.014 - nearest, travelled - 0.1 * np.linalg.norm(c - b) - along)      # stops short of the cuff
+        on = (height > 0.5 * size) & (height < 1.5 * size)
+        inside = np.where(on, np.maximum(inside, np.clip(value, -0.01, 0.01)), inside)
     mesh.attributes.new("tape", "FLOAT", "POINT").data.foreach_set("value", inside)
 
     mat = material.copy()
@@ -254,7 +273,7 @@ def cosmonaut(m):
         cord(around(shoulder + 0.095 * along, along, 0.083, 64), 0.009, m["suit"], gather=0.12)    # armhole edge
         forearm = wrists[side] - elbow
         forearm /= np.linalg.norm(forearm)
-        cord(around(wrists[side] - 0.012 * forearm, forearm, 0.052), 0.012, m["pack"], gather=0.1)     # ribbed cuff
+        cord(around(wrists[side] + 0.040 * forearm, forearm, 0.046), 0.014, m["pack"], gather=0.1)     # ribbed cuff
 
     # left hand: fingers behind the fan, the thumb across its near face
     palm = np.array((-0.098, 0.372, TABLE_H + 0.103))
@@ -321,7 +340,7 @@ def arrival_camp(ground, m, cx, cy, players):
     z = ground.height(math.hypot(cx, cy), math.atan2(cx, cy))
     used = set(USED[players - 1])
     length = 3.9 if used & {0, 6} else 3.6 if used & {1, 5} else 2.9      # as long as the seats taken need
-    placed(lambda: table(m, length, 0.82, legs=1.29), cx, cy, z, 0.0)     # the legs stand between two seats
+    placed(lambda: table(m, length, 0.82, legs=1.11), cx, cy, z, 0.0)     # the legs stand between two seats
     for slot in USED[players - 1]:
         x, y = HORSESHOE[slot]
         # facing the table's middle line, turned a little towards the viewer

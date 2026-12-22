@@ -14,7 +14,7 @@
 
 const ASSETS = '/themes/space/assets/';
 const V = '?v=1';
-const V2 = '?v=5';                    // the planting frames were made again (new camera, weight, shadows)
+const V2 = '?v=6';                    // the planting frames were made again (new camera, weight, shadows)
 
 // clip 1: widths on the ground in metres (build.py APPROACH_*)
 const N = 7;
@@ -42,7 +42,7 @@ const FAILSAFE_MS = (END + 8) * 1000;
 // Lite has (build.py LANDING_LITE, the same list)
 const PLANT_T = [0, .09, .16, .22, .34, .55, .74, .83, .91, .99, 1.07, 1.16, 1.26, 1.34, 1.41, 1.47, 1.53, 1.59, 1.66,
   1.73, 1.82, 1.93, 2.10, 2.40];
-const PLANT_LITE = [0, 3, 8, 10, 13, 15, 16, 17, 18, 19, 21, 23];
+const PLANT_LITE = [0, 3, 5, 8, 10, 13, 15, 17, 18, 20, 22, 23];
 
 const HEADING = 50 * Math.PI / 180;   // blender.py HEADING: where the camera looks, east of north
 const NEAR = 90;

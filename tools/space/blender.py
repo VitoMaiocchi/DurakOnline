@@ -870,7 +870,7 @@ def plant_state(t, tall):
     cam = curve(cam_keys, t)
     # the hand holds the pole; letting go, it slides down it and out of view
     hand = lean @ Matrix.Translation((0, 0, z + FINAL_DEPTH))
-    away = lean.to_3x3() @ Vector((0.0, 0.0, -0.85)) * ramp(t, RELEASE, HAND_GONE)
+    away = lean.to_3x3() @ Vector((0.0, 0.0, -1.5 if tall else -0.85)) * ramp(t, RELEASE, HAND_GONE)   # further: out of the tall frame
     hand = Matrix.Translation(away) @ hand
     # how far the soil has been broken: never heals
     broken = max(min(max(-curve(POLE_Z, s) / FINAL_DEPTH, 0.0), 1.0) for s in np.linspace(0, t, 120))

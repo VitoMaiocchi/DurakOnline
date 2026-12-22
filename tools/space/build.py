@@ -867,7 +867,7 @@ LANDING_SIZES = {   # tier: (ground, panorama, planting frame, still landscape, 
     "lite": (1024, 2048, 640, 960, 454),
 }
 LANDING_PLANT_TALL = {"full": 454, "lite": 340}   # width of the upright planting pictures
-LANDING_LITE = [0, 3, 8, 10, 13, 15, 16, 17, 18, 19, 21, 23]   # the pictures Lite has (landing.js PLANT_LITE)
+LANDING_LITE = [0, 3, 5, 8, 10, 13, 15, 17, 18, 20, 22, 23]   # the pictures Lite has (landing.js PLANT_LITE)
 LANDING_QUALITY = {"near": 87, "sky": 87, "plant": 80, "still": 84}
 LANDING_SOURCE = "own work (tools/space/blender.py: ground, lander and flag are our own scene)"
 GLOVE_SOURCE = ("own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", "

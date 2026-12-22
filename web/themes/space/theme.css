@@ -213,6 +213,11 @@
   :root[data-theme='space'] .space-layer-still-tall { display: block; }
 }
 
+/* screens nearer square than 16:9 cut the sides off: keep the pole, which stands left of the middle */
+@media (orientation: landscape) and (max-aspect-ratio: 3/2) {
+  .space-arrival .arrival-frame, :root[data-theme='space'] .space-layer-still { object-position: 20% 50% !important; }
+}
+
 /* B4: the arrival (web/js/space/landing.js), full screen over the page until it ends or is skipped. Black until the
    last blink, then see-through so that the lobby's still picture shows. Movement only with transform and opacity;
    a picture that is not shown is hidden with visibility (an invisible one is still drawn). */

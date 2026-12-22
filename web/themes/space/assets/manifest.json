@@ -1244,7 +1244,7 @@
    "height": 958,
    "tier": "full",
    "screen": "arrival-plant-tall",
-   "bytes": 63126,
+   "bytes": 62878,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1266,7 +1266,7 @@
    "height": 958,
    "tier": "full",
    "screen": "arrival-plant-tall",
-   "bytes": 60022,
+   "bytes": 60136,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1288,7 +1288,7 @@
    "height": 958,
    "tier": "full",
    "screen": "arrival-plant-tall",
-   "bytes": 57608,
+   "bytes": 57302,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1310,7 +1310,7 @@
    "height": 958,
    "tier": "full",
    "screen": "arrival-plant-tall",
-   "bytes": 55964,
+   "bytes": 55089,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1563,7 +1563,7 @@
    "height": 360,
    "tier": "lite",
    "screen": "arrival-plant",
-   "bytes": 33767,
+   "bytes": 51688,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1574,7 +1574,7 @@
    "height": 718,
    "tier": "lite",
    "screen": "arrival-plant-tall",
-   "bytes": 46095,
+   "bytes": 52300,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1585,7 +1585,7 @@
    "height": 360,
    "tier": "lite",
    "screen": "arrival-plant",
-   "bytes": 29022,
+   "bytes": 33767,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1596,7 +1596,7 @@
    "height": 718,
    "tier": "lite",
    "screen": "arrival-plant-tall",
-   "bytes": 38113,
+   "bytes": 46095,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1607,7 +1607,7 @@
    "height": 360,
    "tier": "lite",
    "screen": "arrival-plant",
-   "bytes": 37729,
+   "bytes": 29022,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1618,7 +1618,7 @@
    "height": 718,
    "tier": "lite",
    "screen": "arrival-plant-tall",
-   "bytes": 41341,
+   "bytes": 38113,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1629,7 +1629,7 @@
    "height": 360,
    "tier": "lite",
    "screen": "arrival-plant",
-   "bytes": 37233,
+   "bytes": 37729,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1640,7 +1640,7 @@
    "height": 718,
    "tier": "lite",
    "screen": "arrival-plant-tall",
-   "bytes": 37557,
+   "bytes": 41126,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1651,7 +1651,7 @@
    "height": 360,
    "tier": "lite",
    "screen": "arrival-plant",
-   "bytes": 37520,
+   "bytes": 37233,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1662,7 +1662,7 @@
    "height": 718,
    "tier": "lite",
    "screen": "arrival-plant-tall",
-   "bytes": 36142,
+   "bytes": 37233,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1717,7 +1717,7 @@
    "height": 360,
    "tier": "lite",
    "screen": "arrival-plant",
-   "bytes": 37007,
+   "bytes": 36809,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1728,7 +1728,7 @@
    "height": 718,
    "tier": "lite",
    "screen": "arrival-plant-tall",
-   "bytes": 32336,
+   "bytes": 31710,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1739,7 +1739,7 @@
    "height": 360,
    "tier": "lite",
    "screen": "arrival-plant",
-   "bytes": 37707,
+   "bytes": 42455,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"
@@ -1750,7 +1750,7 @@
    "height": 718,
    "tier": "lite",
    "screen": "arrival-plant-tall",
-   "bytes": 31700,
+   "bytes": 34164,
    "source": "own scene (tools/space/blender.py) with the glove of \"Apollo 11 Lunar Extravehicular Gloves\", https://skfb.ly/6RINF, changed (tools/space/glove_pose.py)",
    "licence": "CC BY 4.0",
    "credit": "Glove model: Andriano Milanovic (andriano82), CC BY 4.0"

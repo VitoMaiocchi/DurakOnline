@@ -242,27 +242,44 @@ def glove(m, wrist, palm, fingers, thumb):
     stuffed([tuple(c) for c in thumb], [0.017, 0.0135, 0.012], m["white"], 0.0004, 0.0018, 0.012, spacing=0.2)
 
 
-def cosmonaut(m):
-    """Seated, facing +Y (towards the table): the left hand holds the cards, the right one rests on the table. After the
+def cosmonaut(m, lean=0.0, turn=(0.0, 0.0), lay=False, mirror=False):
+    """Seated, facing +Y (towards the table): one hand holds the cards, the other rests on the table, or lays a card
+    down (`lay`). `lean` tips the upper body forward (degrees), `turn` moves the helmet (yaw, nod; degrees); `mirror`
+    puts the cards in the other hand. After the
     Krechet-94 lunar suit (references/9-camp/): canvas over a hard torso with the life support in the back, a hood round
     a wide gold visor, orange stripes, a chest control box, white gloves and overshoes. The body is one welded surface.
     No flags, badges or lettering: the Settings switch for the emblem could not reach them."""
+    before = set(bpy.context.scene.collection.objects)
     stool(m)
-    hip, head = STOOL_H + 0.12, np.array((0.0, 0.035, 1.34))
-    torso = ([(0, -0.02, hip), (0, -0.01, 0.76), (0, 0.02, 0.98), (0, 0.01, 1.08), (0, -0.02, 1.20)],
+    hip = STOOL_H + 0.12
+    tip = math.radians(lean)
+
+    def bend(point):
+        """A point of the upper body, tipped forward about the hips."""
+        x, y, z = point
+        h = z - hip
+        return (x, y * math.cos(tip) + h * math.sin(tip), hip - y * math.sin(tip) + h * math.cos(tip))
+
+    head = np.array(bend((0.0, 0.035, 1.34)))
+    torso = ([bend(p) for p in [(0, -0.02, hip), (0, -0.01, 0.76), (0, 0.02, 0.98), (0, 0.01, 1.08), (0, -0.02, 1.20)]],
              [0.165, 0.16, 0.20, 0.165, 0.125])
-    yoke = ([(-0.215, 0.01, 1.06), (-0.11, 0.015, 1.11), (0, 0.015, 1.115), (0.11, 0.015, 1.11), (0.215, 0.01, 1.06)],
+    yoke = ([bend(p) for p in [(-0.215, 0.01, 1.06), (-0.11, 0.015, 1.11), (0, 0.015, 1.115), (0.11, 0.015, 1.11),
+                               (0.215, 0.01, 1.06)]],
             [0.095, 0.11, 0.12, 0.11, 0.095])
     legs, arms, wrists = [], [], {}
     for side in (-1, 1):
         legs.append(([(0.09 * side, -0.02, hip - 0.01), (0.145 * side, 0.36, hip - 0.01), (0.16 * side, 0.43, 0.15)],
                      [0.125, 0.093, 0.078], side))
         wrists[side] = np.array((0.155 * side, 0.33, TABLE_H + (0.095 if side < 0 else 0.062)))
-        arms.append(([(0.235 * side, 0.015, 1.06), (0.335 * side, 0.12, 0.83), tuple(wrists[side])],
+        elbow = (0.335 * side, 0.12 + 0.006 * lean, 0.83)
+        if lay and side > 0:                                        # reaching forward, a little above the table
+            wrists[side] = np.array((0.27, 0.42, TABLE_H + 0.10))
+            elbow = (0.38, 0.17 + 0.006 * lean, 0.86)
+        arms.append(([bend((0.235 * side, 0.015, 1.06)), elbow, tuple(wrists[side])],
                      [0.092, 0.078, 0.058], side))
     body = stuffed(*torso, m["suit"], voxel=0.0035, more=[yoke, *[c[:2] for c in legs + arms]])
     stripes(body, legs + arms, m["suit"], (0.55, 0.11, 0.015))
-    soft_box((0, -0.215, 0.98), (0.44, 0.22, 0.74), m["suit"], 0.085)                      # the back pack
+    soft_box(bend((0, -0.215, 0.98)), (0.44, 0.22, 0.74), m["suit"], 0.085, tilt=-tip)     # the back pack
 
     for side in (-1, 1):
         ankle = legs[0 if side < 0 else 1][0][2]
@@ -283,42 +300,92 @@ def cosmonaut(m):
         fingers.append([(-0.092, 0.385, z), (-0.068, 0.415, z), (-0.035, 0.412 - 0.002 * k, z)])
     glove(m, wrists[-1], palm, fingers, [palm + (0.004, -0.008, 0.012), (-0.060, 0.372, TABLE_H + 0.130),
                                           (-0.030, 0.378, TABLE_H + 0.140)])
-    # right hand: flat on the table
+    # right hand: flat on the table, or in the air laying a card
+    still = set(bpy.context.scene.collection.objects)
     palm = np.array((0.125, 0.385, TABLE_H + 0.050))
     fingers = []
     for k in range(4):
         x, reach = 0.092 + 0.022 * k, (0.0, 0.006, 0.002, -0.012)[k]
         fingers.append([(x, 0.40, TABLE_H + 0.052), (x - 0.008, 0.437 + reach, TABLE_H + 0.040),
                         (x - 0.016, 0.468 + reach, TABLE_H + 0.031)])
-    glove(m, wrists[1], palm, fingers, [palm + (-0.022, -0.010, 0.0), (0.072, 0.405, TABLE_H + 0.040),
+    rest = np.array((0.155, 0.33, TABLE_H + 0.062))      # built where a resting hand is, moved afterwards if laying
+    glove(m, rest, palm, fingers, [palm + (-0.022, -0.010, 0.0), (0.072, 0.405, TABLE_H + 0.040),
                                          (0.055, 0.430, TABLE_H + 0.031)])
-    for k, turn in enumerate((-0.30, -0.08, 0.14, 0.36, 0.58)):                  # a fan of cards, backs outwards
-        hold = Matrix.Translation((-0.052, 0.388 + 0.0022 * k, TABLE_H + 0.098)) @ Matrix.Rotation(turn, 4, "Y")
-        for size, depth, material in (((0.063, 0.0010, 0.090), 0.0, m["face"]), ((0.053, 0.0006, 0.080), 0.0008, m["back"])):
+    if lay:
+        lift = wrists[1] - rest
+        bpy.context.view_layer.update()
+        for obj in set(bpy.context.scene.collection.objects) - still:
+            obj.matrix_world = Matrix.Translation(lift) @ obj.matrix_world
+        card = box((0, 0, 0), (0.078, 0.112, 0.0012), m["face"])
+        card.matrix_world = (Matrix.Translation(palm + lift + (-0.020, 0.115, -0.030))
+                             @ Matrix.Rotation(-0.75, 4, "X") @ card.matrix_world)
+        tilted = Matrix.Translation(card.matrix_world.translation) @ Matrix.Rotation(-0.75, 4, "X")
+        pip = box((0, 0, 0), (0.028, 0.028, 0.0006), m["red"])
+        pip.matrix_world = (tilted @ Matrix.Translation((0, 0, 0.0012)) @ Matrix.Rotation(math.pi / 4, 4, "Z")
+                            @ pip.matrix_world)
+    for k, fan in enumerate((-0.30, -0.08, 0.14, 0.36, 0.58)):                   # a fan of cards, backs outwards
+        hold = Matrix.Translation((-0.052, 0.388 + 0.0022 * k, TABLE_H + 0.098)) @ Matrix.Rotation(fan, 4, "Y")
+        for size, depth, material in (((0.076, 0.0010, 0.112), 0.0, m["face"]), ((0.065, 0.0006, 0.101), 0.0008, m["back"])):
             card = box((0, 0, 0), size, material)
-            card.matrix_world = hold @ Matrix.Translation((0, depth, 0.040)) @ card.matrix_world
+            card.matrix_world = hold @ Matrix.Translation((0, depth, 0.050)) @ card.matrix_world
 
+    bpy.context.view_layer.update()
+    worn = set(bpy.context.scene.collection.objects)
     helmet(m, head)
+    bpy.context.view_layer.update()
+    yaw, nod = (math.radians(a) for a in turn)
+    look = (Matrix.Translation(head) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(-nod - 0.4 * tip, 4, "X")
+            @ Matrix.Translation(-head))
+    for obj in set(bpy.context.scene.collection.objects) - worn:
+        obj.matrix_world = look @ obj.matrix_world
 
-    soft_box((0, 0.245, 0.965), (0.20, 0.085, 0.15), m["pack"], 0.014, tilt=-0.12)          # chest control box
+    soft_box(bend((0, 0.245, 0.965)), (0.20, 0.085, 0.15), m["pack"], 0.014, tilt=-0.12 - tip)    # chest control box
     for k in range(7):
-        soft_box((-0.072 + 0.024 * k, 0.262, 1.045), (0.017, 0.035, 0.012), m["white"], 0.003, tilt=-0.12)
-    B["tube"]((0.02, 0.150, 0.815), (0.02, 0.190, 0.815), 0.055, m["pack"], capped=True)     # valve on the belly
-    cord(around((0.02, 0.178, 0.815), (0, 1, 0), 0.062), 0.012, m["suit"], gather=0.08)
-    B["tube"]((-0.035, 0.196, 0.828), (0.080, 0.196, 0.802), 0.008, m["steel"], capped=True)
-    ball((-0.035, 0.196, 0.828), 0.015, m["white"])
+        soft_box(bend((-0.072 + 0.024 * k, 0.262, 1.045)), (0.017, 0.035, 0.012), m["white"], 0.003, tilt=-0.12 - tip)
+    B["tube"](bend((0.02, 0.150, 0.815)), bend((0.02, 0.190, 0.815)), 0.055, m["pack"], capped=True)    # belly valve
+    cord(around(bend((0.02, 0.178, 0.815)), (0, 1, 0), 0.062), 0.012, m["suit"], gather=0.08)
+    B["tube"](bend((-0.035, 0.196, 0.828)), bend((0.080, 0.196, 0.802)), 0.008, m["steel"], capped=True)
+    ball(bend((-0.035, 0.196, 0.828)), 0.015, m["white"])
+    if mirror:
+        bpy.context.view_layer.update()
+        for obj in set(bpy.context.scene.collection.objects) - before:
+            obj.matrix_world = Matrix.Scale(-1, 4, (1, 0, 0)) @ obj.matrix_world
+
+
+def card(m, x, y, turn, face=True, lift=0.0, suit="red"):
+    """One card lying on the table: a face with its pip, or the back."""
+    z = TABLE_H + 0.024 + lift
+    hold = Matrix.Translation((x, y, z)) @ Matrix.Rotation(turn, 4, "Z")
+    layers = [((0.090, 0.128, 0.0016), (0, 0, 0), 0.0, m["face"])]
+    if face:
+        layers += [((0.024, 0.024, 0.0006), (0, 0, 0.0012), math.pi / 4, m[suit]),
+                   ((0.012, 0.012, 0.0006), (-0.029, 0.047, 0.0012), math.pi / 4, m[suit])]
+    else:
+        layers += [((0.077, 0.115, 0.0006), (0, 0, 0.0012), 0.0, m["back"])]
+    for size, at, spin, material in layers:
+        obj = box((0, 0, 0), size, material)
+        obj.matrix_world = hold @ Matrix.Translation(at) @ Matrix.Rotation(spin, 4, "Z") @ obj.matrix_world
 
 
 def table(m, length, width, legs=None):
-    box((0, 0, TABLE_H), (length, width, 0.03), m["top"])
+    """A folding camp table: a thick top in an aluminium frame on two trestles joined by a rail, with a game on it."""
+    box((0, 0, TABLE_H), (length, width, 0.045), m["top"])
     for side in (-1, 1):
-        box((0, side * width / 2, TABLE_H), (length + 0.02, 0.02, 0.045), m["steel"])
-        box((side * length / 2, 0, TABLE_H), (0.02, width + 0.02, 0.045), m["steel"])
-    for x in (-(legs or length / 2 - 0.1), legs or length / 2 - 0.1):
-        B["tube"]((x, -width / 2 + 0.05, 0), (x, width / 2 - 0.05, TABLE_H), 0.016, m["steel"])
-        B["tube"]((x, width / 2 - 0.05, 0), (x, -width / 2 + 0.05, TABLE_H), 0.016, m["steel"])
-    # a deck waiting on the table
-    box((0.0, 0.05, TABLE_H + 0.03), (0.063, 0.088, 0.025), B["paint_material"]("card", (0.7, 0.68, 0.62), 0.6))
+        box((0, side * width / 2, TABLE_H - 0.012), (length + 0.03, 0.03, 0.075), m["steel"])
+        box((side * length / 2, 0, TABLE_H - 0.012), (0.03, width + 0.03, 0.075), m["steel"])
+    reach = legs or length / 2 - 0.1
+    for x in (-reach, reach):
+        B["tube"]((x, -width / 2 + 0.07, 0), (x, width / 2 - 0.07, TABLE_H), 0.028, m["steel"])
+        B["tube"]((x, width / 2 - 0.07, 0), (x, -width / 2 + 0.07, TABLE_H), 0.028, m["steel"])
+    B["tube"]((-reach, 0, TABLE_H / 2), (reach, 0, TABLE_H / 2), 0.016, m["steel"])
+
+    card(m, 0.50, -0.02, math.pi / 2 + 0.05, suit="red", lift=0.002)                   # the trump, under the deck
+    for k in range(9):                                                                 # the deck
+        card(m, 0.56, -0.02, 0.03 * math.sin(2.3 * k), face=False, lift=0.006 + 0.004 * k)
+    for k, (x, turn) in enumerate(((-0.34, 0.10), (-0.17, -0.07), (0.02, 0.05))):     # attacks, two of them beaten
+        card(m, x, -0.08, turn, suit=("red", "back", "red")[k])
+        if k < 2:
+            card(m, x + 0.035, -0.11, turn - 0.35, lift=0.004, suit=("back", "red")[k])
 
 
 def seats(players, tall):
@@ -336,15 +403,27 @@ HORSESHOE = [(-2.2, -0.42), (-1.72, 0.70), (-0.86, 0.70), (0.0, 0.70), (0.86, 0.
 USED = {1: [3], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [0, 1, 2, 4, 5, 6], 7: list(range(7))}
 
 
+# for each of the seven seats: a little off its place (x, y in m, yaw in radians), and how its figure sits
+POSES = [(0.0, 0.02, 0.05, dict(lean=4, turn=(-34, 0))),
+         (-0.03, -0.02, -0.07, dict(lean=9, turn=(20, 12), mirror=True)),
+         (0.02, 0.03, 0.06, dict(lean=1, turn=(-38, -6))),
+         (0.0, -0.03, 0.0, dict(lean=11, turn=(6, 4), lay=True)),
+         (-0.02, 0.02, -0.08, dict(lean=3, turn=(40, 4))),
+         (0.03, -0.01, 0.09, dict(lean=8, turn=(-16, 14), mirror=True)),
+         (0.0, 0.0, -0.04, dict(lean=6, turn=(30, -4)))]
+
+
 def arrival_camp(ground, m, cx, cy, players):
     z = ground.height(math.hypot(cx, cy), math.atan2(cx, cy))
     used = set(USED[players - 1])
     length = 3.9 if used & {0, 6} else 3.6 if used & {1, 5} else 2.9      # as long as the seats taken need
-    placed(lambda: table(m, length, 0.82, legs=1.11), cx, cy, z, 0.0)     # the legs stand between two seats
+    placed(lambda: table(m, length, 0.95, legs=1.11), cx, cy, z, 0.0)     # the legs stand between two seats
     for slot in USED[players - 1]:
         x, y = HORSESHOE[slot]
+        dx, dy, dyaw, pose = POSES[slot]
+        x, y = x + dx, y + dy
         # facing the table's middle line, turned a little towards the viewer
-        placed(lambda: cosmonaut(m), cx + x, cy + y, z, math.atan2(x * 0.55, -(y + 0.9)) )
+        placed(lambda: cosmonaut(m, **pose), cx + x, cy + y, z, math.atan2(x * 0.55, -(y + 0.9)) + dyaw)
     placed(lambda: stool(m), cx, cy - 0.85, z, 0.0)                        # mine, empty
 
 
@@ -369,6 +448,8 @@ def scene(view, players, tall):
         ground = B["Ground"](r_min=0.05, r_max=60.0, half_angle=180.0, rings=420, spokes=720)
     else:
         ground = B["Ground"](rings=1100, spokes=1000)
+    if view == "near":
+        footprints(ground, 4.6)
     under = ground.add(B["regolith"]())
     B["add_rocks"](ground)
     B["add_sun_and_sky"]()
@@ -390,14 +471,53 @@ def scene(view, players, tall):
         return
     if view != "down":
         flag = B["soviet_flag"](*B["grid_points"](1200, 600), True)
-        fx, fy = (0.5, cy + 2.4) if tall else (1.6, cy + 0.9)
-        B["add_flag"](ground, flag, fx, fy, height=2.6)
+        fx, fy = (0.5, cy + 2.4) if tall else (1.85, cy + 3.0)     # landscape: behind, its pole between two helmets
+        B["add_flag"](ground, flag, fx, fy, height=2.6 if tall or view != "near" else 2.45)
     if view == "down":
         base = ground.height(0.05, 0)
         B["add_camera"](base + TABLE_H + 3.2, fov=66.0 if tall else 62.0, pitch=-90.0)
     else:
         B["add_camera"](eye, fov=FAR_FOV if view == "far" else (78.0 if tall else 68.0),
                         pitch=-math.degrees(math.atan2(eye - (ground.height(math.hypot(cx, cy), 0) + 1.1), cy)) - (4 if view == "near" else 0))
+
+
+def footprints(ground, cy):
+    """Boot prints and scuffs, pressed into the ground before it is built: round the table, under the seats and along
+    the ways the others walked in."""
+    rng = np.random.default_rng(5)
+
+    def press(x, y, heading, depth, half=(0.075, 0.165), tread=True):
+        dist, angle = math.hypot(x, y), math.atan2(x, y)
+        i0, i1 = np.searchsorted(ground.r, [dist - 0.3, dist + 0.3])
+        spread = math.asin(min(1.0, 0.3 / dist))
+        j0, j1 = np.searchsorted(ground.a, [angle - spread, angle + spread])
+        u = (ground.x[i0:i1, j0:j1] - x) * math.cos(heading) - (ground.y[i0:i1, j0:j1] - y) * math.sin(heading)
+        v = (ground.x[i0:i1, j0:j1] - x) * math.sin(heading) + (ground.y[i0:i1, j0:j1] - y) * math.cos(heading)
+        d = ((u / half[0]) ** 2 + (v / half[1]) ** 2) ** 0.5
+        inside = np.clip((1.0 - d) * 4.0, 0, 1)
+        ridges = 0.35 * np.sign(np.sin(v * 2 * math.pi / 0.085)) if tread else 0.0
+        rim = 0.3 * np.exp(-((d - 1.15) / 0.18) ** 2)
+        ground.z[i0:i1, j0:j1] += depth * (rim - inside * (1.0 + ridges))
+
+    def walk(start, end):
+        (x0, y0), (x1, y1) = start, end
+        length = math.hypot(x1 - x0, y1 - y0)
+        heading = math.atan2(x1 - x0, y1 - y0)
+        for k in range(int(length / 0.34)):
+            t, side = (k + 0.5) * 0.34 / length, 0.13 if k % 2 else -0.13
+            press(x0 + (x1 - x0) * t + side * math.cos(heading) + rng.normal(0, 0.03),
+                  y0 + (y1 - y0) * t - side * math.sin(heading) + rng.normal(0, 0.03),
+                  heading + rng.normal(0, 0.12), 0.022)
+
+    walk((-4.6, 2.6), (-2.5, cy + 0.1))
+    walk((-0.5, 1.2), (-2.6, cy - 0.6))
+    walk((0.9, 1.3), (0.2, cy - 1.3))
+    walk((4.4, 3.0), (2.6, cy - 0.3))
+    walk((2.4, 2.4), (3.0, cy + 2.6))
+    for x, y in HORSESHOE + [(0.0, -0.85)]:
+        for _ in range(9):
+            press(x + rng.uniform(-0.32, 0.32), cy + y - rng.uniform(0.0, 0.7), rng.uniform(-math.pi, math.pi), 0.014,
+                  tread=bool(rng.uniform() < 0.5))
 
 
 def soften(ground, cy):

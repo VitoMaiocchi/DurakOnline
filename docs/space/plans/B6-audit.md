@@ -7,7 +7,10 @@ untested. "Checked" = confirmed again on crops after the four reports; the rest 
 **Done 2026-12-22:** F1–F7 and S1–S3 (one welded suit with a shoulder yoke, flat stripes painted on its surface, a new
 hood and visor). Waiting for the owner's verdict.
 **P2 only softened:** on the close-up, about 33 % of the lit pixels of a boot and 24 % of a chest patch still clip.
-**Still open:** S4–S6, P1, P3–P9, the upright layout; some stool legs show broken white dashes in the arrival view.
+**Then, at the owner's request:** P1 (own lean and head turn per seat, two mirrored, one laying a card), P3 (flag
+further back and lower, pole between helmets), P4 (deeper table on thicker trestles, deck, trump, played cards, bigger
+hand cards) and P5 (boot prints and scuffs, arrival view only). Waiting for the owner's verdict.
+**Still open:** S4–S6, P6–P9, the upright layout; some stool legs show broken white dashes in the arrival view.
 The cut-out sizes in `B6.md` were measured on the old suit: measure again before building the figures.
 
 ## 1. Plain faults (fix in any case)

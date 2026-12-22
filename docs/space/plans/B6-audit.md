@@ -4,6 +4,10 @@ Four independent passes (suit against the Krechet photos; rendering; pose and ph
 Looked at: `figure-2p-tall`, `near-8p`, `near-5p` from `tools/space/camp.py`. Nothing was changed. Fixes are
 untested. "Checked" = confirmed again on crops after the four reports; the rest is as reported.
 
+**Done 2026-12-22:** F1–F7, P2 and S1–S3 (one welded suit with a shoulder yoke, stripes painted on its surface, a new
+hood and visor). Waiting for the owner's verdict. Not touched: S4–S6, P1, P3–P9, the upright layout. The cut-out
+sizes in `B6.md` were measured on the old suit: measure again before building the figures.
+
 ## 1. Plain faults (fix in any case)
 
 | # | Fault | Fix | Effort |

@@ -434,7 +434,7 @@ def cloth_material(name, colour, roughness=0.85, dust=0.35):
     return mat
 
 
-def padded(name, points, radii, material, wrinkle=0.003, more=(), spacing=0.25):
+def padded(name, points, radii, material, wrinkle=0.003, more=(), spacing=0.25, detail=2):
     """One smooth stuffed shape along a chain of points, its thickness given at each point. Further (points, radii)
     chains in `more` are welded into the same surface.
     """
@@ -447,7 +447,7 @@ def padded(name, points, radii, material, wrinkle=0.003, more=(), spacing=0.25):
             steps = max(2, int(np.linalg.norm(chain[i + 1] - chain[i]) / (min(sizes[i], sizes[i + 1]) * spacing)))
             for t in np.linspace(0, 1, steps):
                 centre = chain[i] * (1 - t) + chain[i + 1] * t
-                bmesh.ops.create_icosphere(bm, subdivisions=2, radius=sizes[i] * (1 - t) + sizes[i + 1] * t,
+                bmesh.ops.create_icosphere(bm, subdivisions=detail, radius=sizes[i] * (1 - t) + sizes[i + 1] * t,
                                            matrix=Matrix.Translation(centre.tolist()))
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)

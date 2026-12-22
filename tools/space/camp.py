@@ -57,7 +57,7 @@ def box(centre, size, material):
 def ball(centre, radius, material, squash=(1, 1, 1)):
     import bmesh
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=radius, matrix=Matrix.LocRotScale(centre, None, squash))
+    bmesh.ops.create_icosphere(bm, subdivisions=5, radius=radius, matrix=Matrix.LocRotScale(centre, None, squash))
     return mesh_object("ball", bm, material, smooth=True)
 
 
@@ -85,9 +85,9 @@ def materials():
         return B["crinkled"](B["cloth_material"](name, colour, roughness=roughness, dust=dust), 0.0012)
 
     return {"suit": cloth("suit", (0.46, 0.39, 0.27), 0.82, 0.3), "pack": cloth("pack", (0.30, 0.27, 0.21), 0.8, 0.3),
-            "white": cloth("white", (0.70, 0.69, 0.64), 0.7, 0.25), "stripe": cloth("stripe", (0.55, 0.11, 0.015), 0.75, 0.15),
+            "white": cloth("white", (0.70, 0.69, 0.64), 0.7, 0.25),
             "visor": paint("visor", (0.83, 0.56, 0.14), 0.06, 1.0), "back": paint("back", (0.05, 0.08, 0.20), 0.5),
-            "steel": B["metal"](), "red": paint("red", (0.45, 0.02, 0.02), 0.6),
+            "face": paint("face", (0.75, 0.74, 0.68), 0.5), "steel": B["metal"](), "red": paint("red", (0.45, 0.02, 0.02), 0.6),
             "top": paint("top", (0.09, 0.11, 0.09), 0.75), "canvas": paint("canvas", (0.12, 0.13, 0.08), 0.95)}
 
 
@@ -98,12 +98,13 @@ def stool(m):
     box((0, 0, STOOL_H), (0.38, 0.34, 0.03), m["canvas"])
 
 
-def stuffed(points, radii, material, wrinkle=0.0018, voxel=0.004, folds=0.09):
-    """blender.py's padded shape at the size of a body: a coarser weld and broader folds than for a glove."""
-    obj = B["padded"]("part", points, radii, material, wrinkle=wrinkle)
+def stuffed(points, radii, material, wrinkle=0.0018, voxel=0.004, folds=0.09, more=(), spacing=0.12, detail=4):
+    """blender.py's padded shape at the size of a body: a coarser weld and broader folds than for a glove, and balls
+    close enough together that no ripples show."""
+    obj = B["padded"]("part", points, radii, material, wrinkle=wrinkle, more=more, spacing=spacing, detail=detail)
     obj.modifiers["weld"].voxel_size = voxel
     obj.modifiers["wrinkle"].texture.noise_scale = folds
-    obj.modifiers["smooth"].iterations = 14            # no ripples from the chain of balls underneath
+    obj.modifiers["smooth"].iterations = 14
     return obj
 
 
@@ -119,80 +120,182 @@ def soft_box(centre, size, material, bevel, tilt=0.0):
     return obj
 
 
-def ring(centre, normal, radius, thickness, material, soft=True):
-    """A closed roll round `centre`, lying across `normal`."""
+def cord(points, radius, material, closed=True, gather=0.0):
+    """A smooth round cord through `points`; `gather` makes it swell and pinch, as cloth on elastic does."""
+    curve = bpy.data.curves.new("cord", "CURVE")
+    curve.dimensions, curve.bevel_depth, curve.bevel_resolution, curve.use_fill_caps = "3D", radius, 8, True
+    line = curve.splines.new("POLY")
+    line.points.add(len(points) - 1)
+    for i, (point, xyz) in enumerate(zip(line.points, points)):
+        point.co, point.radius = (*xyz, 1.0), 1.0 + gather * (-1) ** i
+    line.use_cyclic_u = closed
+    curve.materials.append(material)
+    return B["new_object"]("cord", curve)
+
+
+def around(centre, normal, radius, count=48):
+    """Points of a circle round `centre`, lying across `normal`."""
     n = np.array(normal, float) / np.linalg.norm(normal)
     a = np.cross(n, (0, 0, 1) if abs(n[2]) < 0.9 else (1, 0, 0))
     a /= np.linalg.norm(a)
     b = np.cross(n, a)
-    points = [tuple(np.array(centre) + radius * (math.cos(t) * a + math.sin(t) * b)) for t in np.linspace(0, 2 * math.pi, 25)]
-    if soft:
-        stuffed(points, [thickness] * len(points), material, wrinkle=0.004, voxel=0.003, folds=0.022)   # gathered cloth
-    else:
-        limb(points, thickness, material)
+    return [tuple(np.array(centre) + radius * (math.cos(t) * a + math.sin(t) * b))
+            for t in np.linspace(0, 2 * math.pi, count, endpoint=False)]
+
+
+def stripes(obj, chains, material, colour):
+    """Flat tape on the outer face of the limbs, painted on the suit's own surface, so it follows every fold. Each
+    point of the surface gets its distance inside the tape's edge (metres); the shader cuts at zero, so the edge stays
+    clean whatever the mesh. `chains`: (points, radii, side), side -1 or 1 for the direction that is outwards."""
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    obj.modifiers.clear()
+    obj.data = mesh
+    at = np.empty(len(mesh.vertices) * 3, np.float32)
+    mesh.vertices.foreach_get("co", at)
+    at = at.reshape(-1, 3)
+    inside = np.full(len(at), -0.01, np.float32)
+    for points, radii, side in chains:
+        for i in range(len(points) - 1):
+            a, b = np.array(points[i]), np.array(points[i + 1])
+            u = (b - a) / np.linalg.norm(b - a)
+            out = np.array((side, 0.0, 0.0)) - side * u[0] * u
+            out /= np.linalg.norm(out)
+            t = np.clip((at - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+            r = at - (a + t[:, None] * (b - a))
+            length = np.linalg.norm(r, axis=1)
+            thick = radii[i] + (radii[i + 1] - radii[i]) * t
+            angle = np.arccos(np.clip(r @ out / np.maximum(length, 1e-9), -1, 1))
+            on = (length > 0.6 * thick) & (length < 1.3 * thick) & (t < (0.9 if i == len(points) - 2 else 2.0))
+            inside = np.where(on, np.maximum(inside, np.clip(0.014 - angle * length, -0.01, 0.01)), inside)
+    mesh.attributes.new("tape", "FLOAT", "POINT").data.foreach_set("value", inside)
+
+    mat = material.copy()
+    nodes, link = mat.node_tree.nodes, mat.node_tree.links.new
+    base = nodes["Principled BSDF"].inputs["Base Color"]
+    value = nodes.new("ShaderNodeAttribute")
+    value.attribute_name = "tape"
+    cut = nodes.new("ShaderNodeMapRange")
+    cut.inputs["From Min"].default_value, cut.inputs["From Max"].default_value = -0.0008, 0.0008
+    link(value.outputs["Fac"], cut.inputs["Value"])
+    mix = nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    link(cut.outputs["Result"], mix.inputs[0])
+    link(base.links[0].from_socket, mix.inputs[6])
+    mix.inputs[7].default_value = (*colour, 1)
+    link(mix.outputs[2], base)
+    mesh.materials[0] = mat
+
+
+def helmet(m, head):
+    """A draped hood with a real opening, a wide gold dome in it, a thin white rim, a cloth brim above."""
+    import bmesh
+    hood, visor = np.array((0.180, 0.175, 0.188)), np.array((0.160, 0.140, 0.150))
+    across, up, drop = 0.150, 0.134, -0.008                                  # half axes of the opening
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=160, v_segments=120, radius=1.0)
+    for v in bm.verts:
+        v.co.x, v.co.y, v.co.z = np.array(v.co) * hood
+    gone = [v for v in bm.verts if v.co.y > 0 and (v.co.x / across) ** 2 + ((v.co.z - drop) / up) ** 2 < 1]
+    bmesh.ops.delete(bm, geom=gone, context="VERTS")
+    bmesh.ops.translate(bm, verts=bm.verts, vec=head.tolist())
+    shell = mesh_object("hood", bm, m["suit"], smooth=True)
+    shell.modifiers.new("cloth", "SOLIDIFY").thickness = 0.010
+    ball(tuple(head + (0, 0.048, drop)), 1.0, m["visor"], squash=tuple(visor))
+
+    def edge(t, lift=0.0, grow=1.0):
+        x, z = across * grow * math.cos(t), drop + up * grow * math.sin(t)
+        y = hood[1] * math.sqrt(max(0.0, 1 - (x / hood[0]) ** 2 - (z / hood[2]) ** 2))
+        return tuple(head + (x, y + lift, z))
+
+    turn = np.linspace(0, 2 * math.pi, 128, endpoint=False)
+    cord([edge(t, 0.010) for t in turn], 0.0065, m["white"])
+    brim = np.linspace(-0.12 * math.pi, 1.12 * math.pi, 80)
+    cord([edge(t, 0.012, 1.075) for t in brim], 0.016, m["suit"], closed=False)
+    for t in (1.25 * math.pi, 1.75 * math.pi):
+        soft_box(edge(t, 0.012, 1.05), (0.030, 0.012, 0.022), m["white"], 0.004)
+
+
+def glove(m, wrist, palm, fingers, thumb):
+    """A palm on a wrist, four fingers and a thumb, each a chain of points."""
+    stuffed([tuple(wrist), tuple(palm)], [0.043, 0.040], m["white"], 0.001, 0.002, 0.02, spacing=0.2)
+    for chain in fingers:
+        stuffed([tuple(c) for c in chain], [0.012, 0.0115, 0.0105], m["white"], 0.0004, 0.0018, 0.012, spacing=0.2)
+    stuffed([tuple(c) for c in thumb], [0.017, 0.0135, 0.012], m["white"], 0.0004, 0.0018, 0.012, spacing=0.2)
 
 
 def cosmonaut(m):
-    """Seated, facing +Y (towards the table), forearms on it, holding cards. After the Krechet-94 lunar suit
-    (references/9-camp/): canvas over a hard torso with the life support in the back, a hood round a gold visor,
-    gathered rolls at the shoulders, orange stripes, a chest control box, white gloves and overshoes.
+    """Seated, facing +Y (towards the table): the left hand holds the cards, the right one rests on the table. After the
+    Krechet-94 lunar suit (references/9-camp/): canvas over a hard torso with the life support in the back, a hood round
+    a wide gold visor, orange stripes, a chest control box, white gloves and overshoes. The body is one welded surface.
     No flags, badges or lettering: the Settings switch for the emblem could not reach them."""
     stool(m)
     hip, head = STOOL_H + 0.12, np.array((0.0, 0.035, 1.34))
-    stuffed([(0, -0.02, hip), (0, -0.01, 0.76), (0, 0.02, 0.98), (0, 0.02, 1.10)], [0.165, 0.16, 0.20, 0.165], m["suit"])
-    soft_box((0, -0.215, 0.98), (0.44, 0.22, 0.74), m["suit"], 0.085)                      # the back pack
+    torso = ([(0, -0.02, hip), (0, -0.01, 0.76), (0, 0.02, 0.98), (0, 0.01, 1.08), (0, -0.02, 1.20)],
+             [0.165, 0.16, 0.20, 0.165, 0.125])
+    yoke = ([(-0.215, 0.01, 1.06), (-0.11, 0.015, 1.11), (0, 0.015, 1.115), (0.11, 0.015, 1.11), (0.215, 0.01, 1.06)],
+            [0.095, 0.11, 0.12, 0.11, 0.095])
+    legs, arms, wrists = [], [], {}
     for side in (-1, 1):
-        knee, ankle = (0.145 * side, 0.36, hip - 0.01), (0.16 * side, 0.43, 0.15)
-        stuffed([(0.09 * side, -0.02, hip - 0.01), knee], [0.125, 0.093], m["suit"])
-        stuffed([knee, ankle], [0.093, 0.078], m["suit"])
-        ring(ankle, (0, 0.1, -1), 0.062, 0.022, m["suit"])
-        stuffed([(0.16 * side, 0.42, 0.08), (0.165 * side, 0.54, 0.062)], [0.078, 0.062], m["white"], 0.0015)   # overshoe
-        for chain in ([(0.212, -0.02, hip - 0.01), (0.238, 0.34, hip - 0.01)],      # on the outer face of the leg
-                      [(0.238, 0.36, hip - 0.03), (0.236, 0.43, 0.17)]):
-            stuffed([(x * side, y, z) for x, y, z in chain], [0.013, 0.013], m["stripe"], 0.0004, 0.002)
-        shoulder, elbow = (0.235 * side, 0.015, 1.07), (0.335 * side, 0.12, 0.83)
-        wrist = (0.155 * side, 0.34, TABLE_H + 0.075)
-        stuffed([shoulder, elbow], [0.092, 0.078], m["suit"])
-        stuffed([elbow, wrist], [0.078, 0.060], m["suit"])
-        ring((0.215 * side, 0.015, 1.055), (side, 0.1, -0.35), 0.108, 0.030, m["suit"])
-        ring(wrist, (-0.6 * side, 0.75, 0.05), 0.040, 0.020, m["pack"])                    # ribbed cuff
-        for chain in ([(0.325, 0.015, 1.07), (0.411, 0.12, 0.83)],                 # and of the arm
-                      [(0.391, 0.167, 0.832), (0.200, 0.378, 0.778)]):
-            stuffed([(x * side, y, z) for x, y, z in chain], [0.013, 0.012], m["stripe"], 0.0004, 0.002)
-        palm = np.array((0.11 * side, 0.385, TABLE_H + 0.085))
-        stuffed([wrist, tuple(palm)], [0.042, 0.042], m["white"], 0.0012, 0.002, 0.02)
-        for k in range(4):                                                                 # fingers, curled inwards
-            base = palm + (-0.012 * side, 0.01, 0.032 - 0.022 * k)
-            stuffed([tuple(base), tuple(base + (-0.028 * side, 0.026, 0)), tuple(base + (-0.058 * side, 0.012, 0))],
-                    [0.012, 0.0115, 0.011], m["white"], 0.0004, 0.0018, 0.012)
-        stuffed([tuple(palm + (-0.008 * side, -0.012, 0.028)), tuple(palm + (-0.062 * side, -0.014, 0.052))],
-                [0.015, 0.013], m["white"], 0.0004, 0.0018, 0.012)
-    for k, turn in enumerate((-0.42, -0.21, 0.0, 0.21, 0.42)):                             # a fan of cards, backs out
-        card = box((0, 0, 0.045), (0.056, 0.0012, 0.086), m["back"])
-        card.matrix_world = Matrix.Translation((0.0, 0.40 + 0.002 * k, TABLE_H + 0.09)) @ Matrix.Rotation(turn, 4, "Y") @ card.matrix_world
+        legs.append(([(0.09 * side, -0.02, hip - 0.01), (0.145 * side, 0.36, hip - 0.01), (0.16 * side, 0.43, 0.15)],
+                     [0.125, 0.093, 0.078], side))
+        wrists[side] = np.array((0.155 * side, 0.33, TABLE_H + (0.095 if side < 0 else 0.062)))
+        arms.append(([(0.235 * side, 0.015, 1.06), (0.335 * side, 0.12, 0.83), tuple(wrists[side])],
+                     [0.092, 0.078, 0.058], side))
+    body = stuffed(*torso, m["suit"], voxel=0.0035, more=[yoke, *[c[:2] for c in legs + arms]])
+    stripes(body, legs + arms, m["suit"], (0.55, 0.11, 0.015))
+    soft_box((0, -0.215, 0.98), (0.44, 0.22, 0.74), m["suit"], 0.085)                      # the back pack
 
-    hood = tuple(head)
-    ball(hood, 0.175, m["suit"])
-    stuffed([(0, -0.06, 1.20), tuple(head + (0, -0.05, 0.02))], [0.15, 0.155], m["suit"])   # the hood runs into the pack
-    ball(tuple(head + (0, 0.055, -0.004)), 0.142, m["visor"])
-    ring(tuple(head + (0, 0.123, -0.004)), (0, 1, 0), 0.125, 0.011, m["white"], soft=False)
-    ring(tuple(head + (0, 0.045, -0.155)), (0, 0.25, 1), 0.13, 0.024, m["suit"])              # neck roll
+    for side in (-1, 1):
+        ankle = legs[0 if side < 0 else 1][0][2]
+        cord(around(ankle, (0, 0.1, -1), 0.070), 0.018, m["suit"], gather=0.1)
+        stuffed([(0.16 * side, 0.42, 0.08), (0.165 * side, 0.54, 0.062)], [0.078, 0.062], m["white"], 0.0015)   # overshoe
+        shoulder, elbow = np.array(arms[0 if side < 0 else 1][0][0]), np.array(arms[0 if side < 0 else 1][0][1])
+        along = (elbow - shoulder) / np.linalg.norm(elbow - shoulder)
+        cord(around(shoulder + 0.095 * along, along, 0.083, 64), 0.009, m["suit"], gather=0.12)    # armhole edge
+        forearm = wrists[side] - elbow
+        forearm /= np.linalg.norm(forearm)
+        cord(around(wrists[side] - 0.012 * forearm, forearm, 0.052), 0.012, m["pack"], gather=0.1)     # ribbed cuff
+
+    # left hand: fingers behind the fan, the thumb across its near face
+    palm = np.array((-0.098, 0.372, TABLE_H + 0.103))
+    fingers = []
+    for k in range(4):
+        z = TABLE_H + 0.128 - 0.022 * k
+        fingers.append([(-0.092, 0.385, z), (-0.068, 0.415, z), (-0.035, 0.412 - 0.002 * k, z)])
+    glove(m, wrists[-1], palm, fingers, [palm + (0.004, -0.008, 0.012), (-0.060, 0.372, TABLE_H + 0.130),
+                                          (-0.030, 0.378, TABLE_H + 0.140)])
+    # right hand: flat on the table
+    palm = np.array((0.125, 0.385, TABLE_H + 0.050))
+    fingers = []
+    for k in range(4):
+        x, reach = 0.092 + 0.022 * k, (0.0, 0.006, 0.002, -0.012)[k]
+        fingers.append([(x, 0.40, TABLE_H + 0.052), (x - 0.008, 0.437 + reach, TABLE_H + 0.040),
+                        (x - 0.016, 0.468 + reach, TABLE_H + 0.031)])
+    glove(m, wrists[1], palm, fingers, [palm + (-0.022, -0.010, 0.0), (0.072, 0.405, TABLE_H + 0.040),
+                                         (0.055, 0.430, TABLE_H + 0.031)])
+    for k, turn in enumerate((-0.30, -0.08, 0.14, 0.36, 0.58)):                  # a fan of cards, backs outwards
+        hold = Matrix.Translation((-0.052, 0.388 + 0.0022 * k, TABLE_H + 0.098)) @ Matrix.Rotation(turn, 4, "Y")
+        for size, depth, material in (((0.063, 0.0010, 0.090), 0.0, m["face"]), ((0.053, 0.0006, 0.080), 0.0008, m["back"])):
+            card = box((0, 0, 0), size, material)
+            card.matrix_world = hold @ Matrix.Translation((0, depth, 0.040)) @ card.matrix_world
+
+    helmet(m, head)
 
     soft_box((0, 0.245, 0.965), (0.20, 0.085, 0.15), m["pack"], 0.014, tilt=-0.12)          # chest control box
     for k in range(7):
         soft_box((-0.072 + 0.024 * k, 0.262, 1.045), (0.017, 0.035, 0.012), m["white"], 0.003, tilt=-0.12)
-    B["tube"]((0.02, 0.185, 0.815), (0.02, 0.215, 0.815), 0.062, m["steel"], capped=True)     # valve on the belly
-    B["tube"]((-0.04, 0.222, 0.83), (0.085, 0.222, 0.80), 0.009, m["steel"], capped=True)
-    ball((-0.04, 0.222, 0.83), 0.017, m["white"])
-    ring((0, -0.01, 0.70), (0, 0.15, 1), 0.162, 0.016, m["pack"])                            # waist seam
+    B["tube"]((0.02, 0.150, 0.815), (0.02, 0.190, 0.815), 0.055, m["pack"], capped=True)     # valve on the belly
+    cord(around((0.02, 0.178, 0.815), (0, 1, 0), 0.062), 0.012, m["suit"], gather=0.08)
+    B["tube"]((-0.035, 0.196, 0.828), (0.080, 0.196, 0.802), 0.008, m["steel"], capped=True)
+    ball((-0.035, 0.196, 0.828), 0.015, m["white"])
 
 
-def table(m, length, width):
+def table(m, length, width, legs=None):
     box((0, 0, TABLE_H), (length, width, 0.03), m["top"])
     for side in (-1, 1):
         box((0, side * width / 2, TABLE_H), (length + 0.02, 0.02, 0.045), m["steel"])
         box((side * length / 2, 0, TABLE_H), (0.02, width + 0.02, 0.045), m["steel"])
-    for x in (-length / 2 + 0.1, length / 2 - 0.1):
+    for x in (-(legs or length / 2 - 0.1), legs or length / 2 - 0.1):
         B["tube"]((x, -width / 2 + 0.05, 0), (x, width / 2 - 0.05, TABLE_H), 0.016, m["steel"])
         B["tube"]((x, width / 2 - 0.05, 0), (x, -width / 2 + 0.05, TABLE_H), 0.016, m["steel"])
     # a deck waiting on the table
@@ -210,14 +313,15 @@ def seats(players, tall):
 
 # The arrival looks level, so its seats are not the game's ring: an open horseshoe behind the table, every figure
 # facing the newcomer and none hidden. (x, y) from the table's middle; which of the seven are used for 1..7 others
-HORSESHOE = [(-2.05, -0.42), (-1.50, 0.28), (-0.80, 0.66), (0.0, 0.78), (0.80, 0.66), (1.50, 0.28), (2.05, -0.42)]
+HORSESHOE = [(-2.2, -0.42), (-1.72, 0.70), (-0.86, 0.70), (0.0, 0.70), (0.86, 0.70), (1.72, 0.70), (2.2, -0.42)]
 USED = {1: [3], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [0, 1, 2, 4, 5, 6], 7: list(range(7))}
 
 
 def arrival_camp(ground, m, cx, cy, players):
     z = ground.height(math.hypot(cx, cy), math.atan2(cx, cy))
-    length = 3.6 if {0, 6} & set(USED[players - 1]) else 2.9      # reaching the end seats when they are taken
-    placed(lambda: table(m, length, 0.82), cx, cy, z, 0.0)
+    used = set(USED[players - 1])
+    length = 3.9 if used & {0, 6} else 3.6 if used & {1, 5} else 2.9      # as long as the seats taken need
+    placed(lambda: table(m, length, 0.82, legs=1.29), cx, cy, z, 0.0)     # the legs stand between two seats
     for slot in USED[players - 1]:
         x, y = HORSESHOE[slot]
         # facing the table's middle line, turned a little towards the viewer
@@ -245,10 +349,12 @@ def scene(view, players, tall):
     if view == "down":
         ground = B["Ground"](r_min=0.05, r_max=60.0, half_angle=180.0, rings=420, spokes=720)
     else:
-        ground = B["Ground"](rings=600, spokes=700)
-    ground.add(B["regolith"]())
+        ground = B["Ground"](rings=1100, spokes=1000)
+    under = ground.add(B["regolith"]())
     B["add_rocks"](ground)
     B["add_sun_and_sky"]()
+    if view != "down":
+        under.data.polygons.foreach_set("use_smooth", np.ones(len(under.data.polygons), bool))   # no saw-toothed hills
     m = materials()
     eye = ground.height(0.7, 0) + B["EYE"]
     cx, cy = {"far": (0.0, FAR), "near": (0.0, 4.6), "down": (0.0, 0.0), "figure": (0.0, 2.35)}[view]
@@ -258,6 +364,8 @@ def scene(view, players, tall):
         placed(lambda: cosmonaut(m), cx, cy, ground.height(cy, 0), math.radians(145))
     else:
         camp(ground, m, cx, cy, players, tall)
+    if view in ("near", "figure"):
+        soften(ground, cy)
     if view == "figure":
         B["add_camera"](1.35, fov=62.0, pitch=-16.0)
         return
@@ -273,6 +381,18 @@ def scene(view, players, tall):
                         pitch=-math.degrees(math.atan2(eye - (ground.height(math.hypot(cx, cy), 0) + 1.1), cy)) - (4 if view == "near" else 0))
 
 
+def soften(ground, cy):
+    """The camp's light: a little darker, so lit cloth keeps its texture, and a weak warm light from below and in
+    front, standing in for the glow of the ground, so shadow sides do not turn to mud."""
+    bpy.context.scene.view_settings.exposure = -0.4
+    light = bpy.data.lights.new("bounce", "AREA")
+    light.energy, light.size, light.color = 28.0, 3.0, (1.0, 0.93, 0.84)
+    lamp = B["new_object"]("bounce", light)
+    lamp.location = (0.0, cy - 2.4, ground.height(cy, 0) + 0.12)
+    lamp.rotation_euler = (math.radians(115), 0, 0)      # a lamp shines along its -Z: forwards and a little up
+    lamp.visible_camera = lamp.visible_glossy = False
+
+
 def cutout(width, samples):
     """One end figure of the arrival view alone, on a transparent background with only its shadow: what one cut-out
     picture of B6 weighs."""
@@ -286,6 +406,7 @@ def cutout(width, samples):
     x, y = HORSESHOE[6]
     cy = 4.6
     placed(lambda: cosmonaut(m), x, cy + y, ground.height(cy, 0), math.atan2(x * 0.55, -(y + 0.9)))
+    soften(ground, cy)
     eye = ground.height(0.7, 0) + B["EYE"]
     B["add_camera"](eye, fov=68.0, pitch=-math.degrees(math.atan2(eye - (ground.height(cy, 0) + 1.1), cy)) - 4)
     bpy.context.scene.render.film_transparent = True

@@ -121,6 +121,7 @@ export function start() {
       const mask = `radial-gradient(circle closest-side at ${x * 100}% ${y * 100}%, #000 ${r * 200 - 0.6}%, transparent ${r * 200}%)`;
       img.style.webkitMaskImage = mask;
       img.style.maskImage = mask;
+      img.dataset.discR = r;
     }
     if (layer.flip) img.style.rotate = '180deg';
     img.src = layer.src[tier];

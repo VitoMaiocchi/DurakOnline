@@ -23,7 +23,7 @@ const MOON = 2 * MOON_R;
 const FIRST = MOON / 0.9;
 const LAST = 3000;
 const WIDTHS = Array.from({ length: N }, (_, k) => FIRST * (LAST / FIRST) ** (k / (N - 1)));
-const DISC = 0.43;                    // the Moon frames' disc radius, in widths of the picture (manifest.json: 0.4295..0.4328)
+const DISC = 0.43;                    // the Moon frames' disc radius, in widths of the picture (0.4295..0.4902 in manifest.json; only a fallback here)
 
 // timing, seconds (accepted lengths of the test page: 5.5 + 5.5, then 5.2 for the planting)
 const ZOOM = 5.5;
@@ -189,7 +189,7 @@ export function playArrival({ home, tier }) {
     const overlay = home.overlay;
     const turn = document.createElement('div');
     turn.className = 'arrival-turn';
-    const approach = WIDTHS.map((_, k) => picture(`${dir}approach/${tier}/approach-${k}.jpg`, k ? 'arrival-pic soft' : 'arrival-pic'));
+    const approach = WIDTHS.map((_, k) => picture(`${dir}approach/${tier}/approach-${k}.jpg?v=2`, k ? 'arrival-pic soft' : 'arrival-pic'));
     turn.append(...approach);
     const { stars, moon, hills } = home;
     if (!stars || !moon) { overlay.remove(); return false; }
@@ -265,7 +265,7 @@ export function playArrival({ home, tier }) {
     const rect = home.rect;
     const W = innerWidth, H = innerHeight, L = Math.max(W, H);
     const homeOff = [rect.left + rect.width / 2 - W / 2, rect.top + rect.height / 2 - H / 2];
-    const disc0 = 2 * DISC * rect.width / L;              // the Moon's diameter on screen, in longer sides
+    const disc0 = 2 * (Number(home.moon.dataset.discR) || DISC) * rect.width / L;              // the Moon's diameter on screen, in longer sides
     const southern = home.southern;
     const tall = H > W;
 

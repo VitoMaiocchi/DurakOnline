@@ -543,6 +543,36 @@ APPROACH_QUALITY = {"full": 80, "lite": 80}
 COLOUR_MAP = RAW / "lroc_color_poles.tif"
 CREDIT_LRO = "NASA/GSFC/Arizona State University"
 DETAIL_M = 150.0                        # metres: larger shapes keep the wide camera's tones
+DETAIL_MAX = 2.2                        # times the local mean: the brightest a detail may be
+HOLE_SHADE = 0.6                        # times the local mean: how bright such a hole is drawn
+SHADOW_DN = 40.0                        # 2 m mosaic values below this around a hole: it lies in shadow
+HOLE_M = 200.0                          # metres: holes in the 2 m mosaic up to this wide lie in deep shadow
+FEATHER_M = 300.0                       # metres: how far a source's data fades in from its edges
+# Edges between the passes of the narrow camera's mosaics, read by eye from them: (east, north) in metres from the
+# site, first those running north-south, then east-west. Each is snapped to the strongest step close by.
+SEAM_GRID_M, SEAM_GRID_PX = 34000.0, 3400   # the view the snapping reads: 10 m per pixel
+SEAM_SNAP_M = 80.0                      # how far from the listed line the step is looked for
+SEAM_CUT_M = 20.0                       # this far on both sides of a seam the brightness step is dropped
+SEAMS_NS = [
+    ((-13330, 17000), (-13330, 14000), (-13540, 12500), (-13550, 10000), (-13380, 9000), (-13460, 5000), (-13470, 2000), (-13440, -200), (-13610, -2200), (-13350, -3000), (-12950, -5000), (-13100, -7500), (-13300, -9000), (-13630, -11660)),
+    ((-8970, 17000), (-9030, 14500), (-8970, 13500), (-9050, 11000), (-8950, 8800), (-9070, 6650)),
+    ((-10180, 6650), (-10220, 1000), (-10180, 0), (-10320, -1000), (-10320, -1800), (-10050, -4000), (-9780, -6000), (-10100, -11000), (-10350, -13000), (-10380, -17000)),
+    ((-5450, 6700), (-5580, 4000), (-5620, 1000), (-5650, -200), (-5600, -4000), (-5480, -5300), (-5630, -6500), (-5750, -10500), (-5550, -12500), (-5680, -17000)),
+    ((-1050, 17000), (-1600, 12800), (-1780, 9500), (-1880, 7000), (-2080, 6000), (-1950, 4000), (-1850, 2800)),
+    ((-1850, 2800), (-1900, 0), (-1900, -6000), (-1900, -13000), (-1950, -17000)),
+    ((-2230, -1500), (-2230, -14000)),
+    ((2200, 17000), (2450, 14000), (2620, 12800)),
+    ((5650, 12800), (5650, 0), (5700, -6900)),
+    ((6050, -6900), (6050, -10000)),
+    ((2680, 5500), (2500, 3500), (2380, -1000), (2400, -6000), (2400, -17000)),
+]
+SEAMS_EW = [
+    ((-10180, 6650), (-5450, 6720)),
+    ((2600, 12880), (5650, 12880)),
+    ((-2050, 6850), (150, 6880), (2000, 6940)),
+    ((-13630, -11660), (-11400, -11660)),
+    ((5700, -6900), (6050, -6900)),
+]
 SOURCE_APPROACH = ("NASA SVS 4720 (CGI Moon Kit); LRO PDS archive: WAC_GLOBAL_E300N0450_100M, "
                    "NAC_DTM_APOLLO17 5 m and 2 m orthophoto mosaics")
 
@@ -553,6 +583,7 @@ class Source:
     def __init__(self, data, scale, col0, row0, lat0=0.0, lon0=0.0):
         self.data, self.scale, self.col0, self.row0 = data, scale, col0, row0
         self.kx, self.lon0 = MOON_R * math.cos(math.radians(lat0)), lon0
+        self.zero = 0.0                 # the data's value for black
 
     def pixels(self, lat, lon):
         col = self.col0 + np.radians(lon - self.lon0) * self.kx / self.scale
@@ -586,7 +617,7 @@ class Source:
         fx, fy = (cx - ix).astype(np.float32), (cy - iy).astype(np.float32)
         v = ((acc[iy, ix] * (1 - fx) + acc[iy, ix + 1] * fx) * (1 - fy)
              + (acc[iy + 1, ix] * (1 - fx) + acc[iy + 1, ix + 1] * fx) * fy)
-        out[inside] = v[inside]
+        out[inside] = np.maximum(v[inside] - self.zero, 1.0) if self.zero else v[inside]
         return out
 
 
@@ -630,6 +661,13 @@ def approach_sources():
     lab = Source(nac2, 2.0, 2132956.5, 314975.5, 20.0, 180.0)  # from NAC_DTM_APOLLO17_2M_MOSAIC_2M.IMG's label
     if nac2.shape[:2] != (19760, 12049):
         sys.exit(f"approach: the 2 m TIFF is {nac2.shape}, its PDS label says 12049 x 19760")
+    # The 5 m mosaic's values do not start at black (its label says offset 0): without taking that off, its detail
+    # comes out less than half as strong as the 2 m one's. The offset is read from the ground both cover.
+    at = view_latlon(20000.0, 2000)
+    fine, coarse = lab.sample(*at, 10.0), nac5.sample(*at, 10.0)
+    both = np.isfinite(fine) & np.isfinite(coarse)
+    gain, nac5.zero = (float(n) for n in np.polyfit(fine[both].astype(np.float64), coarse[both].astype(np.float64), 1))
+    print(f"approach: 5 m mosaic = {gain:.2f} x 2 m mosaic + {nac5.zero:.0f} (taken off)")
     return [("colour", globe), ("wac", wac), ("nac5", nac5), ("nac2", lab)]
 
 
@@ -653,10 +691,81 @@ def box_blur(a, r):
     return (s[n:, n:] - s[:-n, n:] - s[n:, :-n] + s[:-n, :-n]) / (n * n)
 
 
-def compose(sources, gains, width_m, size):
+def snap_seams(source):
+    """The listed seams moved onto the step in the source's data: per seam (positions along it, across it)."""
+    size, step = SEAM_GRID_PX, SEAM_GRID_M / SEAM_GRID_PX
+    v = source.sample(*view_latlon(SEAM_GRID_M, size), step)
+    along_m = (np.arange(size) + 0.5) * step - SEAM_GRID_M / 2        # west to east; reversed: north to south
+    out = []
+    for north_south, lines in ((True, SEAMS_NS), (False, SEAMS_EW)):
+        # rows of `a` run along the seam, its columns across it
+        a = v if north_south else v.T
+        where = -along_m if north_south else along_m
+        across = along_m if north_south else -along_m
+        for line in lines:
+            pts = sorted((y, x) if north_south else (x, y) for x, y in line)
+            at, pos = zip(*pts)
+            rows = np.nonzero((where >= at[0]) & (where <= at[-1]))[0]
+            guess = np.interp(where[rows], at, pos)
+            col = np.round((guess - across[0]) / (across[1] - across[0])).astype(int)
+            reach = int(SEAM_SNAP_M / step)
+            found = np.zeros(len(rows))
+            for i, (r, c) in enumerate(zip(rows, col)):
+                part = a[r, max(c - reach - 4, 0):c + reach + 5]
+                if len(part) < 2 * reach + 9:
+                    continue
+                m4 = np.lib.stride_tricks.sliding_window_view(part, 4).mean(1)
+                jump = np.nan_to_num(np.abs(m4[4:] - m4[:-4]) / (m4[4:] + m4[:-4]))   # steps between two 4s
+                if jump.max() > 0:
+                    found[i] = across[c - reach + int(jump.argmax())] - (across[1] - across[0]) / 2 - guess[i]
+            off = np.array([np.median(found[max(i - 15, 0):i + 16]) for i in range(len(rows))])
+            order = np.argsort(where[rows])
+            out.append((north_south, where[rows][order], (guess + off)[order]))
+    return out
+
+
+def drop_seams(v, have, width_m, seams):
+    """v with the brightness steps across the seams removed (up to one overall factor): the differences between
+    neighbours of log v, set to zero across a seam, integrated again (least squares: a Poisson equation)."""
+    from scipy.fft import dctn, idctn      # only this part needs SciPy
+    size = v.shape[0]
+    step = width_m / size
+    log = np.log(np.where(have, v, 1.0) + 0.01 * float(np.mean(v[have])))
+    gx, gy = np.diff(log, axis=1), np.diff(log, axis=0)
+    gx[~(have[:, 1:] & have[:, :-1])] = 0
+    gy[~(have[1:] & have[:-1])] = 0
+    centres = (np.arange(size) + 0.5) * step - width_m / 2
+    band = max(1, round(SEAM_CUT_M / step))
+    for north_south, at, pos in seams:
+        where = -centres if north_south else centres                  # rows run north to south
+        for i in np.nonzero((where >= at[0]) & (where <= at[-1]))[0]:
+            p = np.interp(where[i], at, pos)
+            c = int(((p if north_south else -p) + width_m / 2) / step)
+            lo, hi = max(c - band, 0), max(c + band + 1, 0)
+            if north_south:
+                gx[i, lo:hi] = 0
+            else:
+                gy[lo:hi, i] = 0
+    div = np.zeros((size, size), np.float32)
+    div[:, :-1] += gx
+    div[:, 1:] -= gx
+    div[:-1] += gy
+    div[1:] -= gy
+    eig = (2 * np.cos(np.pi * np.arange(size) / size) - 2).astype(np.float32)
+    den = eig[:, None] + eig[None, :]
+    den[0, 0] = 1
+    spec = dctn(div, norm="ortho") / den
+    spec[0, 0] = 0
+    return np.exp(idctn(spec, norm="ortho"))
+
+
+def compose(sources, gains, width_m, size, seams):
     """One view in the colour map's brightness, plus the list of sources used. `gains` (name -> (a, b), value ->
     a * value + b) is filled the first time a source overlaps what is below it, and reused for every narrower view,
-    so neighbouring pictures agree."""
+    so neighbouring pictures agree. A margin around the picture is composed too and cut off, so that the blurs see
+    the same ground at its edges as in the wider pictures."""
+    margin = math.ceil(2 * max(DETAIL_M, FEATHER_M) * size / width_m) + 2
+    width_m, size = width_m * (size + 2 * margin) / size, size + 2 * margin
     lat, lon = view_latlon(width_m, size)
     on = np.isfinite(lat)
     lat, lon = np.where(on, lat, 0), np.where(on, lon, 0)
@@ -667,15 +776,29 @@ def compose(sources, gains, width_m, size):
         have = np.isfinite(v) & on
         if have.mean() < 0.01 or (name != "colour" and step > 40 * src.scale):
             continue
+        holes = np.zeros_like(have)
+        if name == "nac5":
+            # In deep shadow the 2 m mosaic has small holes where the 5 m one holds stray bright values: shadow there too.
+            from scipy.ndimage import maximum_filter, minimum_filter
+            near = dict(sources)["nac2"].sample(lat, lon, step) if "nac2" in dict(sources) else v
+            fine = np.isfinite(near)
+            k = 2 * round(HOLE_M / step / 2) + 1
+            holes = minimum_filter(maximum_filter(fine, k), k) & ~fine & have
+            # only where the ground around is dark: the pointed ends of the wider gaps lie on lit ground
+            around = box_blur(np.where(fine, near, 0).astype(np.float64), k) / np.maximum(box_blur(fine * 1.0, k), 1e-6)
+            holes &= around < SHADOW_DN
+            if holes.any():
+                v = np.where(holes, np.minimum(v, np.percentile(v[have], 2)), v)
         if name.startswith("nac"):
             # The narrow camera's mosaics are passes of very different brightness (rectangles with hard edges), the
             # wide camera's map is even. So: the tones from what is below, only the detail (the ratio to the local
             # mean, over DETAIL_M on the ground) from here.
             d = max(round(DETAIL_M / step), 2)
-            filled = np.where(have, np.nan_to_num(v), 0)
+            filled = np.where(have, drop_seams(np.nan_to_num(v), have, width_m, seams), 0)
             local = box_blur(box_blur(filled, d), d) / np.maximum(box_blur(box_blur(have * 1.0, d), d), 1e-6)
             base = box_blur(box_blur(out * 1.0, d), d)
-            new = base * (filled / np.maximum(local, 1e-6))
+            # capped: the deep shadows of the 5 m mosaic hold a few stray bright values, far above their dark surroundings
+            new = base * np.minimum(filled / np.maximum(local, 1e-6), np.where(holes, HOLE_SHADE, DETAIL_MAX))
         else:
             if name not in gains:
                 if name == "colour":
@@ -685,21 +808,21 @@ def compose(sources, gains, width_m, size):
                     gains[name] = (a, float(out[have].mean() - a * v[have].mean()))
             a, b = gains[name]
             new = a * np.nan_to_num(v) + b
-        # feather into what is below over the outer 24th of the picture's width of this source's data
-        r = max(size // 48, 1)
+        # feather into what is below over FEATHER_M of this source's data: the same ground width in every picture
+        r = max(round(FEATHER_M / step), 1)
         w = np.clip(box_blur(have.astype(np.float64), r) * 2 - 1, 0, 1).astype(np.float32)
         if name == "colour":
             w = have.astype(np.float32)
         out = np.where(have, out * (1 - w) + new * w, out).astype(np.float32)
         used.append(name)
-    return np.clip(out, 0, 255), used
+    return np.clip(out[margin:-margin, margin:-margin], 0, 255), used
 
 
 def approach_tier(tier):
     """Writes one tier's pictures; returns one report line per picture."""
     size, gains, lines = APPROACH_SIZES[tier], {}, []
     for k, width in enumerate(_approach_widths):
-        img, used = compose(_approach_sources, gains, width, size)
+        img, used = compose(_approach_sources, gains, width, size, _approach_seams)
         path = OUT / f"approach/{tier}/approach-{k}.jpg"
         path.parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray((img + 0.5).astype(np.uint8), "L").save(
@@ -713,8 +836,9 @@ def build_approach(manifest):
     sources = approach_sources()
     widths = [APPROACH_FIRST_M / APPROACH_RATIO ** k for k in range(APPROACH_N)]
     # the two tiers don't depend on each other: one process each (forked, so they share the loaded sources)
-    global _approach_sources, _approach_widths
+    global _approach_sources, _approach_widths, _approach_seams
     _approach_sources, _approach_widths = sources, widths
+    _approach_seams = snap_seams(dict(sources)["nac5"])
     with multiprocessing.get_context("fork").Pool(len(APPROACH_SIZES)) as pool:
         for tier, lines in zip(APPROACH_SIZES, pool.map(approach_tier, APPROACH_SIZES)):
             for k, line in enumerate(lines):

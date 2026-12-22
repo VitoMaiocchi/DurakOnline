@@ -168,3 +168,15 @@ shows: compare it with the phone battery test and GPU timings in B8.
   (tag `space-arrival-v1`).
 - **Size:** try to stay near 10.5 MB; go up to 15 MB only for a substantial improvement that needs it.
 - Plan and status: `plans/B4-audit.md`.
+
+## 2026-12-22 · B4: choices made overnight, open for the owner's veto
+
+- **Glove:** the posed CC BY glove replaces the quilted one (better cloth and arm; its thumb is weaker). Old one:
+  `blender.py ... --glove quilted`.
+- **Planting:** new camera (thrust, let go, step back; the whole flag at the end), the hand is smaller and farther
+  than before. Fade into the lobby still replaces the black blink.
+- **Size:** 10.5 → 12.2 MB; the extra is a separate planting set for upright phones (they saw about a quarter of the
+  picture's width before). Each player loads one orientation.
+- **Landing (track C):** done on the assistant's initiative after A and B; the landscape view looks less far down.
+  A drawn window frame was prepared but left out (`audit/trackC/c4-camera-look.patch`, not in git).
+- Saved states: `space-arrival-v1` (before), `space-audit-ab` (after tracks A and B), branch head (after C).

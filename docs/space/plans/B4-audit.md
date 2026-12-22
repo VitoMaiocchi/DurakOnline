@@ -17,13 +17,20 @@ Fresh auditors judge new captures (landscape, portrait, Lite) against v1 per R-n
 check; side-by-side sheets, a v2 snapshot next to v1, and a way to play both versions.
 
 ## Status
-- [ ] A: zoom pictures
-- [ ] B: glove
-- [ ] B: framing and motion
-- [ ] B: final render
-- [ ] Audit and comparison
+- [x] A: zoom pictures
+- [x] B: glove
+- [x] B: framing and motion
+- [x] B: final render
+- [x] Audit and comparison
 
 ## Added the same night (the owner: "all three"), separate files, own commits
-- [ ] B6 prep: model shortlist, references, `tools/space/camp.py` block-out, `plans/B6.md`
-- [ ] B7 motion test: `tools/space/sighting-test.html`, `plans/B7.md`
-- [ ] B5 settings (also fixes R15); for old/new comparison set "every lobby visit"
+- [x] B6 prep: model shortlist, references, `tools/space/camp.py` block-out, `plans/B6.md`
+- [x] B7 motion test: `tools/space/sighting-test.html`, `plans/B7.md`
+- [x] B5 settings (also fixes R15); for old/new comparison set "every lobby visit"
+
+## Still open after the night
+- R1: one straight detail edge in approach picture 5 (about 4.7 to 5.2 s): improved, not solved.
+- R12: planting steps are larger than before (camera moves more): check by eye.
+- R14: the lobby card still covers the flag (fully on upright phones): a layout choice.
+- Glove fingertips look like plain grey beads; a fix needs a 75 minute re-render.
+- Track C leftovers: R2, R7, R8, R18; not judged on a real phone.

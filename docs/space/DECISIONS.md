@@ -180,3 +180,9 @@ shows: compare it with the phone battery test and GPU timings in B8.
 - **Landing (track C):** done on the assistant's initiative after A and B; the landscape view looks less far down.
   A drawn window frame was prepared but left out (`audit/trackC/c4-camera-look.patch`, not in git).
 - Saved states: `space-arrival-v1` (before), `space-audit-ab` (after tracks A and B), branch head (after C).
+
+## 2026-12-22 · the owner's check of the night's work
+
+- **B4 planting:** the new scene is better; the new flag planting is liked. Not yet checked on a phone, so B4 stays
+  unticked.
+- **B5:** the hammer and sickle switch stays visible although nothing shows it yet.

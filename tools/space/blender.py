@@ -482,22 +482,33 @@ def band(a, b, at, radius, width, material):
     tube(centre - axis * width / 2, centre + axis * width / 2, radius, material)
 
 
-def gauntlet(wrist, back, white, ring_colour):
-    """The wide cuff, the anodised wrist ring and the suit's arm; `back` points from the wrist to the elbow."""
+def gauntlet(wrist, back, white, ring_colour, shoulder=None):
+    """The wide cuff, the anodised wrist ring and the suit's arm; `back` points from the wrist to the elbow. With a
+    `shoulder` (a point), the upper arm bends at the elbow towards it, so the arm is joined to a body out of the frame.
+    """
     back = np.array(back) / np.linalg.norm(back)
     cuff = [wrist + back * d for d in (-0.005, 0.03, 0.07, 0.11)]
-    padded("cuff", cuff, [0.043, 0.060, 0.063, 0.058], white, wrinkle=0.006)
+    padded("cuff", cuff, [0.043, 0.060, 0.063, 0.058], white, wrinkle=0.004)
     for d in (0.035, 0.085):                                # the seams
         band(cuff[0], cuff[-1], d / 0.115, 0.0605, 0.004, white)
     ring = paint_material("anodised", ring_colour, 0.35, 1.0)
     start = wrist + back * 0.135
     tube(start, start + back * 0.028, 0.056, ring)
     tube(start + back * 0.028, start + back * 0.04, 0.059, metal())
-    arm = [start + back * (0.05 + d) for d in np.linspace(0, 0.4, 10)]
-    padded("arm", arm, [0.06, 0.076, 0.065, 0.08, 0.069, 0.083, 0.073, 0.086, 0.078, 0.087], white, wrinkle=0.008)
+    if shoulder is None:
+        arm = [start + back * (0.05 + d) for d in np.linspace(0, 0.4, 10)]
+        padded("arm", arm, [0.06, 0.076, 0.065, 0.08, 0.069, 0.083, 0.073, 0.086, 0.078, 0.087], white, wrinkle=0.008)
+        return
+    # a suit arm is a stack of soft rings (convolutes): the forearm widens towards the elbow, which bends
+    elbow = wrist + back * 0.40
+    fore = [start + back * 0.05 + (elbow - start - back * 0.05) * t for t in np.linspace(0, 1, 7)]
+    upper = [elbow + (np.array(shoulder, float) - elbow) * t for t in np.linspace(0, 0.55, 5)]   # the rest is out of the frame
+    radii = [0.060, 0.066, 0.062, 0.070, 0.066, 0.074, 0.071]
+    padded("arm", fore, radii, white, wrinkle=0.003,
+           more=[(upper, [0.074, 0.082, 0.078, 0.085, 0.084])])
 
 
-def add_glove(px, py, pz):
+def add_glove(px, py, pz, shoulder=False):
     """A left glove of an Apollo suit, closed round an upright pole at (px, py), thumb up; pz is the height of the
     forefinger.
     """
@@ -510,14 +521,17 @@ def add_glove(px, py, pz):
     # the fingers leave the knuckles on the left, go round the far side and come back on the right
     fingers = [(218, 0.062), (185, 0.054), (162, 0.047), (130, 0.042), (98, 0.040), (45, 0.037), (8, 0.035)]
     knuckles = []
-    for i, size in enumerate([1.0, 1.05, 1.0, 0.86]):
-        z = pz - i * 0.038
-        chain = [around(a, r, z - 0.0015 * j) for j, (a, r) in enumerate(fingers)]
-        radius = 0.0155 * size
+    for i, size in enumerate([1.0, 1.06, 1.0, 0.84]):
+        z = pz - i * 0.041
+        curl = 1 - 0.07 * i                       # the little finger closes tighter, and each finger is a little apart
+        chain = [around(a + 5 * i, r * curl, z - 0.0015 * j) for j, (a, r) in enumerate(fingers)]
+        radius = 0.0140 * size
         padded(f"finger{i}", chain[:-1], [radius * k for k in (1.25, 1.1, 1.18, 0.95, 1.1, 0.95)], outer,
                wrinkle=0.0009)
         padded(f"tip{i}", chain[-2:], [radius * 1.08, radius], tips, wrinkle=0.0002)
         band(chain[-3], chain[-2], 1.0, radius * 1.02, 0.004, tips)
+        for at in (0.35, 0.7):                    # the joints: a darker seam across the finger
+            band(chain[1], chain[2], at, radius * 1.06, 0.0025, tips)
         knuckles.append(chain[0])
 
     thumb = [around(a, r, pz + dz) for a, r, dz in [(236, 0.070, -0.038), (262, 0.048, 0.004), (292, 0.040, 0.018)]]
@@ -529,7 +543,9 @@ def add_glove(px, py, pz):
         padded(f"palm{i}", [wrist, knuckle], [0.042, 0.022], outer, wrinkle=0.0015)
     padded("heel", [wrist, thumb[0], thumb[1]], [0.043, 0.033, 0.022], outer, wrinkle=0.0015)
 
-    gauntlet(wrist, (-0.55, -0.73, -0.40), white, (0.35, 0.02, 0.015))     # the left wrist ring was red
+    # the shoulder is half a metre from the wrist, down-left of the viewer's head: a first-person arm
+    gauntlet(wrist, (-0.55, -0.73, -0.40), white, (0.35, 0.02, 0.015),     # the left wrist ring was red
+             shoulder=wrist + np.array((-0.21, -0.43, 0.15)) if shoulder else None)
 
 
 # --- binoculars --------------------------------------------------------------
@@ -678,6 +694,7 @@ def build_binoculars():
 
 HEADING = 50            # degrees east of north: where the descent looks, down-sun enough to see the own shadow ahead
 PLANT_FRAMES = 24
+PLANT_FOV, PLANT_PITCH, PLANT_YAW = 75.0, -27.0, -14.0
 
 
 def full_ground():
@@ -705,9 +722,9 @@ def landing(width, samples, only, part):
     ground = full_ground()
     cam = bpy.context.scene.camera
 
-    def view(z, pitch, x=0.0, y=0.0):
+    def view(z, pitch, x=0.0, y=0.0, yaw=0.0):
         cam.location = (x, y, z)
-        cam.rotation_euler = (math.radians(90 + pitch), 0, 0)
+        cam.rotation_euler = (math.radians(90 + pitch), 0, math.radians(yaw))
 
     eye = ground.height(0.7, 0) + EYE
 
@@ -733,15 +750,17 @@ def landing(width, samples, only, part):
     if only in (None, "plant"):
         base = ground.height(math.hypot(x, y), math.atan2(x, y))
         flag = added(lambda: add_flag(ground, us_flag(*grid_points(1140, 600)), x, y, height=1.85))
-        hand = added(lambda: add_glove(x, y, base + 1.2))
+        hand = added(lambda: add_glove(x, y, eye - 0.278, shoulder=True))
         rest = {o: o.matrix_world.copy() for o in flag + hand}
-        view(eye, -9, 0.45, -1.0)
+        # first person at arm's length: the head is 0.5 m from the pole, the left shoulder just below and beside it
+        cam.data.angle = math.radians(PLANT_FOV)
+        view(eye, PLANT_PITCH, x - 0.14, y - 0.578, PLANT_YAW)
         from mathutils import Matrix, Vector
         pivot = Vector((x, y, base))
         for k in range(part[0], PLANT_FRAMES, part[1]):     # part: share the frames between two runs
             u = k / (PLANT_FRAMES - 1)
             left = (1 - u) ** 2                                  # fast at first, then pressed in
-            lift = Matrix.Translation((0, 0, 0.32 * left))
+            lift = Matrix.Translation((0, 0, 0.12 * left))
             lean = Matrix.Rotation(math.radians(9 * left), 4, "Y")
             swing = Matrix.Rotation(math.radians(14 * (1 - u) * math.sin(7 * u)), 4, "Z")
             move = lift @ Matrix.Translation(pivot) @ lean
@@ -752,6 +771,7 @@ def landing(width, samples, only, part):
             render(f"landing/plant-{k}", width, samples)
         for obj in flag + hand:
             bpy.data.objects.remove(obj)
+        cam.data.angle = math.radians(70.0)
 
     if only in (None, "still"):
         # the flag stays where it was planted; the viewer steps back to see all of it

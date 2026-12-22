@@ -898,3 +898,8 @@ Re-check after each rebase.)*
   copies the home pictures before anything awaits, and the overlay now goes up at once (home sky) while its pictures
   decode. Test case "slow" (pictures delayed by 1.5 s) fails on the old code. The headless test missed it because its
   pictures decode in a few ms.
+- 2026-12-22 (B4, the owner's first check): the arm looked "not human": the camera stood 1.8 m from the pole with a 0.55 m
+  arm stub that ended at the frame edge, so it belonged to nobody. The planting frames were made again from first person
+  at arm's reach (`tools/space/blender.py`: head 0.58 m from the pole, a forearm and an upper arm bending towards a shoulder
+  out of frame, 75° view, looking 27° down). The tall-screen crop moved to the hand and pole (58 %). `mock_server.py` got
+  the scene `home_lobby` (home screen; Create or Join opens the lobby) so the whole arrival can be tried without the server.

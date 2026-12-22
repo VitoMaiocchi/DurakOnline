@@ -319,7 +319,7 @@
   let at = 0, raf = 0;
   function draw(t) {
     // in the tall phone frame the crop moves over, so that the flag is in the picture
-    for (const img of plant) img.style.objectPosition = $('stage').clientHeight > $('stage').clientWidth ? '30% 50%' : '33% 50%';
+    for (const img of plant) img.style.objectPosition = $('stage').clientHeight > $('stage').clientWidth ? '58% 50%' : '50% 50%';
     const T = times(), s = Math.min(t, T.end);
     at = s;
     let veil = 0, info = 'click to skip';

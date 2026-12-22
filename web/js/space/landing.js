@@ -14,6 +14,7 @@
 
 const ASSETS = '/themes/space/assets/';
 const V = '?v=1';
+const V2 = '?v=2';                    // the planting frames were made again (first-person arm)
 
 // clip 1: widths on the ground in metres (build.py APPROACH_*)
 const N = 7;
@@ -316,10 +317,12 @@ export function playArrival({ home, tier }) {
     // --- go ---------------------------------------------------------------------------------------------------
     // the planting frames load while the zoom and the landing play, and are checked at the end of the landing
     let plantReady = false;
-    const plantFrames = Array.from({ length: frames }, (_, k) => picture(`${dir}landing/${tier}/plant-${k}.jpg${V}`, 'arrival-frame'));
+    const plantFrames = Array.from({ length: frames }, (_, k) => picture(`${dir}landing/${tier}/plant-${k}.jpg${V2}`, 'arrival-frame'));
+    // the hand and the pole are in the middle of the pictures, so a tall screen shows that part
     Promise.all(plantFrames.map((img) => img.decode())).then(() => {
       if (aborted()) return;
-      plantFrames.forEach((img) => { img.style.objectPosition = tall ? '30% 50%' : '33% 50%'; plantBox.append(img); plant.push(img); });
+      plantFrames.forEach((img) => { img.style.objectPosition = tall ? '58% 50%' : '50% 50%';
+        plantBox.append(img); plant.push(img); });
       plantReady = true;
     }, () => {});
 

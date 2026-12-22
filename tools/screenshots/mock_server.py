@@ -3,7 +3,7 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>
-  scene: login | lobby | lobby_facts | game | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
+  scene: login | home_lobby (the home screen; Create or Join opens the lobby) | lobby | lobby_facts | game | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
               (the table shows its cards after those moves, so their grades appear on them)
   game_offer, game_wait: just dealt, the first move waits: you (or somebody else) may ask for new cards
@@ -28,9 +28,9 @@ CSP = ("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 ASSETS = os.path.join(REPO, 'Client', 'resources')
 REPLAY = os.path.join(REPO, 'tools', 'test', 'fixtures', 'replay.json')
 REPLAY_ID = json.load(open(REPLAY))['id'] if os.path.isfile(REPLAY) else ''
-HOME_SCENES = ('login', 'ranked')  # no room: the home screen
+HOME_SCENES = ('login', 'ranked', 'home_lobby')  # no room: the home screen
 RANKED_ROOM = SCENARIO.endswith('_ranked')  # lobby_ranked, game_ranked, …: a ranked room
-SCENE = SCENARIO.removesuffix('_ranked') if RANKED_ROOM else SCENARIO
+SCENE = 'lobby' if SCENARIO == 'home_lobby' else SCENARIO.removesuffix('_ranked') if RANKED_ROOM else SCENARIO
 # sample records (Server/src/records.cpp writes the real ones): a tie, a moment, records nobody holds yet
 def _holder(name, step, day):
     return {"name": name, "replay": REPLAY_ID, "step": step, "date": day}
@@ -210,6 +210,12 @@ async def handle(reader, writer):
             while True:
                 op, data = await read_frame(reader)
                 if op == 8: break
+                # scene home_lobby: the home screen, and creating or joining a room (message 10) opens the lobby
+                if SCENARIO == 'home_lobby' and op == 1 and json.loads(data).get('message_type') == 10:
+                    for t, c in msgs():
+                        if t == 'sleep': await writer.drain(); await asyncio.sleep(c); continue
+                        writer.write(frame(json.dumps({"message_type": t, "content": c})))
+                    await writer.drain()
                 # scene ranked: every sign-in (the stored fake session) is accepted
                 if SCENARIO == 'ranked' and op == 1 and json.loads(data).get('message_type') == 16:
                     writer.write(frame(json.dumps({"message_type": 17, "content": {"signed_in": True, "username": "Danil"}})))

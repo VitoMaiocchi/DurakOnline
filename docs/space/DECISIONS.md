@@ -186,3 +186,14 @@ shows: compare it with the phone battery test and GPU timings in B8.
 - **B4 planting:** the new scene is better; the new flag planting is liked. Not yet checked on a phone, so B4 stays
   unticked.
 - **B5:** the hammer and sickle switch stays visible although nothing shows it yet.
+
+## 2026-12-22 · B6 and B7: the open decisions (the owner; `plans/B6.md`, `plans/B7.md`)
+
+- **B6:** table only during play; one cosmonaut per other player; a Krechet-like suit made in Blender; small part-loops
+  on two or three figures; a higher sun for the play view only.
+- **Size:** the limit for the space design rises from 15 to **17 MB** (B6 about 3 MB, B7 about 1 MB or more on top of
+  12.2). Change the limit in `tools/test/space-assets.mjs` with the first B6 pictures.
+- **B7:** cards **after** the animation (replaces "hand playable from the first second"; the server's countdown does
+  not wait, a reshuffle offer stays visible and clickable); length **short**; walk in **low-gravity hops**.
+  As recommended: first game in a room only; off in ranked, for spectators, reloads and rematches; the cosmonauts
+  vanish on arrival.

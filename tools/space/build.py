@@ -950,7 +950,88 @@ def build_camp(manifest):
             print(f"camp: {e['file']} {e['bytes'] / 1e3:.0f} KB")
 
 
-PARTS = ["moon", "stars", "horizon", "approach", "landing", "camp"]
+ARRIVAL_SIZES = {"full": 1920, "lite": 1280}   # the stage's width, px; height 9/16 of it
+ARRIVAL_HORIZON = 0.40                         # of the height: above it nothing casts a shadow on anything
+ARRIVAL_SPECK = 120                            # render px: smaller patches of faint alpha are noise
+ARRIVAL_STEP = 8                               # colours of the cut-outs are rounded to this: PNG packs them far better
+
+
+def clean_layer(path):
+    """One transparent render of camp.py's layers without its noise, in two parts: the things themselves, and the
+    shadows they cast, as smooth black. Shadow pixels come out of the catcher pure black; nothing lit does."""
+    from scipy import ndimage
+    rgba = np.array(Image.open(path).convert("RGBA"))
+    alpha = rgba[..., 3]
+    body = ndimage.binary_opening((alpha > 200) & (rgba[..., :3].max(2) > 8))
+    body = ndimage.binary_fill_holes(ndimage.binary_closing(body, iterations=2))
+    edge = ndimage.binary_dilation(body, iterations=2)                    # takes the soft outline with it
+    thing = rgba.copy()
+    thing[~edge | (alpha == 0)] = 0
+    soft = ndimage.median_filter(alpha, 3)
+    soft[(soft < 16) | body] = 0
+    soft[:int(ARRIVAL_HORIZON * len(soft))] = 0
+    patches, _ = ndimage.label(soft > 0)
+    soft[np.bincount(patches.ravel())[patches] < ARRIVAL_SPECK] = 0
+    shadow = np.zeros_like(rgba)
+    shadow[..., 3] = soft
+    return Image.fromarray(thing), Image.fromarray(shadow)
+
+
+def build_arrival(manifest):
+    """The arrival view as the page will stack it: the ground, and on transparency flag, table and seats, each cropped
+    to what is in it. layout.json says where each belongs, in pixels of the stage of its tier."""
+    raw = CAMP_RAW / "arrival"
+    layout = {}
+    for tier, width in ARRIVAL_SIZES.items():
+        size = (width, width * 9 // 16)
+        folder = OUT / "arrival" / tier
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.iterdir():
+            old.unlink()
+        layout[tier] = {"size": size, "layers": {}}
+        Image.open(raw / "bg.png").convert("RGB").resize(size, Image.LANCZOS).save(
+            folder / "bg.jpg", "JPEG", quality=CAMP_QUALITY, optimize=True, progressive=True, subsampling="4:2:0")
+        names = [("bg.jpg", None)]
+        def keep(stem, layer):
+            layer = layer.resize(size, Image.LANCZOS)
+            box = layer.getchannel("A").getbbox()
+            part = layer.crop(box)
+            pixels = np.array(part)
+            pixels[..., :3] = np.minimum((pixels[..., :3].astype(int) + ARRIVAL_STEP // 2) // ARRIVAL_STEP * ARRIVAL_STEP, 255)
+            pixels[pixels[..., 3] == 0] = 0
+            part = Image.fromarray(pixels)
+            if not pixels[..., :3].any():
+                part = part.convert("LA")                       # a shadow: black, only its strength differs
+            part.save(folder / f"{stem}.png", "PNG", optimize=True)
+            layout[tier]["layers"][stem] = [box[0], box[1], box[2] - box[0], box[3] - box[1]]
+            kind = stem.split("-")[0]
+            names.append((f"{stem}.png", f"arrival-{kind}" if kind in ("table", "flag") else None))
+
+        for path in sorted(raw.glob("*.png")):
+            if path.stem == "bg":
+                continue
+            thing, shadow = clean_layer(path)
+            if not path.stem.startswith("seat"):                # flag and table lie under every figure: one picture
+                keep(path.stem, Image.alpha_composite(shadow, thing))
+                continue
+            seat, frame = path.stem.split("-")
+            keep(path.stem, thing)
+            if frame == "0":                                    # the loops move too little to change the shadow
+                keep(f"{seat}-shadow", shadow)
+        for name, group in names:
+            add_file(manifest, f"arrival/{tier}/{name}", tier, "own work (tools/space/camp.py)", "own work",
+                     "Durak Online contributors", "arrival")
+            if group:
+                manifest["files"][-1]["oneOf"] = group
+    text = json.dumps(layout, separators=(",", ":"))
+    (OUT / "arrival/layout.json").write_text(text + "\n")
+    (RAW / "arrival-layout.js").write_text(f"window.LAYOUT = {text};\n")     # the test page cannot fetch a file
+    for tier in ARRIVAL_SIZES:
+        total = sum(f.stat().st_size for f in (OUT / "arrival" / tier).iterdir())
+        print(f"arrival: {tier} {total / 1e3:.0f} KB")
+
+
+PARTS = ["moon", "stars", "horizon", "approach", "landing", "camp", "arrival"]
 
 
 def main():
@@ -979,6 +1060,8 @@ def main():
         build_landing(manifest)
     if "camp" in parts:
         build_camp(manifest)
+    if "arrival" in parts:
+        build_arrival(manifest)
     path.write_text(json.dumps(manifest, indent=1) + "\n")
     if "moon" in manifest:
         home_preview(manifest)

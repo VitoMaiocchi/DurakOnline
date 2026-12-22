@@ -8,6 +8,7 @@ Writes tools/space/raw/blender/camp/<view>-<players>p[-tall].png (git-ignored).
   near  the arrival, a few metres from the table
   down  the view during play, straight down; the viewer's own seat is at the bottom of the picture
   figure, cutout  one suit close up; one arrival figure alone on transparency (to weigh it)
+  layers  the arrival view taken apart into the pictures the page stacks (build.py arrival makes the served ones)
   play  the game screen's backdrop: only the ground, straight down, square, under the higher sun (build.py camp makes
         the served pictures from it); the game draws its own table on top
 Ground, sun, flag and render settings come from blender.py. Its last line (the call of main) is left out when loading.
@@ -242,9 +243,9 @@ def glove(m, wrist, palm, fingers, thumb):
     stuffed([tuple(c) for c in thumb], [0.017, 0.0135, 0.012], m["white"], 0.0004, 0.0018, 0.012, spacing=0.2)
 
 
-def cosmonaut(m, lean=0.0, turn=(0.0, 0.0), lay=False, mirror=False):
+def cosmonaut(m, lean=0.0, turn=(0.0, 0.0), lay=0.0, mirror=False):
     """Seated, facing +Y (towards the table): one hand holds the cards, the other rests on the table, or lays a card
-    down (`lay`). `lean` tips the upper body forward (degrees), `turn` moves the helmet (yaw, nod; degrees); `mirror`
+    down (`lay`, 0 to 1 of the way). `lean` tips the upper body forward (degrees), `turn` moves the helmet (yaw, nod; degrees); `mirror`
     puts the cards in the other hand. After the
     Krechet-94 lunar suit (references/9-camp/): canvas over a hard torso with the life support in the back, a hood round
     a wide gold visor, orange stripes, a chest control box, white gloves and overshoes. The body is one welded surface.
@@ -272,9 +273,10 @@ def cosmonaut(m, lean=0.0, turn=(0.0, 0.0), lay=False, mirror=False):
                      [0.125, 0.093, 0.078], side))
         wrists[side] = np.array((0.155 * side, 0.33, TABLE_H + (0.095 if side < 0 else 0.062)))
         elbow = (0.335 * side, 0.12 + 0.006 * lean, 0.83)
-        if lay and side > 0:                                        # reaching forward, a little above the table
-            wrists[side] = np.array((0.27, 0.42, TABLE_H + 0.10))
-            elbow = (0.38, 0.17 + 0.006 * lean, 0.86)
+        if side > 0:                                                # reaching forward, a little above the table
+            t = float(lay)
+            wrists[side] = (1 - t) * wrists[side] + t * np.array((0.27, 0.42, TABLE_H + 0.10))
+            elbow = tuple((1 - t) * np.array(elbow) + t * np.array((0.38, 0.17 + 0.006 * lean, 0.86)))
         arms.append(([bend((0.235 * side, 0.015, 1.06)), elbow, tuple(wrists[side])],
                      [0.092, 0.078, 0.058], side))
     body = stuffed(*torso, m["suit"], voxel=0.0035, more=[yoke, *[c[:2] for c in legs + arms]])
@@ -532,6 +534,82 @@ def soften(ground, cy):
     lamp.visible_camera = lamp.visible_glossy = False
 
 
+# which table an arrival seat is rendered behind: the shortest one it appears with (arrival_camp)
+TABLES = {"s": 2.9, "m": 3.6, "l": 3.9}
+SEAT_TABLE = ["l", "m", "s", "s", "s", "m", "l"]
+# the loops: further pictures of a seat, as changes to its pose. Played there and back: 0, 1, 2, 1, 0
+FRAMES = {2: [dict(turn=(-20, -2)), dict(turn=(-2, 2))],                     # a head turns
+          3: [dict(lay=0.5, turn=(16, 4)), dict(lay=0.0, turn=(-8, 0))],     # takes the card back, looks round
+          4: [dict(lay=0.5), dict(lay=1.0)]}                                 # lays a card
+
+
+def layers(width, samples, only):
+    """The arrival view (landscape) taken apart, so the page can show one cosmonaut per other player: the ground with
+    nothing on it, and on transparency the flag in both versions, the table in its three lengths (with my empty stool)
+    and every seat's figure, each with the shadows it casts. Ground and table catch the shadows and hide what stands
+    behind them, so the layers stack in the order bg, flag, table, seats 1 to 5, seats 0 and 6."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    B["rng"] = np.random.default_rng(17)
+    cy = 4.6
+    ground = B["Ground"](rings=1100, spokes=1000)
+    footprints(ground, cy)
+    under = ground.add(B["regolith"]())
+    B["add_rocks"](ground)
+    B["add_sun_and_sky"]()
+    under.data.polygons.foreach_set("use_smooth", np.ones(len(under.data.polygons), bool))
+    m = materials()
+    soften(ground, cy)
+    eye = ground.height(0.7, 0) + B["EYE"]
+    B["add_camera"](eye, fov=68.0, pitch=-math.degrees(math.atan2(eye - (ground.height(cy, 0) + 1.1), cy)) - 4)
+    objects = bpy.context.scene.collection.objects
+    solid = lambda: {o for o in objects if o.type in ("MESH", "CURVE")}
+    land = solid()
+    z = ground.height(cy, 0)
+    image = bpy.context.scene.render.image_settings
+
+    def built(build):
+        before = solid()
+        build()
+        return solid() - before
+
+    def table_of(key):
+        return built(lambda: (placed(lambda: table(m, TABLES[key], 0.95, legs=1.11), 0, cy, z, 0.0),
+                              placed(lambda: stool(m), 0, cy - 0.85, z, 0.0)))
+
+    def shot(name, catchers, items):
+        for obj in solid():
+            obj.is_shadow_catcher = obj in catchers
+        bpy.context.scene.render.film_transparent = bool(catchers)
+        image.color_mode = "RGBA" if catchers else "RGB"
+        B["render"](f"camp/arrival/{name}", width, samples)
+        for obj in items:
+            bpy.data.objects.remove(obj)
+
+    def wanted(name):
+        return not only or any(name.startswith(o) for o in only)
+
+    if wanted("bg"):
+        shot("bg", set(), [])
+    for name, emblem in (("flag-emblem", True), ("flag-star", False)):
+        if wanted(name):
+            flag = B["soviet_flag"](*B["grid_points"](1200, 600), emblem)
+            items = built(lambda: B["add_flag"](ground, flag, 1.85, cy + 3.0, height=2.45))
+            shot(name, land, items)
+    for key in TABLES:
+        if wanted(f"table-{key}"):
+            items = table_of(key)
+            shot(f"table-{key}", land, items)
+    for slot, (dx, dy, dyaw, pose) in enumerate(POSES):
+        x, y = HORSESHOE[slot][0] + dx, HORSESHOE[slot][1] + dy
+        for frame, change in enumerate([{}] + FRAMES.get(slot, [])):
+            name = f"seat{slot}-{frame}"
+            if wanted(name):
+                behind = table_of(SEAT_TABLE[slot])
+                items = built(lambda: placed(lambda: cosmonaut(m, **{**pose, **change}), x, cy + y, z,
+                                             math.atan2(x * 0.55, -(y + 0.9)) + dyaw))
+                shot(name, land | behind, items | behind)
+
+
 def cutout(width, samples):
     """One end figure of the arrival view alone, on a transparent background with only its shadow: what one cut-out
     picture of B6 weighs."""
@@ -573,9 +651,14 @@ def main():
     parser.add_argument("--players", type=int, nargs="+", default=[4], choices=range(2, 9))
     parser.add_argument("--width", type=int, default=960, help="the longer side, pixels")
     parser.add_argument("--samples", type=int, default=12)
+    parser.add_argument("--only", nargs="+", help="layers: only the pictures whose names start so")
     parser.add_argument("--sun", type=float, default=B["SUN_ELEVATION"], help="degrees; the landing uses the default")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     (B["OUT"] / "camp").mkdir(parents=True, exist_ok=True)
+    if "layers" in args.views:
+        (B["OUT"] / "camp/arrival").mkdir(exist_ok=True)
+        layers(args.width, args.samples, args.only)
+        return
     if "cutout" in args.views:
         cutout(args.width, args.samples)
         args.views = [v for v in args.views if v != "cutout"]

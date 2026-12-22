@@ -6,7 +6,7 @@
 <title>Space arrival test (B6)</title>
 <!-- The owner's verdict on the cosmonaut suit and the arrival composition (docs/space/plans/B6.md, part B). Open this
      file in a browser; never served by the game. Pictures are the git-ignored renders of tools/space/camp.py:
-     blender -b --factory-startup -P tools/space/camp.py -- figure near (players 2 for figure, 8 and 4 for near) -->
+     blender -b --factory-startup -P tools/space/camp.py -- figure near (players 2 for figure, 8 and 5 for near) -->
 <style>
   body { margin: 0; background: #16181d; color: #e6eaf0; font: 14px system-ui, sans-serif; text-align: center; }
   button { font: inherit; margin: 8px 4px; padding: 4px 12px; }
@@ -18,7 +18,7 @@
 <div id="bar"></div>
 <img id="view" alt="">
 <script>
-  const views = [['One suit, close', 'figure-2p-tall'], ['Arrival, 8 players', 'near-8p'], ['Arrival, 4 players', 'near-4p']];
+  const views = [['One suit, close', 'figure-2p-tall'], ['Arrival, 8 players', 'near-8p'], ['Arrival, 5 players', 'near-5p']];
   const img = document.getElementById('view');
   const buttons = views.map(([label, file]) => {
     const b = document.getElementById('bar').appendChild(document.createElement('button'));

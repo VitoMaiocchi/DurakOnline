@@ -211,12 +211,13 @@ def seats(players, tall):
 # The arrival looks level, so its seats are not the game's ring: an open horseshoe behind the table, every figure
 # facing the newcomer and none hidden. (x, y) from the table's middle; which of the seven are used for 1..7 others
 HORSESHOE = [(-2.05, -0.42), (-1.50, 0.28), (-0.80, 0.66), (0.0, 0.78), (0.80, 0.66), (1.50, 0.28), (2.05, -0.42)]
-USED = {1: [3], 2: [2, 4], 3: [1, 3, 5], 4: [0, 2, 4, 6], 5: [1, 2, 3, 4, 5], 6: [0, 1, 2, 4, 5, 6], 7: list(range(7))}
+USED = {1: [3], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [0, 1, 2, 4, 5, 6], 7: list(range(7))}
 
 
 def arrival_camp(ground, m, cx, cy, players):
     z = ground.height(math.hypot(cx, cy), math.atan2(cx, cy))
-    placed(lambda: table(m, 2.9, 0.82), cx, cy, z, 0.0)
+    length = 3.6 if {0, 6} & set(USED[players - 1]) else 2.9      # reaching the end seats when they are taken
+    placed(lambda: table(m, length, 0.82), cx, cy, z, 0.0)
     for slot in USED[players - 1]:
         x, y = HORSESHOE[slot]
         # facing the table's middle line, turned a little towards the viewer

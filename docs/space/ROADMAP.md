@@ -923,8 +923,10 @@ Re-check after each rebase.)*
   about 2.3 times too weak.
 - 2026-12-22 (B4 audit): the planting had no moving ground shadows because they fell 2.6 to 5 m to the side, out of
   frame (low sun, camera looking north).
-- 2026-12-22 (B6): on a short landscape screen (844 x 390) with seats around the table, the table is a thin strip and
-  seats cover cards, in Classic too: the shared layout, not the space design. B6's "cards readable with every seat
-  layout" cannot be met there without changing the shared styles.
-- 2026-12-22 (B6): headless screenshots of a 1280 px window sometimes miss the backdrop (virtual time ends before the
-  picture is decoded); retake them.
+- 2026-12-22 (B6): on a short landscape screen (844 x 390) with seats around the table, the shared layout squeezes the
+  table to a thin strip and seats cover cards, in Classic too. The space design draws a faint pane there instead of a
+  solid table; the seats over the cards can only be changed in the shared styles.
+- 2026-12-22 (B6): headless screenshots with a virtual clock (`shoot.sh`) sometimes miss the backdrop, at any window
+  size. Check the space design with real-time captures that wait for `html[data-scene="ready"]`.
+- 2026-12-22 (B6): a replay keeps the backdrop of the screen it was opened from (`app.js` returns before the effects
+  are told), so one opened by its address shows the home sky.

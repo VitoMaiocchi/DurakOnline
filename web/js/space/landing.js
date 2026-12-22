@@ -188,6 +188,7 @@ export function canArrive() {
 export function playArrival({ home, tier }) {
   let cancelled = false;
   let stop = () => {};
+  let hint;                     // the timer of the waiting hint
   const handle = {
     cancel(fade) { cancelled = true; stop(fade); },
     done: null,
@@ -250,6 +251,7 @@ export function playArrival({ home, tier }) {
       finished = true;
       cancelAnimationFrame(raf);
       clearTimeout(failsafe);
+      clearTimeout(hint);
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('visibilitychange', onHidden);
       canvas.removeEventListener('webglcontextlost', onLost);
@@ -306,12 +308,14 @@ export function playArrival({ home, tier }) {
     if (app) app.inert = true;
     overlay.style.setProperty('--arrival-tall', tall ? '1' : '0');
     overlay.addEventListener('pointerdown', skip);
+    // a slow tap ends after the fade has removed the overlay, and would then press whatever lies underneath
+    overlay.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
     addEventListener('resize', onResize);
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('visibilitychange', onHidden);
     failsafe = setTimeout(skip, FAILSAFE_MS);
     const waiting = document.createElement('div');
-    const hint = setTimeout(() => { waiting.className = 'arrival-wait'; overlay.append(waiting); }, WAIT_HINT_MS);
+    hint = setTimeout(() => { waiting.className = 'arrival-wait'; overlay.append(waiting); }, WAIT_HINT_MS);
 
     // --- decode everything of clip 1 and the landing's textures; late or failed means no arrival ----------------
     const ground = picture(`${dir}landing/${tier}/near.jpg${V}`, '');

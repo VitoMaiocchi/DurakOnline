@@ -7,7 +7,8 @@
 //
 // Cases: it plays and ends by itself, with no page problems and a page that is usable again afterwards (Lite) · a tap
 // skips · Escape skips · the host starting the game ends it · no WebGL: nothing plays, no console error · Graphics Off:
-// nothing plays · 20 arrivals leave no overlay, canvas or listener behind. The look is judged by eye (--shots saves
+// nothing plays · 20 arrivals leave no overlay, canvas or listener behind · the setting how often it plays (once per
+// room, every visit, once a day, off), also after a reload, and the Settings sheet (space design only). The look is judged by eye (--shots saves
 // frames); frame times here come from software rendering and say nothing about a phone.
 
 import { spawn } from 'node:child_process';
@@ -42,18 +43,50 @@ async function until(expression, ms) {
   while (Date.now() < end) { if (await browser.evaluate(expression)) return true; await sleep(100); }
   return false;
 }
-async function open(label, { gfx = 'lite', noWebgl = false } = {}) {
+async function open(label, { gfx = 'lite', noWebgl = false, arrival = 'visit' } = {}) {
   await browser.send('Page.navigate', { url: `${base}/set-theme/space` });
   await sleep(300);
   await browser.evaluate(`localStorage.setItem('durak.gfx', ${JSON.stringify(gfx)})`);
+  await browser.evaluate(`localStorage.setItem('durak.arrival', ${JSON.stringify(arrival)})`);
   await browser.send('Page.navigate', { url: `${base}/` });
   await sleep(200);
   if (noWebgl) {
     await browser.evaluate(`HTMLCanvasElement.prototype.getContext = function () { return null; }`);
   }
+  await lobbyShown(label);
+}
+async function lobbyShown(label) {
   const ready = await until(`document.body.dataset.screen === 'lobby' && document.documentElement.dataset.scene === 'ready'`, 15000);
   check(ready, `${label}: the lobby did not show`);
 }
+const skip = async () => {
+  await browser.evaluate(`document.querySelector('.space-arrival')?.dispatchEvent(new PointerEvent('pointerdown'))`);
+  await until(`!${overlay}`, 2000);
+};
+// whether entering the lobby now plays the arrival (the cover goes up at once); it is skipped once it has started
+const plays = async () => {
+  const up = await browser.evaluate(PLAY.replace("fx.updateEffects('lobby');", "fx.updateEffects('lobby'); return !!document.querySelector('.space-arrival');"));
+  if (up) { await until(`!!localStorage.getItem('durak.seenArrivals')`, 5000); await sleep(300); await skip(); }
+  return up;
+};
+const reload = async (label) => {
+  await browser.send('Page.navigate', { url: `${base}/` });
+  await sleep(200);
+  await lobbyShown(label);
+  await sleep(1500);
+  await skip();   // the page load's own arrival, if there was one
+};
+// a clean start: nothing seen yet
+const forget = async () => {
+  await sleep(1500);
+  await skip();
+  await browser.evaluate(`localStorage.removeItem('durak.seenArrivals')`);
+};
+const room = (code) => browser.evaluate(`history.replaceState(null, '', '?room=${code}')`);
+const sheet = async () => {
+  await browser.evaluate(`document.querySelector('.settings-button').click()`);
+  return browser.evaluate(`[...document.querySelectorAll('.settings-sheet legend')].map((l) => l.textContent)`);
+};
 const shot = async (name) => {
   if (!shotDir) return;
   const r = await browser.send('Page.captureScreenshot', { format: 'png' });
@@ -152,6 +185,65 @@ try {
     }
     await clean('repeat');
   }
+
+  // the setting: how often it plays (the cases without WebGL never play, so these need it)
+  if (webgl) {
+    await open('per room', { arrival: 'room' });
+    await forget();
+    check(await plays(), 'per room: it did not play the first time');
+    check(!(await plays()), 'per room: it played again in the same room');
+    await reload('per room');
+    check(!(await plays()), 'per room: it played again after a reload');
+    await room('ZZZZZ2');
+    check(await plays(), 'per room: it did not play in another room');
+    await room('K7QF3M');
+    check(!(await plays()), 'per room: it played again back in the first room');
+    await clean('per room');
+
+    await open('per day', { arrival: 'day' });
+    await forget();
+    check(await plays(), 'per day: it did not play the first time');
+    await room('ZZZZZ3');
+    check(!(await plays()), 'per day: it played twice on one day');
+    await reload('per day');
+    check(!(await plays()), 'per day: it played again after a reload');
+    await browser.evaluate(`localStorage.setItem('durak.seenArrivals', JSON.stringify({ day: new Date(Date.now() - 864e5).toDateString(), rooms: [] }))`);
+    check(await plays(), 'per day: it did not play on the next day');
+    await clean('per day');
+
+    await open('every visit');
+    check(await plays() && await plays(), 'every visit: it did not play each time');
+    await reload('every visit');
+    check(await plays(), 'every visit: it did not play after a reload');
+    await clean('every visit');
+
+    await open('never', { arrival: 'off' });
+    await forget();
+    check(!(await plays()), 'never: it played');
+    await reload('never');
+    check(!(await plays()), 'never: it played after a reload');
+    await clean('never');
+  }
+
+  // the Settings sheet: the choices are there for the space design only, and a click is kept over a reload
+  await open('sheet', { arrival: 'room' });
+  await sleep(1500);
+  await skip();
+  const legends = await sheet();
+  check(legends.includes('Moon landing') && legends.includes('Soviet flag'), `sheet: sections missing (${legends.join(', ')})`);
+  await browser.evaluate(`document.querySelectorAll('.arrival-option')[3].click(); document.querySelectorAll('.emblem-option')[1].click()`);
+  await reload('sheet');
+  await sheet();
+  const checked = await browser.evaluate(`[...document.querySelectorAll('.arrival-option[aria-checked="true"], .emblem-option[aria-checked="true"]')].map((b) => b.querySelector('strong').textContent).join()`);
+  check(checked === 'Off,Without', `sheet: the choices were not kept (${checked})`);
+  await browser.evaluate(`localStorage.removeItem('durak.emblem')`);
+  await browser.send('Page.navigate', { url: `${base}/set-theme/classic` });
+  await sleep(300);
+  await browser.send('Page.navigate', { url: `${base}/` });
+  await until(`!!document.querySelector('.settings-button') && document.body.dataset.screen === 'lobby'`, 15000);
+  const classic = await sheet();
+  check(classic.includes('Design') && !classic.includes('Moon landing') && !classic.includes('Soviet flag'), `sheet: Classic shows ${classic.join(', ')}`);
+  await clean('sheet');
 
   // 6. no WebGL: nothing plays, nothing is logged
   await open('no WebGL', { noWebgl: true });

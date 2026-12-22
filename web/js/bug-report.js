@@ -178,7 +178,7 @@ function plain(value, depth = 0) {
 }
 
 // the settings of this device (design, deck, seats…), never the session or the account
-const SETTINGS = /^durak\.(theme|deck|motion|seats|sortByRank|openRoom|puzzleStreak|puzzleTimes)/;
+const SETTINGS = /^durak\.(theme|deck|motion|arrival|emblem|seats|sortByRank|openRoom|puzzleStreak|puzzleTimes)/;
 function settings() {
   const out = {};
   try {

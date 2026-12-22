@@ -12,6 +12,7 @@ import {
 import { hasEffect } from './effects.js';
 import { readMotion, saveMotion } from './motion.js';
 import { readGfx, saveGfx } from './gfx.js';
+import { readArrival, saveArrival, readEmblem, saveEmblem } from './space/prefs.js';
 
 // where the players sit on the game screen (app.js seatArea / roundTable)
 const SEATS_KEY = 'durak.seats';
@@ -67,7 +68,8 @@ export function openSettings() {
     h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, 'Settings'), closeButton),
     body);
 
-  const fill = () => body.replaceChildren(designSection(), deckSection(), backdropSection(), graphicsSection(), seatsSection(),
+  const fill = () => body.replaceChildren(designSection(), deckSection(), backdropSection(), graphicsSection(), ...spaceSections(),
+    seatsSection(),
     motionSection(),
     h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'),
     themeCredits() ? h('p', { class: 'settings-note design-credits' }, themeCredits()) : '');
@@ -144,6 +146,28 @@ function graphicsSection() {
     (choice) => [h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
   group.className = 'theme-options seat-options';
   return section('Graphics', group);
+}
+
+// only for the space design (web/js/space/prefs.js)
+const ARRIVAL_CHOICES = [
+  { id: 'room', name: 'Once per room', description: 'The first time you are in the lobby of a room' },
+  { id: 'visit', name: 'Every visit', description: 'Each time you come to a lobby from the home screen, also after a reload' },
+  { id: 'day', name: 'Once a day', description: 'The first lobby of the day' },
+  { id: 'off', name: 'Off', description: 'The lobby shows at once' },
+];
+const EMBLEM_CHOICES = [
+  { id: 'show', name: 'With hammer and sickle', description: 'For a later scene: no Soviet flag is in the game yet' },
+  { id: 'hide', name: 'Without', description: 'For a later scene: no Soviet flag is in the game yet' },
+];
+function spaceSections() {
+  if (readBackdrop() !== 'space') return [];
+  return [['Moon landing', ARRIVAL_CHOICES, readArrival(), saveArrival, 'arrival-option'],
+    ['Soviet flag', EMBLEM_CHOICES, readEmblem(), saveEmblem, 'emblem-option']].map(([title, choices, current, save, name]) => {
+    const { group } = radioGroup(`theme-option seat-option ${name}`, title, choices, current, save, (choice) => [
+      h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
+    group.className = 'theme-options seat-options';
+    return section(title, group);
+  });
 }
 
 function seatsSection() {

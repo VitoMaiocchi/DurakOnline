@@ -15,6 +15,7 @@
 import { readMotion, onMotionChange } from '../motion.js';
 import { readGfx, onGfxChange } from '../gfx.js';
 import { GROUPS, groupOf } from './pictures.js';
+import { arrivalDue, arrivalPlayed } from './prefs.js';
 
 const FADE_MS = 400; // keep equal to the transition in web/themes/space/theme.css
 
@@ -58,7 +59,7 @@ export function start() {
   // The arrival (./landing.js, ROADMAP step B4): entering the lobby from the home screen plays the zoom, the landing
   // and the flag planting over the page. Not with Graphics Off, Animations off or reduced motion (then the lobby shows
   // its still picture at once), not in a hidden tab, and not without WebGL. Any change of group ends it: the host may
-  // start the game while it plays.
+  // start the game while it plays. How often it plays is a setting (./prefs.js).
   let arrival = null;
   function endArrival() {
     arrival?.cancel();
@@ -66,6 +67,9 @@ export function start() {
   }
   async function maybeArrive() {
     if (still() || document.hidden) return;
+    // the room of this lobby: app.js puts it in the address before it shows the lobby
+    const room = new URLSearchParams(location.search).get('room');
+    if (!arrivalDue(room)) return;
     const find = (id) => shown.find((img) => img.classList.contains(`space-layer-${id}`) && img.classList.contains('shown'));
     const found = { stars: find('stars'), moon: find('moon'), hills: find('horizon') };
     if (!found.stars || !found.moon) return;   // the home pictures were not there yet: nothing to zoom from
@@ -86,6 +90,7 @@ export function start() {
       const { playArrival, canArrive } = await import('./landing.js');
       if (stopped || group !== 'lobby' || !canArrive()) { overlay.remove(); return; }
       mineArrival = playArrival({ home, tier: html.dataset.gfx === 'lite' ? 'lite' : 'full' });
+      arrivalPlayed(room);
     } catch (error) {
       console.warn('The arrival could not be started:', error);
       overlay.remove();

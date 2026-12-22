@@ -418,7 +418,8 @@ export function playArrival({ home, tier }) {
       const sink = -0.22 * spring, creep = 0.27 * (1 - Math.exp(-4 * down));
       // upright phones see only half as wide: a little wider lens, looking further down, and the shadow further out
       const lens = tall ? 0.875 : 0.7;
-      const pitch = -((tall ? 30 : 20) - 6 * smooth(u)) * Math.PI / 180 - 0.022 * spring - 0.02 * smooth(part(s, DOWN + 0.4, TURN + 0.25));
+      // landscape: looking less far down, so that the horizon stands clear of the top of the screen
+      const pitch = -(tall ? 30 - 6 * smooth(u) : 13) * Math.PI / 180 - 0.022 * spring - 0.02 * smooth(part(s, DOWN + 0.4, TURN + 0.25));
       const sh = Math.sin(HEADING), ch = Math.cos(HEADING), sp = Math.sin(pitch), cp = Math.cos(pitch);
       const ex = (creep - back) * sh, ey = (creep - back) * ch;
       gl.uniform3f(uniform.eye, ex, ey, base + EYE + sink);

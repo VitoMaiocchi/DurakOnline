@@ -226,3 +226,8 @@ upright phones get a sweep of the binocular search; "Moon landing: Off" also tur
 The owner, after seeing the test page: "yes build it", and free to change or add what does not look right or what has a
 better idea. Changed against the plan on that basis: the cosmonauts do not fade on their own at the end, the whole view
 dissolves into the ground; the binoculars' gloves are the cream ones. Shared code still needs its own OK (D3).
+
+## 2026-12-23 · B4, B5, B7 done
+
+The owner, after the checklist for the walk (look, hops, phone upright and sideways, eyepieces, tap to skip) and the
+question about the landing's hands and length: "everything looks fine". B4, B5 and B7 are ticked. Next: B8.

@@ -547,7 +547,7 @@ motion = stills; no change to game logic or timing; the other designs stay ident
     `binoculars` to `tools/space/raw/blender/` (git-ignored). Ground and flags accepted; glove version B; the hands on
     the binoculars still look odd and are kept for now.
 
-- [ ] **B4 Landing and flag planting** · Who: CC+YOU · Ships to: BOTH · Needs: B2, B3
+- [x] **B4 Landing and flag planting** · Who: CC+YOU · Ships to: BOTH · Needs: B2, B3
   - First person, looking straight down (no window, no film clip), the lander's shadow and dust, then the gloved hand
     plants the flag; full screen, tap to skip, then the lobby panel over the still flag scene. For the planting only,
     a short picture sequence of the moving part (size to be measured; about 1 MB is an assumption).
@@ -561,7 +561,7 @@ motion = stills; no change to game logic or timing; the other designs stay ident
     scene (`pictures.js`); `build.py landing` (Full 2.8 MB, Lite 0.9 MB); `tools/test/space-arrival.mjs` in `run.sh`
     (plays and ends, tap, Escape, game start, no WebGL, Off, 20 repeats). Lengths: zoom 5.5 s, landing 5.5 s, 16 s in all.
 
-- [ ] **B5 Settings** · Who: CC · Ships to: BOTH · Needs: B4
+- [x] **B5 Settings** · Who: CC · Ships to: BOTH · Needs: B4
   - Landing: once per room (default) / every lobby visit / once per day / off. Switch to hide the hammer and sickle.
   - Done when: each choice behaves as named, also after a reload.
 
@@ -573,13 +573,13 @@ motion = stills; no change to game logic or timing; the other designs stay ident
     accepted; they are committed when the owner has looked at them (needed by B7).
   - Later idea: a seated view facing the cosmonauts.
 
-- [ ] **B7 Binoculars, sighting, walk to the table** · Who: CC+YOU · Ships to: BOTH · Needs: B4, B6 · Decide: cards during the pan, D10
+- [x] **B7 Binoculars, sighting, walk to the table** · Who: CC+YOU · Ships to: BOTH · Needs: B4, B6 · Decide: cards during the pan, D10
   - At game start: the binoculars come up, the Soviet flag and table are found through them, then the walk to the
     cosmonauts. Build it so that both can be tried: cards shown at once
     over the animation, or animation first. Fade back afterwards (D16 open).
   - Done when: you have chosen, and a reshuffle offer, a spectator, a reload and a rematch all behave sensibly.
-  - Built 2026-12-23 (`plans/B7.md`; `tools/test/space-sighting.mjs` covers those cases). **Open:** the owner's look in
-    the game, then a phone (also Safari: smoothness, the eyepieces). The head and card loops chosen for B6 do not play
+  - Done 2026-12-23: the owner checked it ("everything looks fine").
+  - Built 2026-12-23 (`plans/B7.md`; `tools/test/space-sighting.mjs` covers those cases). Note: the head and card loops chosen for B6 do not play
     anywhere in the game yet. 16.8 of 17 MB are used.
 
 - [ ] **B8 Phone, speed, size; finish** · Who: CC+YOU · Test on: BOTH · Needs: B5, B7

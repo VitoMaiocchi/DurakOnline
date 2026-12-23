@@ -40,18 +40,19 @@ const REPLAY_ID = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay
 const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not load its data
 const SCENES = {
   login: { screen: 'login', must: { '#name': 1 } },
-  lobby: { screen: 'lobby', must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
+  lobby: { screen: 'lobby', small: true, must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
   // a watcher back in the lobby after the game: the "Last game" card with its fun facts
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1, '.last-game-replay': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.reaction-menu .reaction-option': 14, '.bubble-reaction .r67-hand': 2, '.bubble-reaction .rladder-sign': 1, '.bubble-reaction .rtb-card': 1 } },
   // every reaction whole: all of them in the menu, and wide ones over the seats at both edges of the table
   game_reactions: { screen: 'game', click: ['.reaction-toggle'], must: { '.reaction-menu:not([hidden]) .reaction-option': 14, '.bubble-reaction': 4 }, reactions: true },
-  game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
+  // defending against the 7 of diamonds (trump hearts): two cards can't beat it and are darker, the trumps and the jack are not
+  game_defend: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.hand-card.is-useless': 1, '.hand-card:not(.is-useless)': 1 } },
   game_big_hand: { screen: 'game', must: { '.hand-card': 18, '.slot': 6 } },
   // a ranked room: the buttons only ranked rooms have, like "My cards: hidden" (whether watchers see your cards)
   lobby_ranked: { screen: 'lobby', must: { '.lobby-players li': 2 }, visible: ['.show-cards'] },
   game_ranked: { screen: 'game', must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
-  game_defend_ranked: { screen: 'game', must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
+  game_defend_ranked: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
   // the first move waits because somebody was dealt 5 cards of one suit: me (two buttons), or somebody else (none)
   game_offer: { screen: 'game', must: { '.hand-card': 6, '.reshuffle:not([hidden]) button': 2 } },
   game_wait: { screen: 'game', must: { '.hand-card': 6, '.reshuffle:not([hidden]) .stop-vote-count': 1 }, none: { '.reshuffle button': 1 } },
@@ -97,6 +98,7 @@ const SCENES = {
   puzzle_hidden: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-training .chip:nth-child(3)', '.puzzle-training .btn-primary'], must: { '.puzzle-back': 1, '.puzzle-candidate-cards .card-img': 2, '.puzzle-hand-mine .hand-card:not([disabled])': 1 }, none: TAB_ERROR },
 };
 const SIZES = [{ name: 'laptop', width: 1280, height: 900 }, { name: 'phone', width: 390, height: 844 }];
+const SMALL_PHONE = { name: 'small-phone', width: 360, height: 640 }; // also for the scenes with `small: true`
 const WAIT_MS = 10000; // for the must-haves to appear
 const SETTLE_MS = 600; // after that, for late errors
 
@@ -136,6 +138,16 @@ async function checkPage(browser, url, spec) {
         const r = e.getBoundingClientRect();
         return r.left < -1 || r.right > document.documentElement.clientWidth + 1 || r.bottom > innerHeight + 1;
       }).slice(0, 1).map(() => '.seat-hand .card-img (inside the window)'),
+      // the ready button without scrolling, however many players there are (it was below a phone's screen)
+      ...[...document.querySelectorAll('.ready-button:not(:disabled)')].filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.top < 0 || r.bottom > innerHeight + 1;
+      }).map(() => '.ready-button (on the screen without scrolling)'),
+      // nothing wider than the screen: phones then zoom out, and what sticks to the bottom is off the screen
+      ...(document.querySelector('.ready-button') && document.documentElement.scrollWidth > document.documentElement.clientWidth ? ['the lobby (not wider than the screen)'] : []),
+      // Done, Pick up and Reflect are large enough for a thumb on phones
+      ...[...document.querySelectorAll('.game .actions .btn')].filter((e) => innerWidth <= 720 && e.getBoundingClientRect().height < 44)
+        .slice(0, 1).map(() => '.actions .btn (at least 44 px high)'),
       // every tab whole inside the tab bar (it used to scroll sideways with a hidden scrollbar, so a tab
       // that did not fit was cut off and nobody could see it was there)
       ...[...document.querySelectorAll('.tabs .tab')].filter(shown).filter((e) => {
@@ -214,7 +226,7 @@ try {
           await browser.send('Page.navigate', { url: `${mock.base}/set-session` });
           await sleep(300);
         }
-        for (const size of SIZES) {
+        for (const size of spec.small ? [...SIZES, SMALL_PHONE] : SIZES) {
           await browser.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false });
           const extra = spec.byDesign?.[design] ?? {};
           const designSpec = { ...spec, must: { ...spec.must, ...extra.must }, none: { ...spec.none, ...extra.none } };
@@ -251,4 +263,4 @@ if (failures.length) {
   console.log(`smoke: ${failures.length} of ${pages} pages failed (${seconds} s); screenshots in ${out}`);
   process.exit(1);
 }
-console.log(`smoke: ${pages} pages OK (${scenes.length} scenes × ${designList.length} designs × ${SIZES.length} sizes, ${seconds} s)`);
+console.log(`smoke: ${pages} pages OK (${scenes.length} scenes × ${designList.length} designs × ${SIZES.length} sizes, some also on a small phone, ${seconds} s)`);

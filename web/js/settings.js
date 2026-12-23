@@ -32,6 +32,23 @@ export function onSeatsChange(listener) {
   return () => seatListeners.delete(listener);
 }
 
+// while defending: cards that can't beat the attack are darker (app.js buildGame, move-help.js)
+const CARD_HELP_KEY = 'durak.card-help';
+const cardHelpListeners = new Set();
+export function readCardHelp() {
+  let stored = null;
+  try { stored = localStorage.getItem(CARD_HELP_KEY); } catch { /* storage unavailable */ }
+  return stored === 'off' ? 'off' : 'on';
+}
+function saveCardHelp(id) {
+  try { localStorage.setItem(CARD_HELP_KEY, id); } catch { /* the choice just is not remembered */ }
+  for (const listener of cardHelpListeners) listener();
+}
+export function onCardHelpChange(listener) {
+  cardHelpListeners.add(listener);
+  return () => cardHelpListeners.delete(listener);
+}
+
 export function installSettingsButton() {
   document.body.append(settingsButton('settings-fixed'));
 }
@@ -65,7 +82,7 @@ export function openSettings() {
     h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, 'Settings'), closeButton),
     body);
 
-  const fill = () => body.replaceChildren(designSection(), deckSection(), backdropSection(), seatsSection(), motionSection(),
+  const fill = () => body.replaceChildren(designSection(), deckSection(), backdropSection(), seatsSection(), motionSection(), cardHelpSection(),
     h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'));
   fill();
   // the decks are known once the designs are loaded; picking a design also picks its deck
@@ -144,6 +161,17 @@ function motionSection() {
     h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
   group.className = 'theme-options seat-options';
   return section('Animations', group);
+}
+
+const CARD_HELP_CHOICES = [
+  { id: 'on', name: 'On', description: "When you defend, cards that can't beat the attack are darker" },
+  { id: 'off', name: 'Off', description: 'All your cards look the same' },
+];
+function cardHelpSection() {
+  const { group } = radioGroup('theme-option seat-option', 'Card help', CARD_HELP_CHOICES, readCardHelp(), saveCardHelp, (choice) => [
+    h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
+  group.className = 'theme-options seat-options';
+  return section('Card help', group);
 }
 
 function swatch(theme) {

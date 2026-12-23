@@ -66,7 +66,7 @@ def msgs():
                      "middle_cards": {"0": card(0, 7), "6": card(0, 10), "1": card(2, 5)},
                      "draw_pile_cards": 18, "trump_card": card(3, 3), "trump_suit": 3,
                      "opponent_cards": {"1": 6, "2": 5, "3": 6, "4": 4}}),
-                (4, {"defender": 1 if me_defends else 2, "attackers": [4, 3] if me_defends else [1, 3], "idle": [4] if not me_defends else [2]}),
+                (4, {"defender": 4 if me_defends else 2, "attackers": [3, 1] if me_defends else [1, 3], "idle": [2] if me_defends else [4]}),  # I am player 4
                 (5, {"ok": not me_defends, "pick_up": me_defends, "pass_on": False}),
                 (25, {"player": 2, "text": "Nothing happened."}),
                 (25, {"player": 3, "text": "tb", "reaction": "tb"}),

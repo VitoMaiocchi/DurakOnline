@@ -167,6 +167,7 @@
   border: 1px solid transparent; border-image: url('img/border-hash.svg') 12 / 12px / 0 round;
   padding-inline: 20px;
 }
+:root[data-theme='ascii'] .ready-button:not(:disabled, :hover) { background: var(--bg); } /* it stays above the list that scrolls below it */
 :root[data-theme='ascii'] .btn-primary:not(:has(> svg))::before { content: '>>'; }
 :root[data-theme='ascii'] .btn-primary:not(:has(> svg))::after { content: '<<'; }
 :root[data-theme='ascii'] .btn-primary:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); text-shadow: none; }
@@ -227,6 +228,8 @@
 :root[data-theme='ascii'] input:where(:not([type='checkbox'], [type='radio'], [type='range'])):focus {
   border-image-source: url('img/border.svg'); box-shadow: 0 0 12px rgba(77, 227, 255, 0.2);
 }
+/* small phones: the brackets make the buttons wide, the chat row ran off the screen in the lobby */
+@media (max-width: 400px) { :root[data-theme='ascii'] .lobby .chat { gap: 0; } :root[data-theme='ascii'] .lobby .chat .btn { padding-inline: 3px; } }
 :root[data-theme='ascii'] .chat-input-quiet { border-image-source: url('img/border-selected.svg'); }
 :root[data-theme='ascii'] .chat-unread { display: inline-flex; background: none; color: var(--danger); min-width: 0; padding: 0; margin-left: 2px; font-size: 0.85rem; border-radius: 0; }
 :root[data-theme='ascii'] .chat-unread::before { content: '('; }

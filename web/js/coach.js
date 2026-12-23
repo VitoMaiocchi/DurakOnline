@@ -15,6 +15,7 @@ const SUIT_NAME = ['clubs', 'spades', 'diamonds', 'hearts'];
 const JACK = 9; // rank index of the jack
 
 export const short = (card) => `${RANK_SHORT[cardRank(card)]}${SUIT_SYMBOL[cardSuit(card)]}`;
+export const rankText = (rank) => RANK_SHORT[rank];
 export const suitText = (suit) => `${SUIT_SYMBOL[suit]} ${SUIT_NAME[suit]}`;
 
 // how strong a card is: every trump is stronger than every other card

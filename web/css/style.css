@@ -774,15 +774,18 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .gameover-panel { text-align: center; }
 .gameover-img { width: min(220px, 60vw); margin: 0 auto; }
 /* fun facts of the game that just ended (app.js funFacts): the end screen, and the watchers' "Last game" card */
-.fun-facts { list-style: none; margin: 4px auto 0; padding: 0; display: grid; gap: 6px; max-width: 460px; text-align: left; }
-.fun-fact { padding: 7px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); font-size: 0.95rem; line-height: 1.3; }
+/* record-notes: the records it set (app.js recordNotes), above them */
+.fun-facts, .record-notes { list-style: none; margin: 4px auto 0; padding: 0; display: grid; gap: 6px; max-width: 460px; text-align: left; }
+.fun-fact, .record-note { padding: 7px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); font-size: 0.95rem; line-height: 1.3; }
 .fun-fact::before { content: '★ '; color: var(--accent); }
+.record-note { border-color: var(--accent); background: var(--accent-tint); }
+.record-note::before { content: '🏆 '; }
 .fun-fact-new { animation: fun-fact-in 0.6s ease-out; }
 @keyframes fun-fact-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .fun-fact-new { animation: none; } }
 .last-game { display: grid; gap: 6px; }
 .last-game-title { margin: 0; font-size: 1rem; }
-.last-game .fun-facts { margin: 0; max-width: none; }
+.last-game .fun-facts, .last-game .record-notes { margin: 0; max-width: none; }
 .last-game-replay { justify-self: start; }
 
 /* ---------- banner + toasts ---------- */
@@ -1080,9 +1083,11 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 /* every reaction scaled to fit its tile */
 .reaction-option > * { zoom: 0.7; }
 .reaction-option.reaction-67 > * { zoom: 0.58; }
-.reaction-option.reaction-leiterweiter > *, .reaction-option.reaction-haeppchen > *, .reaction-option.reaction-dance > * { zoom: 0.6; }
-.reaction-option.reaction-allianz > * { zoom: 0.46; }
-.reaction-option.reaction-keineschande > *, .reaction-option.reaction-leg > *, .reaction-option.reaction-speedrun > * { zoom: 0.54; }
+.reaction-option.reaction-leiterweiter > *, .reaction-option.reaction-dance > * { zoom: 0.6; }
+.reaction-option.reaction-haeppchen > * { zoom: 0.5; }
+.reaction-option.reaction-allianz > * { zoom: 0.42; }
+.reaction-option.reaction-keineschande > *, .reaction-option.reaction-leg > * { zoom: 0.54; }
+.reaction-option.reaction-speedrun > * { zoom: 0.5; --run-in: -10px; --run-out: 8px; } /* a short run: the tile cuts off what leaves it */
 @media (prefers-reduced-motion: reduce) { .reaction-option { transition: none; } .reaction-option:hover { transform: none; } }
 
 /* on a phone: a selection wheel, the reactions fanned out in a half circle above the chat bar, no tiles
@@ -1130,6 +1135,14 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .bubble.bubble-reaction::before, .bubble.bubble-reaction::after { display: none; }
 .bubble-reaction.bubble-quiet { opacity: 0.8; }
 .reaction-art { display: block; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
+/* how far the animation moves the art out of its own box, to the sides (--reach) and up (--reach-up), at the phone's
+   bigger size: placeBubbles (app.js) keeps that much room to the edge of the screen, which cuts off the rest (GitHub issue #56) */
+.reaction-67, .reaction-leiterweiter, .reaction-haeppchen, .reaction-allianz { --reach-up: 14px; }
+.reaction-leiterweiter { --reach: 8px; }
+.reaction-tb, .reaction-leg { --reach: 12px; }
+.reaction-keineschande { --reach: 18px; }
+.reaction-allianz, .reaction-dance, .reaction-haeppchen { --reach: 24px; }
+.reaction-speedrun { --reach: 64px; }
 /* the menu's sizes (.reaction-option.reaction-…) are only for the menu; over the seat a reaction is full size,
    and on a phone a bit bigger still, so it can be seen at a glance */
 @media (max-width: 600px) { .bubble-reaction .reaction-art { zoom: 1.15; } }
@@ -1335,10 +1348,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .rspeed-row-1 { animation-delay: calc(var(--r-delay, 0s) + 0.08s); }
 .rspeed-row-2 { animation-delay: calc(var(--r-delay, 0s) + 0.16s); }
 @keyframes rspeed-in {
-  0% { transform: translateX(-60px) skewX(-20deg); opacity: 0; }
+  0% { transform: translateX(var(--run-in, -60px)) skewX(-20deg); opacity: 0; }
   30% { transform: translateX(4px) skewX(-12deg); opacity: 1; }
   45%, 80% { transform: none; opacity: 1; }
-  100% { transform: translateX(50px) skewX(-20deg); opacity: 0; }
+  100% { transform: translateX(var(--run-out, 50px)) skewX(-20deg); opacity: 0; }
 }
 
 /* Clemens Tanz: arms swing together from one side to the other, the knees bend on every beat, the hips sway */

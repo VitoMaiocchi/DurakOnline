@@ -23,14 +23,14 @@ tests below fail on exactly that.
 |---|---|---|---|
 | Static check | `static-check.mjs` | a JS file doesn't parse (modules are checked as modules: `node --check` alone passes them silently); an import points to a missing file or a name the file doesn't export (a blank app, or a dead worker); `new Worker(...)` points to a missing file | 1 s |
 | Protocol contract | `contract.mjs` | a number the client uses differs from the C++ enum: `MessageType`, `GameState`, `ClientAction`, `RoomEdit`, suits (`protocol.js`), roles, battle phases and types (`engine.js`), rank count, `SLOT_COUNT` | < 1 s |
-| Fun facts | `fun-facts.mjs` | a fact at the end of a game appears below its threshold or not just past it, wrong words for "You", more than three facts, two about one player while others have some | < 1 s |
+| Fun facts | `fun-facts.mjs` | a fact at the end of a game appears below its threshold or not just past it, wrong words for "You", more than three facts, two about one player while others have some; the records a game set or tied (`records-tab.js`) | < 1 s |
 | Browser smoke tests | `smoke.mjs` | on any screen, design and size: a JS error or unhandled rejection, a CSP violation, a required file that doesn't load, a screen the app is on but didn't draw, a missing must-have element, a button a design hid, an error note on a tab | ~2 min |
 | C++ server tests | `Test/*.cpp` (GoogleTest, `ctest`) | the game rules on the server: battles, roles, the game, bots, networking, earlier bug fixes, the room: who gets the live analysis, the streaks (`test_room.cpp`, with a stub network) | build + a few s |
 | Server limits | `server-limits.mjs` | the real server, without a browser: a file the browser already has doesn't come back as `304 Not Modified` (ETag); one address that connects and drops again and again keeps more than 8 sessions waiting for a reconnect, or the limit ends more than the oldest | ~6 s |
 | A real game | `e2e.mjs` | see below: anything on the way from the home screen through a whole game to the replay's analysis | ~1 min |
 
 The smoke tests use the mock server (`tools/screenshots/mock_server.py`): it sends scripted messages, so no
-real server or players are needed. Pages: `login`, `lobby`, `game`, `game_defend`, `game_big_hand` (18 cards: all must stay inside the hand and the window), `game_watch_hands` (watching, everyone's hand shown: big hands must stay inside the window), `durak`, `gameover`,
+real server or players are needed. Pages: `login`, `lobby`, `game`, `game_defend`, `game_big_hand` (18 cards: all must stay inside the hand and the window), `game_watch_hands` (watching, everyone's hand shown: big hands must stay inside the window), `game_reactions` (every reaction in the menu and wide ones at the side seats: none may be cut off at any moment of its animation), `durak`, `gameover`, `gameover_ranked` (a game that set records),
 `settings` (the sheet, opened in a game), `replay` (a recorded game, `fixtures/replay.json`), and the Durak Ranked
 tabs `history`, `rankings`, `friends`, `profile`, `bots`, signed in: for those the mock server also plays a fake
 Durak Ranked at its own address with sample ratings, games and a friend (no real accounts); designs: the built-in ones and every folder design in `web/themes/index.json`; sizes: laptop (1280 × 900) and

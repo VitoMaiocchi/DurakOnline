@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as F from '../../web/js/fun-facts.js';
+import { recordsOfGame } from '../../web/js/records-tab.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const NAMES = { 1: 'Luffy', 2: 'Zoro', 3: 'Nami' };
@@ -90,6 +91,27 @@ checks++;
 if (busy.length !== F.MAX_FACTS) problems.push(`a busy game: expected ${F.MAX_FACTS} facts, got ${busy.length}`);
 checks++;
 if (new Set(busy.map((f) => f.player)).size !== busy.length) problems.push(`a busy game: two facts about one player while others had facts too: ${JSON.stringify(busy.map((f) => f.text))}`);
+
+// the records a game set (records-tab.js): only its own, new or tied, several holders of one game together
+const holder = (name, replay) => ({ name, replay, step: 0, date: '2026-12-01' });
+const RECORDS_JSON = { records: [
+  { id: 'most_cards', value: 19, holders: [holder('Luffy', 'a')] },
+  { id: 'pick_ups', value: 1, holders: [holder('Zoro', 'b'), holder('Luffy', 'a')] },
+  { id: 'endgame', value: 30, holders: [holder('Luffy', 'a'), holder('Nami', 'a')] },
+  { id: 'reflects', value: 5, holders: [holder('Zoro', 'b')] },
+  { id: 'from_a_newer_server', value: 5, holders: [holder('Luffy', 'a')] },
+] };
+const expectSame = (what, got, wanted) => {
+  checks++;
+  if (JSON.stringify(got) !== JSON.stringify(wanted)) problems.push(`${what}: expected ${JSON.stringify(wanted)}, got ${JSON.stringify(got)}`);
+};
+expectSame('the records of a game', recordsOfGame(RECORDS_JSON, 'a'), [
+  { title: 'Biggest hand', value: '19 cards', names: ['Luffy'], tied: false },
+  { title: 'Most pick-ups', value: '1 pick-up', names: ['Luffy'], tied: true },
+  { title: 'Longest endgame', value: '30 moves', names: ['Luffy', 'Nami'], tied: false },
+]);
+expectSame('a game without records', recordsOfGame(RECORDS_JSON, 'c'), []);
+expectSame('no records file', recordsOfGame(null, 'a'), []);
 
 // the test recording: a few plain sentences, never more than three
 const fixture = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay.json'), 'utf8'));

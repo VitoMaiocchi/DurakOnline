@@ -123,9 +123,13 @@ unsigned int CardManager::getNumberOfCardsOnDeck() const{
     return deck_.size();
 }
 
-void CardManager::attackCard(Card card, ClientID PlayerID){
-    // Check that this card is actually in the players Hands
-    assert(std::find(player_hands_[PlayerID].begin(), player_hands_[PlayerID].end(), card) != player_hands_[PlayerID].end() && "Card not found in the players hand");
+bool CardManager::attackCard(Card card, ClientID PlayerID){
+    // Check that this card is actually in the players Hands. Room::validatePlayCard refuses such a move before it gets
+    // here; not an assert, because the release build removes those and erasing end() would crash the whole server
+    if(!hasCardsInHand(PlayerID, {card})){
+        std::cerr << "Error: attack with a card that is not in the players hand." << std::endl;
+        return false;
+    }
     // save position of the card in the players hand
     auto cardPosition = std::find(player_hands_[PlayerID].begin(), player_hands_[PlayerID].end(), card);
     
@@ -140,6 +144,7 @@ void CardManager::attackCard(Card card, ClientID PlayerID){
 
     if (free_slot == -1) {
         std::cerr << "Error: No free slot available in Middle." << std::endl;
+        return false;
     }
 
     // Place the card in the identified slot
@@ -151,11 +156,15 @@ void CardManager::attackCard(Card card, ClientID PlayerID){
     // Update middle number of cards in middle & in player hand
     ++number_cards_middle_;
     --player_number_of_cards_[PlayerID];
+    return true;
 }
 
-void CardManager::defendCard(Card card, ClientID PlayerID, unsigned int slot){
-    // Check that this card is actually in the players Hands (We might want to move this to the isValidMove function in battle)
-    assert (std::find(player_hands_[PlayerID].begin(), player_hands_[PlayerID].end(), card) != player_hands_[PlayerID].end() && "Card not found in the players hand");
+bool CardManager::defendCard(Card card, ClientID PlayerID, unsigned int slot){
+    // Check that this card is actually in the players Hands (see attackCard)
+    if(!hasCardsInHand(PlayerID, {card})){
+        std::cerr << "Error: defence with a card that is not in the players hand." << std::endl;
+        return false;
+    }
     // save position of the card in the players hand
     auto cardPosition = std::find(player_hands_[PlayerID].begin(), player_hands_[PlayerID].end(), card);
     // Place Card
@@ -167,7 +176,7 @@ void CardManager::defendCard(Card card, ClientID PlayerID, unsigned int slot){
     // Update number of cards in middle & in player hand
     ++number_cards_middle_;
     --player_number_of_cards_[PlayerID];
-
+    return true;
 }
 
 void CardManager::clearMiddle(){

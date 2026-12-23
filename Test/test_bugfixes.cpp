@@ -407,6 +407,31 @@ TEST(BugFixes, CoAttackerThrowsInAfterTwoPassOns) {
     EXPECT_EQ(cm.getNumberOfCardsInHand(1), 2u);
 }
 
+// a card that is not in the hand, or an attack on a full table: refused, nothing changes. An assert used to be the
+// only check, and the release build has none: it wrote outside the hand and the table and could crash the server
+TEST(BugFixes, CardsThatCanNotBePlayedChangeNothing) {
+    CardManager cm({1, 2});
+    const Card seven(RANK_SEVEN, SUIT_CLUBS);
+    const Card king(RANK_KING, SUIT_CLUBS);
+    const Card missing(RANK_ACE, SUIT_SPADES);
+    setHands(cm, {{1, {seven}}, {2, {king}}});
+
+    EXPECT_FALSE(cm.attackCard(missing, 1)) << "attack with a card that is not in the hand";
+    EXPECT_EQ(cm.getPlayerHand(1), std::vector<Card>{seven});
+    EXPECT_FALSE(cm.getMiddleSlot(0).has_value());
+
+    ASSERT_TRUE(cm.attackCard(seven, 1));
+    EXPECT_FALSE(cm.defendCard(missing, 2, 0)) << "defence with a card that is not in the hand";
+    EXPECT_EQ(cm.getPlayerHand(2), std::vector<Card>{king});
+    EXPECT_FALSE(cm.getMiddleSlot(6).has_value());
+
+    for(int slot = 1; slot < 6; ++slot) {
+        cm.placeAttackCard(Card(static_cast<Rank>(slot), SUIT_DIAMONDS), slot);
+    }
+    EXPECT_FALSE(cm.attackCard(king, 2)) << "a seventh attack: all six places are taken";
+    EXPECT_EQ(cm.getPlayerHand(2), std::vector<Card>{king});
+}
+
 // The shuffle was seeded with one 32-bit number: only ~4.3 billion possible decks, so a player could try them all
 // against their own cards and learn everyone's hand. With so few decks, 300,000 games contain about 10 identical
 // deals (birthday paradox: n^2 / 2^33); the chance of none is about e^-10. With 256 random bits there are none.

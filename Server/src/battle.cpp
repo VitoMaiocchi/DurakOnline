@@ -1032,7 +1032,9 @@ bool Battle::isValidMove( const Card &card, ClientID player_id, CardSlot slot){
 
 void Battle::attack(ClientID client, Card card){
     // calls attack
-    card_manager_ptr_->attackCard(card, client);
+    if(!card_manager_ptr_->attackCard(card, client)){
+        return;
+    }
     // if there are only two players left (and thus a move could end the game) and the attacker has no cards left, the game should end
     if( (card_manager_ptr_->getPlayerHand(client).size() == 0) && move_could_end_game_){
         players_bs_[client] = FINISHED;
@@ -1057,7 +1059,9 @@ void Battle::attack(ClientID client, Card card){
 
 void Battle::defend(ClientID client, Card card, CardSlot slot){ 
     // calls defendCard
-    card_manager_ptr_->defendCard(card, client, slot);
+    if(!card_manager_ptr_->defendCard(card, client, slot)){
+        return;
+    }
     // if there are only two players left (and thus a move could end the game) and the attacker has no cards left, the game should end
     if( (card_manager_ptr_->getPlayerHand(client).size() == 0) && move_could_end_game_){
         // the game should end

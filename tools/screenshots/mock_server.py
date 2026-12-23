@@ -56,7 +56,7 @@ def msgs():
         out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
         out += [('sleep', 1.0), (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": []}),
                 (7, {"players": [2, 3, 5]}), ('sleep', 0.3), (25, {"player": 3, "text": "Shambles!"})]
-    elif SCENE in ('game', 'game_defend', 'game_big_hand'):
+    elif SCENE in ('game', 'game_defend', 'game_big_hand', 'game_reactions'):
         me_defends = SCENE == 'game_defend'
         # game_big_hand: after picking up a few times, 18 cards must all stay visible
         hand = [card(i % 4, (i * 5) % 13) for i in range(18)] if SCENE == 'game_big_hand' else \
@@ -72,6 +72,9 @@ def msgs():
                 (25, {"player": 3, "text": "tb", "reaction": "tb"}),
                 (25, {"player": 1, "text": "67", "reaction": "67"}),
                 (25, {"player": 4, "text": "leiterweiter", "reaction": "leiterweiter"})]
+        if SCENE == 'game_reactions':  # the ones that move the most, at the seats next to the edges
+            out = [m for m in out if m[0] != 25]
+            out += [(25, {"player": p, "text": r, "reaction": r}) for p, r in ((3, "speedrun"), (1, "haeppchen"), (2, "dance"), (4, "keineschande"))]
     elif SCENE in ('game_offer', 'game_wait'):
         out += [(6, {"state": 1}),
                 (2, {"hand": [card(3, 12), card(3, 4), card(3, 9), card(3, 2), card(3, 5), card(1, 0)], "middle_cards": {},
@@ -232,6 +235,7 @@ async def handle(reader, writer):
         body, mime = json.dumps(ranked_answer(path)).encode(), 'application/json'
     elif path == f'/replays/{REPLAY_ID}.json' and REPLAY_ID:
         body, mime = open(REPLAY, 'rb').read(), 'application/json'
+        if RANKED_ROOM: body = json.dumps({**json.loads(body), "ranked": True}).encode()  # its records count then
     elif path == '/arena/leaderboard.json':
         body, mime = json.dumps(ARENA).encode(), 'application/json'
     elif path == '/records.json':

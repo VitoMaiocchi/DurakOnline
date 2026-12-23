@@ -19,7 +19,7 @@ import { analysisPanel, cachedDraw, gradeBadge, rememberDraw, LUCK_ROLLOUTS } fr
 import { drawLuck } from './analysis.js';
 import { factsOf } from './fun-facts.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
-import { recordsTab } from './records-tab.js';
+import { recordsOfGame, recordsTab } from './records-tab.js';
 import { arenaTab, receiveBotList } from './arena-tab.js';
 import { puzzlesTab } from './puzzles.js';
 import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
@@ -1533,16 +1533,23 @@ function placeBubbles() {
     layer.append(el);
     const w = el.offsetWidth;
     const height = el.offsetHeight;
-    const left = Math.min(Math.max(x - base.left - w / 2, 4), base.width - w - 4);
+    // a reaction moves out of its own box (style.css --reach): room for that, the screen cuts off what leaves it
+    const style = r ? getComputedStyle(el) : null;
+    const side = 4 + (parseFloat(style?.getPropertyValue('--reach')) || 0);
+    const up = 4 + (parseFloat(style?.getPropertyValue('--reach-up')) || 0);
+    const left = Math.min(Math.max(x - base.left - w / 2, side), base.width - w - side);
     const rect = (top) => ({ left, right: left + w, top, bottom: top + height });
 
     // above the head, as long as it stays on the page; on phones always below (the status line is above)
     let top = head.top - base.top - height - 12;
     for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.top - height - 6;
-    let below = base.top + top < 4 || PHONE.matches;
+    let below = base.top + top < up || PHONE.matches;
     if (below) { // no room above (top of the page): under the whole seat, so the name stays readable
       top = card.bottom - base.top + 12;
       for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.bottom + 6;
+      // many at once on a phone: covering another one a little is better than being pushed off the screen
+      const lowest = base.height - height - 4;
+      if (top > lowest) top = Math.min(card.bottom - base.top + 12, lowest);
     }
     placed.push(rect(top));
     el.classList.toggle('bubble-below', below);
@@ -2543,7 +2550,7 @@ function showCardsToggle() {
 async function startFacts(id, watcher) {
   if (state.facts?.id === id) return;
   stopFacts();
-  const facts = { id, raw: null, dealLuck: null, watcher, worker: null, seen: new Set(), shown: false };
+  const facts = { id, raw: null, dealLuck: null, records: [], watcher, worker: null, seen: new Set(), shown: false };
   state.facts = facts;
   let raw;
   try {
@@ -2559,6 +2566,7 @@ async function startFacts(id, watcher) {
       players: raw.players.map((p) => p.name), durak: raw.durak ? nameIn(raw.durak) : '',
     });
   }
+  if (raw.ranked === true) loadGameRecords(facts); // only ranked games count for the records
   const ids = raw.players.map((p) => p.id);
   const useDraw = (draw) => { if (draw) facts.dealLuck = drawLuck(draw, ids); };
   const known = cachedDraw(id, 0);
@@ -2579,6 +2587,15 @@ async function startFacts(id, watcher) {
     worker.postMessage({ type: 'init', id, luckRollouts: LUCK_ROLLOUTS });
   }
   render();
+}
+
+// the records this game set: the server saves them before it says that the game is over
+async function loadGameRecords(facts) {
+  try {
+    const response = await fetch('/records.json', { cache: 'no-store' });
+    if (response.ok) facts.records = recordsOfGame(await response.json(), facts.id);
+  } catch { /* no notice then: the Records tab still has them */ }
+  if (state.facts === facts && facts.records.length) render();
 }
 
 function stopFacts() {
@@ -2604,12 +2621,24 @@ function funFacts() {
   }));
 }
 
+// "New record: Biggest hand, 19 cards (Luffy)", above the fun facts; nothing when the game set none
+const MAX_RECORD_NOTES = 3;
+function recordNotes() {
+  const records = state.facts?.records ?? [];
+  if (!records.length) return null;
+  const more = records.length - MAX_RECORD_NOTES;
+  return h('ul', { class: 'record-notes', 'aria-label': 'Records' },
+    records.slice(0, MAX_RECORD_NOTES).map(({ title, value, names, tied }) => h('li', { class: 'record-note' },
+      h('strong', {}, `${tied ? 'Record tied' : 'New record'}: ${title}`), `, ${value} (${names.join(', ')})`)),
+    more > 0 ? h('li', { class: 'record-note' }, `And ${more} more: see the Records tab.`) : null);
+}
+
 // watchers: the facts of the game they watched, in the lobby until the next game starts
 function lastGameCard() {
   if (!state.facts?.watcher || !state.facts.raw) return null;
   const { id } = state.facts;
   // the players get "Watch replay" on their end screen; the watchers here, with the fun facts if there are any
-  return h('section', { class: 'last-game' }, h('h2', { class: 'last-game-title' }, 'Last game'), funFacts(),
+  return h('section', { class: 'last-game' }, h('h2', { class: 'last-game-title' }, 'Last game'), recordNotes(), funFacts(),
     h('button', { type: 'button', class: 'btn btn-secondary btn-small last-game-replay', onclick: () => openReplay(id, 0) }, 'Watch replay'));
 }
 
@@ -2940,6 +2969,7 @@ function buildGameOver() {
       state.tutorial ? h('p', { class: 'small' }, iAmDurak
         ? 'Losing the first games is normal. Play again: the hints are still there.'
         : 'You know how Durak works now! Play again, or create a room and invite your friends.') : null,
+      recordNotes(),
       funFacts(),
       h('div', { class: 'login-buttons' },
         state.tutorial ? h('button', {

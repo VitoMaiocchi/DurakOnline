@@ -2413,6 +2413,94 @@
    "licence": "own work",
    "credit": "Durak Online contributors",
    "oneOf": "arrival-table"
+  },
+  {
+   "file": "walk/full/near.jpg",
+   "width": 1536,
+   "height": 1536,
+   "tier": "full",
+   "screen": "walk",
+   "bytes": 460275,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "walk/full/far.jpg",
+   "width": 1536,
+   "height": 1536,
+   "tier": "full",
+   "screen": "walk",
+   "bytes": 346620,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "walk/full/hills.jpg",
+   "width": 2560,
+   "height": 640,
+   "tier": "full",
+   "screen": "walk",
+   "bytes": 122545,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "walk/full/binos.png",
+   "width": 1920,
+   "height": 1080,
+   "tier": "full",
+   "screen": "walk",
+   "bytes": 495746,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "walk/lite/near.jpg",
+   "width": 1024,
+   "height": 1024,
+   "tier": "lite",
+   "screen": "walk",
+   "bytes": 211157,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "walk/lite/far.jpg",
+   "width": 1024,
+   "height": 1024,
+   "tier": "lite",
+   "screen": "walk",
+   "bytes": 137304,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "walk/lite/hills.jpg",
+   "width": 1600,
+   "height": 400,
+   "tier": "lite",
+   "screen": "walk",
+   "bytes": 51350,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
+  },
+  {
+   "file": "walk/lite/binos.png",
+   "width": 1280,
+   "height": 720,
+   "tier": "lite",
+   "screen": "walk",
+   "bytes": 254705,
+   "source": "own work (tools/space/camp.py)",
+   "licence": "own work",
+   "credit": "Durak Online contributors"
   }
  ],
  "moon": {

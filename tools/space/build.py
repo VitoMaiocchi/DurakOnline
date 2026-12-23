@@ -1040,7 +1040,45 @@ def build_arrival(manifest):
         print(f"arrival: {tier} {total / 1e3:.0f} KB")
 
 
-PARTS = ["moon", "stars", "horizon", "approach", "landing", "camp", "arrival"]
+# B7: the walk's pictures. Ground plates from above (camp.py PLATES: centre and side in metres), the hills through a
+# narrower lens, and the binoculars in two hands
+WALK_SIZES = {"full": {"near": 1536, "far": 1536, "hills": 2560, "binos": 1920},
+              "lite": {"near": 1024, "far": 1024, "hills": 1600, "binos": 1280}}
+WALK_PLATES = {"near": (0.0, 6.0, 14.0), "far": (0.0, -3.5, 33.0)}
+
+
+def build_walk(manifest):
+    raw = CAMP_RAW / "walk"
+    far = Image.open(raw / "walk-far.png").convert("RGB")
+    # the near plate shows only the ground the arrival picture was made from, which starts at the viewer's feet: past
+    # its edges the far plate's ground is put underneath, so that the plate is one opaque picture
+    near = Image.open(raw / "walk-near.png").convert("RGBA")
+    (nx, ny, ns), (fx, fy, fs) = WALK_PLATES["near"], WALK_PLATES["far"]
+    per = far.width / fs
+    left, top = (nx - ns / 2 - (fx - fs / 2)) * per, ((fy + fs / 2) - (ny + ns / 2)) * per
+    under = far.resize(near.size, Image.BICUBIC, box=(left, top, left + ns * per, top + ns * per)).convert("RGBA")
+    near = Image.alpha_composite(under, near).convert("RGB")
+    plates = {"near": near, "far": far, "hills": Image.open(raw / "hills.png").convert("RGB")}
+    binos = Image.open(raw / "binos.png").convert("RGBA")
+    for tier, sizes in WALK_SIZES.items():
+        folder = OUT / "walk" / tier
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, picture in plates.items():
+            width = sizes[name]
+            picture.resize((width, width * picture.height // picture.width), Image.LANCZOS).save(
+                folder / f"{name}.jpg", "JPEG", quality=CAMP_QUALITY, optimize=True, progressive=True, subsampling="4:2:0")
+        width = sizes["binos"]
+        pixels = np.array(binos.resize((width, width * 9 // 16), Image.LANCZOS))
+        pixels[..., :3] = np.minimum((pixels[..., :3].astype(int) + 4) // 8 * 8, 255)
+        pixels[pixels[..., 3] < 8] = 0
+        Image.fromarray(pixels).save(folder / "binos.png", "PNG", optimize=True)
+        for name in ("near.jpg", "far.jpg", "hills.jpg", "binos.png"):
+            add_file(manifest, f"walk/{tier}/{name}", tier, "own work (tools/space/camp.py)", "own work",
+                     "Durak Online contributors", "walk")
+        print(f"walk: {tier} {sum(f.stat().st_size for f in folder.iterdir()) / 1e3:.0f} KB")
+
+
+PARTS = ["moon", "stars", "horizon", "approach", "landing", "camp", "arrival", "walk"]
 
 
 def main():
@@ -1071,6 +1109,8 @@ def main():
         build_camp(manifest)
     if "arrival" in parts:
         build_arrival(manifest)
+    if "walk" in parts:
+        build_walk(manifest)
     path.write_text(json.dumps(manifest, indent=1) + "\n")
     if "moon" in manifest:
         home_preview(manifest)

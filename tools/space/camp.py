@@ -645,6 +645,82 @@ def play_ground(width, samples):
     B["render"]("camp/play", width, samples, square=True)
 
 
+# B7, the walk to the camp. The page lays these under its own camera: two ground pictures seen from straight above, in
+# the metres of the arrival view (x right, y ahead of where the walk ends), and the hills seen with a narrower lens for
+# the binoculars. name: (centre x, centre y, side in metres)
+PLATES = {"walk-near": (0.0, 6.0, 14.0), "walk-far": (0.0, -3.5, 33.0)}
+HILLS_FOV, HILLS_SIZE = 40.0, (2560, 640)      # level camera: the horizon is the picture's middle row
+
+
+def walk(width, samples, only):
+    def fresh(seed):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        B["rng"] = np.random.default_rng(seed)
+
+    def plate(name):
+        x, y, side = PLATES[name]
+        cam = bpy.data.cameras.new("cam")
+        cam.type, cam.ortho_scale = "ORTHO", side
+        obj = B["new_object"]("cam", cam)
+        obj.location = (x, y, 60.0)                           # rotation 0: straight down, north up
+        bpy.context.scene.camera = obj
+        image = bpy.context.scene.render.image_settings      # past the ground's edge there is nothing, not black
+        bpy.context.scene.render.film_transparent, image.color_mode = True, "RGBA"
+        B["render"](f"camp/walk/{name}", width, samples, square=True)
+        bpy.context.scene.render.film_transparent, image.color_mode = False, "RGB"
+
+    def arrival_ground():
+        fresh(17)                                             # the arrival picture's own ground, to join up with it
+        cy = 4.6
+        ground = B["Ground"](rings=1100, spokes=1000)
+        footprints(ground, cy)
+        under = ground.add(B["regolith"]())
+        B["add_rocks"](ground)
+        B["add_sun_and_sky"]()
+        under.data.polygons.foreach_set("use_smooth", np.ones(len(under.data.polygons), bool))
+        soften(ground, cy)
+        return ground, cy
+
+    wanted = lambda name: not only or any(name.startswith(o) for o in only)
+    if wanted("walk-near") or wanted("hills"):
+        ground, cy = arrival_ground()
+        eye = ground.height(0.7, 0) + B["EYE"]
+        z = ground.height(cy, 0)
+        pitch = -math.degrees(math.atan2(eye - (z + 1.1), cy)) - 4     # the arrival camera (layers)
+        print(f"ARRIVAL camera: {eye - z:.4f} m above the camp's ground, pitch {pitch:.4f}, fov 68")
+        if wanted("walk-near"):
+            plate("walk-near")
+        if wanted("hills"):
+            B["add_camera"](eye, fov=HILLS_FOV, pitch=0.0)
+            B["render"]("camp/walk/hills", width, samples, size=HILLS_SIZE)
+    if wanted("walk-far"):
+        fresh(29)                                             # another seed: no crater twice under your feet
+        ground = B["Ground"](r_min=0.05, r_max=80.0, half_angle=180.0, rings=900, spokes=1600)
+        under = ground.add(B["regolith"]())
+        under.rotation_euler.z = math.pi / 2                  # the fan's seam to the side, not along the way walked
+        for _ in range(3):
+            B["add_rocks"](ground)
+        B["add_sun_and_sky"]()
+        bpy.context.scene.view_settings.exposure = -0.4
+        plate("walk-far")
+    if wanted("binos"):
+        fresh(17)
+        build = B["build_ground"]
+
+        def unseen(**kwargs):                                 # the ground places the camera and the glasses only
+            ground = build(**kwargs)
+            for obj in bpy.context.scene.collection.objects:
+                if obj.type == "MESH":
+                    obj.hide_render = True
+            return ground
+        B["build_ground"] = unseen
+        B["build_binoculars"]()
+        B["build_ground"] = build
+        bpy.context.scene.render.film_transparent = True
+        bpy.context.scene.render.image_settings.color_mode = "RGBA"
+        B["render"]("camp/walk/binos", width, samples)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("views", nargs="*", default=["far", "near", "down"])
@@ -655,6 +731,10 @@ def main():
     parser.add_argument("--sun", type=float, default=B["SUN_ELEVATION"], help="degrees; the landing uses the default")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     (B["OUT"] / "camp").mkdir(parents=True, exist_ok=True)
+    if "walk" in args.views:
+        (B["OUT"] / "camp/walk").mkdir(exist_ok=True)
+        walk(args.width, args.samples, args.only)
+        return
     if "layers" in args.views:
         (B["OUT"] / "camp/arrival").mkdir(exist_ok=True)
         layers(args.width, args.samples, args.only)

@@ -1533,16 +1533,23 @@ function placeBubbles() {
     layer.append(el);
     const w = el.offsetWidth;
     const height = el.offsetHeight;
-    const left = Math.min(Math.max(x - base.left - w / 2, 4), base.width - w - 4);
+    // a reaction moves out of its own box (style.css --reach): room for that, the screen cuts off what leaves it
+    const style = r ? getComputedStyle(el) : null;
+    const side = 4 + (parseFloat(style?.getPropertyValue('--reach')) || 0);
+    const up = 4 + (parseFloat(style?.getPropertyValue('--reach-up')) || 0);
+    const left = Math.min(Math.max(x - base.left - w / 2, side), base.width - w - side);
     const rect = (top) => ({ left, right: left + w, top, bottom: top + height });
 
     // above the head, as long as it stays on the page; on phones always below (the status line is above)
     let top = head.top - base.top - height - 12;
     for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.top - height - 6;
-    let below = base.top + top < 4 || PHONE.matches;
+    let below = base.top + top < up || PHONE.matches;
     if (below) { // no room above (top of the page): under the whole seat, so the name stays readable
       top = card.bottom - base.top + 12;
       for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.bottom + 6;
+      // many at once on a phone: covering another one a little is better than being pushed off the screen
+      const lowest = base.height - height - 4;
+      if (top > lowest) top = Math.min(card.bottom - base.top + 12, lowest);
     }
     placed.push(rect(top));
     el.classList.toggle('bubble-below', below);

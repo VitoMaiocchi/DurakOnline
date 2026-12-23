@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep } from '../screenshots/cdp.mjs';
-import { COLLECTOR, pageProblems, freePort, waitForHttp } from './browser.mjs';
+import { COLLECTOR, CUT_REACTIONS, pageProblems, freePort, waitForHttp } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -30,6 +30,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // be on it (CSS selector: minimum count). Optional: url (default /), session (a fake Durak Ranked sign-in first),
 // click (selectors clicked in order once they exist, like a player would), none (selectors that must not appear,
 // e.g. an error note), visible (selectors that must be on the page AND visible: a design must not hide them),
+// reactions (every reaction on the page stays whole during its animation, see CUT_REACTIONS),
 // byDesign (more must / none for one design: { <design id>: { must, none } }).
 // Every page must show the bug button (web/js/bug-report.js): ALWAYS_VISIBLE. On every page each card of a
 // hand must be inside its hand and the window (with many cards they overlap more, none may go off the screen),
@@ -43,6 +44,8 @@ const SCENES = {
   // a watcher back in the lobby after the game: the "Last game" card with its fun facts
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1, '.last-game-replay': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.reaction-menu .reaction-option': 14, '.bubble-reaction .r67-hand': 2, '.bubble-reaction .rladder-sign': 1, '.bubble-reaction .rtb-card': 1 } },
+  // every reaction whole: all of them in the menu, and wide ones over the seats at both edges of the table
+  game_reactions: { screen: 'game', click: ['.reaction-toggle'], must: { '.reaction-menu:not([hidden]) .reaction-option': 14, '.bubble-reaction': 4 }, reactions: true },
   game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
   game_big_hand: { screen: 'game', must: { '.hand-card': 18, '.slot': 6 } },
   // a ranked room: the buttons only ranked rooms have, like "My cards: hidden" (whether watchers see your cards)
@@ -169,9 +172,10 @@ async function checkPage(browser, url, spec) {
     if (state && state.problems) break; // an error already: no need to wait
     await sleep(150);
   }
+  const cut = spec.reactions ? await browser.evaluate(CUT_REACTIONS) ?? ['the reactions could not be measured'] : [];
   await sleep(SETTLE_MS);
   state = await browser.evaluate(ready);
-  const problems = await pageProblems(browser);
+  const problems = [...await pageProblems(browser), ...cut];
   if (!state?.drawn) problems.push(`the ${spec.screen} screen was not drawn (app is on "${state?.screen}", the page shows ${await browser.evaluate("document.querySelector('#app > .screen')?.className ?? 'nothing'")})`);
   if (state?.missing?.length) problems.push(`missing: ${state.missing.join(', ')}`);
   if (state?.unwanted?.length) problems.push(`must not appear: ${state.unwanted.join(', ')}`);

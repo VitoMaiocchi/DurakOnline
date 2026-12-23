@@ -30,6 +30,8 @@ NASA's pictures are public domain; the credit is shown at the end of Settings wh
 | `approach/` | NASA SVS 4720, CGI Moon Kit; LRO Wide and Narrow Angle Camera mosaics (LROC PDS archive) | NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University |
 | `horizon/` | drawn by `tools/space/build.py` | Durak Online contributors (own work) |
 | `camp/` | rendered by `tools/space/camp.py`, table paint drawn by `tools/space/build.py` | Durak Online contributors (own work) |
+| `arrival/` | rendered by `tools/space/camp.py`; the flag is drawn by `tools/space/build.py` | Durak Online contributors (own work) |
+| `walk/` | rendered by `tools/space/camp.py` and `tools/space/blender.py` | Durak Online contributors (own work) |
 
 ## 3D models (used only to render pictures of the space design; the model file is not served or committed)
 

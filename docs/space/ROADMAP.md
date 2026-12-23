@@ -586,6 +586,8 @@ motion = stills; no change to game logic or timing; the other designs stay ident
   - Phone checklist, frame rate, battery, first-load size per tier; if too heavy on phones, a short version.
     `/game-audit`, `run.sh`, pixel comparison of the other designs, credits.
   - Done when: all pass and the numbers are in `DECISIONS.md`.
+  - 2026-12-23: audit, tests, comparison, credits and numbers done (`plans/B8-audit.md`). Open: the phone's frame rate
+    and battery.
 
 ---
 

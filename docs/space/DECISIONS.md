@@ -231,3 +231,10 @@ dissolves into the ground; the binoculars' gloves are the cream ones. Shared cod
 
 The owner, after the checklist for the walk (look, hops, phone upright and sideways, eyepieces, tap to skip) and the
 question about the landing's hands and length: "everything looks fine". B4, B5 and B7 are ticked. Next: B8.
+
+## 2026-12-23 · B8: measurements (audit in `plans/B8-audit.md`)
+
+First visit to home: Full 2.31 MB (limit 2.5), Lite 1.19 MB (limit 1.5). First room, home to walk: about 9.7 MB
+(laptop, Full) and 4.2 MB (upright, Lite). Decoded during the walk: about 82 / 36 MB (limits 96 / 40). Served: 16.9 of
+17 MB. No security finding; the other five designs are unchanged; `run.sh` passed. Open: battery and frame rate on the
+phone.

@@ -565,10 +565,12 @@ motion = stills; no change to game logic or timing; the other designs stay ident
   - Landing: once per room (default) / every lobby visit / once per day / off. Switch to hide the hammer and sickle.
   - Done when: each choice behaves as named, also after a reload.
 
-- [ ] **B6 Table and cosmonauts** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH, 2–8 players · Needs: B3
+- [x] **B6 Table and cosmonauts** · Who: CC+YOU · Ships to: BOTH · Test on: BOTH, 2–8 players · Needs: B3
   - Camp table, cosmonauts and the Soviet flag in the distance rendered in Blender, with small idle loops; decide how the number of cosmonauts
     follows the number of players. During play: a look down at the table, cards readable.
   - Done when: cards are readable in portrait and landscape with every seat layout.
+  - Done 2026-12-23: the owner's phone check of the game table passed. The separate arrival pictures are built but not yet
+    accepted; they are committed when the owner has looked at them (needed by B7).
   - Later idea: a seated view facing the cosmonauts.
 
 - [ ] **B7 Binoculars, sighting, walk to the table** · Who: CC+YOU · Ships to: BOTH · Needs: B4, B6 · Decide: cards during the pan, D10

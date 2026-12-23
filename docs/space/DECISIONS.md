@@ -207,3 +207,10 @@ or pockets on the suit. The upright-phone layout is not covered.
   the recommended option.
 - **Upright phones, arrival:** crop the landscape picture, no separate upright set. The owner's choice. Accepted: the
   outer cosmonauts are not seen there.
+
+## 2026-12-23 · the owner's phone check
+
+- **B6: done.** The game table "looks fine" on the phone. The arrival pictures (for B7) are still to be looked at.
+- **B5:** with Moon landing off, no landing played. B5 stays unticked until B4 is.
+- **B4: not yet ticked.** Runs well apart from a little stutter while the flag is planted, and one small jump in the
+  zoom to the Moon, noticed on the third viewing.

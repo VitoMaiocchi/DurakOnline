@@ -26,6 +26,21 @@ export const RECORDS = [
   { id: 'one_trump_wins', title: 'One trump is enough', text: 'Games won holding at most one trump all game', unit: ['game', 'games'], watch: 'the game that reached it' },
 ];
 
+/**
+ * The records a game set or tied (for the end of the game): [{ title, value: '19 cards', names, tied }], in the
+ * order of the tab. json: /records.json, replay: the id of the game. tied: somebody held it before with the same value.
+ */
+export function recordsOfGame(json, replay) {
+  const byId = new Map((Array.isArray(json?.records) ? json.records : []).map((r) => [r?.id, r]));
+  return RECORDS.flatMap(({ id, title, unit }) => {
+    const { value, holders } = byId.get(id) ?? {};
+    if (!replay || !Number.isInteger(value) || !Array.isArray(holders)) return [];
+    const mine = holders.filter((holder) => holder?.replay === replay);
+    if (!mine.length) return [];
+    return [{ title, value: `${value} ${unit[value === 1 ? 0 : 1]}`, names: mine.map((holder) => String(holder.name ?? '')), tied: mine.length < holders.length }];
+  });
+}
+
 const VALID_REPLAY = /^[0-9a-f]{32}$/;
 
 // "2026-12-11" -> "11 Dec 2026" (noon UTC, so no time zone moves it to another day)

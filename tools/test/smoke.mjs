@@ -62,6 +62,8 @@ const SCENES = {
   game_watch: { screen: 'game', click: ['.live-analysis-button'], must: { '.slot': 6, '.round-table .round-spot': 4, '.analysis .analysis-plot': 1, '.analysis .review-meter': 1, '.slot .card-grade': 2 } },
   durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
   gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
+  // a ranked game that set records (the mock server's sample records belong to the test recording): three notes and "more"
+  gameover_ranked: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.record-note': 4 } },
   // Settings, opened during a game (changing the design there redraws the table)
   // the bug button opens its form; the screenshot is taken behind it (html2canvas, loaded on the first tap)
   bug_report: { mock: 'game', screen: 'game', click: ['.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-preview .bug-thumb': 1 } },

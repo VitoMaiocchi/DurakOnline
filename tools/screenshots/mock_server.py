@@ -235,6 +235,7 @@ async def handle(reader, writer):
         body, mime = json.dumps(ranked_answer(path)).encode(), 'application/json'
     elif path == f'/replays/{REPLAY_ID}.json' and REPLAY_ID:
         body, mime = open(REPLAY, 'rb').read(), 'application/json'
+        if RANKED_ROOM: body = json.dumps({**json.loads(body), "ranked": True}).encode()  # its records count then
     elif path == '/arena/leaderboard.json':
         body, mime = json.dumps(ARENA).encode(), 'application/json'
     elif path == '/records.json':

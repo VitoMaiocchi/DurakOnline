@@ -308,8 +308,9 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
   (`?replay=<id>&step=<n>`). The game server keeps them (`Server/src/records.cpp`): `records.json` (public, served as
   `/records.json`) and `records-state.json` (private: user ids, running streaks) next to the replays; record replays
   are never deleted. Only ranked games count (signed in, no bots); counting starts with this version.
-- **Ideas:** more records (biggest pick-up, longest game); a notice on the end screen when a game
-  sets a record; the fun fact "hasn't lost a ranked game in 7 games" (the server now knows ranked streaks across rooms).
+- [x] **A notice on the end screen when a game sets or ties a record** (2026-12-23), also on the watchers' "Last game"
+  card: `recordsOfGame` in `records-tab.js` looks for the game's replay id in `/records.json`.
+- **Ideas:** more records (biggest pick-up, longest game); the fun fact "hasn't lost a ranked game in 7 games" (the server now knows ranked streaks across rooms).
 - [ ] **Recover older ranked games** (one-time import on the live server): records only count games from the version
   that added them, because no single place has both moves and accounts: Durak Ranked has the accounts of every game
   (`game_ref`, players, Durak, start) but no moves; the replay files have every move but only typed names, and are
@@ -443,6 +444,9 @@ arrive as a set, `message.hpp:200`). No keys in the code or in any of the 813 co
        that, and the graph starts there.
 
      A `test_room.cpp` case covers both. Effort: small.
+   - *Looked at 2026-12-23, not small:* (a) the analysis plays the recording from the deal on (`Game.replayStates` in
+     `web/js/engine.js`), so it can't start in the middle of a game yet: the engine first has to start from a position.
+     (b) ranked hands are hidden by default, so most watchers would lose "Watch replay" and the fun facts: decide first.
 4. [ ] **Watchers can coach players through the chat (cheating, by design, minor).**
    - *Problem:* people watching and players who are out can chat to everyone during the game. In casual rooms they
      see all hands, and with the live analysis they see each player's Durak chance, so they can tell a player

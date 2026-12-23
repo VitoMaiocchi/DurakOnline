@@ -214,3 +214,9 @@ or pockets on the suit. The upright-phone layout is not covered.
 - **B5:** with Moon landing off, no landing played. B5 stays unticked until B4 is.
 - **B4: not yet ticked.** Runs well apart from a little stutter while the flag is planted, and one small jump in the
   zoom to the Moon, noticed on the third viewing.
+
+## 2026-12-23 · B7 plan approved
+
+The owner approved `plans/B7.md`, starting with the walk pictures and the test page. With it the separate arrival
+pictures (B6) are accepted for use. Assumptions, not yet confirmed: a new-deal offer to this player skips to the table;
+upright phones get a sweep of the binocular search; "Moon landing: Off" also turns this off.

@@ -48,3 +48,6 @@ web/themes/space/assets/manifest.json
 !web/themes/space/assets/landing/**/*.jpg
 # final, committed: the game screen's ground and tabletop (B6, accepted 2026-12-22)
 !web/themes/space/assets/camp/**/*.jpg
+# final, committed: the arrival picture's layers (B6, accepted 2026-12-23 with the B7 plan)
+!web/themes/space/assets/arrival/*/*.jpg
+!web/themes/space/assets/arrival/*/*.png

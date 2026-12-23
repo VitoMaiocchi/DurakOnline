@@ -269,7 +269,6 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
   second tap plays a card that has only one spot, and cards that can't beat the attack are darker (Settings, Card help).
 - **Big hands on phones:** with 18 cards each one shows a strip of about 20 px. Slide a finger over the cards: the one
   below it grows, letting go selects it.
-- **Two-player games:** the server needs at least 3 players today.
 - **Profile pictures** (asked 2026-12-16): every player shows a picture they chose. Today the picture comes from
   the typed name: a few names have one in `AVATARS` (`web/js/app.js`, files in `Client/resources/skins`), everyone
   else gets the default. Ideas, from cheap to more work:

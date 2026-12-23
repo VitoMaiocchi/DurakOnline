@@ -262,7 +262,8 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
   beat the limit of 8 cards across; now the width limit wins (also at 1280 and 1920 px, where it happened too).*
 - [ ] **Phone sideways, row layout:** the game used to scroll on phones in landscape (wider than 720 px but very
   short). Fixed for the default seats around the table (`.fit`: the game always fits the screen). Still to check: the
-  row layout (Settings → Seats: row), which doesn't use `.fit`.
+  row layout (Settings → Seats: row), which doesn't use `.fit`. *Checked 2026-12-23 (mock server): it still scrolls. At
+  844 × 390 the page is 703 px high and the hand is completely below the screen; at 1246 × 638 it is 761 px high.*
 - **Profile pictures** (asked 2026-12-16): every player shows a picture they chose. Today the picture comes from
   the typed name: a few names have one in `AVATARS` (`web/js/app.js`, files in `Client/resources/skins`), everyone
   else gets the default. Ideas, from cheap to more work:
@@ -415,7 +416,9 @@ arrive as a set, `message.hpp:200`). No keys in the code or in any of the 813 co
 
      Claiming a solve without solving can only be stopped by checking the moves on a server, which isn't worth it for
      a friends' leaderboard. Check: a call with `p_xp: 99999` stores at most 80. Effort: small, in the other project.
-2. [ ] **A missing card crashes the server instead of being refused (robustness).**
+2. [x] **A missing card crashes the server instead of being refused (robustness).** *Done 2026-12-23: `attackCard` and
+   `defendCard` check it themselves, change nothing and return `false`; also an attack on a full table. Test
+   `CardsThatCanNotBePlayedChangeNothing` (with the old code it crashes).*
    - *Problem:* `CardManager::attackCard` (`Server/src/card_manager.cpp`) only checks "is this card in the hand"
      with `assert`. The release build (`-DNDEBUG`, Dockerfile) removes asserts, so if the card were missing,
      `erase(end())` would corrupt memory and crash the server, ending every room at once.

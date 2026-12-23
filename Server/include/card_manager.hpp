@@ -151,8 +151,9 @@ public:
      * 
      * @param card of the player
      * @param playerID of the client performing the attack
+     * @return false if the card is not in the player's hand or the table is full (nothing changes then)
      */
-    void attackCard(Card card, ClientID playerID);
+    bool attackCard(Card card, ClientID playerID);
 
     /**
      * @brief performs player defense with a card
@@ -160,8 +161,9 @@ public:
      * @param card of the player
      * @param playerID of the client performing the defense
      * @param slot of the card in the middle
+     * @return false if the card is not in the player's hand (nothing changes then)
      */
-    void defendCard(Card card, ClientID playerID, unsigned int slot);
+    bool defendCard(Card card, ClientID playerID, unsigned int slot);
 
     //
     // game actions

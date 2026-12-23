@@ -26,6 +26,10 @@
   .plate { transform-origin: 0 0; }
   .sprite { transform-origin: 0 0; }
   #ui { pointer-events: none; }
+  #stage .gametable { left: 12%; right: 12%; top: 24%; bottom: 28%; border-radius: 10px; opacity: 0;
+    background: #1e2321 url('../../web/themes/space/assets/camp/table.jpg') repeat;
+    box-shadow: inset 0 0 0 3px #8b9096, inset 0 0 0 4px #2b2e31, inset 0 0 30px rgba(0, 0, 0, 0.35),
+      0 0 0 1px #3a3d41, 18px -12px 3px rgba(0, 0, 0, 0.55); }
   #hand { left: 0; right: 0; bottom: 3%; display: flex; justify-content: center; }
   #hand span { position: static; width: 46px; aspect-ratio: 500 / 726; box-sizing: border-box; padding: 3px 5px; margin: 0 -1px;
     border-radius: 6px; background: #f4f4f0; color: #111; border: 1px solid #555; font-weight: 700; font-size: 16px; line-height: 1; }
@@ -203,6 +207,8 @@
 
     const still = whole(start, 'cover', stage);
     const down = whole(ground, 'cover', stage);
+    // a stand-in for the game's table box (theme.css .table), so the look down ends on a table
+    const top = el('div', 'gametable', stage);
 
     // the moment the glasses reach the eyes: all black, behind which the view changes
     const dark = el('div', 'fill', stage);
@@ -248,12 +254,12 @@
     const at = (x, d, up) => project(x, d + AWAY, up, EYE).slice(0, 2);
     const campHalf = (CAMP + AWAY) / CAMP;                   // how much smaller the camp is over there
     const tall = H > W;
-    const zoom = tall ? 2.6 : 3.4;
+    const zoom = tall ? 2.2 : 2.9;
     const flagAt = at(FLAG[0] + 0.3, FLAG[1], 1.9), mid = at(0, CAMP, 0.9);
     const edge = (side) => [cw / 2 + side * cw * 0.33 / campHalf, mid[1]];
     const looks = tall
       // upright: find the flag, then sweep across the whole camp
-      ? [[0, [cw / 2 - cw * 0.22, horizon]], [0.55, flagAt], [0.8, flagAt], [1.1, edge(1)], [1.75, edge(-1)], [2, mid]]
+      ? [[0, [cw / 2 - cw * 0.22, horizon]], [0.55, flagAt], [0.75, flagAt], [1.55, edge(-1)], [2, mid]]
       : [[0, [cw / 2 - cw * 0.22, horizon]], [0.7, flagAt], [1.05, flagAt], [1.55, mid], [2, mid]];
     const lookAt = (s) => {
       let k = 0;
@@ -308,6 +314,8 @@
       down.style.opacity = smooth(part(tip, 0.45, 0.95));
       down.style.transform = tip < 1 ? `scale(${1 + (1 - tip) * 0.2})` : '';   // never smaller than the screen: no edge
       down.style.visibility = tip ? 'visible' : 'hidden';
+      top.style.opacity = smooth(part(tip, 0.6, 1));
+      top.style.transform = `scale(${1 + (1 - tip) * 0.2})`;
 
       hand.style.opacity = smooth(part(d, T.down - 0.1, T.down + 0.2));
       $('beat').textContent = t >= END ? 'table' : s < 0 ? 'binoculars' : w < 0 ? 'sighting' : d < 0 ? 'walk' : 'look down';

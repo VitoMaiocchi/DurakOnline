@@ -696,6 +696,14 @@ def add_binoculars(centre):
         bevel.width, bevel.segments, bevel.limit_method = 0.0012, 3, "ANGLE"
 
 
+def darken(materials, by=0.7):
+    """A shade darker: the plain colour a cloth material mixes its dust into."""
+    for mat in materials:
+        for node in mat.node_tree.nodes:
+            if node.type == "MIX" and node.blend_type == "MIX" and node.data_type == "RGBA" and not node.inputs[6].is_linked:
+                node.inputs[6].default_value = [c * by for c in node.inputs[6].default_value[:3]] + [1]
+
+
 def add_holding_glove(centre, side, ring_colour):
     """One hand on the binoculars: palm against the outer side, fingers up and over the top, thumb underneath.
     side is -1 for the left hand, +1 for the right. Points are given for the left one, relative to the glasses.
@@ -732,6 +740,7 @@ def add_holding_glove(centre, side, ring_colour):
     band(last, tip, 0.2, 0.0182, 0.004, tips)
     padded("hand", *parts[0], outer, wrinkle=0.0008, more=parts[1:])
     gauntlet(wrist, (side * 0.40, -0.66, -0.64), white, ring_colour)
+    darken([outer, white, tips])             # the sun is behind the viewer: the light cloth would burn out
 
 
 # --- shots -------------------------------------------------------------------

@@ -220,3 +220,9 @@ or pockets on the suit. The upright-phone layout is not covered.
 The owner approved `plans/B7.md`, starting with the walk pictures and the test page. With it the separate arrival
 pictures (B6) are accepted for use. Assumptions, not yet confirmed: a new-deal offer to this player skips to the table;
 upright phones get a sweep of the binocular search; "Moon landing: Off" also turns this off.
+
+## 2026-12-23 · B7: build it
+
+The owner, after seeing the test page: "yes build it", and free to change or add what does not look right or what has a
+better idea. Changed against the plan on that basis: the cosmonauts do not fade on their own at the end, the whole view
+dissolves into the ground; the binoculars' gloves are the cream ones. Shared code still needs its own OK (D3).

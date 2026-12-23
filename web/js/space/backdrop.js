@@ -115,10 +115,11 @@ export function start() {
     walk?.cancel(fade);
     walk = null;
   }
+  // which pictures the settings ask for now
+  const wanted = () => ({ tier: html.dataset.gfx === 'lite' ? 'lite' : 'full', emblem: readEmblem() === 'show' });
   async function prepareWalk(facts) {
     if (still() || !allowed(facts) || !walkDue(facts.room)) return;
-    const tier = html.dataset.gfx === 'lite' ? 'lite' : 'full';
-    const emblem = readEmblem() === 'show';
+    const { tier, emblem } = wanted();
     const key = `${tier} ${emblem}`;
     if (ready?.key === key || loading === key || failed === key) return;
     loading = key;
@@ -139,7 +140,8 @@ export function start() {
     if (!facts) return;
     const due = walkDue(facts.room);
     gameStarted(facts.room);
-    const loaded = ready;
+    // loaded for other settings (the flag or Graphics was changed since): the table at once
+    const loaded = ready?.key === `${wanted().tier} ${wanted().emblem}` ? ready : null;
     ready = null;                              // once a room, so the pictures are not kept
     if (!due || !loaded || still() || document.hidden || !allowed(facts)) return;
     endArrival();

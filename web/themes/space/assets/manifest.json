@@ -2453,7 +2453,7 @@
    "height": 1080,
    "tier": "full",
    "screen": "walk",
-   "bytes": 449450,
+   "bytes": 498630,
    "source": "own work (tools/space/camp.py)",
    "licence": "own work",
    "credit": "Durak Online contributors"
@@ -2497,7 +2497,7 @@
    "height": 720,
    "tier": "lite",
    "screen": "walk",
-   "bytes": 236440,
+   "bytes": 255815,
    "source": "own work (tools/space/camp.py)",
    "licence": "own work",
    "credit": "Durak Online contributors"

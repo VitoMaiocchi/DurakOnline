@@ -201,13 +201,14 @@ export function playSighting({ data, players, still }) {
   const mask = svg('svg', { class: 'sighting-fill', viewBox: `0 0 ${W} ${H}` }, overlay);
   const defs = svg('defs', {}, mask);
   const rim = svg('radialGradient', { id: 'space-rim' }, defs);
+  // black with a soft edge; where the two circles overlap they simply add up, without a blend mode
   svg('stop', { offset: 0.93, 'stop-color': '#000' }, rim);
-  svg('stop', { offset: 1, 'stop-color': '#fff' }, rim);
+  svg('stop', { offset: 1, 'stop-color': '#000', 'stop-opacity': 0 }, rim);
   const all = { x: -W, y: -H, width: 3 * W, height: 3 * H };
   const holes = svg('mask', { id: 'space-holes', maskUnits: 'userSpaceOnUse', ...all }, defs);
   svg('rect', { ...all, fill: '#fff' }, holes);
   for (const side of [-1, 1]) {
-    svg('circle', { cx: W / 2 + side * gap, cy: H / 2, r: R, fill: 'url(#space-rim)' }, holes).style.mixBlendMode = 'darken';
+    svg('circle', { cx: W / 2 + side * gap, cy: H / 2, r: R, fill: 'url(#space-rim)' }, holes);
   }
   svg('rect', { ...all, fill: '#000', mask: 'url(#space-holes)' }, mask);
 

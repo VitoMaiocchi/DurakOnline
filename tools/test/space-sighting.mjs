@@ -4,7 +4,7 @@
 // Headless Chrome with a mock server. The change of screen is made by calling effects.js directly, as screen-marks.js
 // does, with the facts about the room that it would pass.
 //
-//   node tools/test/space-sighting.mjs [--shots <dir>] [--size 1280x720]
+//   node tools/test/space-sighting.mjs [--shots <dir>] [--size 1280x720] [--players 5] [--gfx lite|full]
 //
 // Cases: it plays and ends by itself · a tap and Escape skip · only once per room (a rematch starts at the table) ·
 // not after a reload (no lobby before the game) · not in a ranked room, the tutorial, for a watcher, or with a new deal
@@ -22,6 +22,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const shotDir = arg('--shots');
 const [width, height] = (arg('--size') || '1280x720').split('x').map(Number);
+const GFX = arg('--gfx') || 'lite';
 if (shotDir) mkdirSync(shotDir, { recursive: true });
 
 const port = await freePort();
@@ -39,7 +40,7 @@ async function until(expression, ms) {
   return false;
 }
 
-const FACTS = { room: 'K7QF3M', ranked: false, tutorial: false, watching: false, offer: false, players: 5 };
+const FACTS = { room: 'K7QF3M', ranked: false, tutorial: false, watching: false, offer: false, players: Number(arg('--players') || 5) };
 const screen = (name, facts) => browser.evaluate(
   `import('/js/effects.js').then((fx) => fx.updateEffects('${name}', ${JSON.stringify({ ...FACTS, ...facts })}))`);
 // the game starts; whether the walk came up with it (it does so in the same task)
@@ -48,7 +49,7 @@ const starts = (facts) => browser.evaluate(`import('/js/effects.js').then((fx) =
   return !!document.querySelector('.space-sighting');
 })`);
 
-async function open(label, { gfx = 'lite', arrival = 'room', motion = 'on', slow = false } = {}) {
+async function open(label, { gfx = GFX, arrival = 'room', motion = 'on', slow = false } = {}) {
   await browser.send('Page.navigate', { url: `${base}/set-theme/space` });
   await sleep(300);
   await browser.evaluate(`localStorage.clear(); localStorage.setItem('durak.theme', 'space');

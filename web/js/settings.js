@@ -153,11 +153,11 @@ const ARRIVAL_CHOICES = [
   { id: 'room', name: 'Once per room', description: 'The first time you are in the lobby of a room' },
   { id: 'visit', name: 'Every visit', description: 'Each time you come to a lobby from the home screen, also after a reload' },
   { id: 'day', name: 'Once a day', description: 'The first lobby of the day' },
-  { id: 'off', name: 'Off', description: 'The lobby shows at once' },
+  { id: 'off', name: 'Off', description: 'The lobby shows at once, and there is no walk to the camp at game start' },
 ];
 const EMBLEM_CHOICES = [
-  { id: 'show', name: 'With hammer and sickle', description: 'For a later scene: no Soviet flag is in the game yet' },
-  { id: 'hide', name: 'Without', description: 'For a later scene: no Soviet flag is in the game yet' },
+  { id: 'show', name: 'With hammer and sickle', description: 'The flag at the camp, seen at the first game of a room' },
+  { id: 'hide', name: 'Without', description: 'A star only' },
 ];
 function spaceSections() {
   if (readBackdrop() !== 'space') return [];

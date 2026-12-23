@@ -51,3 +51,6 @@ web/themes/space/assets/manifest.json
 # final, committed: the arrival picture's layers (B6, accepted 2026-12-23 with the B7 plan)
 !web/themes/space/assets/arrival/*/*.jpg
 !web/themes/space/assets/arrival/*/*.png
+# final, committed: the walk to the camp (B7, accepted 2026-12-23)
+!web/themes/space/assets/walk/*/*.jpg
+!web/themes/space/assets/walk/*/*.png

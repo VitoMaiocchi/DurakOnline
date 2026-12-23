@@ -54,6 +54,7 @@ if [ "$MODE" != --server ]; then
   step "space Moon (phase frame, hemisphere)" node tools/test/space-moon.mjs
   step "space graphics (Full / Lite tiers)" node tools/test/space-gfx.mjs
   step "space arrival (zoom, landing, flag; skip, abort, no WebGL)" node tools/test/space-arrival.mjs
+  step "space sighting (the walk to the camp at game start)" node tools/test/space-sighting.mjs
   step "browser smoke tests" node tools/test/smoke.mjs ${SMOKE_OUT:+--out "$SMOKE_OUT"}
 fi
 if [ "$MODE" != --fast ]; then

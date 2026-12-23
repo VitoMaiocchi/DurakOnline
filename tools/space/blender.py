@@ -700,7 +700,7 @@ def add_holding_glove(centre, side, ring_colour):
     """One hand on the binoculars: palm against the outer side, fingers up and over the top, thumb underneath.
     side is -1 for the left hand, +1 for the right. Points are given for the left one, relative to the glasses.
     """
-    outer, white, tips = glove_materials(tip_colour=(0.13, 0.17, 0.23))
+    outer, white, tips = glove_materials(cream=True)       # the landing's glove (DECISIONS.md 2026-12-22)
 
     def at(x, y, z):
         return np.array(centre) + (-side * x, y, z)

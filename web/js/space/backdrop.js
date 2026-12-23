@@ -15,7 +15,7 @@
 import { readMotion, onMotionChange } from '../motion.js';
 import { readGfx, onGfxChange } from '../gfx.js';
 import { GROUPS, groupOf } from './pictures.js';
-import { arrivalDue, arrivalPlayed } from './prefs.js';
+import { arrivalDue, arrivalPlayed, gameStarted, readEmblem, walkDue } from './prefs.js';
 
 const FADE_MS = 400; // keep equal to the transition in web/themes/space/theme.css
 
@@ -43,7 +43,7 @@ export function start() {
   const offMotion = onMotionChange(updateMotion);
   const offGfx = onGfxChange(() => {
     updateMotion();
-    if (still()) endArrival();
+    if (still()) { endArrival(); endWalk(); }
     if (group) show(group);
   });
 
@@ -101,6 +101,62 @@ export function start() {
     if (arrival === mineArrival) arrival = null;
   }
 
+  // The walk to the camp (./sighting.js, step B7): at the first game start in a room, coming from its lobby, so not
+  // after a reload. Never in a ranked room, the tutorial, for a watcher, or while I am offered new cards. Its pictures
+  // are loaded while the lobby shows; if they are not there when the game starts, the table shows at once.
+  let screen = null;
+  let walk = null;          // { cancel, done } while it plays
+  let ready = null;         // the loaded pictures: { key, module, data }
+  let loading = null;       // the key being loaded
+  let failed = null;        // the key that could not be: not tried again with every update of the lobby
+  let arriving = null;      // the landing, from its start to its end
+  const allowed = (facts) => !!facts && !facts.ranked && !facts.tutorial && !facts.watching && !facts.offer;
+  function endWalk(fade) {
+    walk?.cancel(fade);
+    walk = null;
+  }
+  async function prepareWalk(facts) {
+    if (still() || !allowed(facts) || !walkDue(facts.room)) return;
+    const tier = html.dataset.gfx === 'lite' ? 'lite' : 'full';
+    const emblem = readEmblem() === 'show';
+    const key = `${tier} ${emblem}`;
+    if (ready?.key === key || loading === key || failed === key) return;
+    loading = key;
+    try {
+      await arriving;                          // not while the landing plays: decoding would make it stutter
+      if (stopped || screen !== 'lobby') return;
+      const module = await import('./sighting.js');
+      const data = await module.prepareSighting({ tier, emblem });
+      if (!stopped) ready = { key, module, data };
+    } catch (error) {
+      failed = key;
+      console.warn('The walk to the camp could not be loaded:', error);
+    } finally {
+      if (loading === key) loading = null;
+    }
+  }
+  function maybeWalk(facts) {
+    if (!facts) return;
+    const due = walkDue(facts.room);
+    gameStarted(facts.room);
+    const loaded = ready;
+    ready = null;                              // once a room, so the pictures are not kept
+    if (!due || !loaded || still() || document.hidden || !allowed(facts)) return;
+    endArrival();
+    // copies of the lobby's still pictures, taken before show() replaces them
+    const copies = shown.filter((img) => /space-layer-still/.test(img.className)).map((img) => img.cloneNode(false));
+    try {
+      walk = loaded.module.playSighting({ data: loaded.data, players: facts.players, still: copies });
+    } catch (error) {
+      console.warn('The walk could not be started:', error);
+      document.querySelector('.space-sighting')?.remove();
+      document.getElementById('app').inert = false;
+      return;
+    }
+    const mine = walk;
+    mine.done.then(() => { if (walk === mine) walk = null; });
+  }
+
   function later(fn, ms) {
     const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
     timers.add(id);
@@ -156,19 +212,27 @@ export function start() {
   }
 
   return {
-    setScreen(screen) {
-      const name = groupOf(screen);
-      if (name === group) return;
-      const from = group;
-      group = name;
-      endArrival(true);   // the host started the game, or back home: fade the film out
-      if (from === 'home' && name === 'lobby') maybeArrive();   // reads the home pictures before show() replaces them
-      show(name);
+    setScreen(next, facts) {
+      const previous = screen;
+      screen = next;
+      // the game ended, or something came up that needs the table
+      if (walk && (next !== 'game' || (facts && !allowed(facts)))) endWalk(true);
+      if (previous === 'lobby' && next === 'game') maybeWalk(facts);
+      const name = groupOf(next);
+      if (name !== group) {
+        const from = group;
+        group = name;
+        endArrival(true);   // the host started the game, or back home: fade the film out
+        if (from === 'home' && name === 'lobby') arriving = maybeArrive();   // reads the home pictures before show() replaces them
+        show(name);
+      }
+      if (next === 'lobby') prepareWalk(facts);
     },
     stop() {
       stopped = true;
       generation++;
       endArrival();
+      endWalk();
       for (const id of timers) clearTimeout(id);
       timers.clear();
       document.removeEventListener('visibilitychange', updateMotion);

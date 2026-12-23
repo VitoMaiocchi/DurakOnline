@@ -233,6 +233,41 @@
   .space-arrival .arrival-frame, :root[data-theme='space'] .space-layer-still { object-position: 20% 50% !important; }
 }
 
+/* B7: the walk to the camp (web/js/space/sighting.js), over the game screen until it ends or is skipped; below the
+   notices (z-index 44 and up: new cards, stop vote, connection), which stay clickable. */
+.space-sighting {
+  position: fixed; inset: 0; z-index: 43; overflow: hidden; background: #000; cursor: pointer;
+  touch-action: none; user-select: none;
+}
+.space-sighting div, .space-sighting img, .space-sighting canvas, .space-sighting svg { position: absolute; }
+.space-sighting img, .space-sighting canvas { display: block; max-width: none; max-height: none; }
+.space-sighting .sighting-fill { left: 0; top: 0; width: 100%; height: 100%; }
+.space-sighting .sighting-world { transform-origin: 0 0; }   /* the binoculars' magnification is measured from there */
+.space-sighting svg { overflow: visible; }
+.space-sighting .sighting-cover { object-fit: cover; }
+.space-sighting .space-layer { transition: none; }
+.space-sighting .sighting-plate, .space-sighting .sighting-sprite { left: 0; top: 0; transform-origin: 0 0; }
+.space-sighting .sighting-dark { background: #000; }
+.space-sighting .sighting-hands { bottom: 0; }
+/* the shadows run off the arrival picture's right edge: without this they end in a straight cut while the camp is
+   still small */
+.space-sighting .sighting-ground-things {
+  -webkit-mask-image: linear-gradient(90deg, #000 89%, transparent); mask-image: linear-gradient(90deg, #000 89%, transparent);
+}
+.space-sighting .sighting-flag {
+  -webkit-mask-image: linear-gradient(90deg, #000 72%, transparent); mask-image: linear-gradient(90deg, #000 72%, transparent);
+}
+/* soft edges: the hills melt into the ground, the near ground into the far one, the far one into the arrival picture */
+.space-sighting .sighting-hills {
+  -webkit-mask-image: linear-gradient(#000 52%, transparent 62%); mask-image: linear-gradient(#000 52%, transparent 62%);
+}
+.space-sighting .sighting-near {
+  -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent); mask-image: radial-gradient(closest-side, #000 72%, transparent);
+}
+.space-sighting .sighting-far {
+  -webkit-mask-image: linear-gradient(transparent, #000 25%); mask-image: linear-gradient(transparent, #000 25%);
+}
+
 /* B4: the arrival (web/js/space/landing.js), full screen over the page until it ends or is skipped. Black until the
    last blink, then see-through so that the lobby's still picture shows. Movement only with transform and opacity;
    a picture that is not shown is hidden with visibility (an invisible one is still drawn). */

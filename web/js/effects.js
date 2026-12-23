@@ -5,7 +5,8 @@
 //             with theme.json "backdrops" (the player picks one in Settings → Background)
 //   decorate  redraws parts of the page in the design's own way (it watches the page for new elements)
 //   play      how cards move on the game screen: played, picked up, beaten (web/js/motion.js, setCardEffects)
-// An effect module exports start() → { setScreen(name), stop() }; stop() must leave the page as it found it.
+// An effect module exports start() → { setScreen(name, facts), stop() }; stop() must leave the page as it found it.
+// `facts` (screen-marks.js) tells more about the room; it can be missing.
 
 import { themeEffect, onThemeChange } from './theme.js';
 
@@ -31,10 +32,12 @@ export function hasEffect(kind, name) {
 
 const running = {}; // kind -> { name, instance }
 let lastScreen = null;
+let lastFacts;
 
 /** Called on every render (web/js/screen-marks.js): starts, switches or stops the design's effects. */
-export function updateEffects(screen) {
+export function updateEffects(screen, facts) {
   lastScreen = screen;
+  lastFacts = facts;
   for (const kind of Object.keys(EFFECTS)) update(kind, screen);
 }
 
@@ -42,7 +45,7 @@ function update(kind, screen) {
   const name = themeEffect(kind);
   const current = running[kind];
   if (current && current.name === name) {
-    current.instance?.setScreen(screen);
+    current.instance?.setScreen(screen, lastFacts);
     return;
   }
   current?.instance?.stop();
@@ -53,7 +56,7 @@ function update(kind, screen) {
   EFFECTS[kind][name]().then((module) => {
     if (running[kind] !== mine) return; // another design was picked meanwhile
     mine.instance = module.start();
-    mine.instance.setScreen(lastScreen);
+    mine.instance.setScreen(lastScreen, lastFacts);
   }, (error) => console.warn(`Effect ${kind} "${name}" could not be loaded:`, error));
 }
 

@@ -29,6 +29,7 @@ NASA's pictures are public domain; the credit is shown at the end of Settings wh
 | `stars/` | NASA SVS 4851, Deep Star Maps 2020 | NASA's Scientific Visualization Studio (Ernie Wright); Hipparcos, Tycho-2, UCAC3 (USNO), Gaia DR2 (Gaia team/ESA) |
 | `approach/` | NASA SVS 4720, CGI Moon Kit; LRO Wide and Narrow Angle Camera mosaics (LROC PDS archive) | NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University |
 | `horizon/` | drawn by `tools/space/build.py` | Durak Online contributors (own work) |
+| `landing/` | ground near the site from NASA SVS 4720 and LRO data (`near.jpg`); stills and sky are our own scene (`tools/space/blender.py`); `plant-*.jpg` use the glove model below | NASA's Scientific Visualization Studio (Ernie Wright); NASA/GSFC/Arizona State University |
 | `camp/` | rendered by `tools/space/camp.py`, table paint drawn by `tools/space/build.py` | Durak Online contributors (own work) |
 | `arrival/` | rendered by `tools/space/camp.py`; the flag is drawn by `tools/space/build.py` | Durak Online contributors (own work) |
 | `walk/` | rendered by `tools/space/camp.py` and `tools/space/blender.py` | Durak Online contributors (own work) |

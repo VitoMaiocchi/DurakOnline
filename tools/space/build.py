@@ -953,6 +953,7 @@ def build_camp(manifest):
 ARRIVAL_SIZES = {"full": 1920, "lite": 1280}   # the stage's width, px; height 9/16 of it
 ARRIVAL_HORIZON = 0.40                         # of the height: above it nothing casts a shadow on anything
 ARRIVAL_SPECK = 120                            # render px: smaller patches of faint alpha are noise
+ARRIVAL_TABLE_SHADOW = 165                     # of 255: the catcher makes shadows on the table black, the full render not
 ARRIVAL_STEP = 8                               # colours of the cut-outs are rounded to this: PNG packs them far better
 
 
@@ -963,7 +964,11 @@ def clean_layer(path):
     rgba = np.array(Image.open(path).convert("RGBA"))
     alpha = rgba[..., 3]
     body = ndimage.binary_opening((alpha > 200) & (rgba[..., :3].max(2) > 8))
+    horizon = int(ARRIVAL_HORIZON * len(alpha))
+    body[:horizon] |= alpha[:horizon] > 200          # nothing casts shadows up there: black cloth is still cloth
     body = ndimage.binary_fill_holes(ndimage.binary_closing(body, iterations=2))
+    patches, _ = ndimage.label(body)
+    body &= np.bincount(patches.ravel())[patches] >= ARRIVAL_SPECK       # no lone glints floating above the heads
     edge = ndimage.binary_dilation(body, iterations=2)                    # takes the soft outline with it
     thing = rgba.copy()
     thing[~edge | (alpha == 0)] = 0
@@ -1007,6 +1012,8 @@ def build_arrival(manifest):
             kind = stem.split("-")[0]
             names.append((f"{stem}.png", f"arrival-{kind}" if kind in ("table", "flag") else None))
 
+        table = np.asarray(clean_layer(raw / "table-l.png")[0].getchannel("A")) > 200
+
         for path in sorted(raw.glob("*.png")):
             if path.stem == "bg":
                 continue
@@ -1017,7 +1024,9 @@ def build_arrival(manifest):
             seat, frame = path.stem.split("-")
             keep(path.stem, thing)
             if frame == "0":                                    # the loops move too little to change the shadow
-                keep(f"{seat}-shadow", shadow)
+                pixels = np.array(shadow)
+                pixels[..., 3][table] = np.minimum(pixels[..., 3][table], ARRIVAL_TABLE_SHADOW)
+                keep(f"{seat}-shadow", Image.fromarray(pixels))
         for name, group in names:
             add_file(manifest, f"arrival/{tier}/{name}", tier, "own work (tools/space/camp.py)", "own work",
                      "Durak Online contributors", "arrival")

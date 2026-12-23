@@ -13,6 +13,8 @@
   #frame { position: relative; overflow: hidden; margin: 0 auto; background: #000; }
   #stage { position: absolute; top: 0; }
   #stage img { position: absolute; }
+  #stage div { position: absolute; top: 0; left: 0; isolation: isolate; }      /* one seat's frames stack among themselves */
+  #stage img.frame { transition: opacity .35s linear; }
 </style>
 </head>
 <body>
@@ -56,8 +58,19 @@
     for (const slot of [1, 2, 3, 4, 5, 0, 6].filter((s) => used.includes(s))) {
       const frames = LOOP.filter((f) => layers[`seat${slot}-${f}`])
         .map((f) => add(`seat${slot}-${f}`));
-      const show = (k) => frames.forEach((img, i) => { img.style.visibility = i === k ? 'visible' : 'hidden'; });
-      show(0);
+      stage.appendChild(document.createElement('div')).append(...frames);
+      frames.forEach((img) => img.classList.add('frame'));
+      let on = 0;
+      const show = (k) => {
+        const old = frames[on];
+        on = k;
+        frames.forEach((img, i) => { if (i !== k && img !== old) img.style.opacity = 0; });
+        frames[k].style.zIndex = 2;
+        if (old !== frames[k]) old.style.zIndex = 1;
+        frames[k].style.opacity = 1;
+        timers.push(setTimeout(() => { if (frames[on] !== old) old.style.opacity = 0; }, 350));
+      };
+      frames.forEach((img, i) => { img.style.opacity = i ? 0 : 1; });
       if (!state.moving || !moving.includes(slot) || frames.length < 2) continue;
       let k = 0;
       const step = () => {

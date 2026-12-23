@@ -7,7 +7,8 @@ import {
 import {
   readTheme, applyTheme, loadThemes, onThemeChange, themeAsset, t,
 } from './theme.js';
-import { installSettingsButton, settingsButton, readSeats, onSeatsChange } from './settings.js';
+import { installSettingsButton, settingsButton, readSeats, onSeatsChange, readCardHelp, onCardHelpChange } from './settings.js';
+import { uselessCards, onlySpot, goesWith, whyNot } from './move-help.js';
 import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBugToast, receiveBugReportList } from './bug-report.js';
 import { markScreen } from './screen-marks.js';
 import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
@@ -702,6 +703,7 @@ function lobbyFriends() {
 
 function toast(text) {
   const box = document.getElementById('toasts');
+  if (box.lastChild?.textContent === text) box.lastChild.remove(); // the same again: not twice below each other
   const item = h('div', { class: 'toast' }, text);
   box.append(item);
   while (box.children.length > (PHONE.matches ? 2 : 4)) box.firstChild.remove();
@@ -901,6 +903,26 @@ function avatar(name, extraClass = '') {
   return h('img', { class: `avatar ${extraClass}`, src: avatarFor(name), alt: '', draggable: 'false' });
 }
 
+// ---- the screen stays on during a game: waiting for the others is long enough for a phone to go to sleep ----
+// The browser ends the lock by itself when the page is hidden, so it is asked for again when it is back.
+let wakeLock = null;        // the lock, or 'asking' until the browser answers
+async function updateWakeLock() {
+  const wanted = state.screen === 'game' && !document.hidden;
+  if (!wanted) {
+    if (wakeLock && wakeLock !== 'asking') { wakeLock.release().catch(() => {}); wakeLock = null; }
+    return;
+  }
+  if (wakeLock || !navigator.wakeLock) return;
+  wakeLock = 'asking';
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    wakeLock = lock;
+    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+    updateWakeLock(); // the game may have ended meanwhile
+  } catch { wakeLock = null; } // refused (low battery): the screen turns off as usual
+}
+document.addEventListener('visibilitychange', updateWakeLock);
+
 /////////////////////////
 // screens
 /////////////////////////
@@ -917,6 +939,7 @@ function scheduleRender() {
 }
 
 function render() {
+  updateWakeLock();
   if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
   const app = document.getElementById('app');
   document.body.dataset.screen = state.replayView ? 'replay' : state.screen;
@@ -2339,7 +2362,7 @@ function buildLobby() {
       state.rankedRoom ? h('p', { class: 'muted small' }, 'Ranked room: only players signed in with Durak Ranked can join.') : null,
       h('button', {
         type: 'button',
-        class: 'btn btn-primary btn-large',
+        class: 'btn btn-primary btn-large ready-button',
         disabled: iAmReady,
         onclick: () => send(outgoing.action(ClientAction.READY)),
       }, iAmReady ? t('readyDone', 'Ready ✓') : t('ready', "I'm ready"))));
@@ -2799,6 +2822,28 @@ function sortedHand(cards = state.hand) {
   });
 }
 
+// what move-help.js needs to know: the game as I see it
+function moveView() {
+  return {
+    hand: state.hand, middle: state.middle, trump: state.trumpSuit, me: state.myId, defender: state.defender,
+    attackers: state.attackers, done: state.done, pickedUp: state.pickedUp, reshuffle: state.reshuffle, name: nameOf,
+  };
+}
+
+// a card of my hand: the first tap selects it, the second plays it if there is only one spot for it (else it
+// takes the selection back). A card that can't be played together with the selected ones replaces them.
+function tapHandCard(card) {
+  if (state.selected.has(card)) {
+    const slot = state.selected.size === 1 ? onlySpot(moveView(), card) : null;
+    if (slot !== null) { playSelected(slot); return; }
+    state.selected.delete(card);
+  } else {
+    if (state.selected.size && !goesWith(moveView(), card, state.selected)) state.selected.clear();
+    state.selected.add(card);
+  }
+  render();
+}
+
 function playSelected(slot) {
   if (state.reshuffle) {
     toast(state.reshuffle.mine ? 'First choose: new cards, or keep yours.' : 'Wait a moment: a player may still ask for new cards.');
@@ -2806,6 +2851,11 @@ function playSelected(slot) {
   }
   if (state.selected.size === 0) {
     toast('Select cards in your hand first.');
+    return;
+  }
+  const problem = whyNot(moveView(), [...state.selected], slot);
+  if (problem) { // the cards stay selected: usually only the spot was wrong
+    toast(problem);
     return;
   }
   send(outgoing.playCards([...state.selected], slot));
@@ -2875,20 +2925,17 @@ function buildGame() {
     state.actions.pass_on ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, t('reflect', 'Reflect')) : null);
 
   const handCards = sortedHand();
+  const useless = readCardHelp() === 'on' ? uselessCards(moveView()) : new Set();
   const hand = h('div', { class: 'hand', role: 'group', 'aria-label': 'Your hand' },
     handCards.map((card) => {
       const selected = state.selected.has(card);
       return h('button', {
         type: 'button',
-        class: `hand-card${selected ? ' selected' : ''}${cardSuit(card) === state.trumpSuit ? ' is-trump' : ''}${glow(!selected && coach?.cards.includes(card))}`,
+        class: `hand-card${selected ? ' selected' : ''}${cardSuit(card) === state.trumpSuit ? ' is-trump' : ''}${useless.has(card) ? ' is-useless' : ''}${glow(!selected && coach?.cards.includes(card))}`,
         'aria-pressed': selected ? 'true' : 'false',
         'aria-label': cardLabel(card),
         'data-card': card,
-        onclick: () => {
-          if (state.selected.has(card)) state.selected.delete(card);
-          else state.selected.add(card);
-          render();
-        },
+        onclick: () => tapHandCard(card),
       }, h('img', { class: 'card-img', src: cardImage(card), alt: '', draggable: 'false' }));
     }));
   hand.style.setProperty('--count', String(Math.max(handCards.length, 1)));
@@ -2944,7 +2991,7 @@ function buildGame() {
       actions),
     state.tutorial && !watching ? coachBox(coach) : watching || !handCards.length ? null : h('p', { class: 'hint muted small' },
       hasSelection
-        ? `${state.selected.size} selected: click a spot on the table to play`
+        ? `${state.selected.size} selected: click a spot on the table to play${state.selected.size === 1 && onlySpot(moveView(), [...state.selected][0]) !== null ? ', or the card again' : ''}`
         : 'Select cards, then click a spot on the table'),
     watching || !handCards.length ? null : hand);
 }
@@ -3003,6 +3050,7 @@ setBugToast(toast);
 onThemeChange(() => {
   if (state.screen !== 'login') render();
 });
+onCardHelpChange(() => { if (state.screen === 'game') render(); });
 onSeatsChange(() => {
   if (state.screen === 'game') render();
 });

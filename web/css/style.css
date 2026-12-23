@@ -764,6 +764,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
     --overlap: clamp(0px, calc((var(--count) * var(--card-w) - 100cqw + 6px) / max(var(--count) - 1, 1)), calc(var(--card-w) * 0.9));
   }
 }
+.hand-card { touch-action: manipulation; } /* tapping a card twice plays it: no double-tap zoom */
+/* can't beat the attack (app.js uselessCards; Settings, Card help): still there and readable, but not a choice */
+.hand-card.is-useless:not(.selected) .card-img { filter: brightness(0.55); }
 .hand-card:hover { transform: translateY(-6px); }
 .hand-card.selected { transform: translateY(-18px); }
 .hand-card.selected .card-img { box-shadow: 0 0 0 3px var(--highlight), 0 0 0 5px rgba(0, 0, 0, 0.45), 0 6px 14px rgba(0, 0, 0, 0.45); }
@@ -989,6 +992,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: inherit;
 }
 .lobby .chat { max-width: none; margin: 4px 0; }
+/* with many players the lobby is longer than a phone: the ready button stays at the bottom of the screen */
+.ready-button:not(:disabled) { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3; }
 .chat-toggle { position: relative; flex: none; }
 .chat-unread {
   display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
@@ -1826,8 +1831,13 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .me { gap: 6px; }
   .game .me-info > .avatar, .game .me-info > span:not(.tag) { display: none; }
   .game .me .btn { min-height: 34px; padding: 4px 12px; }
-  .game .chat { flex: 1 1 100%; max-width: none; order: 3; }
-  .game .chat-input { padding: 5px 8px; }
+  /* the chat first, then Done / Pick up right above the cards: the buttons used every turn are large and near
+     the thumb. The row keeps its height without them, so the table does not jump when they appear */
+  .game .chat { flex: 1 1 100%; max-width: none; order: -1; }
+  .game .chat .btn { min-height: 40px; }
+  .game .chat-input { padding: 5px 8px; min-height: 40px; height: 40px; }
+  .game .actions { min-height: 48px; margin-left: auto; } /* always at the right, also on a row of its own */
+  .game .actions .btn { min-height: 48px; min-width: 104px; font-size: 1.05rem; }
   .game .chat-quiet-label { display: none; } /* just 📢 / 🤫: the row is narrow (the state is also in the colour and the placeholder) */
   .chat-panel {
     top: auto; left: 0; width: auto; height: min(62dvh, 520px);
@@ -1840,6 +1850,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   body.chat-open { --chat-h: min(34dvh, 280px); }
   body.chat-open .chat-panel { height: var(--chat-h); gap: 6px; padding-top: 8px; }
   body.chat-open #app { padding-bottom: var(--chat-h); }
+  body.chat-open .ready-button:not(:disabled) { bottom: calc(var(--chat-h) + 12px); }
   body.chat-open .screen.game {
     height: calc(100dvh - var(--chat-h));
     --card-w: clamp(28px, min(17vw, calc((100dvh - var(--chat-h) - 350px) / 5.9)), 72px);
@@ -1870,6 +1881,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 
   /* notices at the top, small, so they never cover the cards */
   .toasts { top: max(8px, env(safe-area-inset-top)); bottom: auto; gap: 4px; }
+  body[data-screen='game'] .toasts { top: calc(50px + env(safe-area-inset-top)); } /* below the status line */
   .toast { padding: 6px 12px; font-size: 0.85rem; }
   .bubble { max-width: 66vw; font-size: 0.92rem; padding: 4px 10px 5px; border-width: 2px; }
   .bubble-name { display: block; font-size: 0.68rem; font-weight: 700; color: #5a6875; line-height: 1.2; }

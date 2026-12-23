@@ -264,6 +264,12 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
   short). Fixed for the default seats around the table (`.fit`: the game always fits the screen). Still to check: the
   row layout (Settings → Seats: row), which doesn't use `.fit`. *Checked 2026-12-23 (mock server): it still scrolls. At
   844 × 390 the page is 703 px high and the hand is completely below the screen; at 1246 × 638 it is 761 px high.*
+- [x] **Easier on phones** (2026-12-23, after playing at phone sizes against bots): "I'm ready" stays on the screen,
+  larger Done / Pick up right above the cards, the screen stays on during a game (Wake Lock), a refused move says why, a
+  second tap plays a card that has only one spot, and cards that can't beat the attack are darker (Settings, Card help).
+- **Big hands on phones:** with 18 cards each one shows a strip of about 20 px. Slide a finger over the cards: the one
+  below it grows, letting go selects it.
+- **Two-player games:** the server needs at least 3 players today.
 - **Profile pictures** (asked 2026-12-16): every player shows a picture they chose. Today the picture comes from
   the typed name: a few names have one in `AVATARS` (`web/js/app.js`, files in `Client/resources/skins`), everyone
   else gets the default. Ideas, from cheap to more work:

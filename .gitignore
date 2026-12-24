@@ -17,6 +17,7 @@ deploy/.env
 tools/card-art/*/pictures/
 tools/card-art/*/overview*.jpg
 web/themes/*/cards*/
+web/themes/onepiece/img/wanted-durak.jpg
 # the ASCII decks are drawn by tools/card-art/build_ascii_cards.py; their J/Q/K pictures are the owner's own
 # (tools/card-art/ascii/faces.json) or drawn in code (cards-*-drawn): they may be in the repo
 !web/themes/ascii/cards-*/

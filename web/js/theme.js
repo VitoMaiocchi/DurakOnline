@@ -232,6 +232,9 @@ export async function applyTheme(id) {
     delete theme.assets.trump;
     // decor pictures may be kept out of git: the screen gets its decor only if all of them are on this server
     theme.decor = await checkDecor(theme.decor, base);
+    // the same for the wanted poster of the end screen: without it the design's normal end pictures are shown
+    const poster = theme.assets.end?.poster;
+    if (poster && !(await exists(base + poster))) delete theme.assets.end.poster;
     if (mine !== applying) return;
     const vars = cleanVars(data.vars);
     const css = typeof data.css === 'string' && SAFE_PATH.test(data.css) && !data.css.includes('..') ? base + data.css : '';

@@ -39,7 +39,11 @@ const ALWAYS_VISIBLE = ['.bug-button'];
 const REPLAY_ID = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay.json'), 'utf8')).id;
 const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not load its data
 const SCENES = {
-  login: { screen: 'login', must: { '#name': 1 } },
+  // somebody new: one big button into a game against bots
+  login: { screen: 'login', must: { '#name': 1 }, visible: ['.try-button'] },
+  // Russian, chosen by the link: a home screen in it, and Settings with the languages (Russian marked) at the top
+  login_russian: { mock: 'login', url: '/?lang=ru', screen: 'login', small: true, click: ['.settings-button'], must: { 'html[lang="ru"] #name[placeholder="Твоё имя"]': 1, '.settings-body > :first-child .language-option': 4, '.language-option[aria-checked="true"] [lang="ru"]': 1 } },
+  game_german: { mock: 'game', url: '/?lang=de', screen: 'game', small: true, must: { 'html[lang="de"] .hand[aria-label="Deine Hand"] .hand-card': 1, '.slot': 6 } },
   lobby: { screen: 'lobby', small: true, must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
   // a watcher back in the lobby after the game: the "Last game" card with its fun facts
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1, '.last-game-replay': 1 } },
@@ -69,7 +73,7 @@ const SCENES = {
   // the bug button opens its form; the screenshot is taken behind it (html2canvas, loaded on the first tap)
   bug_report: { mock: 'game', screen: 'game', click: ['.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-preview .bug-thumb': 1 } },
   // a bug report admin (signed in: the tabs only appear then) sees the inbox below the form
-  bug_inbox: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history', '.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-inbox .bug-item': 2, '.bug-item .bug-delete': 2 } },
+  bug_inbox: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history', '.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.visit-table tbody tr': 2, '.bug-inbox .bug-item': 2, '.bug-item .bug-delete': 2 } },
   // the three built-in decks with every design, a design's own decks (and its backgrounds) only with that design
   settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1, '.deck-option': 3 },
     byDesign: {
@@ -219,6 +223,8 @@ try {
     const mock = await startMock(spec.mock ?? scene);
     try {
       for (const design of designList) {
+        await browser.send('Page.navigate', { url: `${mock.base}/clear-storage` }); // nothing left from the page before
+        await sleep(100);
         await browser.send('Page.navigate', { url: `${mock.base}/set-theme/${design}` });
         await sleep(300);
         // a fake sign-in for the Durak Ranked tabs, or none (each mock server has its own address, so its own storage)

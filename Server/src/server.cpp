@@ -8,6 +8,8 @@
 #include "../include/records.hpp"
 #include "../include/bots.hpp"
 #include "../include/bug_reports.hpp"
+#include "../include/private_themes.hpp"
+#include "../include/visits.hpp"
 
 #include <cctype>
 #include <chrono>
@@ -52,12 +54,35 @@ Bug reports (optional, see Server/include/bug_reports.hpp and deploy/BUG_REPORTS
   DURAK_PUBLIC_URL           the game's address, for the links in the issues (default: the first allowed origin)
   DURAK_GITHUB_API           only for tests: the address of a fake GitHub (default https://api.github.com)
   DURAK_BUG_REPORT_ADMINS    Durak Ranked usernames (comma separated) that see every report in the app (the inbox)
+
+Visitors per link (optional, see Server/include/visits.hpp):
+  DURAK_STATS_DIR            folder for visits.json; empty = visits are not counted
+
+Private designs (optional, see Server/include/private_themes.hpp and deploy/ACCOUNTS.md):
+  DURAK_PRIVATE_THEMES       designs (folders in web/themes/, comma separated) that only chosen players may see;
+                             empty = every design is public
+  DURAK_PRIVATE_THEME_USERS  the Durak Ranked usernames (comma separated) that may see them
+  DURAK_PRIVATE_THEME_BEFORE everybody whose account is older than this time may see them too (UTC, like
+                             2026-12-24T12:40:00Z); empty = only the usernames
 */
 
 namespace {
     std::string env(const char* name, const std::string& fallback = "") {
         const char* value = std::getenv(name);
         return value ? std::string(value) : fallback;
+    }
+
+    // a comma separated list, spaces around the entries are ignored
+    std::vector<std::string> envList(const char* name) {
+        std::vector<std::string> entries;
+        std::stringstream list(env(name));
+        std::string entry;
+        while(std::getline(list, entry, ',')) {
+            entry.erase(0, entry.find_first_not_of(" \t"));
+            entry.erase(entry.find_last_not_of(" \t") + 1);
+            if(!entry.empty()) entries.push_back(entry);
+        }
+        return entries;
     }
 
     uint envUint(const char* name, uint fallback) {
@@ -138,16 +163,12 @@ int main() {
     bug_reports.github_repo = env("DURAK_GITHUB_REPO");
     bug_reports.github_api = env("DURAK_GITHUB_API", bug_reports.github_api);
     bug_reports.public_url = env("DURAK_PUBLIC_URL", config.allowed_origins.empty() ? "" : config.allowed_origins.front());
-    {
-        std::stringstream admins(env("DURAK_BUG_REPORT_ADMINS"));
-        std::string admin;
-        while(std::getline(admins, admin, ',')) {
-            admin.erase(0, admin.find_first_not_of(" \t"));
-            admin.erase(admin.find_last_not_of(" \t") + 1);
-            if(!admin.empty()) bug_reports.admins.push_back(admin);
-        }
-    }
+    bug_reports.admins = envList("DURAK_BUG_REPORT_ADMINS");
     if(BugReports::start(bug_reports)) config.bug_report_dir = bug_reports.dir;
+
+    Visits::start(env("DURAK_STATS_DIR"));
+    config.private_themes = envList("DURAK_PRIVATE_THEMES");
+    PrivateThemes::configure(config.private_themes, envList("DURAK_PRIVATE_THEME_USERS"), env("DURAK_PRIVATE_THEME_BEFORE"));
 
     try {
         Network::openSocket(config);

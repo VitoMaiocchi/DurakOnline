@@ -7,11 +7,14 @@
 // Checks:
 // - a file the browser already has comes back as "304 Not Modified" (ETag), a changed one in full;
 // - an address that connects and drops again and again keeps at most 8 sessions waiting for a reconnect: the
-//   oldest ends early, the others can still be resumed (Networking/src/network_server.cpp, MAX_DORMANT_PER_IP).
+//   oldest ends early, the others can still be resumed (Networking/src/network_server.cpp, MAX_DORMANT_PER_IP);
+// - a private design (DURAK_PRIVATE_THEMES) is hidden from guests and other players, and a chosen player who signs
+//   in (at a fake Supabase in this file) gets it, never in a way that lets a cache hand it on.
 //
 // Needs the server built (tools/test/run.sh builds it in build_test/) and Node 22.
 
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +22,8 @@ import { freePort, waitForHttp } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const MAX_DORMANT_PER_IP = 8; // as in network_server.cpp
+const CLIENT_AUTH_EVENT = 16; // web/js/protocol.js
+const AUTH_UPDATE = 17;
 
 const args = process.argv.slice(2);
 const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -31,6 +36,22 @@ if (!serverPath || !existsSync(serverPath)) {
 const port = await freePort();
 const env = { ...process.env, DURAK_PORT: String(port), DURAK_BIND: '127.0.0.1', DURAK_WEB_ROOT: join(ROOT, 'web') };
 for (const key of ['DURAK_SUPABASE_URL', 'DURAK_SUPABASE_KEY', 'DURAK_RANKED_RESULT_SECRET', 'DURAK_BOTS_DIR', 'DURAK_ARENA_DIR', 'DURAK_REPLAY_DIR', 'DURAK_TRUST_PROXY']) delete env[key];
+// a fake Supabase: the access token "token.<username>.x" belongs to that player
+const PLAYERS = { friend: '11111111-1111-4111-8111-111111111111', stranger: '22222222-2222-4222-8222-222222222222',
+  early: '33333333-3333-4333-8333-333333333333', undated: '44444444-4444-4444-8444-444444444444' };
+const CREATED = { friend: '2026-12-24T12:40:00.5Z', stranger: '2026-12-24T12:40:00Z', early: '2026-12-24T12:39:59.999999Z' };
+const supabase = createServer((request, response) => {
+  const name = /^Bearer token\.(\w+)\.x$/.exec(request.headers.authorization ?? '')?.[1];
+  const id = PLAYERS[name];
+  response.writeHead(id ? 200 : 401, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(!id ? {} : request.url.startsWith('/auth/v1/user') ? { id, created_at: CREATED[name] } : [{ username: name }]));
+});
+await new Promise((r) => supabase.listen(0, '127.0.0.1', r));
+Object.assign(env, {
+  DURAK_SUPABASE_URL: `http://127.0.0.1:${supabase.address().port}`, DURAK_SUPABASE_KEY: 'sb_publishable_test',
+  DURAK_PRIVATE_THEMES: 'onepiece', DURAK_PRIVATE_THEME_USERS: 'someone, Friend',
+  DURAK_PRIVATE_THEME_BEFORE: '2026-12-24T12:40:00Z',
+});
 let serverLog = '';
 const logWaiters = [];
 const server = spawn(serverPath, [], { env, cwd: ROOT });
@@ -73,6 +94,28 @@ async function session(token, ms = 10000) {
   }
 }
 
+/** Signs in as `name` and returns the theme key the server answers with ('' = none). */
+async function themeKey(name, ms = 30000) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const answer = await new Promise((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      const timer = setTimeout(() => { ws.close(); resolve(null); }, 5000);
+      const done = (value) => { clearTimeout(timer); ws.close(); resolve(value); };
+      ws.onopen = () => ws.send(JSON.stringify({ session: '' }));
+      ws.onmessage = ({ data }) => {
+        const message = JSON.parse(data);
+        if (message.session) ws.send(JSON.stringify({ message_type: CLIENT_AUTH_EVENT, content: { access_token: `token.${name}.x` } }));
+        else if (message.message_type === AUTH_UPDATE && message.content.signed_in) done(message.content);
+      };
+      ws.onerror = () => done(null); // refused (429), as in session()
+    });
+    if (answer) return answer.theme_key;
+    if (Date.now() > deadline) throw new Error(`${name} could not sign in`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 const results = [];
 let failure = null;
 try {
@@ -109,10 +152,41 @@ try {
     throw new Error(`the oldest of ${dropped.length} dropped sessions could still be resumed: one address can keep more than ${MAX_DORMANT_PER_IP} sessions waiting`);
   }
   results.push(`waiting sessions: ${dropped.length} dropped from one address, the oldest ended, the others can reconnect`);
+
+  // 3. private designs: only a chosen player gets them
+  const files = ['theme.json', 'theme.css', 'back.css', 'img/king.svg', 'img/ink-mask.png'].map((f) => `/themes/onepiece/${f}`);
+  const look = async (who, cookie, allowed) => {
+    const headers = cookie ? { Cookie: cookie } : {};
+    for (const file of [...files, files[0].replace('onepiece', '%6fnepiece')]) {
+      const answer = await fetch(base + file, { headers });
+      await answer.arrayBuffer();
+      if (answer.status !== (allowed ? 200 : 404)) throw new Error(`${who} got HTTP ${answer.status} for the private file ${file}`);
+      const caching = answer.headers.get('cache-control') ?? '';
+      if (allowed && !caching.includes('private')) throw new Error(`${file} was sent with "Cache-Control: ${caching}": Cloudflare would hand it to everybody`);
+    }
+    const list = await fetch(`${base}/themes/index.json`, { headers });
+    const ids = (await list.json()).map((theme) => theme.id);
+    if (ids.includes('onepiece') !== allowed) throw new Error(`${who} ${allowed ? 'does not see' : 'sees'} the private design in the list (${ids})`);
+    if (!ids.includes('ascii')) throw new Error(`${who} does not see the public design ascii in the list (${ids})`);
+    if (!list.headers.get('cache-control').includes('private')) throw new Error('the list of designs may be cached for everybody');
+  };
+  await look('a guest', '', false);
+  await look('a guest with a made-up key', `durak-themes=${'0'.repeat(64)}`, false);
+  for (const [name, who] of [['stranger', 'a new player who is not on the list'], ['undated', 'a player whose account has no date']]) {
+    const key = await themeKey(name);
+    if (key !== '') throw new Error(`${who} got the theme key "${key}"`);
+  }
+  for (const [name, who] of [['friend', 'a new player on the list'], ['early', 'a player with an older account']]) {
+    const key = await themeKey(name);
+    if (!/^[0-9a-f]{64}$/.test(key)) throw new Error(`${who} got no theme key ("${key}")`);
+    await look(who, `other=1; durak-themes=${key}`, true);
+  }
+  results.push('private designs: hidden from guests and new players, older accounts and players on the list get them, no shared caching');
 } catch (error) {
   failure = error;
 } finally {
   server.kill('SIGTERM');
+  supabase.close();
 }
 
 if (failure) {

@@ -61,6 +61,7 @@ enum MessageType {
     MESSAGETYPE_CLIENT_BUG_REPORT_LIST_REQUEST, // Client to Server: send me the bug reports (only for the bug report admins)
     MESSAGETYPE_BUG_REPORT_LIST_UPDATE, // Server to Client: the bug reports, newest first
     MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT, // Client to Server: delete a bug report (it is fixed; only the admins)
+    MESSAGETYPE_CLIENT_VISIT_EVENT, // Client to Server: a new visitor, or their first finished game (Server/include/visits.hpp)
     MESSAGETYPE_count // keep last
 };
 
@@ -295,6 +296,7 @@ struct AuthUpdate : public Message {
     bool signed_in = false;
     std::string username;
     std::string error; // empty = no error
+    std::string theme_key; // opens the private designs (Server/include/private_themes.hpp), empty = not for this player
 };
 
 // server internal only: the background token check finished (never accepted from a client)
@@ -307,6 +309,7 @@ struct AuthResultEvent : public Message {
     bool token_rejected = false; // the token itself was invalid/expired (as opposed to Supabase being unreachable)
     std::string user_id;
     std::string username;
+    std::string created_at; // when the account was made, ISO 8601 in UTC, empty = unknown
 };
 
 // client -> server: invite a Durak Ranked friend into the room I am in
@@ -505,6 +508,17 @@ struct BugReportListUpdate : public Message {
     void fromJson(const rapidjson::Value& obj);
 
     std::string data; // JSON text: an array of summaries
+    std::string visits; // JSON text: visitors and first games per link and day (Server/include/visits.hpp)
+};
+
+// client -> server: count me for the link I came by (once as a visitor, once for my first finished game)
+struct ClientVisitEvent : public Message {
+    ClientVisitEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string source; // the name of the link (?src=...)
+    bool first_game = false;
 };
 
 // client -> server: a bug report admin deletes a report (fixed, or nothing to fix)

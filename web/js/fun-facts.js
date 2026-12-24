@@ -11,6 +11,8 @@
 // Every fact has a score: how far past its threshold it is (1 = just made it). The highest are shown,
 // one per player while there are facts about others. No DOM: also runs in Node (tools/test/fun-facts.mjs).
 
+import { tr, language } from './i18n.js';
+
 export const MAX_FACTS = 3;
 
 // the thresholds (tune here)
@@ -45,10 +47,11 @@ export function factsOf(replay, { nameOf = (id) => String(id), me = 0, dealLuck 
   if (!steps.length || ids.length < 2) return [];
   const durak = replay.durak ?? 0;
   const you = (id) => id === me;
-  const name = (id) => (you(id) ? 'You' : nameOf(id));
-  const verb = (id, single, plural) => (you(id) ? plural : single);
   const facts = [];
-  const add = (player, score, text) => facts.push({ player, score, text });
+  // whole sentences, one about me and one about somebody else ({0} is their name): each can be translated
+  const add = (player, score, mine, theirs, ...values) => facts.push({
+    player, score, text: you(player) ? tr(mine, '', ...values) : tr(theirs, nameOf(player), ...values),
+  });
   // the only player with the highest count, if it reaches the threshold
   const top = (counts, threshold) => {
     const best = Math.max(...ids.map((id) => counts.get(id) ?? 0));
@@ -91,39 +94,63 @@ export function factsOf(replay, { nameOf = (id) => String(id), me = 0, dealLuck 
     for (const id of ids) {
       const points = Math.round(dealLuck[id] ?? 0);
       if (id === durak && points >= LUCKY_DURAK) {
-        add(id, 1.5 * (points / LUCKY_DURAK), `${name(id)} ${verb(id, 'was', 'were')} dealt a ${signed(points)} hand and still became the Durak.`);
+        add(id, 1.5 * (points / LUCKY_DURAK),
+          'You were dealt a {1} hand and still became the Durak.',
+          '{0} was dealt a {1} hand and still became the Durak.', signed(points));
       } else if (durak && id !== durak && points <= -UNLUCKY_OUT) {
-        add(id, 1.5 * (-points / UNLUCKY_OUT), `${name(id)} ${verb(id, 'was', 'were')} dealt a ${signed(points)} hand and still got out.`);
+        add(id, 1.5 * (-points / UNLUCKY_OUT),
+          'You were dealt a {1} hand and still got out.',
+          '{0} was dealt a {1} hand and still got out.', signed(points));
       }
     }
   }
 
   const r = top(reflects, REFLECTS);
-  if (r) add(r.id, r.n / REFLECTS, `${name(r.id)} reflected ${r.n} times.`);
+  if (r) add(r.id, r.n / REFLECTS,
+          'You reflected {1} times.',
+          '{0} reflected {1} times.', r.n);
   const p = top(pickUps, PICK_UPS);
-  if (p) add(p.id, p.n / PICK_UPS, `${name(p.id)} picked up ${p.n} times.`);
+  if (p) add(p.id, p.n / PICK_UPS,
+          'You picked up {1} times.',
+          '{0} picked up {1} times.', p.n);
   if (bigPickUp && bigPickUp.n >= BIG_PICK_UP) {
-    add(bigPickUp.id, bigPickUp.n / BIG_PICK_UP, `${name(bigPickUp.id)} picked up ${bigPickUp.n} cards at once.`);
+    add(bigPickUp.id, bigPickUp.n / BIG_PICK_UP,
+          'You picked up {1} cards at once.',
+          '{0} picked up {1} cards at once.', bigPickUp.n);
   }
   const c = top(mostCards, MANY_CARDS);
-  if (c) add(c.id, c.n / MANY_CARDS, `${name(c.id)} held ${c.n} cards at one point.`);
+  if (c) add(c.id, c.n / MANY_CARDS,
+          'You held {1} cards at one point.',
+          '{0} held {1} cards at one point.', c.n);
 
   // trumps: the most, or none / one at all
   const trumpCount = new Map(ids.map((id) => [id, trumps.get(id).size]));
   const t = top(trumpCount, MANY_TRUMPS);
-  if (t) add(t.id, t.n / MANY_TRUMPS, `${name(t.id)} held ${t.n} of the 13 trumps during the game.`);
+  if (t) add(t.id, t.n / MANY_TRUMPS,
+          'You held {1} of the 13 trumps during the game.',
+          '{0} held {1} of the 13 trumps during the game.', t.n);
   for (const id of ids) {
     const n = trumpCount.get(id);
-    if (n === 0 && durak && id !== durak) add(id, 1.6, `${name(id)} never held a single trump and still got out.`);
-    else if (n === 0) add(id, 1.1, `${name(id)} never held a single trump all game.`);
-    else if (n === 1) add(id, 1.0, `${name(id)} held only one trump all game.`);
+    if (n === 0 && durak && id !== durak) add(id, 1.6,
+          'You never held a single trump and still got out.',
+          '{0} never held a single trump and still got out.');
+    else if (n === 0) add(id, 1.1,
+          'You never held a single trump all game.',
+          '{0} never held a single trump all game.');
+    else if (n === 1) add(id, 1.0,
+          'You held only one trump all game.',
+          '{0} held only one trump all game.');
   }
 
   // streaks in this room (after this game)
   for (const id of ids) {
     const n = streaks?.[id] ?? 0;
-    if (n >= STREAK) add(id, n / STREAK, `${name(id)} ${verb(id, "hasn't", "haven't")} lost in ${n} games.`);
-    else if (-n >= STREAK && id === durak) add(id, 1.2 * (-n / STREAK), `${name(id)} ${verb(id, 'is', 'are')} the Durak for the ${ordinal(-n)} time in a row.`);
+    if (n >= STREAK) add(id, n / STREAK,
+          "You haven't lost in {1} games.",
+          "{0} hasn't lost in {1} games.", n);
+    else if (-n >= STREAK && id === durak) add(id, 1.2 * (-n / STREAK),
+          'You are the Durak for the {1} time in a row.',
+          '{0} is the Durak for the {1} time in a row.', language === 'en' ? ordinal(-n) : -n);
   }
 
   return pick(facts);

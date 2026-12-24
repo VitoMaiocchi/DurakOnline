@@ -14,7 +14,8 @@ usage: python3 mock_server.py <repo> <port> <scene>
   ranked: the home screen, signed in with Durak Ranked; this server also plays Durak Ranked (sample
   ratings, history, friends) at its own address, so the tabs History, Rankings (with the bots), Friends, Profile and Puzzles work.
 Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
-/set-card-set/<design>/<set> the deck (Settings → Cards) of that card set, /set-session a fake Durak Ranked
+/set-card-set/<design>/<set> the deck (Settings → Cards) of that card set, /clear-storage a new visitor (nothing
+stored), /set-session a fake Durak Ranked
 sign-in (scene ranked). Always served: the test recording tools/test/fixtures/replay.json as
 /replays/<its id>.json (open /?replay=<id>), a small bot arena leaderboard and sample /records.json (Records tab,
 the replays link to the test recording).
@@ -186,6 +187,9 @@ BUG_INBOX = [
      "message": "", "room": "", "replay": "", "puzzle": "", "errors": 2, "screenshot": False, "issue": ""},
 ]
 
+# and the visitors per link shown above them (Server/include/visits.hpp)
+VISITS = {"2026-12-01": {"direct": {"visitors": 5, "first_games": 2}, "search-ads": {"visitors": 12, "first_games": 3}}}
+
 async def handle(reader, writer):
     try:
         request = (await reader.readuntil(b'\r\n\r\n')).decode()
@@ -223,7 +227,7 @@ async def handle(reader, writer):
                     await writer.drain()
                 # scene ranked: the signed-in player is a bug report admin, the inbox has two reports
                 if SCENARIO == 'ranked' and op == 1 and json.loads(data).get('message_type') == 35:
-                    writer.write(frame(json.dumps({"message_type": 36, "content": {"data": json.dumps(BUG_INBOX)}})))
+                    writer.write(frame(json.dumps({"message_type": 36, "content": {"data": json.dumps(BUG_INBOX), "visits": json.dumps(VISITS)}})))
                     await writer.drain()
         except Exception:
             pass
@@ -240,6 +244,8 @@ async def handle(reader, writer):
         body, mime = json.dumps(ARENA).encode(), 'application/json'
     elif path == '/records.json':
         body, mime = json.dumps(RECORDS).encode(), 'application/json'
+    elif path == '/clear-storage':
+        body, mime = b'<script>localStorage.clear()</script>', 'text/html'
     elif path == '/set-session':
         body = f'<script>localStorage.setItem("durak.account", {json.dumps(json.dumps(SESSION))})</script>'.encode()
         mime = 'text/html'

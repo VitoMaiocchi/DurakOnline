@@ -70,6 +70,9 @@ namespace Network {
         std::string arena_dir;                      // bot arena results, leaderboard.json served as /arena/leaderboard.json
         std::string bug_report_dir;                 // bug reports (Server/include/bug_reports.hpp): <32 hex>.jpg and
                                                     // <32 hex>.json served under /bug-reports/; empty = none
+        std::vector<std::string> private_themes;    // designs (folders in web/themes/) that are not public: their files are
+                                                    // only sent with the cookie "durak-themes" holding a key from
+                                                    // allowPrivateThemes(), and index.json does not list them otherwise
     };
 
     void openSocket(const ServerConfig& config);
@@ -77,6 +80,7 @@ namespace Network {
     bool sendMessage(std::unique_ptr<Message> message, ClientID id); //returns false if client id not valid or disconnected
     std::unique_ptr<Message> reciveMessage(ClientID &id); // blocks until a message arrives
     void injectMessage(ClientID id, std::unique_ptr<Message> message); // queue a server internal event (thread safe)
+    void allowPrivateThemes(const std::string& key); // this key opens the private themes until the server stops (thread safe)
     void closeClient(ClientID id); // ends the session immediately (no RemoteDisconnectEvent is generated)
     // server bots try moves on the real game: the messages of a try are held back and only sent if it
     // was a real move (no "illegal move" popups for the players, no updates of a move that did not happen)

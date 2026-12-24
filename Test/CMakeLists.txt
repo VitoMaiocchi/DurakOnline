@@ -109,3 +109,8 @@ add_executable(test_records
 )
 target_link_libraries(test_records gtest_main durak_messages)
 gtest_discover_tests(test_records)
+
+# visitors and first games per link (Server/src/visits.cpp)
+add_executable(test_visits test_visits.cpp ${CMAKE_SOURCE_DIR}/Server/src/visits.cpp)
+target_link_libraries(test_visits gtest_main durak_messages)
+gtest_discover_tests(test_visits)

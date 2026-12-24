@@ -34,6 +34,9 @@ namespace WsUtil {
     // holds exactly one address, which the proxy sets and overwrites; a list there is not trusted.
     std::string proxiedAddress(const std::string& name, const std::string& value);
 
+    // the value of one cookie in a request's Cookie header ("a=1; b=2"), or "" if it is not there
+    std::string cookieValue(const std::string& cookie_header, const std::string& name);
+
     std::string toLower(std::string s);
     std::string trim(const std::string& s);
 }

@@ -173,4 +173,16 @@ namespace WsUtil {
         if(address.size() >= 64) return "";
         return address;
     }
+
+    std::string cookieValue(const std::string& cookie_header, const std::string& name) {
+        size_t begin = 0;
+        while(begin < cookie_header.size()) {
+            size_t end = cookie_header.find(';', begin);
+            if(end == std::string::npos) end = cookie_header.size();
+            const std::string cookie = trim(cookie_header.substr(begin, end - begin));
+            if(cookie.compare(0, name.size() + 1, name + "=") == 0) return cookie.substr(name.size() + 1);
+            begin = end + 1;
+        }
+        return "";
+    }
 }

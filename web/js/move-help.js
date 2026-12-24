@@ -8,6 +8,7 @@
 
 import { SLOT_COUNT, cardSuit, cardRank } from './protocol.js';
 import { beats, short, rankText, suitText } from './coach.js';
+import { tr } from './i18n.js';
 
 const SPOTS = Array.from({ length: SLOT_COUNT }, (_, slot) => slot);
 
@@ -69,29 +70,29 @@ export function goesWith(s, card, selected) {
 export function whyNot(s, cards, slot) {
   const t = table(s);
   if (s.me === s.defender) {
-    if (s.pickedUp) return 'You are picking up: you can not play cards now.';
-    if (t.attacks.length === 0) return 'Wait for the attack: you defend this round.';
-    if (t.open.length === 0) return 'Everything is beaten. Wait for the attackers.';
+    if (s.pickedUp) return tr('You are picking up: you can not play cards now.');
+    if (t.attacks.length === 0) return tr('Wait for the attack: you defend this round.');
+    if (t.open.length === 0) return tr('Everything is beaten. Wait for the attackers.');
     const attack = s.middle.get(slot);
     if (attack !== undefined) {
-      if (cards.length > 1) return 'One card beats one card: select only one.';
-      if (s.middle.has(slot + SLOT_COUNT)) return `${short(attack)} is beaten already.`;
+      if (cards.length > 1) return tr('One card beats one card: select only one.');
+      if (s.middle.has(slot + SLOT_COUNT)) return tr('{0} is beaten already.', short(attack));
       if (beats(cards[0], attack, s.trump)) return '';
-      const need = cardSuit(attack) === s.trump ? `a higher ${suitText(s.trump)}` : `a higher ${suitText(cardSuit(attack))} or a trump`;
-      return `${short(cards[0])} can't beat ${short(attack)}: you need ${need}.`;
+      const need = cardSuit(attack) === s.trump ? tr('a higher {0}', suitText(s.trump)) : tr('a higher {0} or a trump', suitText(cardSuit(attack)));
+      return tr("{0} can't beat {1}: you need {2}.", short(cards[0]), short(attack), need);
     }
     if (canPassOn(s, t, cards)) return '';
-    if (t.open.length < t.attacks.length) return 'Tap the card you want to beat. Passing on is only possible before you beat a card.';
-    return 'Tap the card you want to beat. To pass on, your card needs the same rank as the attack.';
+    if (t.open.length < t.attacks.length) return tr('Tap the card you want to beat. Passing on is only possible before you beat a card.');
+    return tr('Tap the card you want to beat. To pass on, your card needs the same rank as the attack.');
   }
   if (s.attackers.includes(s.me)) {
     if (t.attacks.length === 0) {
-      if (s.attackers[0] !== s.me) return `Wait: ${s.name(s.attackers[0])} plays the first card.`;
-      return canAttack(s, t, cards) ? '' : 'Cards played together need the same rank.';
+      if (s.attackers[0] !== s.me) return tr('Wait: {0} plays the first card.', s.name(s.attackers[0]));
+      return canAttack(s, t, cards) ? '' : tr('Cards played together need the same rank.');
     }
     const wrong = cards.find((card) => !t.ranks.has(cardRank(card)));
     if (wrong === undefined) return '';
-    return `${short(wrong)} doesn't fit: you can add ${[...t.ranks].sort((a, b) => a - b).map(rankText).join(', ')}.`;
+    return tr("{0} doesn't fit: you can add {1}.", short(wrong), [...t.ranks].sort((a, b) => a - b).map(rankText).join(', '));
   }
-  return 'You only watch this round.';
+  return tr('You only watch this round.');
 }

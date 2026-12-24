@@ -520,6 +520,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
 
+/* the one big button of a new visitor (app.js buildHome); the other buttons of the page step back */
+.try-box { margin: 20px 0 24px; text-align: center; }
+.try-box .btn { width: 100%; min-height: 64px; font-size: 1.25rem; }
+.try-box p { margin: 8px 0 0; }
+.new-visitor .login-form .btn-primary { background: transparent; color: var(--text); border-color: var(--line-strong); }
+
 /* the small "Rules" link under the logo */
 .rules-link {
   display: block; margin: 2px auto 10px; padding: 2px 10px;
@@ -557,7 +563,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .rules-body ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .rules-body p { line-height: 1.4; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.sheet-head h2 { margin: 0; font-size: 1.4rem; overflow: hidden; text-overflow: ellipsis; }
+.sheet-head h2 { margin: 0; font-size: clamp(1.1rem, 5.4vw, 1.4rem); overflow: hidden; text-overflow: ellipsis; }
 .sheet-body { display: grid; gap: 12px; }
 .sheet-body > p { margin: 0; }
 :root { --sheet-bg: #fff; }
@@ -873,6 +879,14 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 [data-theme='classic'] .logo-classic { display: block; font-weight: 400; font-size: clamp(3.5rem, 16vw, 6rem); letter-spacing: 0.02em; line-height: 1; }
 [data-theme='classic'] .logo-ranked,
 [data-theme='classic'] .brand-mark { display: none; }
+/* the jester of the app icon, left of the name and as tall as its letters */
+[data-theme='classic'] .logo::before {
+  content: '';
+  flex: none;
+  height: clamp(3.2rem, 14.5vw, 5.5rem);
+  aspect-ratio: 357 / 317;
+  background: url('/icons/jester.png') center / contain no-repeat;
+}
 [data-theme='classic'] .tagline { color: var(--text); margin-top: 16px; }
 [data-theme='classic'] input:where(:not([type='checkbox'], [type='radio'])) { border-width: 5px; }
 [data-theme='classic'] input:focus { border-color: rgba(255, 0, 0, 0.5); box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.1); }

@@ -301,6 +301,98 @@ TEST(BugFixes, DefenderLeavesDuringTheBattle) {
     EXPECT_EQ(countRole(roles, DEFENDER), 1u);
 }
 
+////////////////////
+// two players (casual rooms)
+////////////////////
+
+// a deck that is not empty: hands are given, the rest does not matter
+void setHandsKeepDeck(CardManager& cm, const std::map<ClientID, std::vector<Card>>& hands) {
+    for(ClientID id : cm.getPlayers()) cm.clearPlayerHand(id);
+    for(const auto& [id, cards] : hands) for(const Card& c : cards) cm.addCardToPlayerHand(id, c);
+}
+
+// the first round waited for the "Done" of a co-attacker, and with two players there is none
+TEST(TwoPlayers, FirstRoundEndsWithTheDoneOfTheAttacker) {
+    for(const bool picks_up : {false, true}) {
+        CardManager cm({1, 2});
+        setHandsKeepDeck(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_SPADES)}},
+                              {2, {Card(RANK_EIGHT, SUIT_CLUBS), Card(RANK_TWO, SUIT_SPADES)}}});
+        cm.setTrump(SUIT_HEARTS);
+        Battle battle(BATTLETYPE_FIRST, {{1, ATTACKER}, {2, DEFENDER}}, cm, {});
+        auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+        battle.handleCardEvent(attack, 1, CARDSLOT_1);
+        auto defence = one(RANK_EIGHT, SUIT_CLUBS);
+        if(picks_up) battle.handleActionEvent(2, CLIENTACTION_PICK_UP);
+        else battle.handleCardEvent(defence, 2, CARDSLOT_1);
+        EXPECT_FALSE(battle.battleIsDone()) << "the attacker may still throw in";
+        battle.handleActionEvent(1, CLIENTACTION_OK);
+        EXPECT_TRUE(battle.battleIsDone()) << "the round waits for a co-attacker who does not exist";
+        EXPECT_EQ(battle.getPlayerRolesMap().at(1), picks_up ? ATTACKER : DEFENDER);
+        EXPECT_EQ(cm.getNumberOfCardsInHand(1), 6u) << "the attacker draws again";
+    }
+}
+
+// whoever played the last card of their hand was out, although there were cards to draw
+TEST(TwoPlayers, AnEmptyHandDrawsAgainWhileThereIsADeck) {
+    for(const bool deck : {true, false}) {
+        CardManager cm({1, 2});
+        const std::map<ClientID, std::vector<Card>> hands = {{1, {Card(RANK_SEVEN, SUIT_CLUBS)}},
+                                                            {2, {Card(RANK_EIGHT, SUIT_CLUBS), Card(RANK_TWO, SUIT_SPADES)}}};
+        if(deck) setHandsKeepDeck(cm, hands);
+        else setHands(cm, hands);
+        cm.setTrump(SUIT_HEARTS);
+        Battle battle(BATTLETYPE_ENDGAME, {{1, ATTACKER}, {2, DEFENDER}}, cm, {});
+        auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+        battle.handleCardEvent(attack, 1, CARDSLOT_1);
+        EXPECT_EQ(battle.getPlayerRolesMap().at(1), deck ? ATTACKER : FINISHED);
+        if(!deck) continue;
+        auto defence = one(RANK_EIGHT, SUIT_CLUBS);
+        battle.handleCardEvent(defence, 2, CARDSLOT_1);
+        EXPECT_TRUE(battle.battleIsDone());
+        EXPECT_EQ(cm.getNumberOfCardsInHand(1), 6u);
+        EXPECT_EQ(cm.getNumberOfCardsInHand(2), 6u);
+        EXPECT_EQ(countRole(battle.getPlayerRolesMap(), ATTACKER), 1u);
+        EXPECT_EQ(countRole(battle.getPlayerRolesMap(), DEFENDER), 1u);
+    }
+}
+
+TEST(TwoPlayers, ReflectingTurnsTheAttackAround) {
+    CardManager cm({1, 2});
+    setHandsKeepDeck(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS), Card(RANK_KING, SUIT_SPADES)}},
+                          {2, {Card(RANK_SEVEN, SUIT_HEARTS), Card(RANK_TWO, SUIT_SPADES)}}});
+    cm.setTrump(SUIT_HEARTS);
+    Battle battle(BATTLETYPE_ENDGAME, {{1, ATTACKER}, {2, DEFENDER}}, cm, {});
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    battle.handleActionEvent(2, CLIENTACTION_PASS_ON);
+    EXPECT_EQ(battle.getPlayerRolesMap().at(2), ATTACKER);
+    EXPECT_EQ(battle.getPlayerRolesMap().at(1), DEFENDER);
+    EXPECT_EQ(cm.getNumberOfCardsInHand(2), 2u) << "the trump is only shown";
+    battle.handleActionEvent(1, CLIENTACTION_PICK_UP);
+    battle.handleActionEvent(2, CLIENTACTION_OK);
+    EXPECT_TRUE(battle.battleIsDone());
+}
+
+// somebody left while the attacker had just played the last card of their hand: the attacker was removed
+// too, and with one player in the round nobody could move any more
+TEST(TwoPlayers, AnAttackerWithoutCardsStaysInWhenSomebodyLeaves) {
+    CardManager cm({1, 2, 3});
+    setHandsKeepDeck(cm, {{1, {Card(RANK_SEVEN, SUIT_CLUBS)}},
+                          {2, {Card(RANK_EIGHT, SUIT_CLUBS), Card(RANK_TWO, SUIT_SPADES)}},
+                          {3, {Card(RANK_NINE, SUIT_SPADES)}}});
+    cm.setTrump(SUIT_HEARTS);
+    Battle battle(BATTLETYPE_NORMAL, {{1, ATTACKER}, {2, DEFENDER}, {3, CO_ATTACKER}}, cm, {});
+    auto attack = one(RANK_SEVEN, SUIT_CLUBS);
+    battle.handleCardEvent(attack, 1, CARDSLOT_1);
+    cm.clearPlayerHand(3);
+    battle.handlePlayerLeft(3);
+    EXPECT_EQ(battle.getPlayerRolesMap(), (std::map<ClientID, PlayerRole>{{1, ATTACKER}, {2, DEFENDER}}));
+    auto defence = one(RANK_EIGHT, SUIT_CLUBS);
+    battle.handleCardEvent(defence, 2, CARDSLOT_1);
+    EXPECT_TRUE(battle.battleIsDone());
+    EXPECT_EQ(cm.getNumberOfCardsInHand(1), 6u);
+}
+
 // an attacker who played their last card had to press "Done" although they could not throw in anything
 TEST(BugFixes, AttackerWithoutCardsDoesNotHaveToPressDoneAfterPickUp) {
     CardManager cm({1, 2, 3, 4});

@@ -52,6 +52,8 @@ const SCENES = {
   game_reactions: { screen: 'game', click: ['.reaction-toggle'], must: { '.reaction-menu:not([hidden]) .reaction-option': 14, '.bubble-reaction': 4 }, reactions: true },
   // defending against the 7 of diamonds (trump hearts): two cards can't beat it and are darker, the trumps and the jack are not
   game_defend: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.hand-card.is-useless': 1, '.hand-card:not(.is-useless)': 1 } },
+  // two players: me and one opponent
+  game_two: { screen: 'game', small: true, must: { '.hand-card': 6, '.slot': 6, '.round-table .round-spot': 2 } },
   game_big_hand: { screen: 'game', must: { '.hand-card': 18, '.slot': 6 } },
   // a ranked room: the buttons only ranked rooms have, like "My cards: hidden" (whether watchers see your cards)
   lobby_ranked: { screen: 'lobby', must: { '.lobby-players li': 2 }, visible: ['.show-cards'] },

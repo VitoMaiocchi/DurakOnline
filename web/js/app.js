@@ -741,7 +741,7 @@ function openRules() {
       h('p', {}, tr('Get rid of all your cards. There is no winner, only one loser: the last player still holding cards is the '),
         h('strong', {}, tr('Durak')), tr(' (the fool).')),
       section(tr('Setup'),
-        tr('3 to 8 players, one deck of 52 cards (2 up to Ace).'),
+        tr('2 to 8 players (ranked: 3 to 8), one deck of 52 cards (2 up to Ace).'),
         tr('Everyone gets 6 cards. The last card of the deck is turned face up: its suit is trump for the whole game.'),
         tr('If you are dealt 5 or more cards of one suit, you can ask for new cards before the first move: everyone gets a new hand '
           + 'and there is a new trump. The game waits up to 15 seconds for your choice.'),
@@ -2361,7 +2361,8 @@ function buildLobby() {
     state.rankedRoom ? h('span', { class: 'muted small' }, tr('Bots can play in casual rooms.')) : null);
 
   let hint;
-  if (count < 3) hint = tr('Waiting for players: {0} of at least 3.', count) + (state.rankedRoom ? '' : tr(' Or add a bot.'));
+  const needed = state.rankedRoom ? 3 : 2; // Room::minPlayers
+  if (count < needed) hint = tr('Waiting for players: {0} of at least {1}.', count, needed) + (state.rankedRoom ? '' : tr(' Or add a bot.'));
   else if (!everyoneReady) hint = tr('The game starts as soon as everyone is ready.');
   else hint = 'Starting…';
 

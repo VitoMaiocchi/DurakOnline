@@ -13,7 +13,7 @@
 //                different --sim settings are a fair comparison
 //   --rollouts   simulated games per possible move (the analysis on the site uses 200; fewer is
 //                faster and only adds noise, the same for every --sim)
-//   --players    players at the table (3 or more: 2-player bot games don't finish)
+//   --players    players at the table (2 to 8)
 //   --threads    worker threads (default: the number of cores minus 2); runs at the lowest priority
 //
 // Prints the analyst's Durak rate with its standard error, and the score as in the arena (Durak
@@ -49,7 +49,7 @@ function options() {
     threads: Number(value('threads', Math.max(1, availableParallelism() - 2))),
     from: Number(value('from', 0)),
   };
-  if (o.players < 3 || o.players > 8) throw new Error('--players: 3 to 8');
+  if (o.players < 2 || o.players > 8) throw new Error('--players: 2 to 8');
   for (const key of ['games', 'rollouts', 'threads']) if (!(o[key] >= 1)) throw new Error(`--${key}: at least 1`);
   return o;
 }

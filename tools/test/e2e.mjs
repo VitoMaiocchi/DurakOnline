@@ -5,7 +5,9 @@
 // Meanwhile a second browser joins the running game as a watcher and opens its live analysis.
 //
 //   node tools/test/e2e.mjs [--server build_test/Server/DurakServer] [--out <dir>] [--keep-replay <dir>]
+//                           [--bots 2] [--size 1280x900] [--shots <dir>]
 //
+// --bots: the opponents (1 = a game of two); --size: the browser window; --shots: screenshots during the game.
 // --keep-replay copies the game's recording there (how tools/test/fixtures/replay.json was made).
 //
 // The browser plays like a careful beginner: it defends with the cheapest card that beats the attack (or
@@ -186,6 +188,16 @@ server.stderr.on('data', (d) => { serverLog = (serverLog + d).slice(-20000); });
 server.on('exit', (code, signal) => { serverExit = signal ?? code; });
 const base = `http://127.0.0.1:${port}`;
 
+const bots = Number(option('--bots') ?? 2);
+const size = (option('--size') ?? '1280x900').split('x').map(Number);
+const shots = option('--shots');
+async function shot(name) {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  const image = await browser.send('Page.captureScreenshot', { format: 'png' });
+  if (image?.result?.data) writeFileSync(join(shots, `${name}.png`), Buffer.from(image.result.data, 'base64'));
+}
+
 const started = Date.now();
 const stats = { moves: 0, defended: 0, pickedUp: 0, attacks: 0, done: 0, toasts: new Set() };
 let browser;
@@ -193,7 +205,7 @@ let watcher;
 let failure = null;
 try {
   if (!(await waitForHttp(`${base}/`))) throw new Error('the server did not start');
-  browser = await launch(1280, 900);
+  browser = await launch(...size);
   await browser.send('Page.enable');
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: COLLECTOR });
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: RENDER_COUNTER });
@@ -206,8 +218,8 @@ try {
   await clickButton(browser, 'Create new room');
   await waitFor(browser, `!!document.querySelector('.screen.lobby')`, 15000, 'the lobby');
 
-  // two bots, then ready
-  for (let n = 2; n <= 3; n++) {
+  // the bots (default two), then ready
+  for (let n = 2; n <= bots + 1; n++) {
     await clickButton(browser, '+ Add bot');
     await waitFor(browser, `document.querySelectorAll('.lobby-players li').length >= ${n}`, 10000, `bot ${n - 1} in the lobby`);
   }
@@ -239,6 +251,7 @@ try {
     const key = JSON.stringify([s.role, s.status, s.slots, s.hand, s.buttons, s.offer]);
     if (key !== lastKey) { lastKey = key; lastChange = Date.now(); }
     if (Date.now() - lastChange > STALL_MS) throw new Error(`the game is stuck: nothing changed for ${STALL_MS / 1000} s (${s.status}; role ${s.role}; buttons ${s.buttons.join(', ') || 'none'})`);
+    if (shots && s.screen === 'game' && stats.moves % 8 === 3) await shot(`game-${stats.moves}`);
     const move = s.screen === 'game' && actedOn !== key ? decide(s) : null;
     if (move) {
       actedOn = key; // act once per state: wait for the server's answer before the next move
@@ -266,6 +279,7 @@ try {
 
   // the end screen
   await waitFor(browser, `!!document.querySelector('#app > .screen.gameover .gameover-panel h1')`, 15000, 'the end screen');
+  await shot('end');
   const verdict = await browser.evaluate(`document.querySelector('.gameover-panel h1').textContent`);
   // the watcher goes to the lobby (with the fun facts of the game, if any were notable)
   await waitFor(watcher, `!!document.querySelector('.screen.lobby')`, 15000, 'the watcher back in the lobby after the game');
@@ -288,6 +302,7 @@ try {
   if (analysisError) throw new Error(analysisError);
   const analysisSeconds = Math.round((Date.now() - analysisStart) / 1000);
 
+  await shot('analysis');
   const problems = await pageProblems(browser);
   if (problems.length) throw new Error(`after the game: ${problems.join('; ')}`);
 

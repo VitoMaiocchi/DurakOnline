@@ -57,6 +57,7 @@ public:
     bool isOffline(ClientID client) const { return offline_.count(client) > 0; }
     bool isEmpty() const { return players_.empty(); }
     bool isFull() const { return players_.size() >= DurakServer::MAX_PLAYERS; }
+    std::size_t minPlayers() const { return ranked_ ? DurakServer::MIN_PLAYERS_RANKED : DurakServer::MIN_PLAYERS; }
     bool gameRunning() const { return game_ != nullptr; }
     bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size() - bots_.size(); }
     bool isBot(ClientID client) const { return bots_.count(client) > 0; }

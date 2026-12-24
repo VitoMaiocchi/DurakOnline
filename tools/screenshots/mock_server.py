@@ -3,7 +3,7 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>
-  scene: login | lobby | lobby_facts | game | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
+  scene: login | lobby | lobby_facts | game | game_two (one opponent) | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
               (the table shows its cards after those moves, so their grades appear on them)
   game_offer, game_wait: just dealt, the first move waits: you (or somebody else) may ask for new cards
@@ -76,6 +76,14 @@ def msgs():
         if SCENE == 'game_reactions':  # the ones that move the most, at the seats next to the edges
             out = [m for m in out if m[0] != 25]
             out += [(25, {"player": p, "text": r, "reaction": r}) for p, r in ((3, "speedrun"), (1, "haeppchen"), (2, "dance"), (4, "keineschande"))]
+    elif SCENE == 'game_two':  # two players: one opponent, nobody else at the table
+        out[1] = (3, {"player_names": {"1": "Luffy", "4": "Danil"}, "durak": 0, "accounts": []})
+        out += [(6, {"state": 1}),
+                (2, {"hand": [card(3, 12), card(0, 4), card(1, 9), card(2, 2), card(3, 5), card(1, 0)],
+                     "middle_cards": {"0": card(0, 7), "6": card(0, 10), "1": card(2, 5)},
+                     "draw_pile_cards": 30, "trump_card": card(3, 3), "trump_suit": 3, "opponent_cards": {"1": 5, "4": 6}}),
+                (4, {"defender": 1, "attackers": [4], "idle": []}),
+                (5, {"ok": False, "pick_up": False, "pass_on": False})]
     elif SCENE in ('game_offer', 'game_wait'):
         out += [(6, {"state": 1}),
                 (2, {"hand": [card(3, 12), card(3, 4), card(3, 9), card(3, 2), card(3, 5), card(1, 0)], "middle_cards": {},

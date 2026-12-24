@@ -20,8 +20,8 @@ Battle::Battle(BattleType btype, std::map<ClientID, PlayerRole> players, CardMan
         case BATTLETYPE_ENDGAME:
             first_battle_ = false;
             // here it should set a flag so that if the second to last player plays his last card/s
-            // then the battle and game should end
-            move_could_end_game_ = true;
+            // then the battle and game should end (not while there are cards to draw: games of two players)
+            move_could_end_game_ = deckIsEmpty();
             break;
         default:
             first_battle_ = false;
@@ -570,12 +570,21 @@ bool Battle::handleCardEvent(std::vector<Card> &cards, ClientID player_id, CardS
     return false;
 }
 
+// has every attacker pressed Done? In the first round of a two player game there is no co-attacker
+bool Battle::attackersDone() {
+    return ok_msg_[ATTACKER] && (ok_msg_[CO_ATTACKER] || players_bs_.size() == 2);
+}
+
+bool Battle::deckIsEmpty() const {
+    return card_manager_ptr_->getNumberOfCardsOnDeck() == 0;
+}
+
 void Battle::tryPickUp() {
     switch(btype_){
         case BATTLETYPE_FIRST:
         case BATTLETYPE_NORMAL:
             // either both attacker and co attacker press done or the middle is full
-            if( (ok_msg_[ATTACKER] && ok_msg_[CO_ATTACKER]) || attackedWithMaxCards()){
+            if(attackersDone() || attackedWithMaxCards()){
                 card_manager_ptr_->pickUp(getCurrentDefender());
                 card_manager_ptr_->clearMiddle();
                 card_manager_ptr_->distributeNewCards(firstAttacker(), players_bs_);
@@ -671,7 +680,7 @@ void Battle::doneEvent(ClientID clientID) {
     if(players_bs_[clientID] == CO_ATTACKER) {ok_msg_[CO_ATTACKER] = true; sendReadyUpdate(clientID);}
     if(btype_ == BATTLETYPE_NORMAL || btype_ == BATTLETYPE_FIRST) {
         if(phase_ == BATTLEPHASE_DEFENDED) {
-            if(ok_msg_[ATTACKER] && ok_msg_[CO_ATTACKER]){
+            if(attackersDone()){
                 card_manager_ptr_->clearMiddle();
                 card_manager_ptr_->distributeNewCards(firstAttacker(), players_bs_);
                 movePlayerRoles(); 
@@ -1047,7 +1056,7 @@ void Battle::attack(ClientID client, Card card){
     if(ok_msg_[CO_ATTACKER]) ok_msg_[CO_ATTACKER] = false;
     
     // check for other players to finish during an active battle and set flag move_could_end_game to true
-    if(card_manager_ptr_->getNumberActivePlayers() == 2){
+    if(deckIsEmpty() && card_manager_ptr_->getNumberActivePlayers() == 2){
         for(auto c : players_bs_){
             if(card_manager_ptr_->getNumberOfCardsInHand(c.first) == 1){
                 move_could_end_game_ = true;
@@ -1099,7 +1108,11 @@ std::map<ClientID, PlayerRole>::iterator previous(std::map<ClientID, PlayerRole>
 
 void Battle::removeFinishedPlayers(){
     // Find the player to be removed, return if all players still have cards
-    auto no_cards = [this](const auto& pair) {
+    // somebody left while there are cards to draw: only they are out, an attacker who just played the last
+    // card of their hand draws again (they were removed too, and with two players left the game froze)
+    const bool only_leaving = leaving_ != 0 && !deckIsEmpty();
+    auto no_cards = [this, only_leaving](const auto& pair) {
+            if(only_leaving && pair.first != leaving_) return false;
             return card_manager_ptr_->getPlayerHand(pair.first).empty();};
     auto finished = std::find_if(players_bs_.begin(), players_bs_.end(), no_cards);
 
@@ -1203,13 +1216,15 @@ void Battle::handlePlayerLeft(ClientID client) {
     const auto role_it = players_bs_.find(client);
     const bool was_defender = role_it != players_bs_.end() && role_it->second == DEFENDER;
 
+    leaving_ = client;
     removeFinishedPlayers();
+    leaving_ = 0;
 
     // with two players left there is no co-attacker anymore: only the attacker has to press done
     if(players_bs_.size() == 2 && btype_ != BATTLETYPE_ENDGAME) {
         btype_ = BATTLETYPE_ENDGAME;
         first_battle_ = false;
-        move_could_end_game_ = true;
+        move_could_end_game_ = deckIsEmpty();
     }
 
     // the roles might have moved: a "Done" pressed before does not count anymore.

@@ -61,6 +61,7 @@ class Battle {
         BattleType btype_;
 
         bool move_could_end_game_ = false;
+        ClientID leaving_ = 0; // set while handlePlayerLeft moves the roles
         bool gameover_ = false;
         bool defending_flag_ = false;
         int max_attacks_ = 6;
@@ -255,6 +256,9 @@ class Battle {
          * updates the game state, and changes the player roles accordingly.
          */
         void tryPickUp();
+
+        bool attackersDone();     // every attacker pressed Done (with two players there is only one)
+        bool deckIsEmpty() const;
 
         /**
          * @brief Presses "Done" for every attacker who has no cards left.

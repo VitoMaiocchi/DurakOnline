@@ -557,6 +557,8 @@ namespace {
             entry.code = code;
             entry.ranked = room->ranked();
             entry.playing = room->gameRunning();
+            entry.deck = room->deckSize();
+            entry.max_players = room->maxPlayers();
             entry.players = room->playerNames();
             update.rooms.push_back(entry);
         }

@@ -33,6 +33,10 @@ export const TYPE_NORMAL = 1;
 export const TYPE_ENDGAME = 2;
 
 const RANKS = 13;
+/** The lowest rank of a deck of 52 (0: the 2) or 36 cards (4: the 6). The card numbers are the same in both. */
+export const lowestRank = (deckCards) => RANKS - deckCards / 4;
+/** All cards of a deck. */
+export const cardsOf = (deckCards) => Array.from({ length: 4 * RANKS }, (_, card) => card).filter((card) => rankOf(card) >= lowestRank(deckCards));
 export const suitOf = (card) => Math.floor(card / RANKS);
 export const rankOf = (card) => card % RANKS;
 
@@ -116,6 +120,7 @@ class CardManager {
     // and a Done pressed before that (empty table, open attack) was stored and counted later;
     // before 4, when somebody left, an attacker who had just played their last card was out too, even with cards to draw
     this.rules = 4;
+    this.deckCards = 52; // the cards the game is played with: 52 or 36
   }
 
   clone() {
@@ -127,6 +132,7 @@ class CardManager {
     copy.trump = this.trump;
     copy.trumpCard = this.trumpCard;
     copy.rules = this.rules;
+    copy.deckCards = this.deckCards;
     return copy;
   }
 
@@ -636,12 +642,14 @@ export class Game {
   /**
    * A new game with a random deal, like the server's Game constructor.
    * @param players the ClientIDs; @param random () => [0, 1) ; @param firstAttacker optional (a rematch)
+   * @param deckCards 52 or 36
    */
-  static deal(players, random = Math.random, firstAttacker = 0) {
+  static deal(players, random = Math.random, firstAttacker = 0, deckCards = 52) {
     const game = new Game();
     const cm = game.cm;
     cm.players = [...players].sort((a, b) => a - b);
-    const deck = Array.from({ length: 52 }, (_, i) => i);
+    cm.deckCards = deckCards;
+    const deck = cardsOf(deckCards);
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -694,6 +702,7 @@ export class Game {
     cm.trumpCard = replay.trump_card;
     cm.trump = replay.trump_suit;
     cm.rules = Number.isInteger(replay.version) ? replay.version : 1;
+    cm.deckCards = replay.deck === 36 ? 36 : 52; // recordings from before the 36 cards do not say it
     game.roles = RoleMap.from(start.roles);
     game.battle = new Battle(TYPE_FIRST, game.roles, cm);
     return game;
@@ -747,10 +756,19 @@ export class Game {
     return states;
   }
 
+  /** The cards of this game's deck nobody has seen yet (without the trump card). */
+  unseenCards(seen) {
+    const unseen = [];
+    const lowest = lowestRank(this.cm.deckCards);
+    for (let card = 0; card < 4 * RANKS; card++) {
+      if (rankOf(card) >= lowest && !seen.has(card) && card !== this.cm.trumpCard) unseen.push(card);
+    }
+    return unseen;
+  }
+
   /** Fills the UNKNOWN cards of the hands (drawn, not revealed yet) and the deck with the cards nobody has seen, in a random order. */
   determinize(seen, random) {
-    const unseen = [];
-    for (let card = 0; card < 52; card++) if (!seen.has(card) && card !== this.cm.trumpCard) unseen.push(card);
+    const unseen = this.unseenCards(seen);
     for (let i = unseen.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [unseen[i], unseen[j]] = [unseen[j], unseen[i]];
@@ -768,8 +786,7 @@ export class Game {
    * shuffled together and dealt back, every hand keeps its size.
    */
   determinizeFor(viewer, seen, shown, random) {
-    const pool = [];
-    for (let card = 0; card < 52; card++) if (!seen.has(card) && card !== this.cm.trumpCard) pool.push(card);
+    const pool = this.unseenCards(seen);
     const hidden = []; // [hand, index] of every card the viewer does not know
     for (const id of this.cm.players) {
       if (id === viewer) continue;

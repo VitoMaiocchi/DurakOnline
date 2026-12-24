@@ -241,6 +241,7 @@ struct RoomUpdate : public Message {
 
     std::string code;
     bool ranked = false;
+    unsigned int deck = 52; // the cards the room plays with: 52 or 36
     bool open = false;
     bool tutorial = false; // "Learn to play": the client shows hints
     // a vote to end the running game without a result (Room::voteStop); stop_seconds 0 = no vote
@@ -351,6 +352,8 @@ struct RoomListUpdate : public Message {
         std::string code;
         bool ranked = false;
         bool playing = false; // a game is running: whoever joins watches it first
+        unsigned int deck = 52;       // 52 or 36 cards
+        unsigned int max_players = 0; // of this room (fewer with 36 cards)
         std::vector<std::string> players; // names, in seating order
     };
     std::vector<Entry> rooms;
@@ -458,6 +461,8 @@ enum RoomEdit {
     ROOMEDIT_OPEN,       // the room is listed under Open rooms, anyone can join (also during a game)
     ROOMEDIT_PRIVATE,    // only the invite code lets people in (also during a game)
     ROOMEDIT_REMOVE_OFFLINE, // lobby only: `player` lost the connection and blocks the start; they leave the room
+    ROOMEDIT_DECK_52,    // the room plays with 52 cards (the default)
+    ROOMEDIT_DECK_36,    // ... with 36 cards, 6 up to Ace (casual rooms with at most 5 players)
     ROOMEDIT_count
 };
 struct ClientRoomEditEvent : public Message {

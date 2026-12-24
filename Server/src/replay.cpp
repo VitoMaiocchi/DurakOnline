@@ -140,6 +140,7 @@ void Recorder::start(Game& game, const std::map<ClientID, std::string>& names, b
     names_ = names;
     started_at_ = utcNow();
     CardManager* cards = game.getCardManager();
+    deck_size_ = cards->getDeckSize();
     trump_card_ = cards->getLastCard().toInt();
     trump_suit_ = static_cast<unsigned>(cards->getTrump());
     Move deal;
@@ -168,6 +169,7 @@ template<typename Writer> void Recorder::writeHead(Writer& w, bool finished) con
     w.Key("started_at"); w.String(started_at_.c_str());
     if(finished) { w.Key("ended_at"); w.String(utcNow().c_str()); }
     w.Key("ranked"); w.Bool(ranked_);
+    w.Key("deck"); w.Uint(deck_size_); // 52 or 36 cards; older recordings do not have it (52)
     w.Key("players");
     w.StartArray();
     for(const auto& [pid, name] : names_) {

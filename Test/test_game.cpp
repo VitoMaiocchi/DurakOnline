@@ -153,10 +153,10 @@ TEST(DurakGameStarter, UnknownHintIsIgnored) {
 namespace {
     // Everybody tries random moves (the game ignores the illegal ones). leave_after: a random player leaves after
     // this many tries if there are still cards to draw (0 = nobody). Returns the tries, or -1 if the game got stuck.
-    int playRandomGame(int player_count, std::mt19937& random, int leave_after = 0) {
+    int playRandomGame(int player_count, std::mt19937& random, int leave_after = 0, unsigned deck_size = 52) {
         std::set<ClientID> players;
         for(int i = 1; i <= player_count; i++) players.insert(i);
-        Game game(players, {});
+        Game game(players, {}, 0, deck_size);
         CardManager* cards = game.getCardManager();
         const auto pick = [&random](std::size_t n) { return std::uniform_int_distribution<std::size_t>(0, n - 1)(random); };
         for(int tries = 1; tries <= 100000; tries++) {
@@ -186,6 +186,41 @@ TEST(WholeGames, EndWithTwoToEightPlayers) {
         for(int i = 0; i < (players == 2 ? 30 : 4); i++) {
             ASSERT_GT(playRandomGame(players, random), 0) << "game " << i << " with " << players << " players got stuck";
         }
+    }
+}
+
+TEST(WholeGames, EndWith36Cards) {
+    std::mt19937 random(3);
+    for(int players = 2; players <= 5; players++) {
+        for(int i = 0; i < 20; i++) {
+            ASSERT_GT(playRandomGame(players, random, 0, 36), 0) << "game " << i << " with " << players << " players and 36 cards got stuck";
+        }
+    }
+}
+
+TEST(SmallDeck, Has36CardsFromTheSixUp) {
+    for(int player_count = 2; player_count <= 5; player_count++) {
+        std::set<ClientID> players;
+        for(int i = 1; i <= player_count; i++) players.insert(i);
+        CardManager cards(players, 36);
+        EXPECT_EQ(cards.getDeckSize(), 36u);
+        EXPECT_EQ(cards.getNumberOfCardsOnDeck(), 36u - 6 * player_count);
+        std::set<unsigned> seen;
+        const auto see = [&](ClientID id) {
+            for(const Card& card : cards.getPlayerHand(id)) {
+                EXPECT_GE(card.rank, RANK_SIX);
+                EXPECT_TRUE(seen.insert(card.toInt()).second) << "a card twice";
+            }
+        };
+        for(ClientID id : players) see(id);
+        // draw the rest of the deck
+        while(cards.getNumberOfCardsOnDeck() > 0) {
+            cards.clearPlayerHand(1);
+            cards.distributeNewCards(1, {{1, ATTACKER}});
+            see(1);
+        }
+        EXPECT_EQ(seen.size(), 36u);
+        EXPECT_TRUE(seen.count(cards.getLastCard().toInt())) << "the trump card is the last one drawn";
     }
 }
 

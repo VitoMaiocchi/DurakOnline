@@ -46,6 +46,8 @@ const SCENES = {
   game_german: { mock: 'game', url: '/?lang=de', screen: 'game', small: true, must: { 'html[lang="de"] .hand[aria-label="Deine Hand"] .hand-card': 1, '.slot': 6 } },
   lobby: { screen: 'lobby', small: true, must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
   // a watcher back in the lobby after the game: the "Last game" card with its fun facts
+  // five players and 36 cards: full, no more bots
+  lobby_36: { screen: 'lobby', small: true, must: { '.lobby-players li': 5, '.deck-switch .btn': 2, '.deck-switch .btn[aria-pressed="true"]': 1, '.room-edit .btn:disabled': 1 } },
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1, '.last-game-replay': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.reaction-menu .reaction-option': 14, '.bubble-reaction .r67-hand': 2, '.bubble-reaction .rladder-sign': 1, '.bubble-reaction .rtb-card': 1 } },
   // every reaction whole: all of them in the menu, and wide ones over the seats at both edges of the table

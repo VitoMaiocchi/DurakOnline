@@ -57,8 +57,10 @@ class Game{
          * 
          * @param players set of player ids that are in the game
          * @param first_attacker_hint who attacks first; 0 = the player with the lowest trump
+         * @param deck_size 52 cards or 36 (6 up to Ace)
          */
-        Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &player_names = {}, ClientID first_attacker_hint = 0);
+        Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &player_names = {}, ClientID first_attacker_hint = 0,
+             unsigned deck_size = 52);
 
         friend class DurakGameTest;
 

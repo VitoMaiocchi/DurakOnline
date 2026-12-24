@@ -10,7 +10,7 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { Game, EMPTY, revealDraws } from '../web/js/engine.js';
+import { Game, EMPTY, revealDraws, cardsOf } from '../web/js/engine.js';
 
 const ROLE = ['attacker', 'defender', 'co-attacker', 'idle', 'finished'];
 
@@ -50,16 +50,16 @@ function compare(mine, recorded, multiCardPass) {
 }
 
 // every card exists once: in a hand, on the table, in the deck, or discarded (and then never again)
-function checkCards(snapshot, discarded) {
+function checkCards(snapshot, discarded, deck) {
   const seen = new Set();
   const visible = [...Object.values(snapshot.hands).flat(), ...snapshot.middle.filter((c) => c !== EMPTY)];
   for (const card of visible) {
-    if (card < 0 || card > 51) return `invalid card ${card}`;
+    if (!deck.has(card)) return `card ${card} is not in the deck of ${deck.size} cards`;
     if (seen.has(card)) return `card ${card} is twice on the table`;
     if (discarded.has(card)) return `card ${card} came back after it was discarded`;
     seen.add(card);
   }
-  if (visible.length + snapshot.deck + discarded.size > 52) return 'more than 52 cards';
+  if (visible.length + snapshot.deck + discarded.size > deck.size) return `more than ${deck.size} cards`;
   return '';
 }
 
@@ -68,10 +68,13 @@ function checkReplay(replay) {
   if (!Array.isArray(steps) || !steps.length || steps[0].move.type !== 'deal') return ['no deal step'];
   const game = Game.fromReplay(replay);
   const discarded = new Set();
+  const deck = new Set(cardsOf(replay.deck ?? 52));
   let previous = steps[0];
 
   const start = compare(game.snapshot(), steps[0], false);
   if (start.length) return start.map((p) => `step 0 (deal): ${p}`);
+  const dealError = checkCards(steps[0], discarded, deck);
+  if (dealError) return [`step 0 (deal): ${dealError}`];
 
   for (let i = 1; i < steps.length; i++) {
     const step = steps[i];
@@ -97,7 +100,7 @@ function checkReplay(replay) {
     for (const card of [...Object.values(previous.hands).flat(), ...previous.middle.filter((c) => c !== EMPTY)]) {
       if (!now.has(card)) discarded.add(card);
     }
-    const cardError = checkCards(step, discarded);
+    const cardError = checkCards(step, discarded, deck);
     if (cardError) return [`${where}: ${cardError}`];
     previous = step;
   }

@@ -24,6 +24,11 @@ namespace DurakServer{
     constexpr size_t MIN_PLAYERS_RANKED = 3;
     //maximum number of players that can play the game
     constexpr size_t MAX_PLAYERS = 8;
+    // the decks: 52 cards (2 up to Ace), or 36 (6 up to Ace, casual rooms only)
+    constexpr unsigned DECK_SIZE = 52;
+    constexpr unsigned SMALL_DECK_SIZE = 36;
+    // with 6 players all 36 cards would be dealt: no draw pile and no trump card
+    constexpr size_t MAX_PLAYERS_SMALL_DECK = 5;
     // maximum number of rooms that can exist at the same time
     constexpr size_t MAX_ROOMS = 200;
     // failed join attempts (wrong code, bad name...) before the session is closed

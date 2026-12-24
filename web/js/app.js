@@ -48,6 +48,7 @@ const state = {
   joining: false,            // waiting for the server to accept create/join
   room: '',
   rankedRoom: false,         // ranked rooms: Durak Ranked accounts only
+  deckCards: 52,             // the room plays with 52 or 36 cards
   openRoom: false,           // open rooms are listed on everybody's home screen
   // open rooms anyone can join, shown on the Play tab: [{ code, ranked, players: [names] }] (null = not loaded)
   openRooms: null,
@@ -212,7 +213,7 @@ onFriendsChanged(() => { forgetFriends(); render(); }); // loaded again with the
 
 function resetToLogin() {
   Object.assign(state, {
-    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, openRoom: false, players: new Map(), ready: new Set(),
+    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, deckCards: 52, openRoom: false, players: new Map(), ready: new Set(),
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(), bots: new Set(), watchers: new Set(), openHands: new Map(), shownHands: new Set(), lastReplay: '',
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
@@ -383,6 +384,7 @@ function handleMessage({ message_type: type, content: c }) {
         setRoomInUrl(c.code);
       }
       state.rankedRoom = c.ranked === true;
+      state.deckCards = c.deck === 36 ? 36 : 52;
       state.openRoom = c.open === true;
       state.tutorial = c.tutorial === true;
       state.stopVote = c.stop_seconds > 0 && Array.isArray(c.stop_voters) && Array.isArray(c.stop_votes)
@@ -742,6 +744,7 @@ function openRules() {
         h('strong', {}, tr('Durak')), tr(' (the fool).')),
       section(tr('Setup'),
         tr('2 to 8 players (ranked: 3 to 8), one deck of 52 cards (2 up to Ace).'),
+        tr('Casual rooms can also play with 36 cards (6 up to Ace), with 2 to 5 players.'),
         tr('Everyone gets 6 cards. The last card of the deck is turned face up: its suit is trump for the whole game.'),
         tr('If you are dealt 5 or more cards of one suit, you can ask for new cards before the first move: everyone gets a new hand '
           + 'and there is a new trump. The game waits up to 15 seconds for your choice.'),
@@ -1842,7 +1845,8 @@ function buildLogin() {
             h('span', { class: room.ranked ? 'tag tag-ranked' : 'tag' }, room.ranked ? tr('Ranked') : tr('Casual')),
             room.playing === true ? h('span', { class: 'tag tag-playing' }, tr('Playing')) : null),
           h('div', { class: 'muted small open-room-players' },
-            tr('{0}/{1} players · {2}', room.players.length, state.maxPlayers, room.players.join(', ')))),
+            tr('{0}/{1} players · {2} · {3}', room.players.length, room.max_players || state.maxPlayers,
+              deckText(room.deck), room.players.join(', ')))),
         h('button', {
           type: 'button',
           class: 'btn btn-secondary btn-small',
@@ -2329,7 +2333,7 @@ function buildLobby() {
         : null)));
 
   // the room: bots (casual only) and switching between casual and ranked
-  const full = count >= state.maxPlayers;
+  const full = count >= (state.deckCards === 36 ? MAX_PLAYERS_36 : state.maxPlayers);
   const everyoneSignedIn = [...state.players.keys()].every((id) => state.accounts.has(id));
   const roomButtons = h('div', { class: 'room-edit' },
     !state.rankedRoom
@@ -2345,12 +2349,13 @@ function buildLobby() {
         title: tr('Casual games do not count for the rating; guests and bots can join'),
         onclick: () => send(outgoing.roomEdit(RoomEdit.CASUAL)),
       }, tr('Switch to casual'))
-      : (state.account.available && everyoneSignedIn && state.bots.size === 0
+      : (state.account.available && everyoneSignedIn && state.bots.size === 0 && state.deckCards === 52
         ? h('button', {
           type: 'button', class: 'btn btn-ghost btn-small', title: tr('Ranked games count for the Durak Ranked rating'),
           onclick: () => send(outgoing.roomEdit(RoomEdit.RANKED)),
         }, tr('Switch to ranked'))
         : null),
+    deckSwitch(count),
     h('button', {
       type: 'button', class: 'btn btn-ghost btn-small',
       title: state.openRoom ? tr('Only people with the invite code can join')
@@ -2372,6 +2377,7 @@ function buildLobby() {
         h('div', {},
           h('p', { class: 'muted small' }, tr('Invite code '),
             h('span', { class: state.rankedRoom ? 'tag tag-ranked' : 'tag' }, state.rankedRoom ? tr('Ranked') : tr('Casual')),
+            state.deckCards === 36 ? h('span', { class: 'tag', title: tr('6 up to Ace, for 2 to 5 players') }, deckText(36)) : null,
             state.openRoom ? h('span', { class: 'tag tag-ok', title: tr('Listed under Open rooms: anyone can join') }, tr('Open')) : null),
           h('p', { class: 'room-code' }, state.room)),
         h('div', { class: 'lobby-head-buttons' },
@@ -2390,6 +2396,23 @@ function buildLobby() {
         disabled: iAmReady,
         onclick: () => send(outgoing.action(ClientAction.READY)),
       }, iAmReady ? t('readyDone', tr('Ready ✓')) : t('ready', tr("I'm ready")))));
+}
+
+const MAX_PLAYERS_36 = 5; // DurakServer::MAX_PLAYERS_SMALL_DECK
+const deckText = (cards) => (cards === 36 ? tr('36 cards') : tr('52 cards'));
+
+// casual rooms: 52 or 36 cards (anyone may change it before the game, like casual / ranked)
+function deckSwitch(count) {
+  if (state.rankedRoom || state.tutorial) return null;
+  const tooMany = count > MAX_PLAYERS_36;
+  const choice = (cards, edit, title, disabled = false) => h('button', {
+    type: 'button', class: `btn ${state.deckCards === cards ? 'btn-secondary' : 'btn-ghost'} btn-small`, disabled, title,
+    'aria-pressed': state.deckCards === cards ? 'true' : 'false',
+    onclick: () => { if (state.deckCards !== cards) send(outgoing.roomEdit(edit)); },
+  }, deckText(cards));
+  return h('span', { class: 'deck-switch', role: 'group', 'aria-label': tr('Deck') },
+    choice(52, RoomEdit.DECK_52, tr('2 up to Ace, for 2 to 8 players')),
+    choice(36, RoomEdit.DECK_36, tooMany ? tr('36 cards are for 2 to 5 players.') : tr('6 up to Ace, for 2 to 5 players'), tooMany));
 }
 
 function roleOf(id) {

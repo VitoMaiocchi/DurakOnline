@@ -206,8 +206,8 @@ cmake -S . -B build -DDURAK_BUILD_TESTS=OFF && cmake --build build -j    # once,
 cd build && env -u DURAK_SUPABASE_URL -u DURAK_SUPABASE_KEY ./Server/DurakServer
 ```
 
-- Open `http://localhost:42069` in **three tabs**: every tab is its own player, a game needs at least three.
-  Create a room in one, open the invite link in the others, press ready in all three.
+- Open `http://localhost:42069` in **three tabs**: every tab is its own player, a casual game needs at least two, a
+  ranked one three. Create a room in one, open the invite link in the others, press ready in all three.
 - **On a phone:** `http://<your computer's IP>:42069`. If the server runs in WSL on Windows, the phone can't reach it
   directly. In an admin PowerShell (replace the address by the one `ip -4 addr show eth0` shows in WSL):
   ```

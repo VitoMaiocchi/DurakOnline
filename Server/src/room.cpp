@@ -202,7 +202,7 @@ void Room::leave(ClientID client) {
         return;
     }
 
-    if(game_ && players_.size() - watchers_.size() < DurakServer::MIN_PLAYERS) {
+    if(game_ && players_.size() - watchers_.size() < minPlayers()) {
         broadcastPopup(name + " left. Not enough players to continue.");
         backToLobby();
         return;
@@ -297,7 +297,7 @@ void Room::tick(std::chrono::steady_clock::time_point now) {
 
 void Room::tryStartGame() {
     if(game_) return;
-    if(players_.size() < DurakServer::MIN_PLAYERS) return;
+    if(players_.size() < minPlayers()) return;
     if(ready_.size() != players_.size() || !offline_.empty()) return;
 
     std::cout << "room " << code_ << ": starting a new game" << std::endl;

@@ -1,3 +1,4 @@
+#include <random>
 #include <gtest/gtest.h>
 #include "../Server/include/game.hpp"
 #include "../Server/include/battle.hpp"
@@ -143,6 +144,56 @@ TEST(DurakGameStarter, UnknownHintIsIgnored) {
     for(const auto& [id, role] : roles) attackers += role == ATTACKER;
     EXPECT_EQ(attackers, 1);
     EXPECT_EQ(roles.count(99), 0u);
+}
+
+////////////////////
+// whole games with random moves: they must end
+////////////////////
+
+namespace {
+    // Everybody tries random moves (the game ignores the illegal ones). leave_after: a random player leaves after
+    // this many tries if there are still cards to draw (0 = nobody). Returns the tries, or -1 if the game got stuck.
+    int playRandomGame(int player_count, std::mt19937& random, int leave_after = 0) {
+        std::set<ClientID> players;
+        for(int i = 1; i <= player_count; i++) players.insert(i);
+        Game game(players, {});
+        CardManager* cards = game.getCardManager();
+        const auto pick = [&random](std::size_t n) { return std::uniform_int_distribution<std::size_t>(0, n - 1)(random); };
+        for(int tries = 1; tries <= 100000; tries++) {
+            if(game.result()) return tries;
+            if(tries == leave_after && cards->getNumberOfCardsOnDeck() > 0) game.removePlayer(1 + pick(player_count));
+            const ClientID player = 1 + pick(player_count);
+            const std::vector<Card> hand = cards->getPlayerHand(player);
+            if(hand.empty() || pick(8) == 0) {
+                auto action = std::make_unique<ClientActionEvent>();
+                const std::size_t kind = pick(20);
+                action->action = kind == 0 ? CLIENTACTION_PICK_UP : kind < 4 ? CLIENTACTION_PASS_ON : CLIENTACTION_OK;
+                game.handleClientActionEvent(std::move(action), player);
+            } else {
+                auto play = std::make_unique<PlayCardEvent>();
+                play->cards.insert(hand[pick(hand.size())]);
+                play->slot = static_cast<CardSlot>(pick(6));
+                game.handleClientCardEvent(std::move(play), player);
+            }
+        }
+        return -1;
+    }
+}
+
+TEST(WholeGames, EndWithTwoToEightPlayers) {
+    std::mt19937 random(1);
+    for(int players = 2; players <= 8; players++) {
+        for(int i = 0; i < (players == 2 ? 30 : 4); i++) {
+            ASSERT_GT(playRandomGame(players, random), 0) << "game " << i << " with " << players << " players got stuck";
+        }
+    }
+}
+
+TEST(WholeGames, EndAfterAPlayerLeftWhileThereAreCardsToDraw) {
+    std::mt19937 random(2);
+    for(int i = 0; i < 100; i++) {
+        ASSERT_GT(playRandomGame(3, random, 1 + i * 7), 0) << "game " << i << " got stuck after one of 3 players left";
+    }
 }
 
 int main(int argc, char **argv) {

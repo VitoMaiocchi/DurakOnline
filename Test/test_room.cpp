@@ -440,3 +440,75 @@ TEST_F(RoomTest, BotsWaitButNeverAsk) {
     }
     EXPECT_EQ(waited, 5);
 }
+
+////////////////////
+// two players (casual rooms)
+////////////////////
+
+namespace {
+
+// The human tries every card and every button until something counts (the room ignores the rest),
+// the bots play once per "second". Returns false if the game does not end.
+bool playToTheEnd(Room& room, ClientID me) {
+    for(int second = 0; second < 2000 && room.gameRunning(); second++) {
+        act(room, me, CLIENTACTION_KEEP_HAND);
+        const auto cards = last<CardUpdate>(me);
+        const std::size_t deck = cards->draw_pile_cards;
+        for(const Card& card : cards->hand) {
+            for(int slot = 0; slot < 6 && room.gameRunning(); slot++) {
+                auto event = std::make_unique<PlayCardEvent>();
+                event->cards.insert(card);
+                event->slot = static_cast<CardSlot>(slot);
+                room.handlePlayCard(me, std::move(event));
+            }
+        }
+        const bool nothing_played = room.gameRunning() && last<CardUpdate>(me)->hand.size() == cards->hand.size()
+                                    && last<CardUpdate>(me)->draw_pile_cards == deck;
+        if(nothing_played) act(room, me, CLIENTACTION_PICK_UP);
+        act(room, me, CLIENTACTION_OK);
+        room.tick(std::chrono::steady_clock::now());
+    }
+    return !room.gameRunning();
+}
+
+}
+
+TEST_F(RoomTest, TwoPlayersAndABotPlayToTheEnd) {
+    for(int i = 0; i < 30; i++) {
+        sent.clear();
+        Room room("DUOS", false);
+        room.join(1, "P1", "");
+        ready(room, 1);
+        ASSERT_FALSE(room.gameRunning()) << "nobody to play against";
+        ClientRoomEditEvent add;
+        add.edit = ROOMEDIT_ADD_BOT;
+        room.edit(1, add);
+        ASSERT_TRUE(room.gameRunning()) << "a casual game needs two players";
+        ASSERT_TRUE(playToTheEnd(room, 1)) << "game " << i << " against one bot never ended";
+    }
+}
+
+TEST_F(RoomTest, RankedNeedsThreePlayers) {
+    Room room("RNKD", true);
+    for(ClientID id : {1u, 2u}) room.join(id, "P" + std::to_string(id), USER + std::to_string(id));
+    for(ClientID id : {1u, 2u}) ready(room, id);
+    EXPECT_FALSE(room.gameRunning()) << "a ranked game started with two players";
+    room.join(3, "P3", USER + "3");
+    ready(room, 3);
+    EXPECT_TRUE(room.gameRunning());
+}
+
+// a casual game of three went back to the lobby when one left
+TEST_F(RoomTest, ACasualGameOfThreeGoesOnWithTwo) {
+    Room room("LEFT", false);
+    for(ClientID id : {1u, 2u, 3u}) room.join(id, "P" + std::to_string(id), "");
+    start(room, {1u, 2u, 3u});
+    room.leave(3);
+    ASSERT_TRUE(room.gameRunning());
+    const auto roles = last<BattleStateUpdate>(1);
+    ASSERT_EQ(roles->attackers.size(), 1u) << "two players: one attacks, one defends";
+    attack(room, roles->attackers.front());
+    EXPECT_EQ(cardsOnTable(1), 1u);
+    room.leave(2);
+    EXPECT_FALSE(room.gameRunning()) << "one player left: the game is over";
+}

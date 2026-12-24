@@ -19,8 +19,9 @@ struct Player{
 };
 
 namespace DurakServer{
-    // Minimum number of players required to start a game
-    constexpr size_t MIN_PLAYERS = 3;
+    // Minimum number of players required to start a game (casual / ranked)
+    constexpr size_t MIN_PLAYERS = 2;
+    constexpr size_t MIN_PLAYERS_RANKED = 3;
     //maximum number of players that can play the game
     constexpr size_t MAX_PLAYERS = 8;
     // maximum number of rooms that can exist at the same time

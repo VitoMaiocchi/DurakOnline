@@ -163,7 +163,7 @@ void Recorder::discard() {
 }
 
 template<typename Writer> void Recorder::writeHead(Writer& w, bool finished) const {
-    w.Key("version"); w.Uint(3); // 2: the attack limit after a pass on with 3 players is right; 3: a round that can not get more cards ends without Done, Done only counts when the button is shown (battle.cpp)
+    w.Key("version"); w.Uint(4); // 2: the attack limit after a pass on with 3 players is right; 3: a round that can not get more cards ends without Done, Done only counts when the button is shown; 4: when somebody leaves, an attacker without cards stays in while there are cards to draw (battle.cpp)
     w.Key("id"); w.String(id_.c_str());
     w.Key("started_at"); w.String(started_at_.c_str());
     if(finished) { w.Key("ended_at"); w.String(utcNow().c_str()); }

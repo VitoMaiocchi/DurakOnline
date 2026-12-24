@@ -113,8 +113,9 @@ class CardManager {
     // the rules of the server that recorded the game (replay.cpp), so that old games still replay:
     // before 2, with 3 players a pass on kept the attack limit of the player who passed (a server bug);
     // before 3, a fully beaten round only ended with Done, also when nobody could add a card any more,
-    // and a Done pressed before that (empty table, open attack) was stored and counted later
-    this.rules = 3;
+    // and a Done pressed before that (empty table, open attack) was stored and counted later;
+    // before 4, when somebody left, an attacker who had just played their last card was out too, even with cards to draw
+    this.rules = 4;
   }
 
   clone() {
@@ -223,13 +224,14 @@ class Battle {
     this.type = type;
     this.roles = roles.clone();
     this.firstBattle = type === TYPE_FIRST;
-    this.moveCouldEndGame = type === TYPE_ENDGAME;
+    this.moveCouldEndGame = type === TYPE_ENDGAME && !this.cm.deckSize(); // two players: not while there are cards to draw
     this.phase = PHASE_FIRST_ATTACK;
     this.previousPhase = PHASE_FIRST_ATTACK;
     this.currAttacks = 0;
     this.defenseStarted = false;
     this.ok = { [ATTACKER]: false, [CO_ATTACKER]: false };
     this.done = false;
+    this.leaving = 0; // set while playerLeft moves the roles
     if (this.firstBattle) {
       this.maxAttacks = 5;
     } else {
@@ -321,7 +323,7 @@ class Battle {
     this.currAttacks++;
     this.ok[ATTACKER] = false;
     this.ok[CO_ATTACKER] = false;
-    if (this.cm.activePlayers() === 2) {
+    if (!this.cm.deckSize() && this.cm.activePlayers() === 2) {
       for (const other of this.roles.ids) if (this.cm.handSize(other) === 1) this.moveCouldEndGame = true;
     }
   }
@@ -429,10 +431,13 @@ class Battle {
     this.done = true;
   }
 
+  // in the first round of a two player game there is no co-attacker
+  attackersDone() { return this.ok[ATTACKER] && (this.ok[CO_ATTACKER] || this.roles.size === 2); }
+
   tryPickUp() {
     const enough = this.type === TYPE_ENDGAME
       ? this.ok[ATTACKER] || this.attackedWithMaxCards()
-      : (this.ok[ATTACKER] && this.ok[CO_ATTACKER]) || this.attackedWithMaxCards();
+      : this.attackersDone() || this.attackedWithMaxCards();
     if (!enough) return;
     this.cm.pickUp(this.currentDefender());
     this.cm.clearMiddle();
@@ -484,7 +489,7 @@ class Battle {
     this.ok[role] = true;
     if (this.type === TYPE_NORMAL || this.type === TYPE_FIRST) {
       if (this.phase === PHASE_DEFENDED) {
-        if (this.ok[ATTACKER] && this.ok[CO_ATTACKER]) this.endRound();
+        if (this.attackersDone()) this.endRound();
         return;
       }
       if (this.phase === PHASE_POST_PICKUP) this.tryPickUp();
@@ -529,7 +534,9 @@ class Battle {
   // players without cards leave the rotation; the roles are fixed up around them
   removeFinishedPlayers() {
     const r = this.roles;
-    const f = r.ids.findIndex((id) => this.cm.handSize(id) === 0);
+    // somebody left while there are cards to draw: only they are out
+    const onlyLeaving = this.leaving && this.cm.deckSize() > 0 && this.cm.rules >= 4;
+    const f = r.ids.findIndex((id) => this.cm.handSize(id) === 0 && (!onlyLeaving || id === this.leaving));
     if (f < 0) {
       if (r.size === 3 || r.size === 2) {
         let i = r.roles.indexOf(ATTACKER);
@@ -594,11 +601,13 @@ class Battle {
 
   playerLeft(id) {
     const wasDefender = this.roles.get(id) === DEFENDER;
+    this.leaving = id;
     this.removeFinishedPlayers();
+    this.leaving = 0;
     if (this.roles.size === 2 && this.type !== TYPE_ENDGAME) {
       this.type = TYPE_ENDGAME;
       this.firstBattle = false;
-      this.moveCouldEndGame = true;
+      this.moveCouldEndGame = !this.cm.deckSize();
     }
     this.ok[ATTACKER] = false;
     this.ok[CO_ATTACKER] = false;

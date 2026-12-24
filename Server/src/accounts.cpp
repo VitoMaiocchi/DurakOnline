@@ -131,6 +131,8 @@ namespace {
         result->ok = true;
         result->user_id = user_id;
         result->username = username;
+        // from Supabase Auth, not from the profile: players can not change it
+        if(user_doc.HasMember("created_at") && user_doc["created_at"].IsString()) result->created_at = user_doc["created_at"].GetString();
         return result;
     }
 

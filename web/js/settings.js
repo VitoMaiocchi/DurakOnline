@@ -8,14 +8,15 @@ import { h, svg } from './dom.js';
 import {
   themes, readTheme, saveTheme, onThemeChange, cardDecks, readDeck, saveDeck, themeBackdrops, readBackdrop, saveBackdrop,
 } from './theme.js';
+import { tr, LANGUAGES, language, saveLanguage } from './i18n.js';
 import { hasEffect } from './effects.js';
 import { readMotion, saveMotion } from './motion.js';
 
 // where the players sit on the game screen (app.js seatArea / roundTable)
 const SEATS_KEY = 'durak.seats';
 const SEAT_LAYOUTS = [
-  { id: 'table', name: 'Around the table', description: 'Everyone sits around the table, you at the bottom' },
-  { id: 'row', name: 'In a row', description: 'Everyone in one line at the top, you on the far right' },
+  { id: 'table', name: tr('Around the table'), description: tr('Everyone sits around the table, you at the bottom') },
+  { id: 'row', name: tr('In a row'), description: tr('Everyone in one line at the top, you on the far right') },
 ];
 const seatListeners = new Set();
 export function readSeats() {
@@ -58,8 +59,8 @@ export function settingsButton(extraClass = '') {
   return h('button', {
     type: 'button',
     class: `btn btn-ghost settings-button ${extraClass}`.trim(),
-    title: 'Settings',
-    'aria-label': 'Settings',
+    title: tr('Settings'),
+    'aria-label': tr('Settings'),
     'aria-haspopup': 'dialog',
     onclick: openSettings,
   }, gearIcon());
@@ -76,14 +77,14 @@ function gearIcon() {
 }
 
 export function openSettings() {
-  const closeButton = h('button', { type: 'button', class: 'btn btn-ghost btn-small' }, 'Close');
+  const closeButton = h('button', { type: 'button', class: 'btn btn-ghost btn-small' }, tr('Close'));
   const body = h('div', { class: 'sheet-body settings-body' });
   const dialog = h('dialog', { class: 'sheet settings-sheet', 'aria-labelledby': 'settings-title' },
-    h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, 'Settings'), closeButton),
+    h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, tr('Settings')), closeButton),
     body);
 
-  const fill = () => body.replaceChildren(designSection(), deckSection(), backdropSection(), seatsSection(), motionSection(), cardHelpSection(),
-    h('p', { class: 'settings-note' }, 'Saved on this device only. Other players keep their own look.'));
+  const fill = () => body.replaceChildren(languageSection(), designSection(), deckSection(), backdropSection(), seatsSection(), motionSection(), cardHelpSection(),
+    h('p', { class: 'settings-note' }, tr('Saved on this device only. Other players keep their own look.')));
   fill();
   // the decks are known once the designs are loaded; picking a design also picks its deck
   const stop = onThemeChange(fill);
@@ -103,7 +104,7 @@ function radioGroup(className, label, items, current, pick, content) {
     role: 'radio',
     class: className,
     'aria-checked': item.id === current ? 'true' : 'false',
-    title: item.description || null,
+    title: item.description ? tr(item.description) : null,
     onclick: () => {
       for (const [i, button] of buttons.entries()) button.setAttribute('aria-checked', items[i].id === item.id ? 'true' : 'false');
       pick(item.id);
@@ -116,62 +117,70 @@ function section(title, group, extraClass = '') {
   return h('fieldset', { class: `settings-section ${extraClass}`.trim() }, h('legend', {}, title), group);
 }
 
+// at the top, under names everybody can read: whoever looks for it may not understand the rest
+function languageSection() {
+  const { group } = radioGroup('theme-option language-option', tr('Language'), LANGUAGES, language, saveLanguage,
+    (l) => [h('span', { lang: l.id }, l.name)]);
+  group.className = 'theme-options language-options';
+  return section(tr('Language'), group);
+}
+
 function designSection() {
-  const { group } = radioGroup('theme-option', 'Design', themes(), readTheme(), saveTheme,
-    (theme) => [swatch(theme), theme.name]);
+  const { group } = radioGroup('theme-option', tr('Design'), themes(), readTheme(), saveTheme,
+    (theme) => [swatch(theme), tr(theme.name)]);
   group.className = 'theme-options';
-  return section('Design', group);
+  return section(tr('Design'), group);
 }
 
 // the decks: card back and one face card side by side
 function deckSection() {
-  const { group } = radioGroup('deck-option', 'Cards', cardDecks(), readDeck(), saveDeck, (d) => [
+  const { group } = radioGroup('deck-option', tr('Cards'), cardDecks(), readDeck(), saveDeck, (d) => [
     h('span', { class: 'deck-preview', 'aria-hidden': 'true' },
       h('span', { class: 'card-back', 'data-back': d.back }),
       h('img', { class: 'deck-face', src: d.preview, alt: '' })),
-    d.name]);
+    tr(d.name)]);
   group.className = 'deck-options';
-  return section('Cards', group);
+  return section(tr('Cards'), group);
 }
 
 // the backgrounds the design offers (theme.json "backdrops"); nothing when it has fewer than two
 function backdropSection() {
   const choices = themeBackdrops().filter((b) => hasEffect('backdrop', b.id));
   if (choices.length < 2) return '';
-  const { group } = radioGroup('theme-option seat-option backdrop-option', 'Background', choices, readBackdrop(), saveBackdrop,
+  const { group } = radioGroup('theme-option seat-option backdrop-option', tr('Background'), choices, readBackdrop(), saveBackdrop,
     (choice) => [h('strong', {}, choice.name)]);
   group.className = 'theme-options seat-options';
-  return section('Background', group);
+  return section(tr('Background'), group);
 }
 
 function seatsSection() {
-  const { group } = radioGroup('theme-option seat-option', 'Seats', SEAT_LAYOUTS, readSeats(), saveSeats, (layout) => [
+  const { group } = radioGroup('theme-option seat-option', tr('Seats'), SEAT_LAYOUTS, readSeats(), saveSeats, (layout) => [
     h('strong', {}, layout.name), h('span', { class: 'muted small' }, layout.description)]);
   group.className = 'theme-options seat-options';
-  return section('Seats', group);
+  return section(tr('Seats'), group);
 }
 
 // cards flying to the table and to the players (web/js/motion.js)
 const MOTION_CHOICES = [
-  { id: 'on', name: 'On', description: 'Cards fly to the table and to the players' },
-  { id: 'off', name: 'Off', description: 'Cards just appear in their place' },
+  { id: 'on', name: tr('On'), description: tr('Cards fly to the table and to the players') },
+  { id: 'off', name: tr('Off'), description: tr('Cards just appear in their place') },
 ];
 function motionSection() {
-  const { group } = radioGroup('theme-option seat-option', 'Animations', MOTION_CHOICES, readMotion(), saveMotion, (choice) => [
+  const { group } = radioGroup('theme-option seat-option', tr('Animations'), MOTION_CHOICES, readMotion(), saveMotion, (choice) => [
     h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
   group.className = 'theme-options seat-options';
-  return section('Animations', group);
+  return section(tr('Animations'), group);
 }
 
 const CARD_HELP_CHOICES = [
-  { id: 'on', name: 'On', description: "When you defend, cards that can't beat the attack are darker" },
-  { id: 'off', name: 'Off', description: 'All your cards look the same' },
+  { id: 'on', name: tr('On'), description: tr("When you defend, cards that can't beat the attack are darker") },
+  { id: 'off', name: tr('Off'), description: tr('All your cards look the same') },
 ];
 function cardHelpSection() {
-  const { group } = radioGroup('theme-option seat-option', 'Card help', CARD_HELP_CHOICES, readCardHelp(), saveCardHelp, (choice) => [
+  const { group } = radioGroup('theme-option seat-option', tr('Card help'), CARD_HELP_CHOICES, readCardHelp(), saveCardHelp, (choice) => [
     h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
   group.className = 'theme-options seat-options';
-  return section('Card help', group);
+  return section(tr('Card help'), group);
 }
 
 function swatch(theme) {

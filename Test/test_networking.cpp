@@ -299,3 +299,13 @@ TEST(AddressLimits, ProxyReportsTheClientAddress) {
     EXPECT_EQ(WsUtil::proxiedAddress("cf-connecting-ip", ""), "") << "no header: the socket's address counts";
     EXPECT_EQ(WsUtil::proxiedAddress("x-forwarded-for", std::string(80, '1')), "") << "too long to be an address";
 }
+
+// The private designs (web/themes/) are opened by a key in a cookie: another cookie whose name only ends the same
+// must not count.
+TEST(PrivateThemes, CookieIsFoundByItsExactName) {
+    EXPECT_EQ(WsUtil::cookieValue("durak-themes=abc", "durak-themes"), "abc");
+    EXPECT_EQ(WsUtil::cookieValue("a=1; durak-themes=abc; b=2", "durak-themes"), "abc");
+    EXPECT_EQ(WsUtil::cookieValue("x-durak-themes=abc; durak-themes2=d", "durak-themes"), "");
+    EXPECT_EQ(WsUtil::cookieValue("durak-themes", "durak-themes"), "");
+    EXPECT_EQ(WsUtil::cookieValue("", "durak-themes"), "");
+}

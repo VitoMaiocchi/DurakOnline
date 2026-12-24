@@ -51,6 +51,7 @@ const CACHE_KEY = 'durak.themeCache'; // { id, color, vars, css } of the last fo
 const DECK_KEY = 'durak.deck'; // the chosen deck, "<theme id>" or "<theme id>:<card set id>"; missing: the design's
 const BACK_CSS_KEY = 'durak.cardBackCss'; // { id, css } of the back of the chosen deck, for theme-init.js
 const BACKDROP_KEY = 'durak.backdrop'; // the chosen backdrops, { "<design id>": "<backdrop id>" }; missing: the first
+const ACCESS_COOKIE = 'durak-themes'; // the key for the private designs, sent by the browser with every design file
 const ID = /^[a-z0-9-]{1,32}$/;
 const VAR_NAME = /^--[a-z0-9-]{1,40}$/;
 // a relative path, optionally with a version tag ("cards/{key}.jpg?v=2"): browsers keep images for a day, a new
@@ -67,6 +68,8 @@ let active = emptyTheme('classic');
 const fallbacks = new Map(); // theme image url -> default url (for the error listener below)
 const listeners = new Set();
 let applying = 0;
+let loading = 0;
+let listLoaded = false; // the server's list of designs is known: a saved design that is not on it can't be used
 
 function emptyTheme(id) {
   return { id, base: '', assets: {}, strings: {}, decor: {}, effects: {}, backdrops: [] };
@@ -85,9 +88,12 @@ export function themes() {
 
 /** Reads web/themes/index.json ([{ id, name, description, color, swatch: [a, b] }]). Never throws. */
 export async function loadThemes() {
+  const mine = ++loading;
+  let answered = true;
   try {
     const response = await fetch('/themes/index.json', { cache: 'no-cache' });
     const data = response.ok ? await response.json() : [];
+    if (mine !== loading) return list; // the list is being read again (setThemeAccess)
     const folder = (Array.isArray(data) ? data : [])
       .filter((t) => t && ID.test(t.id) && !THEMES.some((b) => b.id === t.id) && typeof t.name === 'string')
       .map((t) => ({
@@ -100,15 +106,20 @@ export async function loadThemes() {
       }));
     list = [...THEMES, ...folder];
   } catch {
+    if (mine !== loading) return list;
     list = THEMES.slice();
+    answered = false;
   }
   for (const theme of list) if (theme.back) loadBackCss(theme.back);
   // the decks of every folder design (offered only while that design is chosen, see designDecks)
   const found = await Promise.all(list.filter((theme) => !THEMES.includes(theme)).map(loadDecks));
+  if (mine !== loading) return list;
+  listLoaded = answered;
   decks = [...BUILTIN_DECKS, ...found.flat()];
-  // a deck saved with another design (before decks belonged to designs) is not kept
+  // a deck saved with another design (before decks belonged to designs) is not kept; the deck of a private design
+  // is, until its player is signed in
   const saved = storage.get(DECK_KEY);
-  if (saved && !designDecks().some((d) => d.id === saved)) storage.remove(DECK_KEY);
+  if (saved && savedTheme() === readTheme() && !designDecks().some((d) => d.id === saved)) storage.remove(DECK_KEY);
   applyDeck();
   notify();
   return list;
@@ -200,9 +211,30 @@ function notify() {
   for (const callback of listeners) callback(active.id);
 }
 
-export function readTheme() {
+function savedTheme() {
   const saved = storage.get(KEY);
   return saved && ID.test(saved) ? saved : 'classic';
+}
+
+/** The chosen design, or Classic while the server does not offer it (a private design needs its player signed in). */
+export function readTheme() {
+  const saved = savedTheme();
+  return !listLoaded || list.some((theme) => theme.id === saved) ? saved : 'classic';
+}
+
+/**
+ * The key for the private designs, from the server after a sign-in ('': this player may not see them). The browser
+ * sends it as a cookie with every file of a design. A new key: the designs are read again.
+ */
+export async function setThemeAccess(key) {
+  if (typeof key !== 'string' || !/^[0-9a-f]{0,128}$/.test(key)) return; // a server without private designs
+  const now = document.cookie.split('; ').find((c) => c.startsWith(`${ACCESS_COOKIE}=`))?.slice(ACCESS_COOKIE.length + 1) ?? '';
+  if (now === key) return;
+  document.cookie = `${ACCESS_COOKIE}=${key}; path=/; max-age=${key ? 30 * 24 * 3600 : 0}; samesite=strict`
+    + (location.protocol === 'https:' ? '; secure' : '');
+  for (const link of document.querySelectorAll('link.back-css')) link.remove(); // they may have been refused before
+  await loadThemes();
+  await applyTheme(readTheme());
 }
 
 /** Called after a theme was applied (its images and labels may have changed). */
@@ -232,6 +264,9 @@ export async function applyTheme(id) {
     delete theme.assets.trump;
     // decor pictures may be kept out of git: the screen gets its decor only if all of them are on this server
     theme.decor = await checkDecor(theme.decor, base);
+    // the same for the wanted poster of the end screen: without it the design's normal end pictures are shown
+    const poster = theme.assets.end?.poster;
+    if (poster && !(await exists(base + poster))) delete theme.assets.end.poster;
     if (mine !== applying) return;
     const vars = cleanVars(data.vars);
     const css = typeof data.css === 'string' && SAFE_PATH.test(data.css) && !data.css.includes('..') ? base + data.css : '';

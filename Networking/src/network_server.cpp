@@ -177,6 +177,11 @@ std::deque<std::pair<ClientID, std::unique_ptr<Message>>> queue;
 std::map<std::string, StaticFile> static_files; // immutable after openSocket()
 size_t static_bytes_loaded = 0;
 
+const std::string THEME_LIST_PATH = "/themes/index.json";
+StaticFile public_theme_list; // THEME_LIST_PATH without the private themes, immutable after openSocket()
+std::mutex theme_keys_mut;
+std::set<std::string> theme_keys; // allowPrivateThemes()
+
 void pushEvent(ClientID id, std::unique_ptr<Message> message) {
     {
         std::lock_guard<std::mutex> lock(queue_mut);
@@ -370,13 +375,20 @@ std::string header(const HttpRequest& request, const std::string& name) {
     return it == request.headers.end() ? "" : it->second;
 }
 
+// restricted: only for this browser. Without "private" a shared cache in between (Cloudflare) would keep the
+// file and hand it to everybody, without asking us.
+std::string cacheControl(bool cacheable, bool restricted) {
+    return std::string("Cache-Control: ") + (restricted ? "private, " : cacheable ? "public, " : "") +
+        (cacheable ? "max-age=86400" : "no-cache") + "\r\n";
+}
+
 void sendHttp(Connection& c, int status, const std::string& reason, const std::string& mime,
               const std::string& body, bool head_only, bool cacheable, bool sandbox = false,
-              const std::string& etag = "") {
+              const std::string& etag = "", bool restricted = false) {
     std::string response = "HTTP/1.1 " + std::to_string(status) + " " + reason + "\r\n";
     response += "Content-Type: " + mime + "\r\n";
     response += "Content-Length: " + std::to_string(body.size()) + "\r\n";
-    response += cacheable ? "Cache-Control: public, max-age=86400\r\n" : "Cache-Control: no-cache\r\n";
+    response += cacheControl(cacheable, restricted);
     if(!etag.empty()) response += "ETag: " + etag + "\r\n";
     response += sandbox ? sandbox_security_headers : security_headers;
     response += "Connection: close\r\n\r\n";
@@ -533,6 +545,50 @@ void serveBugReport(Connection& c, const std::string& name, bool head) {
     sendHttp(c, 200, "OK", image ? "image/jpeg" : "application/json; charset=utf-8", body, head, true); // never changes
 }
 
+bool isPrivateThemeFile(const std::string& path) {
+    for(const auto& id : cfg.private_themes) {
+        const std::string folder = "/themes/" + id + "/";
+        if(path.compare(0, folder.size(), folder) == 0) return true;
+    }
+    return false;
+}
+
+bool mayUsePrivateThemes(const HttpRequest& request) {
+    const std::string key = WsUtil::cookieValue(header(request, "cookie"), "durak-themes");
+    if(key.empty()) return false;
+    std::lock_guard<std::mutex> lock(theme_keys_mut);
+    return theme_keys.count(key) > 0;
+}
+
+// the list of designs for everybody else: without the private ones. A list we can't read is not sent at all.
+void buildPublicThemeList() {
+    for(const auto& id : cfg.private_themes) {
+        const bool found = std::any_of(static_files.begin(), static_files.end(), [&](const auto& file) {
+            return file.first.rfind("/themes/" + id + "/", 0) == 0;
+        });
+        std::cout << (found ? "private design: " : "WARNING: private design without files (a typo?): ") << id << std::endl;
+    }
+    auto it = static_files.find(THEME_LIST_PATH);
+    if(cfg.private_themes.empty() || it == static_files.end()) return;
+    rapidjson::Document all, open;
+    open.SetArray();
+    if(all.Parse(it->second.body.c_str()).HasParseError() || !all.IsArray()) {
+        std::cerr << "WARNING: " << THEME_LIST_PATH << " is not a list, no designs are offered" << std::endl;
+    } else {
+        for(const auto& theme : all.GetArray()) {
+            if(!theme.IsObject() || !theme.HasMember("id") || !theme["id"].IsString()) continue;
+            const std::string id = theme["id"].GetString();
+            if(std::find(cfg.private_themes.begin(), cfg.private_themes.end(), id) != cfg.private_themes.end()) continue;
+            open.PushBack(rapidjson::Value(theme, open.GetAllocator()), open.GetAllocator());
+        }
+    }
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    open.Accept(writer);
+    const std::string body = buffer.GetString();
+    public_theme_list = StaticFile{body, it->second.mime, false, WsUtil::etagOf(body)};
+}
+
 void serveStatic(Connection& c, const HttpRequest& request) {
     const bool head = request.method == "HEAD";
     if(request.method != "GET" && !head) return sendError(c, 405, "Method Not Allowed");
@@ -553,20 +609,24 @@ void serveStatic(Connection& c, const HttpRequest& request) {
     const std::string path = request.path == "/" ? "/index.html" : request.path;
     auto it = static_files.find(path);
     if(it == static_files.end()) return sendError(c, 404, "Not Found");
-    const StaticFile& file = it->second;
+    const bool theme_list = path == THEME_LIST_PATH && !cfg.private_themes.empty();
+    const bool restricted = theme_list || isPrivateThemeFile(path);
+    const bool allowed = !restricted || mayUsePrivateThemes(request);
+    if(!allowed && !theme_list) return sendError(c, 404, "Not Found"); // the same answer as for a file we don't have
+    const StaticFile& file = allowed ? it->second : public_theme_list;
     const bool sandbox = path == SANDBOX_WORKER_PATH;
     // the browser still has this version (JS and CSS are sent with no-cache: it asks every time, and this answer
     // is a few hundred bytes instead of the whole file)
     if(WsUtil::etagMatches(header(request, "if-none-match"), file.etag)) {
         std::string response = "HTTP/1.1 304 Not Modified\r\nETag: " + file.etag + "\r\n";
-        response += file.cacheable ? "Cache-Control: public, max-age=86400\r\n" : "Cache-Control: no-cache\r\n";
+        response += cacheControl(file.cacheable, restricted);
         response += sandbox ? sandbox_security_headers : security_headers;
         response += "Connection: close\r\n\r\n";
         std::lock_guard<std::mutex> lock(c.write_mut);
         sendAll(c.fd, response.data(), response.size());
         return;
     }
-    sendHttp(c, 200, "OK", file.mime, file.body, head, file.cacheable, sandbox, file.etag);
+    sendHttp(c, 200, "OK", file.mime, file.body, head, file.cacheable, sandbox, file.etag, restricted);
 }
 
 ////////////////////////
@@ -916,6 +976,12 @@ void janitorLoop() {
 
 } // anonymous namespace
 
+void allowPrivateThemes(const std::string& key) {
+    if(key.empty()) return;
+    std::lock_guard<std::mutex> lock(theme_keys_mut);
+    theme_keys.insert(key);
+}
+
 void openSocket(const ServerConfig& config) {
     cfg = config;
     signal(SIGPIPE, SIG_IGN);
@@ -923,6 +989,7 @@ void openSocket(const ServerConfig& config) {
     sandbox_security_headers = buildSandboxHeaders();
     loadStaticFiles(cfg.web_root, "/");
     loadStaticFiles(cfg.asset_root, "/assets/");
+    buildPublicThemeList();
     // runtime configuration for the web client (public values only)
     const std::string client_config = cfg.client_config_json.empty() ? "{}" : cfg.client_config_json;
     static_files["/config.json"] = StaticFile{client_config, "application/json", false, WsUtil::etagOf(client_config)};

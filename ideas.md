@@ -543,7 +543,8 @@ Everything built on the branch `OnePieceTheme` and merged upstream with PRs #3 a
   `durak_end.png` drawing in the frame (bigger, cut off at the bottom). The name and the bounty are written on it by
   `web/js/end-poster.js`: the bounty is the Durak's Total rating, or 1200 for guests, bots, players who are not signed
   in, or when Durak Ranked can't be reached. Files: `img/wanted-durak.jpg` (+ `-mask.png`, `ink-mask.png`), CSS block
-  "The Durak's wanted poster" in `theme.css`. The user chose to keep the poster in git.
+  "The Durak's wanted poster" in `theme.css`. The poster picture is only on the server since
+  2026-12-24, not in git.
 - **Card motion** (2026-12-09, merged with PR #13): `web/js/motion.js`. Cards fly hand/seat → table, table →
   defender or off the table, deck → players in the server's draw order (first attacker, around the table, defender
   last), and the deal at the start. Settings → Animations (on/off, off by default with reduce motion). What a player

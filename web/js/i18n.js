@@ -46,6 +46,8 @@ export const SERVER_TEXTS = [
   '{0} had {1} or more cards of one suit: new cards for everyone.',
   '{0} made the room ranked: the games count for the Durak Ranked rating.',
   '{0} made the room casual: the games do not count for the rating, guests and bots can join.',
+  '{0} switched to 36 cards: 6 up to Ace, for 2 to 5 players.',
+  '{0} switched to 52 cards: 2 up to Ace.',
   '{0} opened the room: it is listed under Open rooms and anyone can join.',
   '{0} made the room private: only people with the invite code can join.',
   '{0} lost the connection and was removed from the room.',

@@ -9,8 +9,8 @@
 #include <Networking/secure_random.hpp>
 
 
-CardManager::CardManager(std::set<ClientID> players) : players(players){
-    // initialize the deck with all 52 cards
+CardManager::CardManager(std::set<ClientID> players, unsigned deck_size) : deck_size_(deck_size), players(players){
+    // initialize the deck with all its cards (52 or 36)
     fillDeck();
 
     // initialize the map playerHands with empty vectors to the corresponding players 
@@ -51,7 +51,7 @@ bool CardManager::hasLongSuit(ClientID playerID, int cards) const {
 
 void CardManager::shuffleCards(){
     // Check if deck has been initialized properly
-    assert(deck_.size() == 52 && "Deck must contain exactly 52 cards before shuffling");
+    assert(deck_.size() == deck_size_ && "Deck must be complete before shuffling");
     // The generator gets 256 random bits from the operating system. Seeded with a single 32-bit number (as before),
     // there were only about 4 billion possible decks: a player could try them all against their own 6 cards and the
     // trump card, and so learn everyone's hand and the draw pile. 256 bits leave nothing to try (52! is ~2^226).
@@ -82,7 +82,7 @@ void CardManager::shuffleCards(){
 
 void CardManager::determineTrump(){
     // Check if deck has been initialized properly
-    assert(deck_.size() == 52 - (6 * player_hands_.size()) && "Deck must contain exactly 52 cards before determining trump");
+    assert(deck_.size() == deck_size_ - (6 * player_hands_.size()) && !deck_.empty() && "Deck must be complete before determining trump");
 
     // Assign pointer
     last_card_ = std::make_shared<Card>(deck_.back());
@@ -276,8 +276,9 @@ Suit CardManager::getTrump(){
 }
 
 void CardManager::fillDeck() {
+    const int lowest = RANK_ACE + 1 - static_cast<int>(deck_size_) / 4; // 52 cards: RANK_TWO, 36 cards: RANK_SIX
     for (int suit = SUIT_CLUBS; suit <= SUIT_HEARTS; ++suit) {  // Iterate over all suits
-        for (int rank = RANK_TWO; rank <= RANK_ACE; ++rank) {    // Iterate over all ranks
+        for (int rank = lowest; rank <= RANK_ACE; ++rank) {      // Iterate over all ranks of the deck
             deck_.push_back(Card(static_cast<Rank>(rank), static_cast<Suit>(suit)));
         }
     }

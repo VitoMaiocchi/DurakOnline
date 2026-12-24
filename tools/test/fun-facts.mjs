@@ -72,6 +72,9 @@ expectFact('most cards at once', F.factsOf(game({ hands: { 1: Array(F.MANY_CARDS
 
 // trumps: the most, none (still out / the Durak), one
 expectFact('most trumps', F.factsOf(game({ hands: { 1: trumpsInHand(F.MANY_TRUMPS) } }), { nameOf }), new RegExp(`^Luffy held ${F.MANY_TRUMPS} of the 13 trumps during the game\\.$`));
+const with36 = (n) => F.factsOf({ ...game({ hands: { 1: trumpsInHand(9).slice(-n) } }), deck: 36 }, { nameOf });
+expectFact('most trumps of 36 cards', with36(F.MANY_TRUMPS_36), new RegExp(`^Luffy held ${F.MANY_TRUMPS_36} of the 9 trumps during the game\\.$`));
+expectNoFact('trumps of 36 cards below the threshold', with36(F.MANY_TRUMPS_36 - 1), /of the 9 trumps/);
 expectNoFact('trumps below the threshold', F.factsOf(game({ hands: { 1: trumpsInHand(F.MANY_TRUMPS - 1) } }), { nameOf }), /of the 13 trumps/);
 const noTrumps = F.factsOf(game({ hands: { 1: [card(0, 0)] } }), { nameOf });
 expectFact('no trump and still out', noTrumps, /^Luffy never held a single trump and still got out\.$/);

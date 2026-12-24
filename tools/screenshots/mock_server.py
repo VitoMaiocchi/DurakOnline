@@ -3,7 +3,7 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>
-  scene: login | lobby | lobby_facts | game | game_two (one opponent) | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
+  scene: login | lobby | lobby_36 (36 cards, 5 players) | lobby_facts | game | game_two (one opponent) | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
               (the table shows its cards after those moves, so their grades appear on them)
   game_offer, game_wait: just dealt, the first move waits: you (or somebody else) may ask for new cards
@@ -57,6 +57,10 @@ def msgs():
         out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
         out += [('sleep', 1.0), (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": []}),
                 (7, {"players": [2, 3, 5]}), ('sleep', 0.3), (25, {"player": 3, "text": "Shambles!"})]
+    elif SCENE == 'lobby_36':  # 36 cards, and as many players as they are enough for
+        out[0] = (12, {"code": "K7QF3M", "ranked": False, "deck": 36, "open": True})
+        out[1] = (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": []})
+        out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
     elif SCENE in ('game', 'game_defend', 'game_big_hand', 'game_reactions'):
         me_defends = SCENE == 'game_defend'
         # game_big_hand: after picking up a few times, 18 cards must all stay visible

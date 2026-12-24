@@ -6,10 +6,10 @@
 #include <iterator>
 
 
-Game::Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &player_names, ClientID first_attacker_hint)
-    : card_manager_(players), player_names_(player_names) {
+Game::Game(std::set<ClientID> &players, const std::map<ClientID, std::string> &player_names, ClientID first_attacker_hint, unsigned deck_size)
+    : card_manager_(players, deck_size), player_names_(player_names) {
     // What does need to happen when a game of durak is created?
-        // - Create a deck of 52 cards              //
+        // - Create a deck of 52 (or 36) cards      //
         // - Shuffle the deck                       //
         // - Determine the trump suit               // 
         // - Distribute 6 cards to each player      // all done in the constructor of the card_manager

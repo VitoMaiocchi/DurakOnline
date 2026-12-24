@@ -5,9 +5,9 @@
 // Meanwhile a second browser joins the running game as a watcher and opens its live analysis.
 //
 //   node tools/test/e2e.mjs [--server build_test/Server/DurakServer] [--out <dir>] [--keep-replay <dir>]
-//                           [--bots 2] [--size 1280x900] [--shots <dir>]
+//                           [--bots 2] [--deck 36] [--size 1280x900] [--shots <dir>]
 //
-// --bots: the opponents (1 = a game of two); --size: the browser window; --shots: screenshots during the game.
+// --bots: the opponents (1 = a game of two); --deck: 36 cards instead of 52; --size: the browser window; --shots: screenshots during the game.
 // --keep-replay copies the game's recording there (how tools/test/fixtures/replay.json was made).
 //
 // The browser plays like a careful beginner: it defends with the cheapest card that beats the attack (or
@@ -23,7 +23,7 @@
 // Needs the server built (tools/test/run.sh builds it in build_test/), Node 22 and Chrome.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -189,6 +189,7 @@ server.on('exit', (code, signal) => { serverExit = signal ?? code; });
 const base = `http://127.0.0.1:${port}`;
 
 const bots = Number(option('--bots') ?? 2);
+const deck = Number(option('--deck') ?? 52);
 const size = (option('--size') ?? '1280x900').split('x').map(Number);
 const shots = option('--shots');
 async function shot(name) {
@@ -218,6 +219,11 @@ try {
   await clickButton(browser, 'Create new room');
   await waitFor(browser, `!!document.querySelector('.screen.lobby')`, 15000, 'the lobby');
 
+  if (deck === 36) {
+    await clickButton(browser, '36 cards');
+    await waitFor(browser, `document.querySelector('.deck-switch [aria-pressed="true"]')?.textContent === '36 cards'`, 10000, 'the room to switch to 36 cards');
+  }
+  await shot('lobby');
   // the bots (default two), then ready
   for (let n = 2; n <= bots + 1; n++) {
     await clickButton(browser, '+ Add bot');
@@ -295,6 +301,8 @@ try {
   await waitFor(browser, `[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Watch replay')`, 15000, 'the Watch replay button');
   await clickButton(browser, 'Watch replay');
   await waitFor(browser, `!!document.querySelector('#app > .screen.replay')`, 15000, 'the replay');
+  const replayHead = await browser.evaluate(`document.querySelector('.screen.replay .topbar').textContent`);
+  if (!replayHead.includes(`${deck} cards`)) throw new Error(`the replay does not name the deck of ${deck} cards: ${replayHead}`);
   await clickButton(browser, 'Analysis');
   const analysisStart = Date.now();
   await waitFor(browser, `!!document.querySelector('.analysis .review-nav') || /The analysis failed/.test(document.querySelector('.analysis')?.textContent || '')`, ANALYSIS_MS, 'the analysis');
@@ -310,6 +318,7 @@ try {
   const recordings = readdirSync(replayDir).filter((f) => f.endsWith('.json'));
   if (recordings.length !== 1) throw new Error(`expected 1 recording in the replay folder, found ${recordings.length}`);
   const check = spawnSync(process.execPath, [join(ROOT, 'tools/check-replays.mjs'), replayDir], { encoding: 'utf8' });
+  if (deck === 36 && JSON.parse(readFileSync(join(replayDir, recordings[0]), 'utf8')).deck !== 36) throw new Error('the game was not played with 36 cards');
   if (check.status !== 0) throw new Error(`the recording does not match the rules engine:\n${(check.stdout + check.stderr).trim()}`);
   if (option('--keep-replay')) {
     mkdirSync(option('--keep-replay'), { recursive: true });

@@ -31,6 +31,7 @@ private:
     std::vector<Card> discarded_cards_;                        // cards that are burned after being successfully beaten
     std::shared_ptr<Card> last_card_=std::make_shared<Card>(); // Pointer to the last card in the deck, maybe make it const
     
+    unsigned deck_size_;                 // cards the game is played with: 52 or 36
     std::deque<Card> deck_;              // represents cards in the middle
     std::set<ClientID> players;
     std::set<ClientID> watchers_; // people in the room who joined during the game (not playing)
@@ -49,8 +50,12 @@ public:
      * @brief Construct a new Card Manager object
      * 
      * @param players set of client ids that are in the game
+     * @param deck_size 52 cards (2 up to Ace) or 36 (6 up to Ace)
      */
-    CardManager(std::set<ClientID> players);
+    CardManager(std::set<ClientID> players, unsigned deck_size = 52);
+
+    /** @brief The cards the game is played with (52 or 36), not the ones left in the draw pile. */
+    unsigned getDeckSize() const { return deck_size_; }
 
     /**
      * @brief Destroys the Card Manager object

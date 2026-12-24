@@ -25,6 +25,9 @@ export const MANY_CARDS = 12;      // cards in the hand at one point, more than 
 export const MANY_TRUMPS = 8;      // different trumps held during the game (of 13); 7 showed up in 3 of 10 games
 export const STREAK = 3;           // games in a row without losing, or lost
 
+// ... of 9 with 36 cards (simulated games: 1 in 4 with 3 players, 1 in 10 with 4)
+export const MANY_TRUMPS_36 = 6;
+
 const SUIT_SIZE = 13;
 const ATTACK_SLOTS = 6;
 const DEFENDER = 1; // server role (enum PlayerRole)
@@ -125,10 +128,11 @@ export function factsOf(replay, { nameOf = (id) => String(id), me = 0, dealLuck 
 
   // trumps: the most, or none / one at all
   const trumpCount = new Map(ids.map((id) => [id, trumps.get(id).size]));
-  const t = top(trumpCount, MANY_TRUMPS);
-  if (t) add(t.id, t.n / MANY_TRUMPS,
-          'You held {1} of the 13 trumps during the game.',
-          '{0} held {1} of the 13 trumps during the game.', t.n);
+  const manyTrumps = replay.deck === 36 ? MANY_TRUMPS_36 : MANY_TRUMPS;
+  const t = top(trumpCount, manyTrumps);
+  if (t) add(t.id, t.n / manyTrumps,
+          'You held {1} of the {2} trumps during the game.',
+          '{0} held {1} of the {2} trumps during the game.', t.n, replay.deck === 36 ? 9 : 13);
   for (const id of ids) {
     const n = trumpCount.get(id);
     if (n === 0 && durak && id !== durak) add(id, 1.6,

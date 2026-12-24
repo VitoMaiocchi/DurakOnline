@@ -584,6 +584,7 @@ void RoomUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
     content.AddMember("ranked", ranked, allocator);
     content.AddMember("open", open, allocator);
     content.AddMember("tutorial", tutorial, allocator);
+    content.AddMember("deck", deck, allocator);
     content.AddMember("stop_seconds", stop_seconds, allocator);
     rapidjson::Value voters(rapidjson::kArrayType);
     for(const auto id : stop_voters) voters.PushBack(id, allocator);
@@ -599,6 +600,7 @@ void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     ranked = obj.HasMember("ranked") && obj["ranked"].GetBool();
     open = obj.HasMember("open") && obj["open"].GetBool();
     tutorial = obj.HasMember("tutorial") && obj["tutorial"].GetBool();
+    deck = obj.HasMember("deck") ? obj["deck"].GetUint() : 52;
     stop_seconds = obj.HasMember("stop_seconds") ? obj["stop_seconds"].GetUint() : 0;
     stop_voters.clear();
     stop_votes.clear();
@@ -720,6 +722,8 @@ void RoomListUpdate::getContent(rapidjson::Value &content, Allocator &allocator)
         room.AddMember("code", rapidjson::Value(entry.code.c_str(), allocator), allocator);
         room.AddMember("ranked", entry.ranked, allocator);
         room.AddMember("playing", entry.playing, allocator);
+        room.AddMember("deck", entry.deck, allocator);
+        room.AddMember("max_players", entry.max_players, allocator);
         rapidjson::Value players(rapidjson::kArrayType);
         for(const std::string& name : entry.players) players.PushBack(rapidjson::Value(name.c_str(), allocator), allocator);
         room.AddMember("players", players, allocator);
@@ -736,6 +740,8 @@ void RoomListUpdate::fromJson(const rapidjson::Value& obj) {
         entry.code = list[i]["code"].GetString();
         entry.ranked = list[i]["ranked"].GetBool();
         entry.playing = list[i].HasMember("playing") && list[i]["playing"].IsBool() && list[i]["playing"].GetBool();
+        entry.deck = list[i].HasMember("deck") ? list[i]["deck"].GetUint() : 52;
+        entry.max_players = list[i].HasMember("max_players") ? list[i]["max_players"].GetUint() : 0;
         const rapidjson::Value& players = list[i]["players"];
         for(rapidjson::SizeType k = 0; k < players.Size(); ++k) entry.players.push_back(players[k].GetString());
         rooms.push_back(entry);

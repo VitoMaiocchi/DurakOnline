@@ -1934,28 +1934,6 @@
    "credit": "Durak Online contributors"
   },
   {
-   "file": "arrival/full/seat2-1.png",
-   "width": 226,
-   "height": 448,
-   "tier": "full",
-   "screen": "arrival",
-   "bytes": 46305,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
-   "file": "arrival/full/seat2-2.png",
-   "width": 226,
-   "height": 448,
-   "tier": "full",
-   "screen": "arrival",
-   "bytes": 45459,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
    "file": "arrival/full/seat3-0.png",
    "width": 246,
    "height": 447,
@@ -1978,28 +1956,6 @@
    "credit": "Durak Online contributors"
   },
   {
-   "file": "arrival/full/seat3-1.png",
-   "width": 239,
-   "height": 447,
-   "tier": "full",
-   "screen": "arrival",
-   "bytes": 45067,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
-   "file": "arrival/full/seat3-2.png",
-   "width": 232,
-   "height": 447,
-   "tier": "full",
-   "screen": "arrival",
-   "bytes": 45327,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
    "file": "arrival/full/seat4-0.png",
    "width": 226,
    "height": 448,
@@ -2017,28 +1973,6 @@
    "tier": "full",
    "screen": "arrival",
    "bytes": 9120,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
-   "file": "arrival/full/seat4-1.png",
-   "width": 234,
-   "height": 448,
-   "tier": "full",
-   "screen": "arrival",
-   "bytes": 45719,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
-   "file": "arrival/full/seat4-2.png",
-   "width": 241,
-   "height": 448,
-   "tier": "full",
-   "screen": "arrival",
-   "bytes": 45875,
    "source": "own work (tools/space/camp.py)",
    "licence": "own work",
    "credit": "Durak Online contributors"
@@ -2225,28 +2159,6 @@
    "credit": "Durak Online contributors"
   },
   {
-   "file": "arrival/lite/seat2-1.png",
-   "width": 154,
-   "height": 303,
-   "tier": "lite",
-   "screen": "arrival",
-   "bytes": 28907,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
-   "file": "arrival/lite/seat2-2.png",
-   "width": 154,
-   "height": 303,
-   "tier": "lite",
-   "screen": "arrival",
-   "bytes": 28567,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
    "file": "arrival/lite/seat3-0.png",
    "width": 167,
    "height": 302,
@@ -2269,28 +2181,6 @@
    "credit": "Durak Online contributors"
   },
   {
-   "file": "arrival/lite/seat3-1.png",
-   "width": 163,
-   "height": 302,
-   "tier": "lite",
-   "screen": "arrival",
-   "bytes": 28001,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
-   "file": "arrival/lite/seat3-2.png",
-   "width": 158,
-   "height": 303,
-   "tier": "lite",
-   "screen": "arrival",
-   "bytes": 27471,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
    "file": "arrival/lite/seat4-0.png",
    "width": 155,
    "height": 302,
@@ -2308,28 +2198,6 @@
    "tier": "lite",
    "screen": "arrival",
    "bytes": 7010,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
-   "file": "arrival/lite/seat4-1.png",
-   "width": 160,
-   "height": 302,
-   "tier": "lite",
-   "screen": "arrival",
-   "bytes": 28544,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors"
-  },
-  {
-   "file": "arrival/lite/seat4-2.png",
-   "width": 165,
-   "height": 302,
-   "tier": "lite",
-   "screen": "arrival",
-   "bytes": 29003,
    "source": "own work (tools/space/camp.py)",
    "licence": "own work",
    "credit": "Durak Online contributors"

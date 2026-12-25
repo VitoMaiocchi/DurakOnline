@@ -579,8 +579,8 @@ motion = stills; no change to game logic or timing; the other designs stay ident
     over the animation, or animation first. Fade back afterwards (D16 open).
   - Done when: you have chosen, and a reshuffle offer, a spectator, a reload and a rematch all behave sensibly.
   - Done 2026-12-23: the owner checked it ("everything looks fine").
-  - Built 2026-12-23 (`plans/B7.md`; `tools/test/space-sighting.mjs` covers those cases). Note: the head and card loops chosen for B6 do not play
-    anywhere in the game yet. 16.8 of 17 MB are used.
+  - Built 2026-12-23 (`plans/B7.md`; `tools/test/space-sighting.mjs` covers those cases). Note: the head and card loops chosen for B6 did not play
+    anywhere in the game; removed on 2026-12-25 (16.4 of 17 MB used).
 
 - [x] **B8 Phone, speed, size; finish** · Who: CC+YOU · Test on: BOTH · Needs: B5, B7
   - Phone checklist, frame rate, battery, first-load size per tier; if too heavy on phones, a short version.

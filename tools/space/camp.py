@@ -537,10 +537,6 @@ def soften(ground, cy):
 # which table an arrival seat is rendered behind: the shortest one it appears with (arrival_camp)
 TABLES = {"s": 2.9, "m": 3.6, "l": 3.9}
 SEAT_TABLE = ["l", "m", "s", "s", "s", "m", "l"]
-# the loops: further pictures of a seat, as changes to its pose. Played there and back: 0, 1, 2, 1, 0
-FRAMES = {2: [dict(turn=(-20, -2)), dict(turn=(-2, 2))],                     # a head turns
-          3: [dict(lay=0.5, turn=(16, 4)), dict(lay=0.0, turn=(-8, 0))],     # takes the card back, looks round
-          4: [dict(lay=0.5), dict(lay=1.0)]}                                 # lays a card
 
 
 def layers(width, samples, only):
@@ -601,13 +597,12 @@ def layers(width, samples, only):
             shot(f"table-{key}", land, items)
     for slot, (dx, dy, dyaw, pose) in enumerate(POSES):
         x, y = HORSESHOE[slot][0] + dx, HORSESHOE[slot][1] + dy
-        for frame, change in enumerate([{}] + FRAMES.get(slot, [])):
-            name = f"seat{slot}-{frame}"
-            if wanted(name):
-                behind = table_of(SEAT_TABLE[slot])
-                items = built(lambda: placed(lambda: cosmonaut(m, **{**pose, **change}), x, cy + y, z,
-                                             math.atan2(x * 0.55, -(y + 0.9)) + dyaw))
-                shot(name, land | behind, items | behind)
+        name = f"seat{slot}-0"
+        if wanted(name):
+            behind = table_of(SEAT_TABLE[slot])
+            items = built(lambda: placed(lambda: cosmonaut(m, **pose), x, cy + y, z,
+                                         math.atan2(x * 0.55, -(y + 0.9)) + dyaw))
+            shot(name, land | behind, items | behind)
 
 
 def cutout(width, samples):

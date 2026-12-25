@@ -245,3 +245,8 @@ Measured by the owner in real games over Wi-Fi, local server. Classic: 15 minute
 Space: 12.5 minutes, 2 games, 82 % to 81 %. Per minute Space used no more than Classic. The percentage is coarse and the
 runs differ in length, so a small difference would not show. No warmth in either run, and no
 stutter or jumps seen in the zoom, landing, flag planting or walk (frame rate not measured, judged by eye). B8 done.
+
+## 2026-12-25 · B6 loop pictures removed
+
+The owner chose to remove the head and card loops, which nothing in the game played. This replaces the B6 "Loops"
+choice above: each cosmonaut is one still picture. Served: 16.4 of 17 MB.

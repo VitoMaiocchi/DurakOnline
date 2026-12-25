@@ -1022,8 +1022,8 @@ def build_arrival(manifest):
                 keep(path.stem, Image.alpha_composite(shadow, thing))
                 continue
             seat, frame = path.stem.split("-")
-            keep(path.stem, thing)
-            if frame == "0":                                    # the loops move too little to change the shadow
+            if frame == "0":                                    # one picture per seat; other raw renders are ignored
+                keep(path.stem, thing)
                 pixels = np.array(shadow)
                 pixels[..., 3][table] = np.minimum(pixels[..., 3][table], ARRIVAL_TABLE_SHADOW)
                 keep(f"{seat}-shadow", Image.fromarray(pixels))

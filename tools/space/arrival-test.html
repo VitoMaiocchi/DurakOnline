@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Space arrival test (B6)</title>
-<!-- The arrival view stacked from its built pictures, for 2 to 8 players, with its loops (docs/space/plans/B6.md).
+<!-- The arrival view stacked from its built pictures, for 2 to 8 players (docs/space/plans/B6.md).
      Open this file in a browser; never served by the game. Needs tools/space/build.py arrival. -->
 <style>
   body { margin: 0; background: #16181d; color: #e6eaf0; font: 14px system-ui, sans-serif; text-align: center; }
@@ -13,8 +13,6 @@
   #frame { position: relative; overflow: hidden; margin: 0 auto; background: #000; }
   #stage { position: absolute; top: 0; }
   #stage img { position: absolute; }
-  #stage div { position: absolute; top: 0; left: 0; isolation: isolate; }      /* one seat's frames stack among themselves */
-  #stage img.frame { transition: opacity .35s linear; }
 </style>
 </head>
 <body>
@@ -24,14 +22,10 @@
 <script>
   const ASSETS = '../../web/themes/space/assets/arrival/';
   const USED = { 2: [3], 3: [2, 4], 4: [1, 3, 5], 5: [1, 2, 4, 5], 6: [1, 2, 3, 4, 5], 7: [0, 1, 2, 4, 5, 6], 8: [0, 1, 2, 3, 4, 5, 6] };
-  const LOOP = [0, 1, 2, 1];
-  const state = { players: 8, tier: 'full', phone: false, emblem: true, moving: true };
+  const state = { players: 8, tier: 'full', phone: false, emblem: true };
   const stage = document.getElementById('stage'), frame = document.getElementById('frame');
-  let timers = [];
 
   function draw() {
-    timers.forEach(clearTimeout);
-    timers = [];
     const { size, layers } = LAYOUT[state.tier];
     const width = state.phone ? 390 : Math.min(innerWidth, (innerHeight - 90) * 16 / 9);
     const height = state.phone ? 844 : width * 9 / 16;
@@ -52,34 +46,8 @@
     add('bg', 'bg.jpg');
     add(state.emblem ? 'flag-emblem' : 'flag-star');
     add('table-' + (used.includes(0) ? 'l' : used.includes(1) ? 'm' : 's'));
-    // one figure lays a card (seat 4, or seat 3 when 4 is empty) and seat 2 turns its head
-    const moving = [used.includes(4) ? 4 : 3, 2];
     used.forEach((slot) => add(`seat${slot}-shadow`));                 // all shadows lie under all bodies
-    for (const slot of [1, 2, 3, 4, 5, 0, 6].filter((s) => used.includes(s))) {
-      const frames = LOOP.filter((f) => layers[`seat${slot}-${f}`])
-        .map((f) => add(`seat${slot}-${f}`));
-      stage.appendChild(document.createElement('div')).append(...frames);
-      frames.forEach((img) => img.classList.add('frame'));
-      let on = 0;
-      const show = (k) => {
-        const old = frames[on];
-        on = k;
-        frames.forEach((img, i) => { if (i !== k && img !== old) img.style.opacity = 0; });
-        frames[k].style.zIndex = 2;
-        if (old !== frames[k]) old.style.zIndex = 1;
-        frames[k].style.opacity = 1;
-        timers.push(setTimeout(() => { if (frames[on] !== old) old.style.opacity = 0; }, 350));
-      };
-      frames.forEach((img, i) => { img.style.opacity = i ? 0 : 1; });
-      if (!state.moving || !moving.includes(slot) || frames.length < 2) continue;
-      let k = 0;
-      const step = () => {
-        k = (k + 1) % frames.length;
-        show(k);
-        timers.push(setTimeout(step, LOOP[k] === 1 ? 250 : 2200 + 700 * (slot - 2)));    // passes the middle, rests at the ends
-      };
-      timers.push(setTimeout(step, 800 * slot));
-    }
+    for (const slot of [1, 2, 3, 4, 5, 0, 6].filter((s) => used.includes(s))) add(`seat${slot}-0`);
   }
 
   const bar = document.getElementById('bar');
@@ -101,7 +69,6 @@
   group('phone', [['Laptop', false], ['Upright phone', true]]);
   group('tier', [['Full', 'full'], ['Lite', 'lite']]);
   group('emblem', [['Hammer and sickle', true], ['Star only', false]]);
-  group('moving', [['Loops', true], ['Still', false]]);
   addEventListener('resize', draw);
   draw();
 </script>

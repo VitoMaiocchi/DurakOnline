@@ -49,6 +49,7 @@ Settings, opened in Classic and One Piece at both sizes: the same text, nothing 
    today (table above) with little room on Lite.
 3. **Low: 0.1 MB left of the 17 MB limit.** Any further picture needs something else to shrink. The head and card loops
    are already in `arrival/` (0.26 MB Full, 0.16 MB Lite) but nothing in the game plays them: use them or remove them.
+   Removed on 2026-12-25: the space design now serves 16.4 MB.
 4. **Info: the walk loads in the lobby** (its own pictures, the arrival's layers and the ground: about 2.7 MB Full,
    1.4 MB Lite) although the game may never start. That is the price of starting it without a wait; left as it is.
 

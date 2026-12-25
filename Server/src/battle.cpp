@@ -787,7 +787,10 @@ void Battle::handleActionEvent(ClientID player_id, ClientAction action){
             }
             break;
         }
-        case CLIENTACTION_PICK_UP:
+        case CLIENTACTION_PICK_UP: {
+            // announce nothing if the pick up is refused (not the defender, nothing to pick up, pressed twice)
+            const auto role_it = players_bs_.find(player_id);
+            if(role_it == players_bs_.end() || role_it->second != DEFENDER || phase_ != BATTLEPHASE_OPEN) break;
             // if the max amount of attacks are reached (i.e. no more cards can be thrown in)
             // it should not wait for attacker and co-attacker pressing done
             if(attackedWithMaxCards()) {
@@ -808,6 +811,7 @@ void Battle::handleActionEvent(ClientID player_id, ClientAction action){
                 }
             }
             break;
+        }
         case CLIENTACTION_READY:
             std::cerr << "ready message should not reach into battle" << std::endl;
             break;

@@ -87,6 +87,7 @@ body[data-screen='replay'] .bug-fixed {
 .settings-section legend { font-size: 0.875rem; color: var(--muted); margin-bottom: 6px; padding: 0; font-weight: 700; }
 .settings-section[hidden] { display: none; }
 .settings-section .theme-options { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.settings-section .language-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .deck-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
 .deck-option {
   display: grid;
@@ -122,6 +123,11 @@ body[data-screen='replay'] .bug-fixed {
 .bug-sheet.bug-sheet-inbox { width: min(680px, calc(100vw - 24px)); }
 .bug-inbox { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .bug-inbox h3 { margin: 0 0 10px; font-size: 1.1rem; }
+/* visitors per link (the same admins) */
+.visit-table-box { overflow-x: auto; margin-bottom: 18px; }
+.visit-table { border-collapse: collapse; width: 100%; }
+.visit-table :is(th, td) { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.visit-table th:first-child { text-align: left; }
 .bug-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .bug-item { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 .bug-item-shot img { display: block; width: 96px; height: auto; max-height: 160px; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 4px; }

@@ -3,7 +3,7 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>
-  scene: login | home_lobby (the home screen; Create or Join opens the lobby) | lobby | lobby_facts | game | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
+  scene: login | home_lobby (the home screen; Create or Join opens the lobby) | lobby | lobby_36 (36 cards, 5 players) | lobby_facts | game | game_two (one opponent) | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
               (the table shows its cards after those moves, so their grades appear on them)
   game_offer, game_wait: just dealt, the first move waits: you (or somebody else) may ask for new cards
@@ -14,7 +14,8 @@ usage: python3 mock_server.py <repo> <port> <scene>
   ranked: the home screen, signed in with Durak Ranked; this server also plays Durak Ranked (sample
   ratings, history, friends) at its own address, so the tabs History, Rankings (with the bots), Friends, Profile and Puzzles work.
 Extra routes (used by shoot.sh): /set-theme/<id> stores a design in the browser,
-/set-card-set/<design>/<set> the deck (Settings → Cards) of that card set, /set-session a fake Durak Ranked
+/set-card-set/<design>/<set> the deck (Settings → Cards) of that card set, /clear-storage a new visitor (nothing
+stored), /set-session a fake Durak Ranked
 sign-in (scene ranked). Always served: the test recording tools/test/fixtures/replay.json as
 /replays/<its id>.json (open /?replay=<id>), a small bot arena leaderboard and sample /records.json (Records tab,
 the replays link to the test recording).
@@ -56,7 +57,11 @@ def msgs():
         out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
         out += [('sleep', 1.0), (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": []}),
                 (7, {"players": [2, 3, 5]}), ('sleep', 0.3), (25, {"player": 3, "text": "Shambles!"})]
-    elif SCENE in ('game', 'game_defend', 'game_big_hand'):
+    elif SCENE == 'lobby_36':  # 36 cards, and as many players as they are enough for
+        out[0] = (12, {"code": "K7QF3M", "ranked": False, "deck": 36, "open": True})
+        out[1] = (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": []})
+        out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
+    elif SCENE in ('game', 'game_defend', 'game_big_hand', 'game_reactions'):
         me_defends = SCENE == 'game_defend'
         # game_big_hand: after picking up a few times, 18 cards must all stay visible
         hand = [card(i % 4, (i * 5) % 13) for i in range(18)] if SCENE == 'game_big_hand' else \
@@ -66,12 +71,23 @@ def msgs():
                      "middle_cards": {"0": card(0, 7), "6": card(0, 10), "1": card(2, 5)},
                      "draw_pile_cards": 18, "trump_card": card(3, 3), "trump_suit": 3,
                      "opponent_cards": {"1": 6, "2": 5, "3": 6, "4": 4}}),
-                (4, {"defender": 1 if me_defends else 2, "attackers": [4, 3] if me_defends else [1, 3], "idle": [4] if not me_defends else [2]}),
+                (4, {"defender": 4 if me_defends else 2, "attackers": [3, 1] if me_defends else [1, 3], "idle": [2] if me_defends else [4]}),  # I am player 4
                 (5, {"ok": not me_defends, "pick_up": me_defends, "pass_on": False}),
                 (25, {"player": 2, "text": "Nothing happened."}),
                 (25, {"player": 3, "text": "tb", "reaction": "tb"}),
                 (25, {"player": 1, "text": "67", "reaction": "67"}),
                 (25, {"player": 4, "text": "leiterweiter", "reaction": "leiterweiter"})]
+        if SCENE == 'game_reactions':  # the ones that move the most, at the seats next to the edges
+            out = [m for m in out if m[0] != 25]
+            out += [(25, {"player": p, "text": r, "reaction": r}) for p, r in ((3, "speedrun"), (1, "haeppchen"), (2, "dance"), (4, "keineschande"))]
+    elif SCENE == 'game_two':  # two players: one opponent, nobody else at the table
+        out[1] = (3, {"player_names": {"1": "Luffy", "4": "Danil"}, "durak": 0, "accounts": []})
+        out += [(6, {"state": 1}),
+                (2, {"hand": [card(3, 12), card(0, 4), card(1, 9), card(2, 2), card(3, 5), card(1, 0)],
+                     "middle_cards": {"0": card(0, 7), "6": card(0, 10), "1": card(2, 5)},
+                     "draw_pile_cards": 30, "trump_card": card(3, 3), "trump_suit": 3, "opponent_cards": {"1": 5, "4": 6}}),
+                (4, {"defender": 1, "attackers": [4], "idle": []}),
+                (5, {"ok": False, "pick_up": False, "pass_on": False})]
     elif SCENE in ('game_offer', 'game_wait'):
         out += [(6, {"state": 1}),
                 (2, {"hand": [card(3, 12), card(3, 4), card(3, 9), card(3, 2), card(3, 5), card(1, 0)], "middle_cards": {},
@@ -183,6 +199,9 @@ BUG_INBOX = [
      "message": "", "room": "", "replay": "", "puzzle": "", "errors": 2, "screenshot": False, "issue": ""},
 ]
 
+# and the visitors per link shown above them (Server/include/visits.hpp)
+VISITS = {"2026-12-01": {"direct": {"visitors": 5, "first_games": 2}, "search-ads": {"visitors": 12, "first_games": 3}}}
+
 async def handle(reader, writer):
     try:
         request = (await reader.readuntil(b'\r\n\r\n')).decode()
@@ -226,7 +245,7 @@ async def handle(reader, writer):
                     await writer.drain()
                 # scene ranked: the signed-in player is a bug report admin, the inbox has two reports
                 if SCENARIO == 'ranked' and op == 1 and json.loads(data).get('message_type') == 35:
-                    writer.write(frame(json.dumps({"message_type": 36, "content": {"data": json.dumps(BUG_INBOX)}})))
+                    writer.write(frame(json.dumps({"message_type": 36, "content": {"data": json.dumps(BUG_INBOX), "visits": json.dumps(VISITS)}})))
                     await writer.drain()
         except Exception:
             pass
@@ -238,10 +257,13 @@ async def handle(reader, writer):
         body, mime = json.dumps(ranked_answer(path)).encode(), 'application/json'
     elif path == f'/replays/{REPLAY_ID}.json' and REPLAY_ID:
         body, mime = open(REPLAY, 'rb').read(), 'application/json'
+        if RANKED_ROOM: body = json.dumps({**json.loads(body), "ranked": True}).encode()  # its records count then
     elif path == '/arena/leaderboard.json':
         body, mime = json.dumps(ARENA).encode(), 'application/json'
     elif path == '/records.json':
         body, mime = json.dumps(RECORDS).encode(), 'application/json'
+    elif path == '/clear-storage':
+        body, mime = b'<script>localStorage.clear()</script>', 'text/html'
     elif path == '/set-session':
         body = f'<script>localStorage.setItem("durak.account", {json.dumps(json.dumps(SESSION))})</script>'.encode()
         mime = 'text/html'

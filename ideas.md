@@ -348,7 +348,13 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
   beat the limit of 8 cards across; now the width limit wins (also at 1280 and 1920 px, where it happened too).*
 - [ ] **Phone sideways, row layout:** the game used to scroll on phones in landscape (wider than 720 px but very
   short). Fixed for the default seats around the table (`.fit`: the game always fits the screen). Still to check: the
-  row layout (Settings → Seats: row), which doesn't use `.fit`.
+  row layout (Settings → Seats: row), which doesn't use `.fit`. *Checked 2026-12-23 (mock server): it still scrolls. At
+  844 × 390 the page is 703 px high and the hand is completely below the screen; at 1246 × 638 it is 761 px high.*
+- [x] **Easier on phones** (2026-12-23, after playing at phone sizes against bots): "I'm ready" stays on the screen,
+  larger Done / Pick up right above the cards, the screen stays on during a game (Wake Lock), a refused move says why, a
+  second tap plays a card that has only one spot, and cards that can't beat the attack are darker (Settings, Card help).
+- **Big hands on phones:** with 18 cards each one shows a strip of about 20 px. Slide a finger over the cards: the one
+  below it grows, letting go selects it.
 - **Profile pictures** (asked 2026-12-16): every player shows a picture they chose. Today the picture comes from
   the typed name: a few names have one in `AVATARS` (`web/js/app.js`, files in `Client/resources/skins`), everyone
   else gets the default. Ideas, from cheap to more work:
@@ -393,8 +399,9 @@ The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done
   (`?replay=<id>&step=<n>`). The game server keeps them (`Server/src/records.cpp`): `records.json` (public, served as
   `/records.json`) and `records-state.json` (private: user ids, running streaks) next to the replays; record replays
   are never deleted. Only ranked games count (signed in, no bots); counting starts with this version.
-- **Ideas:** more records (biggest pick-up, longest game); a notice on the end screen when a game
-  sets a record; the fun fact "hasn't lost a ranked game in 7 games" (the server now knows ranked streaks across rooms).
+- [x] **A notice on the end screen when a game sets or ties a record** (2026-12-23), also on the watchers' "Last game"
+  card: `recordsOfGame` in `records-tab.js` looks for the game's replay id in `/records.json`.
+- **Ideas:** more records (biggest pick-up, longest game); the fun fact "hasn't lost a ranked game in 7 games" (the server now knows ranked streaks across rooms).
 - [ ] **Recover older ranked games** (one-time import on the live server): records only count games from the version
   that added them, because no single place has both moves and accounts: Durak Ranked has the accounts of every game
   (`game_ref`, players, Durak, start) but no moves; the replay files have every move but only typed names, and are
@@ -501,7 +508,9 @@ arrive as a set, `message.hpp:200`). No keys in the code or in any of the 813 co
 
      Claiming a solve without solving can only be stopped by checking the moves on a server, which isn't worth it for
      a friends' leaderboard. Check: a call with `p_xp: 99999` stores at most 80. Effort: small, in the other project.
-2. [ ] **A missing card crashes the server instead of being refused (robustness).**
+2. [x] **A missing card crashes the server instead of being refused (robustness).** *Done 2026-12-23: `attackCard` and
+   `defendCard` check it themselves, change nothing and return `false`; also an attack on a full table. Test
+   `CardsThatCanNotBePlayedChangeNothing` (with the old code it crashes).*
    - *Problem:* `CardManager::attackCard` (`Server/src/card_manager.cpp`) only checks "is this card in the hand"
      with `assert`. The release build (`-DNDEBUG`, Dockerfile) removes asserts, so if the card were missing,
      `erase(end())` would corrupt memory and crash the server, ending every room at once.
@@ -526,6 +535,9 @@ arrive as a set, `message.hpp:200`). No keys in the code or in any of the 813 co
        that, and the graph starts there.
 
      A `test_room.cpp` case covers both. Effort: small.
+   - *Looked at 2026-12-23, not small:* (a) the analysis plays the recording from the deal on (`Game.replayStates` in
+     `web/js/engine.js`), so it can't start in the middle of a game yet: the engine first has to start from a position.
+     (b) ranked hands are hidden by default, so most watchers would lose "Watch replay" and the fun facts: decide first.
 4. [ ] **Watchers can coach players through the chat (cheating, by design, minor).**
    - *Problem:* people watching and players who are out can chat to everyone during the game. In casual rooms they
      see all hands, and with the live analysis they see each player's Durak chance, so they can tell a player
@@ -617,7 +629,8 @@ Everything built on the branch `OnePieceTheme` and merged upstream with PRs #3 a
   `durak_end.png` drawing in the frame (bigger, cut off at the bottom). The name and the bounty are written on it by
   `web/js/end-poster.js`: the bounty is the Durak's Total rating, or 1200 for guests, bots, players who are not signed
   in, or when Durak Ranked can't be reached. Files: `img/wanted-durak.jpg` (+ `-mask.png`, `ink-mask.png`), CSS block
-  "The Durak's wanted poster" in `theme.css`. The user chose to keep the poster in git.
+  "The Durak's wanted poster" in `theme.css`. The poster picture is only on the server since
+  2026-12-24, not in git.
 - **Card motion** (2026-12-09, merged with PR #13): `web/js/motion.js`. Cards fly hand/seat → table, table →
   defender or off the table, deck → players in the server's draw order (first attacker, around the table, defender
   last), and the deal at the start. Settings → Animations (on/off, off by default with reduce motion). What a player

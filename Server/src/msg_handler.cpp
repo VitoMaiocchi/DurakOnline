@@ -1,8 +1,10 @@
 #include "../include/server.hpp"
 #include "../include/room.hpp"
 #include "../include/accounts.hpp"
+#include "../include/private_themes.hpp"
 #include "../include/bots.hpp"
 #include "../include/bug_reports.hpp"
+#include "../include/visits.hpp"
 
 #include <Networking/secure_random.hpp>
 #include <rapidjson/document.h>
@@ -69,8 +71,10 @@ namespace {
     struct Account {
         std::string user_id;
         std::string username;
+        std::string created_at; // of the account, see AuthResultEvent
     };
     std::map<ClientID, Account> accounts;   // signed-in sessions
+    std::set<ClientID> visits_counted, first_games_counted; // at most one of each per session (visits.hpp)
     std::set<ClientID> auth_pending;        // a token check is running for these sessions
 
     // sign-in attempts per session: at most AUTH_ATTEMPTS per AUTH_WINDOW
@@ -223,6 +227,8 @@ namespace {
         accounts.erase(client);
         auth_pending.erase(client);
         auth_attempts.erase(client);
+        visits_counted.erase(client);
+        first_games_counted.erase(client);
         invite_attempts.erase(client);
         room_list_attempts.erase(client);
         chat_attempts.erase(client);
@@ -343,7 +349,10 @@ namespace {
         AuthUpdate update;
         auto it = accounts.find(client);
         update.signed_in = it != accounts.end();
-        if(update.signed_in) update.username = it->second.username;
+        if(update.signed_in) {
+            update.username = it->second.username;
+            update.theme_key = PrivateThemes::keyFor(it->second.user_id, it->second.username, it->second.created_at);
+        }
         update.error = error;
         Network::sendMessage(std::make_unique<AuthUpdate>(update), client);
     }
@@ -548,6 +557,8 @@ namespace {
             entry.code = code;
             entry.ranked = room->ranked();
             entry.playing = room->gameRunning();
+            entry.deck = room->deckSize();
+            entry.max_players = room->maxPlayers();
             entry.players = room->playerNames();
             update.rooms.push_back(entry);
         }
@@ -582,7 +593,7 @@ namespace {
                 ? "Your sign-in is no longer valid. Please sign in again."
                 : "Could not reach Durak Ranked to check your account. Please try again.");
         }
-        accounts[client] = Account{result.user_id, result.username};
+        accounts[client] = Account{result.user_id, result.username, result.created_at};
         std::cout << "client " << client << " signed in with a Durak Ranked account" << std::endl;
         sendAuthUpdate(client);
         if(Room::takeLeaveWarning(result.user_id)) {
@@ -600,6 +611,7 @@ namespace {
     void sendBugReportList(ClientID client) {
         BugReportListUpdate update;
         update.data = BugReports::listJson();
+        update.visits = Visits::json();
         Network::sendMessage(std::make_unique<BugReportListUpdate>(update), client);
     }
 
@@ -758,6 +770,16 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
         case MESSAGETYPE_CLIENT_BUG_REPORT_EVENT:
             handleBugReport(client, room, *dynamic_cast<ClientBugReportEvent*>(msg_r.get()));
             break;
+
+        case MESSAGETYPE_CLIENT_VISIT_EVENT: {
+            const auto& visit = *dynamic_cast<ClientVisitEvent*>(msg_r.get());
+            if(!visit.first_game) {
+                if(visits_counted.insert(client).second) Visits::countVisitor(visit.source);
+            } else if(room && first_games_counted.insert(client).second) { // the end screen is still in the room
+                Visits::countFirstGame(visit.source);
+            }
+            break;
+        }
 
         case MESSAGETYPE_CLIENT_BUG_REPORT_LIST_REQUEST:
             handleBugReportList(client);

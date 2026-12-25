@@ -17,6 +17,7 @@
 
 import { h, svg } from './dom.js';
 import { outgoing } from './protocol.js';
+import { tr } from './i18n.js';
 
 const HTML2CANVAS = '/js/vendor/html2canvas-pro.min.js';
 const MESSAGES_KEPT = 120;
@@ -138,8 +139,8 @@ export function bugButton(extraClass = '') {
   return h('button', {
     type: 'button',
     class: `btn btn-ghost bug-button ${extraClass}`.trim(),
-    title: 'Report a bug',
-    'aria-label': 'Report a bug',
+    title: tr('Report a bug'),
+    'aria-label': tr('Report a bug'),
     'aria-haspopup': 'dialog',
     onclick: openBugReport,
   }, bugIcon());
@@ -309,6 +310,7 @@ async function sendReport(item) {
 
 // ---- the inbox (only the bug report admins: the server answers nobody else) ----
 
+let visits = {};       // visitors and first games: { day: { link: { visitors, first_games } } } (visits.js)
 let inbox = null;      // the reports, as the server sent them last (newest first)
 let inboxView = null;  // the inbox section of the open form
 
@@ -318,6 +320,7 @@ export function receiveBugReportList(content) {
   try { list = JSON.parse(content.data); } catch { return; }
   if (!Array.isArray(list)) return;
   inbox = list;
+  try { visits = JSON.parse(content.visits) ?? {}; } catch { visits = {}; }
   if (inboxView?.isConnected) drawInbox(inboxView);
 }
 
@@ -351,10 +354,32 @@ function inboxItem(r) {
         remove)));
 }
 
+// the visitors per link (?src=…): the last 30 days and all together
+function visitTable() {
+  const since = new Date(Date.now() - 29 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const rows = new Map(); // link -> [visitors, first games, the same since the start]
+  for (const [day, links] of Object.entries(visits)) {
+    for (const [link, count] of Object.entries(links)) {
+      const row = rows.get(link) ?? [0, 0, 0, 0];
+      if (day >= since) { row[0] += count.visitors; row[1] += count.first_games; }
+      row[2] += count.visitors;
+      row[3] += count.first_games;
+      rows.set(link, row);
+    }
+  }
+  if (!rows.size) return h('p', { class: 'muted small' }, 'No visitors counted yet. Use links like /?src=search-ads.');
+  const sorted = [...rows].sort((a, b) => b[1][0] - a[1][0] || b[1][2] - a[1][2]);
+  return h('div', { class: 'visit-table-box' }, h('table', { class: 'visit-table small' },
+    h('thead', {}, h('tr', {}, ['Link', 'Visitors, 30 days', 'First games, 30 days', 'Visitors, all', 'First games, all'].map((text) => h('th', { scope: 'col' }, text)))),
+    h('tbody', {}, sorted.map(([link, row]) => h('tr', {}, h('th', { scope: 'row' }, link), row.map((n) => h('td', {}, n)))))));
+}
+
 function drawInbox(view) {
   view.hidden = false;
   view.closest('dialog')?.classList.add('bug-sheet-inbox');
   view.replaceChildren(
+    h('h3', {}, 'Visitors'),
+    visitTable(),
     h('h3', {}, `Reported bugs (${inbox.length})`),
     inbox.length ? h('ol', { class: 'bug-list' }, inbox.map(inboxItem)) : h('p', { class: 'muted small' }, 'No bug reports.'));
 }
@@ -377,20 +402,20 @@ export function openBugReport() {
 
   const note = h('textarea', {
     class: 'bug-note', rows: 3, maxlength: String(NOTE_CHARS),
-    placeholder: 'What went wrong? (optional)', 'aria-label': 'What went wrong (optional)',
+    placeholder: tr('What went wrong? (optional)'), 'aria-label': tr('What went wrong (optional)'),
   });
-  const preview = h('div', { class: 'bug-preview muted small' }, 'Taking a screenshot…');
-  const sendButton = h('button', { type: 'submit', class: 'btn btn-primary bug-send' }, bugIcon(), 'Send bug report');
-  const cancel = h('button', { type: 'button', class: 'btn btn-ghost btn-small' }, 'Cancel');
+  const preview = h('div', { class: 'bug-preview muted small' }, tr('Taking a screenshot…'));
+  const sendButton = h('button', { type: 'submit', class: 'btn btn-primary bug-send' }, bugIcon(), tr('Send bug report'));
+  const cancel = h('button', { type: 'button', class: 'btn btn-ghost btn-small' }, tr('Cancel'));
   const form = h('form', { class: 'sheet-body', method: 'dialog' },
     note,
     preview,
-    h('p', { class: 'muted small bug-public' }, 'The report is public on GitHub: a screenshot, what you write and the state of the app (no chat, no passwords).'),
+    h('p', { class: 'muted small bug-public' }, tr('The report is public on GitHub: a screenshot, what you write and the state of the app (no chat, no passwords).')),
     sendButton);
   inboxView = h('section', { class: 'bug-inbox', 'aria-label': 'Reported bugs' });
   inboxView.hidden = true;
   const dialog = h('dialog', { class: 'sheet bug-sheet', 'aria-labelledby': 'bug-title' },
-    h('div', { class: 'sheet-head' }, h('h2', { id: 'bug-title' }, 'Report a bug'), cancel),
+    h('div', { class: 'sheet-head' }, h('h2', { id: 'bug-title' }, tr('Report a bug')), cancel),
     form, inboxView);
   if (appState().account?.signedIn) sendText(outgoing.bugReportList()); // only an admin gets an answer
 
@@ -399,9 +424,9 @@ export function openBugReport() {
     if (result.canvas) {
       const thumb = h('canvas', { class: 'bug-thumb', width: 120, height: Math.round(120 * result.canvas.height / result.canvas.width), 'aria-hidden': 'true' });
       thumb.getContext('2d').drawImage(result.canvas, 0, 0, thumb.width, thumb.height);
-      preview.replaceChildren(thumb, h('span', {}, 'Screenshot attached'));
+      preview.replaceChildren(thumb, h('span', {}, tr('Screenshot attached')));
     } else {
-      preview.textContent = 'No screenshot (it could not be taken), the rest is sent.';
+      preview.textContent = tr('No screenshot (it could not be taken), the rest is sent.');
     }
     return result;
   });
@@ -421,7 +446,7 @@ export function openBugReport() {
     while (sending) await new Promise((resolve) => setTimeout(resolve, 200)); // one report at a time
     if (!(await sendReport(item))) {
       waiting = item;
-      toastText('Bug report saved. It is sent when you are back online.');
+      toastText(tr('Bug report saved. It is sent when you are back online.'));
     }
   });
 

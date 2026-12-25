@@ -29,6 +29,40 @@ export async function pageProblems(browser) {
   return [...(await browser.evaluate('window.__smoke || []') ?? []), ...(await browser.evaluate(FAILED_REQUIRED_FILES) ?? [])];
 }
 
+// Reactions that are cut off at some moment of their animation (GitHub issue #56): a list of texts, in the page.
+// One look is not enough (the art moves), so every animation is stepped through. Over a seat the screen cuts off
+// what leaves it, in the menu the tile does (on phones, where the tiles are open: the window). Nearly invisible parts
+// (the art fades in and out) and 2 px do not count.
+export const CUT_REACTIONS = `(() => {
+  const cut = [];
+  for (const el of document.querySelectorAll('.bubble-reaction, .reaction-menu:not([hidden]) .reaction-option')) {
+    const tile = el.matches('.reaction-option');
+    const box = tile && getComputedStyle(el).overflow === 'visible' ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
+      : (tile ? el : el.closest('.screen')).getBoundingClientRect();
+    const parts = [...el.querySelectorAll('*')].filter((e) => !e.children.length && !e.closest('.sr-only, defs'));
+    const animations = el.getAnimations({ subtree: true });
+    animations.filter((a) => a.effect.target === el).forEach((a) => a.finish()); // popping in
+    const moving = animations.filter((a) => a.effect.target !== el);
+    moving.forEach((a) => a.pause());
+    const over = { left: 0, top: 0, right: 0, bottom: 0 };
+    for (let ms = 0; ms < 1800; ms += 60) { // the longest animation takes 1.8 s
+      moving.forEach((a) => { a.currentTime = 20000 + ms; });
+      for (const part of parts) {
+        let opacity = 1;
+        for (let e = part; e !== el; e = e.parentElement) opacity *= getComputedStyle(e).opacity;
+        const r = part.getBoundingClientRect();
+        if (opacity < 0.2 || !(r.width || r.height)) continue;
+        for (const side of ['left', 'top']) over[side] = Math.max(over[side], box[side] - r[side]);
+        for (const side of ['right', 'bottom']) over[side] = Math.max(over[side], r[side] - box[side]);
+      }
+    }
+    moving.forEach((a) => a.play());
+    const sides = Object.entries(over).filter(([, px]) => px > 2).map(([side, px]) => side + ' ' + Math.round(px) + ' px');
+    if (sides.length) cut.push('.' + [...el.classList].find((c) => /^reaction-(?!option|ring2)/.test(c)) + (tile ? ' in the menu' : ' over a seat') + ' is cut off: ' + sides.join(', '));
+  }
+  return cut;
+})()`;
+
 /** A free TCP port on 127.0.0.1. */
 export function freePort() {
   return new Promise((resolve) => {

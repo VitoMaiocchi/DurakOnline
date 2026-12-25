@@ -85,6 +85,7 @@ void Room::sendRoomUpdate(ClientID client) {
     RoomUpdate update;
     update.code = code_;
     update.ranked = ranked_;
+    update.deck = deck_size_;
     update.open = open_;
     update.tutorial = tutorial_;
     if(game_ && !stop_votes_.empty()) {
@@ -202,7 +203,7 @@ void Room::leave(ClientID client) {
         return;
     }
 
-    if(game_ && players_.size() - watchers_.size() < DurakServer::MIN_PLAYERS) {
+    if(game_ && players_.size() - watchers_.size() < minPlayers()) {
         broadcastPopup(name + " left. Not enough players to continue.");
         backToLobby();
         return;
@@ -297,7 +298,7 @@ void Room::tick(std::chrono::steady_clock::time_point now) {
 
 void Room::tryStartGame() {
     if(game_) return;
-    if(players_.size() < DurakServer::MIN_PLAYERS) return;
+    if(players_.size() < minPlayers()) return;
     if(ready_.size() != players_.size() || !offline_.empty()) return;
 
     std::cout << "room " << code_ << ": starting a new game" << std::endl;
@@ -325,7 +326,7 @@ void Room::tryStartGame() {
 void Room::deal() {
     std::map<ClientID, std::string> names;
     for(ClientID id : current_lineup_) names[id] = players_.at(id).name;
-    game_ = std::make_unique<Game>(current_lineup_, names, firstAttacker(current_lineup_));
+    game_ = std::make_unique<Game>(current_lineup_, names, firstAttacker(current_lineup_), deck_size_);
     resetLiveAnalysis();
     syncWatchers(); // whose hands may be shown (see room.hpp)
     if(!watchers_.empty()) game_->resync(); // joined during the wait for a new deal: they see the new cards too
@@ -653,6 +654,8 @@ void Room::edit(ClientID client, const ClientRoomEditEvent& event) {
         case ROOMEDIT_REMOVE_BOT: removeBot(client, event.player); return;
         case ROOMEDIT_CASUAL: setRanked(client, false); return;
         case ROOMEDIT_RANKED: setRanked(client, true); return;
+        case ROOMEDIT_DECK_52: setDeck(client, DurakServer::DECK_SIZE); return;
+        case ROOMEDIT_DECK_36: setDeck(client, DurakServer::SMALL_DECK_SIZE); return;
         case ROOMEDIT_SHOW_CARDS:
         case ROOMEDIT_HIDE_CARDS:
         case ROOMEDIT_OPEN:
@@ -799,6 +802,10 @@ void Room::removeBot(ClientID by, ClientID bot) {
 void Room::setRanked(ClientID by, bool ranked) {
     if(ranked == ranked_) return;
     if(ranked) {
+        if(deck_size_ != DurakServer::DECK_SIZE) {
+            popup(by, "Ranked games are played with 52 cards. Switch to 52 cards first.");
+            return;
+        }
         if(!bots_.empty()) {
             popup(by, "Remove the bots first: they can not play ranked games.");
             return;
@@ -821,6 +828,35 @@ void Room::setRanked(ClientID by, bool ranked) {
                             : " made the room casual: the games do not count for the rating, guests and bots can join."));
     for(const auto& entry : players_) sendRoomUpdate(entry.first);
     broadcastPlayerUpdate();
+    broadcastReadyUpdate();
+}
+
+void Room::setDeck(ClientID by, unsigned deck_size) {
+    if(deck_size == deck_size_) return;
+    if(deck_size == DurakServer::SMALL_DECK_SIZE) {
+        if(ranked_) { // the rating is for 52 cards
+            popup(by, "Only casual rooms can play with 36 cards. Switch the room to casual first.");
+            return;
+        }
+        if(tutorial_) {
+            popup(by, "Learn to play uses 52 cards.");
+            return;
+        }
+        if(players_.size() > DurakServer::MAX_PLAYERS_SMALL_DECK) {
+            popup(by, "36 cards are for 2 to 5 players.");
+            return;
+        }
+    }
+    deck_size_ = deck_size;
+    // nobody should start a game with a deck they did not agree to
+    ready_.clear();
+    readyBots();
+    std::cout << "room " << code_ << ": now " << deck_size_ << " cards" << std::endl;
+    const auto who = players_.find(by);
+    broadcastPopup((who != players_.end() ? who->second.name : std::string("Someone")) +
+                   (deck_size_ == DurakServer::SMALL_DECK_SIZE ? " switched to 36 cards: 6 up to Ace, for 2 to 5 players."
+                                                               : " switched to 52 cards: 2 up to Ace."));
+    broadcastRoomUpdate();
     broadcastReadyUpdate();
 }
 

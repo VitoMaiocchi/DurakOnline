@@ -68,7 +68,7 @@ web/themes/<id>/
 | `vars` | CSS variables: colours, fonts, corner radii, shadows. The full list with comments is at the top of `web/css/style.css` (`--bg`, `--surface`, `--text`, `--muted`, `--accent`, `--table`, `--on-table`, `--highlight`, `--attack`, `--defend`, `--back-a`, `--font`, `--font-display`, `--radius`, …). **No `url()`** here; images go in `theme.css`. | `"--accent": "#b3202a"` |
 | `assets.cards` | card faces, `{key}` = `2_of_clubs` … `ace_of_spades` | `"cards/{key}.jpg"` |
 | `assets.trump` | the 4 trump cards shown once the draw pile is empty, `{key}` = `clubs`, `spades`, `diamonds`, `hearts` | `"cards/trump_of_{key}.jpg"` |
-| `assets.end` | game over pictures. With `poster`, everyone sees a wanted poster of the Durak instead: the picture is the empty poster, and `web/js/end-poster.js` writes the name (`.end-poster-name`, `--len` = letters) and the bounty (`.end-poster-bounty`: the Durak's Total rating from Durak Ranked, else 1200) on it; `theme.css` places them | `{ "durak": "img/wanted.svg", "king": "img/king.svg", "poster": "img/wanted-durak.jpg" }` |
+| `assets.end` | game over pictures. With `poster`, everyone sees a wanted poster of the Durak instead: the picture is the empty poster, and `web/js/end-poster.js` writes the name (`.end-poster-name`, `--len` = letters) and the bounty (`.end-poster-bounty`: the Durak's Total rating from Durak Ranked, else 1200) on it; `theme.css` places them. A server without the poster picture (kept out of git) shows `durak` / `king` | `{ "durak": "img/wanted.svg", "king": "img/king.svg", "poster": "img/wanted-durak.jpg" }` |
 | `assets.icons` | role icons on the seats | `{ "attack": …, "defend": …, "watch": … }` |
 | `assets.avatars` | `default`: picture of players without their own avatar; or one per lowercase player name | `{ "default": "img/avatar.svg" }` |
 | `cardSets` | several card decks to choose from: `[{ "id": "portraits", "name": "Portraits", "cards": "cards/{key}.jpg", "trump": "cards/trump_of_{key}.jpg" }, …]`. The first is the design's default. Each set becomes a **deck** (its faces + the design's card back) under **Settings → Cards**, offered only while this design is chosen (the three built-in decks are offered with every design), saved per device. A set whose cards are not on the server is left out. Use it instead of `assets.cards` / `assets.trump`. Optional in a set: `"back": true` (a card back of its own, in `back.css` with `<id>:<set id>` as data-back) and `"play"` (SVGs shown once when a card of these ranks is played, `web/js/card-play.js`). | see the One Piece `theme.json` |
@@ -206,8 +206,8 @@ cmake -S . -B build -DDURAK_BUILD_TESTS=OFF && cmake --build build -j    # once,
 cd build && env -u DURAK_SUPABASE_URL -u DURAK_SUPABASE_KEY ./Server/DurakServer
 ```
 
-- Open `http://localhost:42069` in **three tabs**: every tab is its own player, a game needs at least three.
-  Create a room in one, open the invite link in the others, press ready in all three.
+- Open `http://localhost:42069` in **three tabs**: every tab is its own player, a casual game needs at least two, a
+  ranked one three. Create a room in one, open the invite link in the others, press ready in all three.
 - **On a phone:** `http://<your computer's IP>:42069`. If the server runs in WSL on Windows, the phone can't reach it
   directly. In an admin PowerShell (replace the address by the one `ip -4 addr show eth0` shows in WSL):
   ```

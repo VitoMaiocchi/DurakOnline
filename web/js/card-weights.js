@@ -21,7 +21,7 @@
 // Only what everybody knows goes in: the discard pile is public, the cards nobody has seen count at
 // the average weight of the unseen cards. No DOM: used by analysis.js (in a worker and in Node).
 
-import { EMPTY, UNKNOWN, suitOf, rankOf } from './engine.js';
+import { EMPTY, UNKNOWN, suitOf, rankOf, lowestRank } from './engine.js';
 
 export const CARD_COST_ENDGAME = 0.25; // what every card in the hand costs once the deck is empty
 export const CARD_COST_EXTRA = 0.05;   // ... before that, every card above six, at the start
@@ -34,7 +34,9 @@ export const RANK_BONUS = 0.2;         // how much stronger a card gets when its
  * is in no hand and not on the table any more went to the discard pile.
  */
 export function liveCards(game, seen) {
-  const live = new Uint8Array(52).fill(1);
+  const live = new Uint8Array(52);
+  const lowest = lowestRank(game.cm.deckCards); // a deck of 36 has nothing below the 6
+  for (let card = 0; card < 52; card++) if (rankOf(card) >= lowest) live[card] = 1;
   const placed = new Uint8Array(52);
   for (const id of game.cm.players) for (const card of game.cm.hand(id)) if (card !== UNKNOWN) placed[card] = 1;
   for (const [attack, defence] of game.cm.middle) {
@@ -110,7 +112,7 @@ export function handValue(hand, weights, average, deckLeft, late = 0) {
 export function positionValue(game, seen, player) {
   const live = liveCards(game, seen);
   const weights = cardWeights(live, game.cm.trump, game.cm.hand(player));
-  const startDeck = Math.max(1, 52 - 6 * game.cm.players.length);
+  const startDeck = Math.max(1, game.cm.deckCards - 6 * game.cm.players.length);
   const late = Math.min(1, Math.max(0, 1 - game.cm.deck.length / startDeck));
   return handValue(game.cm.hand(player), weights, averageWeight(weights, live), game.cm.deck.length, late);
 }

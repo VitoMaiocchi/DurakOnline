@@ -56,6 +56,9 @@ if [ "$MODE" != --server ]; then
   step "space arrival (zoom, landing, flag; skip, abort, no WebGL)" node tools/test/space-arrival.mjs
   step "space sighting (the walk to the camp at game start)" node tools/test/space-sighting.mjs
   step "moving picture of a card just played" node tools/test/card-play.mjs
+  step "decks of 36 and 52 cards (analysis)" node tools/test/deck.mjs
+  step "languages (every text translated)" node tools/test/languages.mjs
+  step "move help (compared with the rules engine)" node tools/test/move-help.mjs
   step "browser smoke tests" node tools/test/smoke.mjs ${SMOKE_OUT:+--out "$SMOKE_OUT"}
 fi
 if [ "$MODE" != --fast ]; then

@@ -140,6 +140,7 @@ void Recorder::start(Game& game, const std::map<ClientID, std::string>& names, b
     names_ = names;
     started_at_ = utcNow();
     CardManager* cards = game.getCardManager();
+    deck_size_ = cards->getDeckSize();
     trump_card_ = cards->getLastCard().toInt();
     trump_suit_ = static_cast<unsigned>(cards->getTrump());
     Move deal;
@@ -163,11 +164,12 @@ void Recorder::discard() {
 }
 
 template<typename Writer> void Recorder::writeHead(Writer& w, bool finished) const {
-    w.Key("version"); w.Uint(3); // 2: the attack limit after a pass on with 3 players is right; 3: a round that can not get more cards ends without Done, Done only counts when the button is shown (battle.cpp)
+    w.Key("version"); w.Uint(4); // 2: the attack limit after a pass on with 3 players is right; 3: a round that can not get more cards ends without Done, Done only counts when the button is shown; 4: when somebody leaves, an attacker without cards stays in while there are cards to draw (battle.cpp)
     w.Key("id"); w.String(id_.c_str());
     w.Key("started_at"); w.String(started_at_.c_str());
     if(finished) { w.Key("ended_at"); w.String(utcNow().c_str()); }
     w.Key("ranked"); w.Bool(ranked_);
+    w.Key("deck"); w.Uint(deck_size_); // 52 or 36 cards; older recordings do not have it (52)
     w.Key("players");
     w.StartArray();
     for(const auto& [pid, name] : names_) {

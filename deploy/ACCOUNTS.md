@@ -115,6 +115,28 @@ Durak Online server ── POST /rest/v1/rpc/record_online_game ──▶ Durak 
 
 To change the secret, repeat steps 2–4. To stop booking, empty `DURAK_RANKED_RESULT_SECRET` and restart.
 
+## Private designs (One Piece)
+
+The One Piece design shows characters and symbols that belong to somebody else, so only chosen players get it:
+
+- **everybody whose Durak Ranked account existed on 24 December 2026** (12:40 UTC; `DURAK_PRIVATE_THEME_BEFORE`), also
+  after changing their username,
+- **newer players only if you add them.** In `deploy/.env` on the server:
+
+```
+DURAK_PRIVATE_THEME_USERS=danilpolo,another-username
+```
+
+These are Durak Ranked usernames (keep the ones that are already there); upper and lower case don't matter. Then
+`docker compose -f docker-compose.tunnel.yml up -d` (this ends running games). The players sign in and find the design
+under Settings → Design. For everybody else the server does not list it and answers `404` for each of its files.
+`DURAK_PRIVATE_THEMES` says which designs are private (default `onepiece`). How it works:
+`Server/include/private_themes.hpp`.
+
+- Only the website is covered: whatever is in the public GitHub repository can still be read there.
+- After making a design private, purge Cloudflare's cache once (Caching → Configuration → Purge Everything):
+  it may keep the pictures it already has for up to a day.
+
 ## Luck ranking in Durak Ranked
 
 Durak Ranked's **Friends** tab ranks you and your friends by luck in ranked games: on average per game,

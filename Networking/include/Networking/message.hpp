@@ -61,6 +61,7 @@ enum MessageType {
     MESSAGETYPE_CLIENT_BUG_REPORT_LIST_REQUEST, // Client to Server: send me the bug reports (only for the bug report admins)
     MESSAGETYPE_BUG_REPORT_LIST_UPDATE, // Server to Client: the bug reports, newest first
     MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT, // Client to Server: delete a bug report (it is fixed; only the admins)
+    MESSAGETYPE_CLIENT_VISIT_EVENT, // Client to Server: a new visitor, or their first finished game (Server/include/visits.hpp)
     MESSAGETYPE_count // keep last
 };
 
@@ -240,6 +241,7 @@ struct RoomUpdate : public Message {
 
     std::string code;
     bool ranked = false;
+    unsigned int deck = 52; // the cards the room plays with: 52 or 36
     bool open = false;
     bool tutorial = false; // "Learn to play": the client shows hints
     // a vote to end the running game without a result (Room::voteStop); stop_seconds 0 = no vote
@@ -295,6 +297,7 @@ struct AuthUpdate : public Message {
     bool signed_in = false;
     std::string username;
     std::string error; // empty = no error
+    std::string theme_key; // opens the private designs (Server/include/private_themes.hpp), empty = not for this player
 };
 
 // server internal only: the background token check finished (never accepted from a client)
@@ -307,6 +310,7 @@ struct AuthResultEvent : public Message {
     bool token_rejected = false; // the token itself was invalid/expired (as opposed to Supabase being unreachable)
     std::string user_id;
     std::string username;
+    std::string created_at; // when the account was made, ISO 8601 in UTC, empty = unknown
 };
 
 // client -> server: invite a Durak Ranked friend into the room I am in
@@ -348,6 +352,8 @@ struct RoomListUpdate : public Message {
         std::string code;
         bool ranked = false;
         bool playing = false; // a game is running: whoever joins watches it first
+        unsigned int deck = 52;       // 52 or 36 cards
+        unsigned int max_players = 0; // of this room (fewer with 36 cards)
         std::vector<std::string> players; // names, in seating order
     };
     std::vector<Entry> rooms;
@@ -455,6 +461,8 @@ enum RoomEdit {
     ROOMEDIT_OPEN,       // the room is listed under Open rooms, anyone can join (also during a game)
     ROOMEDIT_PRIVATE,    // only the invite code lets people in (also during a game)
     ROOMEDIT_REMOVE_OFFLINE, // lobby only: `player` lost the connection and blocks the start; they leave the room
+    ROOMEDIT_DECK_52,    // the room plays with 52 cards (the default)
+    ROOMEDIT_DECK_36,    // ... with 36 cards, 6 up to Ace (casual rooms with at most 5 players)
     ROOMEDIT_count
 };
 struct ClientRoomEditEvent : public Message {
@@ -505,6 +513,17 @@ struct BugReportListUpdate : public Message {
     void fromJson(const rapidjson::Value& obj);
 
     std::string data; // JSON text: an array of summaries
+    std::string visits; // JSON text: visitors and first games per link and day (Server/include/visits.hpp)
+};
+
+// client -> server: count me for the link I came by (once as a visitor, once for my first finished game)
+struct ClientVisitEvent : public Message {
+    ClientVisitEvent();
+    void getContent(rapidjson::Value &content, Allocator &allocator) const;
+    void fromJson(const rapidjson::Value& obj);
+
+    std::string source; // the name of the link (?src=...)
+    bool first_game = false;
 };
 
 // client -> server: a bug report admin deletes a report (fixed, or nothing to fix)

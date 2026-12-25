@@ -33,6 +33,7 @@ is a player without a connection: always ready, never offline, and it makes one 
 moves through the same game functions as the players; a move the game does not accept changes
 nothing and its messages are never sent (Network::holdMessages). A ranked room can be switched to
 casual in the lobby (and back to ranked while all players are signed in and there are no bots).
+In a casual room the players can also choose the deck: 52 cards or 36 (6 up to Ace, 2 to 5 players).
 When the last real player leaves, the bots leave too and the room closes.
 
 The game logic (Game/Battle/CardManager) is unchanged; it addresses players by
@@ -56,7 +57,10 @@ public:
     ClientID clientOfAccount(const std::string& user_id) const; // 0 if the account is not in the room
     bool isOffline(ClientID client) const { return offline_.count(client) > 0; }
     bool isEmpty() const { return players_.empty(); }
-    bool isFull() const { return players_.size() >= DurakServer::MAX_PLAYERS; }
+    bool isFull() const { return players_.size() >= maxPlayers(); }
+    std::size_t maxPlayers() const { return deck_size_ == DurakServer::SMALL_DECK_SIZE ? DurakServer::MAX_PLAYERS_SMALL_DECK : DurakServer::MAX_PLAYERS; }
+    unsigned deckSize() const { return deck_size_; }
+    std::size_t minPlayers() const { return ranked_ ? DurakServer::MIN_PLAYERS_RANKED : DurakServer::MIN_PLAYERS; }
     bool gameRunning() const { return game_ != nullptr; }
     bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size() - bots_.size(); }
     bool isBot(ClientID client) const { return bots_.count(client) > 0; }
@@ -99,6 +103,7 @@ public:
 private:
     std::string code_;
     bool ranked_;
+    unsigned deck_size_ = DurakServer::DECK_SIZE; // 36 only in casual rooms: the rating is for 52 cards
     bool open_;
     // "Learn to play": the first player gets TUTORIAL_BOTS bots and the game starts right away. The bots
     // wait TUTORIAL_BOT_SECONDS between their moves, so a new player can follow (and read the hints that
@@ -208,6 +213,7 @@ private:
     void removeBot(ClientID by, ClientID bot);
     void setRanked(ClientID by, bool ranked);
     void setOpen(ClientID by, bool open);
+    void setDeck(ClientID by, unsigned deck_size);
     void readyBots() { ready_.insert(bots_.begin(), bots_.end()); }
     void playBots();
     bool botMove(ClientID bot);

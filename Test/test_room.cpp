@@ -9,6 +9,8 @@
 #include "../Server/include/records.hpp"
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <rapidjson/document.h>
 
 namespace fs = std::filesystem;
@@ -439,4 +441,169 @@ TEST_F(RoomTest, BotsWaitButNeverAsk) {
         ASSERT_EQ(cardsOnTable(1), 0u) << "a bot played during the wait";
     }
     EXPECT_EQ(waited, 5);
+}
+
+////////////////////
+// two players (casual rooms)
+////////////////////
+
+namespace {
+
+// The human tries every card and every button until something counts (the room ignores the rest),
+// the bots play once per "second". Returns false if the game does not end.
+bool playToTheEnd(Room& room, ClientID me) {
+    for(int second = 0; second < 2000 && room.gameRunning(); second++) {
+        act(room, me, CLIENTACTION_KEEP_HAND);
+        const auto cards = last<CardUpdate>(me);
+        const std::size_t deck = cards->draw_pile_cards;
+        for(const Card& card : cards->hand) {
+            for(int slot = 0; slot < 6 && room.gameRunning(); slot++) {
+                auto event = std::make_unique<PlayCardEvent>();
+                event->cards.insert(card);
+                event->slot = static_cast<CardSlot>(slot);
+                room.handlePlayCard(me, std::move(event));
+            }
+        }
+        const bool nothing_played = room.gameRunning() && last<CardUpdate>(me)->hand.size() == cards->hand.size()
+                                    && last<CardUpdate>(me)->draw_pile_cards == deck;
+        if(nothing_played) act(room, me, CLIENTACTION_PICK_UP);
+        act(room, me, CLIENTACTION_OK);
+        room.tick(std::chrono::steady_clock::now());
+    }
+    return !room.gameRunning();
+}
+
+}
+
+TEST_F(RoomTest, TwoPlayersAndABotPlayToTheEnd) {
+    for(int i = 0; i < 30; i++) {
+        sent.clear();
+        Room room("DUOS", false);
+        room.join(1, "P1", "");
+        ready(room, 1);
+        ASSERT_FALSE(room.gameRunning()) << "nobody to play against";
+        ClientRoomEditEvent add;
+        add.edit = ROOMEDIT_ADD_BOT;
+        room.edit(1, add);
+        ASSERT_TRUE(room.gameRunning()) << "a casual game needs two players";
+        ASSERT_TRUE(playToTheEnd(room, 1)) << "game " << i << " against one bot never ended";
+    }
+}
+
+TEST_F(RoomTest, RankedNeedsThreePlayers) {
+    Room room("RNKD", true);
+    for(ClientID id : {1u, 2u}) room.join(id, "P" + std::to_string(id), USER + std::to_string(id));
+    for(ClientID id : {1u, 2u}) ready(room, id);
+    EXPECT_FALSE(room.gameRunning()) << "a ranked game started with two players";
+    room.join(3, "P3", USER + "3");
+    ready(room, 3);
+    EXPECT_TRUE(room.gameRunning());
+}
+
+// a casual game of three went back to the lobby when one left
+TEST_F(RoomTest, ACasualGameOfThreeGoesOnWithTwo) {
+    Room room("LEFT", false);
+    for(ClientID id : {1u, 2u, 3u}) room.join(id, "P" + std::to_string(id), "");
+    start(room, {1u, 2u, 3u});
+    room.leave(3);
+    ASSERT_TRUE(room.gameRunning());
+    const auto roles = last<BattleStateUpdate>(1);
+    ASSERT_EQ(roles->attackers.size(), 1u) << "two players: one attacks, one defends";
+    attack(room, roles->attackers.front());
+    EXPECT_EQ(cardsOnTable(1), 1u);
+    room.leave(2);
+    EXPECT_FALSE(room.gameRunning()) << "one player left: the game is over";
+}
+
+////////////////////
+// 36 cards
+////////////////////
+
+namespace {
+
+void edit(Room& room, ClientID by, RoomEdit what) {
+    ClientRoomEditEvent event;
+    event.edit = what;
+    room.edit(by, event);
+}
+
+// whether somebody was told `text` (part of a notice)
+bool told(ClientID client, const std::string& text) {
+    for(const auto& [id, message] : sent) {
+        const auto* notice = id == client ? dynamic_cast<const PopupNotify*>(message.get()) : nullptr;
+        if(notice && notice->message.find(text) != std::string::npos) return true;
+    }
+    return false;
+}
+
+}
+
+TEST_F(RoomTest, ACasualRoomPlaysWith36Cards) {
+    Room room("DECK", false);
+    for(ClientID id : {1u, 2u}) room.join(id, "P" + std::to_string(id), "");
+    EXPECT_EQ(last<RoomUpdate>(1)->deck, 52u) << "52 cards are the default";
+    ready(room, 1);
+    edit(room, 2, ROOMEDIT_DECK_36);
+    EXPECT_EQ(last<RoomUpdate>(1)->deck, 36u) << "everybody sees the deck";
+    EXPECT_TRUE(last<ReadyUpdate>(1)->players.empty()) << "ready was for 52 cards";
+    start(room, {1u, 2u});
+    ASSERT_TRUE(room.gameRunning());
+    EXPECT_EQ(last<CardUpdate>(1)->draw_pile_cards, 24u);
+    for(const Card& card : handOf(1)) EXPECT_GE(card.rank, RANK_SIX);
+    edit(room, 1, ROOMEDIT_DECK_52);
+    EXPECT_EQ(room.deckSize(), 36u) << "only in the lobby";
+}
+
+TEST_F(RoomTest, With36CardsBotsPlayToTheEndAndTheRecordingNamesTheDeck) {
+    for(int i = 0; i < 10; i++) {
+        sent.clear();
+        Room room("DECK", false);
+        room.join(1, "P1", "");
+        edit(room, 1, ROOMEDIT_DECK_36);
+        for(int bot = 0; bot < 1 + i % 4; bot++) edit(room, 1, ROOMEDIT_ADD_BOT);
+        ready(room, 1);
+        ASSERT_TRUE(room.gameRunning());
+        ASSERT_TRUE(playToTheEnd(room, 1)) << "game " << i << " never ended";
+    }
+    int recordings = 0;
+    for(const auto& file : fs::directory_iterator(dir)) {
+        std::ifstream in(file.path());
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        EXPECT_NE(text.find("\"deck\":36,\"players\""), std::string::npos) << file.path();
+        recordings++;
+    }
+    EXPECT_EQ(recordings, 10);
+}
+
+TEST_F(RoomTest, With36CardsAtMostFivePlayers) {
+    Room room("DECK", false);
+    for(ClientID id = 1; id <= 5; id++) room.join(id, "P" + std::to_string(id), "");
+    edit(room, 1, ROOMEDIT_DECK_36);
+    EXPECT_EQ(room.deckSize(), 36u);
+    EXPECT_TRUE(room.isFull()) << "a sixth player would get the last card of the deck";
+    edit(room, 1, ROOMEDIT_ADD_BOT);
+    EXPECT_EQ(room.playerNames().size(), 5u) << "a bot is a sixth player too";
+    edit(room, 1, ROOMEDIT_DECK_52);
+    EXPECT_FALSE(room.isFull());
+    room.join(6, "P6", "");
+    edit(room, 1, ROOMEDIT_DECK_36);
+    EXPECT_EQ(room.deckSize(), 52u) << "six players need 52 cards";
+    EXPECT_TRUE(told(1, "2 to 5 players"));
+}
+
+TEST_F(RoomTest, NeverRankedWith36Cards) {
+    Room room("DECK", true);
+    for(ClientID id : {1u, 2u, 3u}) room.join(id, "P" + std::to_string(id), USER + std::to_string(id));
+    edit(room, 1, ROOMEDIT_DECK_36);
+    EXPECT_EQ(room.deckSize(), 52u);
+    EXPECT_TRUE(told(1, "Only casual rooms"));
+    edit(room, 1, ROOMEDIT_CASUAL);
+    edit(room, 1, ROOMEDIT_DECK_36);
+    EXPECT_EQ(room.deckSize(), 36u);
+    edit(room, 1, ROOMEDIT_RANKED);
+    EXPECT_FALSE(room.ranked()) << "a game with 36 cards must not count for the rating";
+    EXPECT_TRUE(told(1, "Switch to 52 cards first"));
+    edit(room, 1, ROOMEDIT_DECK_52);
+    edit(room, 1, ROOMEDIT_RANKED);
+    EXPECT_TRUE(room.ranked());
 }

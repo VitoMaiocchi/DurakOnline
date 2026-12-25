@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as F from '../../web/js/fun-facts.js';
+import { recordsOfGame } from '../../web/js/records-tab.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const NAMES = { 1: 'Luffy', 2: 'Zoro', 3: 'Nami' };
@@ -71,6 +72,9 @@ expectFact('most cards at once', F.factsOf(game({ hands: { 1: Array(F.MANY_CARDS
 
 // trumps: the most, none (still out / the Durak), one
 expectFact('most trumps', F.factsOf(game({ hands: { 1: trumpsInHand(F.MANY_TRUMPS) } }), { nameOf }), new RegExp(`^Luffy held ${F.MANY_TRUMPS} of the 13 trumps during the game\\.$`));
+const with36 = (n) => F.factsOf({ ...game({ hands: { 1: trumpsInHand(9).slice(-n) } }), deck: 36 }, { nameOf });
+expectFact('most trumps of 36 cards', with36(F.MANY_TRUMPS_36), new RegExp(`^Luffy held ${F.MANY_TRUMPS_36} of the 9 trumps during the game\\.$`));
+expectNoFact('trumps of 36 cards below the threshold', with36(F.MANY_TRUMPS_36 - 1), /of the 9 trumps/);
 expectNoFact('trumps below the threshold', F.factsOf(game({ hands: { 1: trumpsInHand(F.MANY_TRUMPS - 1) } }), { nameOf }), /of the 13 trumps/);
 const noTrumps = F.factsOf(game({ hands: { 1: [card(0, 0)] } }), { nameOf });
 expectFact('no trump and still out', noTrumps, /^Luffy never held a single trump and still got out\.$/);
@@ -90,6 +94,27 @@ checks++;
 if (busy.length !== F.MAX_FACTS) problems.push(`a busy game: expected ${F.MAX_FACTS} facts, got ${busy.length}`);
 checks++;
 if (new Set(busy.map((f) => f.player)).size !== busy.length) problems.push(`a busy game: two facts about one player while others had facts too: ${JSON.stringify(busy.map((f) => f.text))}`);
+
+// the records a game set (records-tab.js): only its own, new or tied, several holders of one game together
+const holder = (name, replay) => ({ name, replay, step: 0, date: '2026-12-01' });
+const RECORDS_JSON = { records: [
+  { id: 'most_cards', value: 19, holders: [holder('Luffy', 'a')] },
+  { id: 'pick_ups', value: 1, holders: [holder('Zoro', 'b'), holder('Luffy', 'a')] },
+  { id: 'endgame', value: 30, holders: [holder('Luffy', 'a'), holder('Nami', 'a')] },
+  { id: 'reflects', value: 5, holders: [holder('Zoro', 'b')] },
+  { id: 'from_a_newer_server', value: 5, holders: [holder('Luffy', 'a')] },
+] };
+const expectSame = (what, got, wanted) => {
+  checks++;
+  if (JSON.stringify(got) !== JSON.stringify(wanted)) problems.push(`${what}: expected ${JSON.stringify(wanted)}, got ${JSON.stringify(got)}`);
+};
+expectSame('the records of a game', recordsOfGame(RECORDS_JSON, 'a'), [
+  { title: 'Biggest hand', value: '19 cards', names: ['Luffy'], tied: false },
+  { title: 'Most pick-ups', value: '1 pick-up', names: ['Luffy'], tied: true },
+  { title: 'Longest endgame', value: '30 moves', names: ['Luffy', 'Nami'], tied: false },
+]);
+expectSame('a game without records', recordsOfGame(RECORDS_JSON, 'c'), []);
+expectSame('no records file', recordsOfGame(null, 'a'), []);
 
 // the test recording: a few plain sentences, never more than three
 const fixture = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay.json'), 'utf8'));

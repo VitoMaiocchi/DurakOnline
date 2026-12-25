@@ -43,6 +43,21 @@ is open.
 The admins are Durak Ranked usernames in `DURAK_BUG_REPORT_ADMINS` (comma separated, default `danilpolo`,
 set in `deploy/.env` to change it). The server only answers them: for everybody else the inbox does not exist.
 
+## Visitors per link
+
+The same admins see a table **Visitors** above the reports: how many new visitors each link brought and how many of
+them finished a first game, for the last 30 days and in all. Put a name for the link behind the address:
+
+```
+https://durakonline.ch/?src=search-ads
+https://durakonline.ch/?src=flyer&lang=de        also opens the site in German (en, de, ru, uk)
+```
+
+Names are 1 to 32 letters, digits, `-` and `_`. Visits without one count as `direct`. A browser counts once per link, its
+first finished game once, for the link opened last. Only the name of the link and the two numbers per day are
+stored (`/data/stats/visits.json`, volume `stats`): no addresses, no cookies. Private windows and other devices count
+again, and somebody could send wrong numbers, so read them as an estimate. More: `Server/include/visits.hpp`.
+
 ## Turning on the GitHub issues
 
 1. Create a **fine-grained** token: GitHub → Settings → Developer settings → Fine-grained tokens → Generate.

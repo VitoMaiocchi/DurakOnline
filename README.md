@@ -67,6 +67,9 @@ Without a domain (quick test only, unencrypted): `docker build -t durak-online .
 - **Reconnecting**: each tab gets a secret session token. If the connection drops (or the page is reloaded),
   the player gets their seat back within 90 seconds (`DURAK_RECONNECT_GRACE`). In a ranked game they have only
   30 seconds, after that they lose the game (see `deploy/ACCOUNTS.md`).
+- **Languages**: English (the default), German, Russian and Ukrainian, at the top of Settings (`web/js/i18n.js`). The English
+  text in the code is the key: write `tr('Join room')`, add it to `web/js/lang/*.js`, and `tools/test/languages.mjs` finds
+  what is missing. Not translated yet: the inside of the tabs next to Play, replays and the live analysis.
 - **Durak Ranked tabs**: Rankings, Profile, Friends and History next to Play (`web/js/tabs.js`). The browser reads them
   straight from Durak Ranked with the player's own sign-in, so the database's access rules apply; the game server is not involved.
 - **App icon**: the jester of the desktop client on the table red (`web/icons/`, `web/manifest.webmanifest`), so the

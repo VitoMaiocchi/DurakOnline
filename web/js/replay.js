@@ -57,6 +57,7 @@ export function checkReplay(data) {
     id: data.id,
     startedAt: typeof data.started_at === 'string' ? data.started_at : '',
     ranked: data.ranked === true,
+    deckCards: data.deck === 36 ? 36 : 52, // older recordings do not say it
     players,
     trumpCard: isCard(data.trump_card) ? data.trump_card : 0,
     trumpSuit: Number.isInteger(data.trump_suit) ? data.trump_suit : 0,
@@ -319,7 +320,7 @@ export function replayView(replay, ctx) {
     // replaceChildren would show a null as the text "null": leave the missing parts out
     root.replaceChildren(...[
       h('header', { class: 'topbar' },
-        h('span', { class: 'muted small' }, `Replay${when ? ` · ${when}` : ''}${replay.ranked ? ' · ranked' : ''}`),
+        h('span', { class: 'muted small' }, `Replay${when ? ` · ${when}` : ''}${replay.ranked ? ' · ranked' : ''} · ${replay.deckCards} cards`),
         h('span', { class: 'status-text' }, replay.durak ? `${durakName} the Durak` : 'Draw: nobody was the Durak'),
         h('span', { class: 'replay-top-buttons' },
           h('button', {

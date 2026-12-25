@@ -2,6 +2,7 @@
 // The numeric values are the wire protocol: keep them in sync with the C++ enums.
 
 import { deckPlayImage, themeAsset } from './theme.js';
+import { tr } from './i18n.js';
 
 export const MessageType = Object.freeze({
   TEST: 0,
@@ -40,6 +41,7 @@ export const MessageType = Object.freeze({
   CLIENT_BUG_REPORT_LIST_REQUEST: 35,
   BUG_REPORT_LIST_UPDATE: 36,
   CLIENT_BUG_REPORT_DELETE_EVENT: 37,
+  CLIENT_VISIT_EVENT: 38,
 });
 
 export const GameState = Object.freeze({
@@ -51,7 +53,7 @@ export const GameState = Object.freeze({
 });
 
 // changes to the room in the lobby (ClientRoomEditEvent)
-export const RoomEdit = Object.freeze({ ADD_BOT: 0, REMOVE_BOT: 1, CASUAL: 2, RANKED: 3, SHOW_CARDS: 4, HIDE_CARDS: 5, OPEN: 6, PRIVATE: 7, REMOVE_OFFLINE: 8 });
+export const RoomEdit = Object.freeze({ ADD_BOT: 0, REMOVE_BOT: 1, CASUAL: 2, RANKED: 3, SHOW_CARDS: 4, HIDE_CARDS: 5, OPEN: 6, PRIVATE: 7, REMOVE_OFFLINE: 8, DECK_52: 9, DECK_36: 10 });
 
 export const ClientAction = Object.freeze({
   OK: 0,
@@ -93,12 +95,12 @@ export function trumpImage(suit) {
 export function cardLabel(card) {
   const rank = RANKS[cardRank(card)];
   const suit = SUITS[cardSuit(card)];
-  return `${rank[0].toUpperCase()}${rank.slice(1)} of ${suit} ${SUIT_SYMBOL[suit]}`;
+  return `${tr('{0} of {1}', tr(rank[0].toUpperCase() + rank.slice(1)), tr(suit))} ${SUIT_SYMBOL[suit]}`;
 }
 
 export function suitLabel(suit) {
   const name = SUITS[suit];
-  return `${name[0].toUpperCase()}${name.slice(1)} ${SUIT_SYMBOL[name]}`;
+  return `${tr(name[0].toUpperCase() + name.slice(1))} ${SUIT_SYMBOL[name]}`;
 }
 
 function encode(type, content) {
@@ -127,6 +129,7 @@ export const outgoing = {
   // the inbox of the bug report admins: the server only answers them
   bugReportList: () => encode(MessageType.CLIENT_BUG_REPORT_LIST_REQUEST, {}),
   bugReportDelete: (id) => encode(MessageType.CLIENT_BUG_REPORT_DELETE_EVENT, { id }),
+  visit: (source, firstGame) => encode(MessageType.CLIENT_VISIT_EVENT, { source, first_game: firstGame }), // visits.js
 };
 
 // JSON objects use string keys for ClientIDs / slots, convert them back to numbers

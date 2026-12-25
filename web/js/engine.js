@@ -33,6 +33,10 @@ export const TYPE_NORMAL = 1;
 export const TYPE_ENDGAME = 2;
 
 const RANKS = 13;
+/** The lowest rank of a deck of 52 (0: the 2) or 36 cards (4: the 6). The card numbers are the same in both. */
+export const lowestRank = (deckCards) => RANKS - deckCards / 4;
+/** All cards of a deck. */
+export const cardsOf = (deckCards) => Array.from({ length: 4 * RANKS }, (_, card) => card).filter((card) => rankOf(card) >= lowestRank(deckCards));
 export const suitOf = (card) => Math.floor(card / RANKS);
 export const rankOf = (card) => card % RANKS;
 
@@ -113,8 +117,10 @@ class CardManager {
     // the rules of the server that recorded the game (replay.cpp), so that old games still replay:
     // before 2, with 3 players a pass on kept the attack limit of the player who passed (a server bug);
     // before 3, a fully beaten round only ended with Done, also when nobody could add a card any more,
-    // and a Done pressed before that (empty table, open attack) was stored and counted later
-    this.rules = 3;
+    // and a Done pressed before that (empty table, open attack) was stored and counted later;
+    // before 4, when somebody left, an attacker who had just played their last card was out too, even with cards to draw
+    this.rules = 4;
+    this.deckCards = 52; // the cards the game is played with: 52 or 36
   }
 
   clone() {
@@ -126,6 +132,7 @@ class CardManager {
     copy.trump = this.trump;
     copy.trumpCard = this.trumpCard;
     copy.rules = this.rules;
+    copy.deckCards = this.deckCards;
     return copy;
   }
 
@@ -223,13 +230,14 @@ class Battle {
     this.type = type;
     this.roles = roles.clone();
     this.firstBattle = type === TYPE_FIRST;
-    this.moveCouldEndGame = type === TYPE_ENDGAME;
+    this.moveCouldEndGame = type === TYPE_ENDGAME && !this.cm.deckSize(); // two players: not while there are cards to draw
     this.phase = PHASE_FIRST_ATTACK;
     this.previousPhase = PHASE_FIRST_ATTACK;
     this.currAttacks = 0;
     this.defenseStarted = false;
     this.ok = { [ATTACKER]: false, [CO_ATTACKER]: false };
     this.done = false;
+    this.leaving = 0; // set while playerLeft moves the roles
     if (this.firstBattle) {
       this.maxAttacks = 5;
     } else {
@@ -321,7 +329,7 @@ class Battle {
     this.currAttacks++;
     this.ok[ATTACKER] = false;
     this.ok[CO_ATTACKER] = false;
-    if (this.cm.activePlayers() === 2) {
+    if (!this.cm.deckSize() && this.cm.activePlayers() === 2) {
       for (const other of this.roles.ids) if (this.cm.handSize(other) === 1) this.moveCouldEndGame = true;
     }
   }
@@ -429,10 +437,13 @@ class Battle {
     this.done = true;
   }
 
+  // in the first round of a two player game there is no co-attacker
+  attackersDone() { return this.ok[ATTACKER] && (this.ok[CO_ATTACKER] || this.roles.size === 2); }
+
   tryPickUp() {
     const enough = this.type === TYPE_ENDGAME
       ? this.ok[ATTACKER] || this.attackedWithMaxCards()
-      : (this.ok[ATTACKER] && this.ok[CO_ATTACKER]) || this.attackedWithMaxCards();
+      : this.attackersDone() || this.attackedWithMaxCards();
     if (!enough) return;
     this.cm.pickUp(this.currentDefender());
     this.cm.clearMiddle();
@@ -484,7 +495,7 @@ class Battle {
     this.ok[role] = true;
     if (this.type === TYPE_NORMAL || this.type === TYPE_FIRST) {
       if (this.phase === PHASE_DEFENDED) {
-        if (this.ok[ATTACKER] && this.ok[CO_ATTACKER]) this.endRound();
+        if (this.attackersDone()) this.endRound();
         return;
       }
       if (this.phase === PHASE_POST_PICKUP) this.tryPickUp();
@@ -529,7 +540,9 @@ class Battle {
   // players without cards leave the rotation; the roles are fixed up around them
   removeFinishedPlayers() {
     const r = this.roles;
-    const f = r.ids.findIndex((id) => this.cm.handSize(id) === 0);
+    // somebody left while there are cards to draw: only they are out
+    const onlyLeaving = this.leaving && this.cm.deckSize() > 0 && this.cm.rules >= 4;
+    const f = r.ids.findIndex((id) => this.cm.handSize(id) === 0 && (!onlyLeaving || id === this.leaving));
     if (f < 0) {
       if (r.size === 3 || r.size === 2) {
         let i = r.roles.indexOf(ATTACKER);
@@ -594,11 +607,13 @@ class Battle {
 
   playerLeft(id) {
     const wasDefender = this.roles.get(id) === DEFENDER;
+    this.leaving = id;
     this.removeFinishedPlayers();
+    this.leaving = 0;
     if (this.roles.size === 2 && this.type !== TYPE_ENDGAME) {
       this.type = TYPE_ENDGAME;
       this.firstBattle = false;
-      this.moveCouldEndGame = true;
+      this.moveCouldEndGame = !this.cm.deckSize();
     }
     this.ok[ATTACKER] = false;
     this.ok[CO_ATTACKER] = false;
@@ -627,12 +642,14 @@ export class Game {
   /**
    * A new game with a random deal, like the server's Game constructor.
    * @param players the ClientIDs; @param random () => [0, 1) ; @param firstAttacker optional (a rematch)
+   * @param deckCards 52 or 36
    */
-  static deal(players, random = Math.random, firstAttacker = 0) {
+  static deal(players, random = Math.random, firstAttacker = 0, deckCards = 52) {
     const game = new Game();
     const cm = game.cm;
     cm.players = [...players].sort((a, b) => a - b);
-    const deck = Array.from({ length: 52 }, (_, i) => i);
+    cm.deckCards = deckCards;
+    const deck = cardsOf(deckCards);
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -685,6 +702,7 @@ export class Game {
     cm.trumpCard = replay.trump_card;
     cm.trump = replay.trump_suit;
     cm.rules = Number.isInteger(replay.version) ? replay.version : 1;
+    cm.deckCards = replay.deck === 36 ? 36 : 52; // recordings from before the 36 cards do not say it
     game.roles = RoleMap.from(start.roles);
     game.battle = new Battle(TYPE_FIRST, game.roles, cm);
     return game;
@@ -738,10 +756,19 @@ export class Game {
     return states;
   }
 
+  /** The cards of this game's deck nobody has seen yet (without the trump card). */
+  unseenCards(seen) {
+    const unseen = [];
+    const lowest = lowestRank(this.cm.deckCards);
+    for (let card = 0; card < 4 * RANKS; card++) {
+      if (rankOf(card) >= lowest && !seen.has(card) && card !== this.cm.trumpCard) unseen.push(card);
+    }
+    return unseen;
+  }
+
   /** Fills the UNKNOWN cards of the hands (drawn, not revealed yet) and the deck with the cards nobody has seen, in a random order. */
   determinize(seen, random) {
-    const unseen = [];
-    for (let card = 0; card < 52; card++) if (!seen.has(card) && card !== this.cm.trumpCard) unseen.push(card);
+    const unseen = this.unseenCards(seen);
     for (let i = unseen.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [unseen[i], unseen[j]] = [unseen[j], unseen[i]];
@@ -759,8 +786,7 @@ export class Game {
    * shuffled together and dealt back, every hand keeps its size.
    */
   determinizeFor(viewer, seen, shown, random) {
-    const pool = [];
-    for (let card = 0; card < 52; card++) if (!seen.has(card) && card !== this.cm.trumpCard) pool.push(card);
+    const pool = this.unseenCards(seen);
     const hidden = []; // [hand, index] of every card the viewer does not know
     for (const id of this.cm.players) {
       if (id === viewer) continue;

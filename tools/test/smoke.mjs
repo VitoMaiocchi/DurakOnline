@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep } from '../screenshots/cdp.mjs';
-import { COLLECTOR, pageProblems, freePort, waitForHttp } from './browser.mjs';
+import { COLLECTOR, CUT_REACTIONS, pageProblems, freePort, waitForHttp } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -30,6 +30,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // be on it (CSS selector: minimum count). Optional: url (default /), session (a fake Durak Ranked sign-in first),
 // click (selectors clicked in order once they exist, like a player would), none (selectors that must not appear,
 // e.g. an error note), visible (selectors that must be on the page AND visible: a design must not hide them),
+// reactions (every reaction on the page stays whole during its animation, see CUT_REACTIONS),
 // byDesign (more must / none for one design: { <design id>: { must, none } }).
 // Every page must show the bug button (web/js/bug-report.js): ALWAYS_VISIBLE. On every page each card of a
 // hand must be inside its hand and the window (with many cards they overlap more, none may go off the screen),
@@ -40,17 +41,28 @@ const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not 
 // the space design's entry in Settings → Design (its title is the description in web/themes/index.json)
 const SPACE_OPTION = '.theme-option[title^="The real night sky"]';
 const SCENES = {
-  login: { screen: 'login', must: { '#name': 1 } },
-  lobby: { screen: 'lobby', must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
+  // somebody new: one big button into a game against bots
+  login: { screen: 'login', must: { '#name': 1 }, visible: ['.try-button'] },
+  // Russian, chosen by the link: a home screen in it, and Settings with the languages (Russian marked) at the top
+  login_russian: { mock: 'login', url: '/?lang=ru', screen: 'login', small: true, click: ['.settings-button'], must: { 'html[lang="ru"] #name[placeholder="Твоё имя"]': 1, '.settings-body > :first-child .language-option': 4, '.language-option[aria-checked="true"] [lang="ru"]': 1 } },
+  game_german: { mock: 'game', url: '/?lang=de', screen: 'game', small: true, must: { 'html[lang="de"] .hand[aria-label="Deine Hand"] .hand-card': 1, '.slot': 6 } },
+  lobby: { screen: 'lobby', small: true, must: { '.lobby-players li': 2, '.screen.lobby button': 1 } },
   // a watcher back in the lobby after the game: the "Last game" card with its fun facts
+  // five players and 36 cards: full, no more bots
+  lobby_36: { screen: 'lobby', small: true, must: { '.lobby-players li': 5, '.deck-switch .btn': 2, '.deck-switch .btn[aria-pressed="true"]': 1, '.room-edit .btn:disabled': 1 } },
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1, '.last-game-replay': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.reaction-menu .reaction-option': 14, '.bubble-reaction .r67-hand': 2, '.bubble-reaction .rladder-sign': 1, '.bubble-reaction .rtb-card': 1 } },
-  game_defend: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4 } },
+  // every reaction whole: all of them in the menu, and wide ones over the seats at both edges of the table
+  game_reactions: { screen: 'game', click: ['.reaction-toggle'], must: { '.reaction-menu:not([hidden]) .reaction-option': 14, '.bubble-reaction': 4 }, reactions: true },
+  // defending against the 7 of diamonds (trump hearts): two cards can't beat it and are darker, the trumps and the jack are not
+  game_defend: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.hand-card.is-useless': 1, '.hand-card:not(.is-useless)': 1 } },
+  // two players: me and one opponent
+  game_two: { screen: 'game', small: true, must: { '.hand-card': 6, '.slot': 6, '.round-table .round-spot': 2 } },
   game_big_hand: { screen: 'game', must: { '.hand-card': 18, '.slot': 6 } },
   // a ranked room: the buttons only ranked rooms have, like "My cards: hidden" (whether watchers see your cards)
   lobby_ranked: { screen: 'lobby', must: { '.lobby-players li': 2 }, visible: ['.show-cards'] },
   game_ranked: { screen: 'game', must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
-  game_defend_ranked: { screen: 'game', must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
+  game_defend_ranked: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
   // the first move waits because somebody was dealt 5 cards of one suit: me (two buttons), or somebody else (none)
   game_offer: { screen: 'game', must: { '.hand-card': 6, '.reshuffle:not([hidden]) button': 2 } },
   game_wait: { screen: 'game', must: { '.hand-card': 6, '.reshuffle:not([hidden]) .stop-vote-count': 1 }, none: { '.reshuffle button': 1 } },
@@ -61,11 +73,13 @@ const SCENES = {
   game_watch: { screen: 'game', click: ['.live-analysis-button'], must: { '.slot': 6, '.round-table .round-spot': 4, '.analysis .analysis-plot': 1, '.analysis .review-meter': 1, '.slot .card-grade': 2 } },
   durak: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
   gameover: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.gameover-img, .end-poster': 1, '.fun-fact': 1 } },
+  // a ranked game that set records (the mock server's sample records belong to the test recording): three notes and "more"
+  gameover_ranked: { screen: 'gameover', must: { '.gameover-panel h1': 1, '.record-note': 4 } },
   // Settings, opened during a game (changing the design there redraws the table)
   // the bug button opens its form; the screenshot is taken behind it (html2canvas, loaded on the first tap)
   bug_report: { mock: 'game', screen: 'game', click: ['.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-preview .bug-thumb': 1 } },
   // a bug report admin (signed in: the tabs only appear then) sees the inbox below the form
-  bug_inbox: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history', '.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.bug-inbox .bug-item': 2, '.bug-item .bug-delete': 2 } },
+  bug_inbox: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history', '.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.visit-table tbody tr': 2, '.bug-inbox .bug-item': 2, '.bug-item .bug-delete': 2 } },
   // the three built-in decks with every design, a design's own decks (and its backgrounds) only with that design
   settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1, '.deck-option': 3 },
     byDesign: {
@@ -96,6 +110,7 @@ const SCENES = {
   puzzle_hidden: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-training .chip:nth-child(3)', '.puzzle-training .btn-primary'], must: { '.puzzle-back': 1, '.puzzle-candidate-cards .card-img': 2, '.puzzle-hand-mine .hand-card:not([disabled])': 1 }, none: TAB_ERROR },
 };
 const SIZES = [{ name: 'laptop', width: 1280, height: 900 }, { name: 'phone', width: 390, height: 844 }];
+const SMALL_PHONE = { name: 'small-phone', width: 360, height: 640 }; // also for the scenes with `small: true`
 const WAIT_MS = 10000; // for the must-haves to appear
 const SETTLE_MS = 600; // after that, for late errors
 
@@ -135,6 +150,16 @@ async function checkPage(browser, url, spec) {
         const r = e.getBoundingClientRect();
         return r.left < -1 || r.right > document.documentElement.clientWidth + 1 || r.bottom > innerHeight + 1;
       }).slice(0, 1).map(() => '.seat-hand .card-img (inside the window)'),
+      // the ready button without scrolling, however many players there are (it was below a phone's screen)
+      ...[...document.querySelectorAll('.ready-button:not(:disabled)')].filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.top < 0 || r.bottom > innerHeight + 1;
+      }).map(() => '.ready-button (on the screen without scrolling)'),
+      // nothing wider than the screen: phones then zoom out, and what sticks to the bottom is off the screen
+      ...(document.querySelector('.ready-button') && document.documentElement.scrollWidth > document.documentElement.clientWidth ? ['the lobby (not wider than the screen)'] : []),
+      // Done, Pick up and Reflect are large enough for a thumb on phones
+      ...[...document.querySelectorAll('.game .actions .btn')].filter((e) => innerWidth <= 720 && e.getBoundingClientRect().height < 44)
+        .slice(0, 1).map(() => '.actions .btn (at least 44 px high)'),
       // every tab whole inside the tab bar (it used to scroll sideways with a hidden scrollbar, so a tab
       // that did not fit was cut off and nobody could see it was there)
       ...[...document.querySelectorAll('.tabs .tab')].filter(shown).filter((e) => {
@@ -173,9 +198,10 @@ async function checkPage(browser, url, spec) {
     if (state && state.problems) break; // an error already: no need to wait
     await sleep(150);
   }
+  const cut = spec.reactions ? await browser.evaluate(CUT_REACTIONS) ?? ['the reactions could not be measured'] : [];
   await sleep(SETTLE_MS);
   state = await browser.evaluate(ready);
-  const problems = await pageProblems(browser);
+  const problems = [...await pageProblems(browser), ...cut];
   if (!state?.drawn) problems.push(`the ${spec.screen} screen was not drawn (app is on "${state?.screen}", the page shows ${await browser.evaluate("document.querySelector('#app > .screen')?.className ?? 'nothing'")})`);
   if (state?.missing?.length) problems.push(`missing: ${state.missing.join(', ')}`);
   if (state?.unwanted?.length) problems.push(`must not appear: ${state.unwanted.join(', ')}`);
@@ -205,6 +231,8 @@ try {
     const mock = await startMock(spec.mock ?? scene);
     try {
       for (const design of designList) {
+        await browser.send('Page.navigate', { url: `${mock.base}/clear-storage` }); // nothing left from the page before
+        await sleep(100);
         await browser.send('Page.navigate', { url: `${mock.base}/set-theme/${design}` });
         await sleep(300);
         // the space design in Lite (web/js/gfx.js): small pictures keep the run time down
@@ -214,7 +242,7 @@ try {
           await browser.send('Page.navigate', { url: `${mock.base}/set-session` });
           await sleep(300);
         }
-        for (const size of SIZES) {
+        for (const size of spec.small ? [...SIZES, SMALL_PHONE] : SIZES) {
           await browser.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false });
           const extra = spec.byDesign?.[design] ?? {};
           const designSpec = { ...spec, must: { ...spec.must, ...extra.must }, none: { ...spec.none, ...extra.none } };
@@ -251,4 +279,4 @@ if (failures.length) {
   console.log(`smoke: ${failures.length} of ${pages} pages failed (${seconds} s); screenshots in ${out}`);
   process.exit(1);
 }
-console.log(`smoke: ${pages} pages OK (${scenes.length} scenes × ${designList.length} designs × ${SIZES.length} sizes, ${seconds} s)`);
+console.log(`smoke: ${pages} pages OK (${scenes.length} scenes × ${designList.length} designs × ${SIZES.length} sizes, some also on a small phone, ${seconds} s)`);

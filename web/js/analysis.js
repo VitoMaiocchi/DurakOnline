@@ -327,7 +327,7 @@ export function rateMove(before, step, rollouts, seed, policy = policyMove) {
   // every move is valued the same way, with the deck of now (a Done that empties the deck would
   // otherwise be valued as an endgame hand and the others not)
   const deckNow = before.game.cm.deck.length;
-  const late = Math.min(1, Math.max(0, 1 - deckNow / Math.max(1, 52 - 6 * before.game.cm.players.length)));
+  const late = Math.min(1, Math.max(0, 1 - deckNow / Math.max(1, before.game.cm.deckCards - 6 * before.game.cm.players.length)));
   const valueAfter = (move) => {
     const game = before.game.clone();
     game.apply(player, move);

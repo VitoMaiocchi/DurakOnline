@@ -131,6 +131,7 @@ namespace Replays {
         bool ranked_ = false;
         std::string started_at_;
         std::map<ClientID, std::string> names_;
+        unsigned deck_size_ = 52;
         unsigned trump_card_ = 0;
         unsigned trump_suit_ = 0;
         std::vector<Step> steps_;

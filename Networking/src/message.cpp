@@ -22,6 +22,7 @@ bool isClientToServerMessage(MessageType type) {
         case MESSAGETYPE_CLIENT_BUG_REPORT_EVENT:
         case MESSAGETYPE_CLIENT_BUG_REPORT_LIST_REQUEST:
         case MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT:
+        case MESSAGETYPE_CLIENT_VISIT_EVENT:
             return true;
         default:
             return false;
@@ -168,6 +169,9 @@ std::unique_ptr<Message> deserialiseMessage(std::string string) {
         break;
         case MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT:
             message = std::make_unique<ClientBugReportDeleteEvent>();
+        break;
+        case MESSAGETYPE_CLIENT_VISIT_EVENT:
+            message = std::make_unique<ClientVisitEvent>();
         break;
         case MESSAGETYPE_count:
         break;
@@ -580,6 +584,7 @@ void RoomUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
     content.AddMember("ranked", ranked, allocator);
     content.AddMember("open", open, allocator);
     content.AddMember("tutorial", tutorial, allocator);
+    content.AddMember("deck", deck, allocator);
     content.AddMember("stop_seconds", stop_seconds, allocator);
     rapidjson::Value voters(rapidjson::kArrayType);
     for(const auto id : stop_voters) voters.PushBack(id, allocator);
@@ -595,6 +600,7 @@ void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     ranked = obj.HasMember("ranked") && obj["ranked"].GetBool();
     open = obj.HasMember("open") && obj["open"].GetBool();
     tutorial = obj.HasMember("tutorial") && obj["tutorial"].GetBool();
+    deck = obj.HasMember("deck") ? obj["deck"].GetUint() : 52;
     stop_seconds = obj.HasMember("stop_seconds") ? obj["stop_seconds"].GetUint() : 0;
     stop_voters.clear();
     stop_votes.clear();
@@ -643,11 +649,13 @@ void AuthUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
     content.AddMember("signed_in", signed_in, allocator);
     content.AddMember("username", rapidjson::Value(username.c_str(), allocator), allocator);
     content.AddMember("error", rapidjson::Value(error.c_str(), allocator), allocator);
+    content.AddMember("theme_key", rapidjson::Value(theme_key.c_str(), allocator), allocator);
 }
 void AuthUpdate::fromJson(const rapidjson::Value& obj) {
     signed_in = obj["signed_in"].GetBool();
     username = obj["username"].GetString();
     error = obj["error"].GetString();
+    theme_key = obj["theme_key"].GetString();
 }
 
 AuthResultEvent::AuthResultEvent() {messageType = MESSAGETYPE_AUTH_RESULT_EVENT;}
@@ -714,6 +722,8 @@ void RoomListUpdate::getContent(rapidjson::Value &content, Allocator &allocator)
         room.AddMember("code", rapidjson::Value(entry.code.c_str(), allocator), allocator);
         room.AddMember("ranked", entry.ranked, allocator);
         room.AddMember("playing", entry.playing, allocator);
+        room.AddMember("deck", entry.deck, allocator);
+        room.AddMember("max_players", entry.max_players, allocator);
         rapidjson::Value players(rapidjson::kArrayType);
         for(const std::string& name : entry.players) players.PushBack(rapidjson::Value(name.c_str(), allocator), allocator);
         room.AddMember("players", players, allocator);
@@ -730,6 +740,8 @@ void RoomListUpdate::fromJson(const rapidjson::Value& obj) {
         entry.code = list[i]["code"].GetString();
         entry.ranked = list[i]["ranked"].GetBool();
         entry.playing = list[i].HasMember("playing") && list[i]["playing"].IsBool() && list[i]["playing"].GetBool();
+        entry.deck = list[i].HasMember("deck") ? list[i]["deck"].GetUint() : 52;
+        entry.max_players = list[i].HasMember("max_players") ? list[i]["max_players"].GetUint() : 0;
         const rapidjson::Value& players = list[i]["players"];
         for(rapidjson::SizeType k = 0; k < players.Size(); ++k) entry.players.push_back(players[k].GetString());
         rooms.push_back(entry);
@@ -820,9 +832,22 @@ void ClientBugReportListRequest::fromJson(const rapidjson::Value&) {}
 BugReportListUpdate::BugReportListUpdate() {messageType = MESSAGETYPE_BUG_REPORT_LIST_UPDATE;}
 void BugReportListUpdate::getContent(rapidjson::Value &content, Allocator &allocator) const {
     content.AddMember("data", rapidjson::Value(data.c_str(), static_cast<rapidjson::SizeType>(data.size()), allocator), allocator);
+    content.AddMember("visits", rapidjson::Value(visits.c_str(), static_cast<rapidjson::SizeType>(visits.size()), allocator), allocator);
 }
 void BugReportListUpdate::fromJson(const rapidjson::Value& obj) {
     data = obj["data"].GetString();
+    visits = obj["visits"].GetString();
+}
+
+ClientVisitEvent::ClientVisitEvent() {messageType = MESSAGETYPE_CLIENT_VISIT_EVENT;}
+void ClientVisitEvent::getContent(rapidjson::Value &content, Allocator &allocator) const {
+    content.AddMember("source", rapidjson::Value(source.c_str(), allocator), allocator);
+    content.AddMember("first_game", first_game, allocator);
+}
+void ClientVisitEvent::fromJson(const rapidjson::Value& obj) {
+    source = boundedString(obj, "source", 32);
+    if(!obj.HasMember("first_game") || !obj["first_game"].IsBool()) throw std::runtime_error("'first_game' missing or invalid");
+    first_game = obj["first_game"].GetBool();
 }
 
 ClientBugReportDeleteEvent::ClientBugReportDeleteEvent() {messageType = MESSAGETYPE_CLIENT_BUG_REPORT_DELETE_EVENT;}

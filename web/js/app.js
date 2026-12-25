@@ -5,21 +5,24 @@ import {
   outgoing, numberKeyedMap, SUITS,
 } from './protocol.js';
 import {
-  readTheme, applyTheme, loadThemes, onThemeChange, themeAsset, t,
+  readTheme, applyTheme, loadThemes, onThemeChange, setThemeAccess, themeAsset, t,
 } from './theme.js';
-import { installSettingsButton, settingsButton, readSeats, onSeatsChange } from './settings.js';
+import { installSettingsButton, settingsButton, readSeats, onSeatsChange, readCardHelp, onCardHelpChange } from './settings.js';
+import { uselessCards, onlySpot, goesWith, whyNot } from './move-help.js';
 import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBugToast, receiveBugReportList } from './bug-report.js';
 import { markScreen } from './screen-marks.js';
 import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h, svg } from './dom.js';
+import { tr, trServer, cardsWord } from './i18n.js';
+import { countVisit, countFinishedGame, playedBefore } from './visits.js';
 import { coachHint, introLines } from './coach.js';
 import { replayView, loadReplay, recentReplays, rememberReplay, validReplayId, checkReplay, short } from './replay.js';
 import { analysisPanel, cachedDraw, gradeBadge, rememberDraw, LUCK_ROLLOUTS } from './replay-analysis.js';
 import { drawLuck } from './analysis.js';
 import { factsOf } from './fun-facts.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
-import { recordsTab } from './records-tab.js';
+import { recordsOfGame, recordsTab } from './records-tab.js';
 import { arenaTab, receiveBotList } from './arena-tab.js';
 import { puzzlesTab } from './puzzles.js';
 import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
@@ -45,6 +48,7 @@ const state = {
   joining: false,            // waiting for the server to accept create/join
   room: '',
   rankedRoom: false,         // ranked rooms: Durak Ranked accounts only
+  deckCards: 52,             // the room plays with 52 or 36 cards
   openRoom: false,           // open rooms are listed on everybody's home screen
   // open rooms anyone can join, shown on the Play tab: [{ code, ranked, players: [names] }] (null = not loaded)
   openRooms: null,
@@ -117,6 +121,9 @@ const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* ignore */ } },
 };
+
+// played here before visits were counted (visits.js): not a new visitor
+const knownPlayer = recentReplays().length > 0 || !!storage.get(NAME_KEY);
 state.sortByRank = storage.get(SORT_KEY) === '1';
 
 // the skins of the original desktop client
@@ -140,7 +147,7 @@ function avatarFor(name) {
 }
 
 function nameOf(id) {
-  return state.players.get(id) ?? 'Someone';
+  return state.players.get(id) ?? tr('Someone');
 }
 
 /////////////////////////
@@ -165,11 +172,12 @@ const connection = new Connection({
       if (state.screen !== 'login') {
         // the server forgot us (restart or we were away longer than the grace period)
         resetToLogin();
-        toast('Your connection was lost for too long. Please join again.');
+        toast(tr('Your connection was lost for too long. Please join again.'));
       }
       autoSignIn();
     }
     // resumed sessions get an AUTH_UPDATE from the server
+    countVisit(knownPlayer, (link, first) => connection.send(outgoing.visit(link, first)));
     render();
     requestRoomList();
   },
@@ -177,7 +185,7 @@ const connection = new Connection({
 });
 
 function send(text) {
-  if (!connection.send(text)) toast('Not connected right now, please wait a moment.');
+  if (!connection.send(text)) toast(tr('Not connected right now, please wait a moment.'));
 }
 
 // the bug button (bug-report.js): the state for a report, without what is private (chat, friends,
@@ -205,7 +213,7 @@ onFriendsChanged(() => { forgetFriends(); render(); }); // loaded again with the
 
 function resetToLogin() {
   Object.assign(state, {
-    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, openRoom: false, players: new Map(), ready: new Set(),
+    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, deckCards: 52, openRoom: false, players: new Map(), ready: new Set(),
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(), bots: new Set(), watchers: new Set(), openHands: new Map(), shownHands: new Set(), lastReplay: '',
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
@@ -289,7 +297,7 @@ async function authenticate() {
   try {
     token = await freshAccessToken();
   } catch {
-    toast('Could not reach Durak Ranked. You can still play as a guest.');
+    toast(tr('Could not reach Durak Ranked. You can still play as a guest.'));
   }
   if (!token) {
     state.account.busy = false;
@@ -307,7 +315,7 @@ function goSignInAtRanked() {
   try {
     startRankedSignIn();
   } catch (error) {
-    toast(error instanceof Error ? error.message : 'Sign-in failed.');
+    toast(error instanceof Error ? tr(error.message) : tr('Sign-in failed.'));
     loginView?.openSignIn();
   }
 }
@@ -315,7 +323,7 @@ function goSignInAtRanked() {
 // Complete an account flow after returning with a one-time code.
 async function finishAccountReturn(returned, complete) {
   if (returned.error) {
-    toast(returned.error);
+    toast(tr(returned.error));
     return;
   }
   state.account.busy = true;
@@ -326,7 +334,7 @@ async function finishAccountReturn(returned, complete) {
     autoSignIn(); // continues as with a saved sign-in (now, or once connected)
   } catch (error) {
     state.account.busy = false;
-    toast(error instanceof Error ? error.message : 'Sign-in failed.');
+    toast(error instanceof Error ? tr(error.message) : tr('Sign-in failed.'));
   }
   render();
 }
@@ -365,7 +373,7 @@ function handleMessage({ message_type: type, content: c }) {
       if (typeof c.error !== 'string') break;
       state.joining = false;
       if (state.screen === 'game' && seatNotice(c.error)) break;
-      toast(c.error);
+      toast(trServer(c.error));
       if (state.tutorial) explainNotice(c.error);
       break;
     }
@@ -376,6 +384,7 @@ function handleMessage({ message_type: type, content: c }) {
         setRoomInUrl(c.code);
       }
       state.rankedRoom = c.ranked === true;
+      state.deckCards = c.deck === 36 ? 36 : 52;
       state.openRoom = c.open === true;
       state.tutorial = c.tutorial === true;
       state.stopVote = c.stop_seconds > 0 && Array.isArray(c.stop_voters) && Array.isArray(c.stop_votes)
@@ -417,9 +426,12 @@ function handleMessage({ message_type: type, content: c }) {
       state.account.signedIn = c.signed_in === true;
       state.account.username = typeof c.username === 'string' ? c.username : '';
       if (typeof c.error === 'string' && c.error) {
-        toast(c.error);
+        toast(trServer(c.error));
         if (c.error.includes('no longer valid')) forgetSession();
       }
+      // the private designs: a player whose saved sign-in is still being checked keeps the old key meanwhile
+      if (state.account.signedIn) setThemeAccess(c.theme_key);
+      else if (!hasStoredSession()) setThemeAccess('');
       if (!state.account.signedIn) autoSignIn();
       // friends online: tell the server who our friends are (or that nobody is shown any more)
       if (state.account.signedIn) shareFriends();
@@ -450,10 +462,11 @@ function handleMessage({ message_type: type, content: c }) {
         state.lastReplay = c.replay;
         rememberReplay({
           id: c.replay, at: Date.now(), me: state.myId, ranked: state.rankedRoom,
-          players: [...state.players.keys()].sort((a, b) => a - b).map((id) => (id === state.myId ? 'You' : nameOf(id))),
+          players: [...state.players.keys()].sort((a, b) => a - b).map((id) => (id === state.myId ? 'You' : nameOf(id))), // stored in English
           durak: next === 'durak' ? 'You' : (state.durakName || (state.durak ? nameOf(state.durak) : '')),
         });
       }
+      if (next === 'gameover' || next === 'durak') countFinishedGame((link, first) => connection.send(outgoing.visit(link, first)));
       if (next === 'gameover' || next === 'durak') prepareDurakPoster(...durakPosterArgs()); // before the end screen
       clearTimeout(gameEndTimer);
       state.gameEnding = null;
@@ -491,7 +504,7 @@ function handleMessage({ message_type: type, content: c }) {
       // somebody watching (or out) now sees every hand and the live analysis: tell the players, once a game
       if (c.live_analysis === true && !state.liveNoticeShown && stillPlaying()) {
         state.liveNoticeShown = true;
-        toast('People watching can see all hands and a live analysis of this game.');
+        toast(tr('People watching can see all hands and a live analysis of this game.'));
       }
       break;
 
@@ -534,7 +547,7 @@ function handleMessage({ message_type: type, content: c }) {
       const pickedUp = c.picked_up === true;
       // the defender just picked up: everyone sees it on the seat (the server tells only the attackers)
       if (pickedUp && !state.pickedUp && c.defender) {
-        callout(c.defender, c.defender === state.myId ? 'You pick up' : 'Picks up!', 'take');
+        callout(c.defender, c.defender === state.myId ? tr('You pick up') : tr('Picks up!'), 'take');
       }
       state.defender = c.defender ?? 0;
       state.attackers = c.attackers ?? [];
@@ -590,7 +603,7 @@ async function receiveInvite(c) {
   state.invites = state.invites.filter((i) => i.room !== c.room && now - i.at < INVITE_MAX_AGE_MS);
   state.invites.unshift({ room: c.room, ranked: c.ranked === true, fromName: c.from_name.slice(0, 22), at: now });
   state.invites.length = Math.min(state.invites.length, 3);
-  toast(`${c.from_name} invites you to their room.`);
+  toast(tr('{0} invites you to their room.', c.from_name));
   render();
 }
 
@@ -613,26 +626,26 @@ function inviteCards() {
   const now = Date.now();
   state.invites = state.invites.filter((i) => now - i.at < INVITE_MAX_AGE_MS);
   if (!state.invites.length || !state.account.signedIn) return null;
-  return h('section', { class: 'invites', 'aria-label': 'Invites' }, state.invites.map((invite) =>
+  return h('section', { class: 'invites', 'aria-label': tr('Invites') }, state.invites.map((invite) =>
     h('div', { class: 'invite-card' },
       h('span', { class: 'invite-text' },
         h('strong', {}, invite.fromName),
-        ` invites you to a ${invite.ranked ? 'ranked' : 'casual'} room`),
+        invite.ranked ? tr(' invites you to a ranked room') : tr(' invites you to a casual room')),
       h('button', {
         type: 'button', class: 'btn btn-primary btn-small', disabled: state.joining || state.status !== 'online',
         onclick: () => joinInvite(invite),
-      }, 'Join'),
+      }, tr('Join')),
       h('button', {
         type: 'button', class: 'btn btn-ghost btn-small',
         onclick: () => { state.invites = state.invites.filter((i) => i !== invite); render(); },
-      }, 'Not now'))));
+      }, tr('Not now')))));
 }
 
 // a friend's status: a green dot and "online", "in a room", "watching a game" or "playing" (nothing when offline)
 function presenceTag(userId) {
   const status = presenceOf(userId);
   if (!status) return null;
-  return h('span', { class: `presence presence-${status}` }, h('span', { class: 'presence-dot', 'aria-hidden': 'true' }), PRESENCE_TEXT[status]);
+  return h('span', { class: `presence presence-${status}` }, h('span', { class: 'presence-dot', 'aria-hidden': 'true' }), tr(PRESENCE_TEXT[status]));
 }
 
 // lobby: your friends with an Invite button
@@ -645,7 +658,7 @@ async function loadLobbyFriends() {
   try {
     friends.list = await loadFriends();
   } catch (error) {
-    friends.error = error instanceof Error ? error.message : 'Could not load your friends.';
+    friends.error = error instanceof Error ? tr(error.message) : tr('Could not load your friends.');
   }
   friends.loading = false;
   render();
@@ -658,9 +671,9 @@ function lobbyFriends() {
 
   let content;
   if (friends.error) content = h('p', { class: 'muted small' }, friends.error);
-  else if (!friends.list) content = h('p', { class: 'muted small' }, 'Loading your friends…');
+  else if (!friends.list) content = h('p', { class: 'muted small' }, tr('Loading your friends…'));
   else if (!friends.list.length) {
-    content = h('p', { class: 'muted small' }, 'No Durak Ranked friends yet. Add them in the Friends tab, or send the invite link.');
+    content = h('p', { class: 'muted small' }, tr('No Durak Ranked friends yet. Add them in the Friends tab, or send the invite link.'));
   } else {
     const inRoom = new Set(state.players.values());
     const now = Date.now();
@@ -677,7 +690,7 @@ function lobbyFriends() {
             friend.name)),
         here ? null : presenceTag(friend.id),
         here
-          ? h('span', { class: 'tag tag-ok' }, 'in the room')
+          ? h('span', { class: 'tag tag-ok' }, tr('in the room'))
           : h('button', {
             type: 'button',
             class: 'btn btn-secondary btn-small',
@@ -688,11 +701,11 @@ function lobbyFriends() {
               setTimeout(render, INVITE_AGAIN_MS + 50);
               render();
             },
-          }, justInvited ? 'Invited ✓' : 'Invite'));
+          }, justInvited ? tr('Invited ✓') : tr('Invite')));
     }));
   }
   return h('section', { class: 'lobby-friends', 'aria-labelledby': 'lobby-friends-title' },
-    h('h2', { id: 'lobby-friends-title', class: 'tab-subtitle' }, 'Invite your friends'),
+    h('h2', { id: 'lobby-friends-title', class: 'tab-subtitle' }, tr('Invite your friends')),
     content);
 }
 
@@ -702,6 +715,7 @@ function lobbyFriends() {
 
 function toast(text) {
   const box = document.getElementById('toasts');
+  if (box.lastChild?.textContent === text) box.lastChild.remove(); // the same again: not twice below each other
   const item = h('div', { class: 'toast' }, text);
   box.append(item);
   while (box.children.length > (PHONE.matches ? 2 : 4)) box.firstChild.remove();
@@ -722,45 +736,46 @@ function openRules() {
   const section = (title, ...items) => h('section', {},
     h('h3', {}, title),
     h('ul', {}, items.map((item) => h('li', {}, item))));
-  const closeButton = h('button', { type: 'button', class: 'btn btn-ghost btn-small' }, 'Close');
+  const closeButton = h('button', { type: 'button', class: 'btn btn-ghost btn-small' }, tr('Close'));
   const dialog = h('dialog', { class: 'sheet rules-sheet', 'aria-labelledby': 'rules-title' },
-    h('div', { class: 'sheet-head' }, h('h2', { id: 'rules-title' }, 'Rules'), closeButton),
+    h('div', { class: 'sheet-head' }, h('h2', { id: 'rules-title' }, tr('Rules')), closeButton),
     h('div', { class: 'sheet-body rules-body' },
-      h('p', {}, 'Get rid of all your cards. There is no winner, only one loser: the last player still holding cards is the ',
-        h('strong', {}, 'Durak'), ' (the fool).'),
-      section('Setup',
-        '3 to 8 players, one deck of 52 cards (2 up to Ace).',
-        'Everyone gets 6 cards. The last card of the deck is turned face up: its suit is trump for the whole game.',
-        'If you are dealt 5 or more cards of one suit, you can ask for new cards before the first move: everyone gets a new hand '
-          + 'and there is a new trump. The game waits up to 15 seconds for your choice.',
-        'The player with the lowest trump (a random player if nobody has one) starts the first attack, on the next player in turn order.',
-        'Rematch with exactly the same players in the same room: the player after the last Durak starts instead. '
-          + 'If someone joins or leaves, or the last game was a draw, the lowest trump starts again.',
-        'Play goes counter-clockwise: the row of players at the top of the table shows the order.'),
-      section('Attacking',
-        'The attacker opens with any card, or several cards of the same rank.',
-        'After that, the attacker and the co-attacker (the player after the defender) can throw in more cards, '
-          + 'but only of a rank that is already on the table.',
-        'At most 6 attacking cards per round (5 in the very first round), and never more than the defender holds.'),
-      section('Defending',
-        'Beat each attacking card with a higher card of the same suit, or with any trump. '
-          + 'A trump can only be beaten by a higher trump.',
-        h('span', {}, h('strong', {}, 'Pass on: '), 'before you beat anything, you can play a card of the same rank as the attack. '
+      h('p', {}, tr('Get rid of all your cards. There is no winner, only one loser: the last player still holding cards is the '),
+        h('strong', {}, tr('Durak')), tr(' (the fool).')),
+      section(tr('Setup'),
+        tr('2 to 8 players (ranked: 3 to 8), one deck of 52 cards (2 up to Ace).'),
+        tr('Casual rooms can also play with 36 cards (6 up to Ace), with 2 to 5 players.'),
+        tr('Everyone gets 6 cards. The last card of the deck is turned face up: its suit is trump for the whole game.'),
+        tr('If you are dealt 5 or more cards of one suit, you can ask for new cards before the first move: everyone gets a new hand '
+          + 'and there is a new trump. The game waits up to 15 seconds for your choice.'),
+        tr('The player with the lowest trump (a random player if nobody has one) starts the first attack, on the next player in turn order.'),
+        tr('Rematch with exactly the same players in the same room: the player after the last Durak starts instead. '
+          + 'If someone joins or leaves, or the last game was a draw, the lowest trump starts again.'),
+        tr('Play goes counter-clockwise: the row of players at the top of the table shows the order.')),
+      section(tr('Attacking'),
+        tr('The attacker opens with any card, or several cards of the same rank.'),
+        tr('After that, the attacker and the co-attacker (the player after the defender) can throw in more cards, '
+          + 'but only of a rank that is already on the table.'),
+        tr('At most 6 attacking cards per round (5 in the very first round), and never more than the defender holds.')),
+      section(tr('Defending'),
+        tr('Beat each attacking card with a higher card of the same suit, or with any trump. '
+          + 'A trump can only be beaten by a higher trump.'),
+        h('span', {}, h('strong', {}, tr('Pass on: ')), tr('before you beat anything, you can play a card of the same rank as the attack. '
           + 'The attack then goes on to the next player, who becomes the defender. '
-          + 'Not in the first round, and only if the next player has enough cards to answer.'),
-        h('span', {}, h('strong', {}, 'Reflect: '), 'if you hold the trump of that rank, you can just show it instead '
-          + '(the Reflect button): the attack passes on the same way and you keep the card.'),
-        h('span', {}, h('strong', {}, 'Pick up: '), 'if you can not or do not want to defend, take all cards on the table. '
-          + 'The attackers may still throw in matching cards for you to take, then you skip your turn to attack.')),
-      section('End of a round',
-        'When every attack is beaten and the attackers press Done, the cards on the table are discarded. '
-          + 'The defender attacks next.',
-        'If the defender picked up, the player after the defender attacks next.',
-        'Everyone draws back up to 6 cards: the attackers first, the defender last.'),
-      section('End of the game',
-        'Once the deck is empty, players who have no cards left are out and safe.',
-        'The last player holding cards is the Durak. If the last players run out at the same moment, it is a draw.',
-        'In ranked rooms, leaving a game while you still hold cards counts as a loss.')));
+          + 'Not in the first round, and only if the next player has enough cards to answer.')),
+        h('span', {}, h('strong', {}, tr('Reflect: ')), tr('if you hold the trump of that rank, you can just show it instead '
+          + '(the Reflect button): the attack passes on the same way and you keep the card.')),
+        h('span', {}, h('strong', {}, tr('Pick up: ')), tr('if you can not or do not want to defend, take all cards on the table. '
+          + 'The attackers may still throw in matching cards for you to take, then you skip your turn to attack.'))),
+      section(tr('End of a round'),
+        tr('When every attack is beaten and the attackers press Done, the cards on the table are discarded. '
+          + 'The defender attacks next.'),
+        tr('If the defender picked up, the player after the defender attacks next.'),
+        tr('Everyone draws back up to 6 cards: the attackers first, the defender last.')),
+      section(tr('End of the game'),
+        tr('Once the deck is empty, players who have no cards left are out and safe.'),
+        tr('The last player holding cards is the Durak. If the last players run out at the same moment, it is a draw.'),
+        tr('In ranked rooms, leaving a game while you still hold cards counts as a loss.'))));
   closeButton.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => dialog.remove());
@@ -774,12 +789,12 @@ let introShown = false; // the first lesson, once per page
 
 function startTutorial() {
   if (state.status !== 'online') {
-    toast('Connecting to the server… try again in a moment.');
+    toast(tr('Connecting to the server… try again in a moment.'));
     return;
   }
   if (state.joining) return;
   const typed = document.getElementById('name')?.value.trim();
-  const name = state.account.signedIn ? state.account.username : (typed || storage.get(NAME_KEY) || 'Player');
+  const name = state.account.signedIn ? state.account.username : (typed || storage.get(NAME_KEY) || tr('Player'));
   state.joining = true;
   send(outgoing.connect(name.slice(0, 20), '', false, false, true));
   render();
@@ -787,12 +802,12 @@ function startTutorial() {
 
 function openTutorialIntro() {
   if (state.screen !== 'game' || document.querySelector('.tutorial-intro')) return;
-  const go = h('button', { type: 'button', class: 'btn btn-primary btn-large' }, "Got it, let's play");
+  const go = h('button', { type: 'button', class: 'btn btn-primary btn-large' }, tr("Got it, let's play"));
   const dialog = h('dialog', { class: 'sheet tutorial-intro', 'aria-labelledby': 'tutorial-title' },
-    h('div', { class: 'sheet-head' }, h('h2', { id: 'tutorial-title' }, 'Durak in 1 minute')),
+    h('div', { class: 'sheet-head' }, h('h2', { id: 'tutorial-title' }, tr('Durak in 1 minute'))),
     h('div', { class: 'sheet-body rules-body' },
       h('ol', { class: 'tutorial-steps' }, introLines(state.trumpSuit).map((line) => h('li', {}, line))),
-      h('p', { class: 'muted small' }, 'You play against 4 bots. They wait 2 seconds between their moves, take your time.'),
+      h('p', { class: 'muted small' }, tr('You play against 4 bots. They wait 2 seconds between their moves, take your time.')),
       go));
   go.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => dialog.remove());
@@ -803,9 +818,9 @@ function openTutorialIntro() {
 
 // Learn to play: the first time a notice names a rule the hints do not cover, a word on what it means
 const EXPLAINED = [
-  [/reflected\.$/, 'Reflect: the defender showed the trump of the same rank as the attack. The attack moves on to the next player, who has to defend now.'],
-  [/passed on\.$/, 'Pass on: the defender added a card of the same rank instead of beating it. Now the next player has to defend against all those cards.'],
-  [/picked up all cards\.$/, 'Picking up: whoever can not (or does not want to) defend takes all cards from the table, and does not attack next.'],
+  [/reflected\.$/, tr('Reflect: the defender showed the trump of the same rank as the attack. The attack moves on to the next player, who has to defend now.')],
+  [/passed on\.$/, tr('Pass on: the defender added a card of the same rank instead of beating it. Now the next player has to defend against all those cards.')],
+  [/picked up all cards\.$/, tr('Picking up: whoever can not (or does not want to) defend takes all cards from the table, and does not attack next.')],
 ];
 const explained = new Set();
 function explainNotice(text) {
@@ -822,7 +837,7 @@ function currentCoachHint() {
   return coachHint({
     hand: state.hand, middle: state.middle, trump: state.trumpSuit, drawPile: state.drawPile,
     me: state.myId, defender: state.defender, attackers: state.attackers, actions: state.actions, reshuffle: state.reshuffle,
-    name: (id) => (id === state.myId ? 'you' : nameOf(id)),
+    name: (id) => (id === state.myId ? tr('you') : nameOf(id)),
   });
 }
 
@@ -830,15 +845,15 @@ function coachBox(hint) {
   if (!state.tutorial || state.watchers.has(state.myId) || state.gameEnding) return null;
   if (!hint) {
     return h('div', { class: 'coach coach-off' },
-      h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => { state.coachOff = false; render(); } }, '💡 Show hints'));
+      h('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => { state.coachOff = false; render(); } }, tr('💡 Show hints')));
   }
-  return h('section', { class: `coach coach-${hint.tone}`, 'aria-live': 'polite', 'aria-label': 'Hint' },
+  return h('section', { class: `coach coach-${hint.tone}`, 'aria-live': 'polite', 'aria-label': tr('Hint') },
     h('div', { class: 'coach-head' },
       h('strong', { class: 'coach-title' }, hint.tone === 'act' ? '👉 ' : hint.tone === 'done' ? '' : '⏳ ', hint.title),
       h('button', {
-        type: 'button', class: 'btn btn-ghost btn-small coach-hide', title: 'Hide the hints',
+        type: 'button', class: 'btn btn-ghost btn-small coach-hide', title: tr('Hide the hints'),
         onclick: () => { state.coachOff = true; render(); },
-      }, 'Hide')),
+      }, tr('Hide'))),
     hint.text.map((line) => h('p', { class: 'coach-line' }, line)));
 }
 
@@ -860,7 +875,7 @@ async function openReplay(id, me = 0, step = 0) {
     render();
     state.replayView.root.focus({ preventScroll: true });
   } catch (error) {
-    toast(error instanceof Error ? error.message : 'Could not load the replay.');
+    toast(error instanceof Error ? tr(error.message) : tr('Could not load the replay.'));
     setUrlParam('replay', '');
     setUrlParam('step', '');
   } finally {
@@ -889,17 +904,37 @@ function recentGamesSection() {
   if (!games.length) return null;
   const when = (at) => new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return h('details', { class: 'recent-games' },
-    h('summary', {}, `Recent games (${games.length})`),
+    h('summary', {}, tr('Recent games ({0})', games.length)),
     h('ul', { class: 'recent-list' }, games.map((g) => h('li', { class: 'recent-game' },
       h('div', { class: 'recent-text' },
-        h('strong', {}, g.durak === 'You' ? 'You were the Durak' : g.durak ? `${g.durak} was the Durak` : 'Draw'),
-        h('span', { class: 'muted small' }, `${when(g.at)}${g.ranked ? ' · ranked' : ''} · ${g.players.join(', ')}`)),
-      h('button', { type: 'button', class: 'btn btn-secondary btn-small', onclick: () => openReplay(g.id, g.me) }, 'Watch')))));
+        h('strong', {}, g.durak === 'You' ? tr('You were the Durak') : g.durak ? tr('{0} was the Durak', g.durak) : tr('Draw')),
+        h('span', { class: 'muted small' }, `${when(g.at)}${g.ranked ? ` · ${tr('Ranked')}` : ''} · ${g.players.map((p) => (p === 'You' ? tr('You') : p)).join(', ')}`)),
+      h('button', { type: 'button', class: 'btn btn-secondary btn-small', onclick: () => openReplay(g.id, g.me) }, tr('Watch'))))));
 }
 
 function avatar(name, extraClass = '') {
   return h('img', { class: `avatar ${extraClass}`, src: avatarFor(name), alt: '', draggable: 'false' });
 }
+
+// ---- the screen stays on during a game: waiting for the others is long enough for a phone to go to sleep ----
+// The browser ends the lock by itself when the page is hidden, so it is asked for again when it is back.
+let wakeLock = null;        // the lock, or 'asking' until the browser answers
+async function updateWakeLock() {
+  const wanted = state.screen === 'game' && !document.hidden;
+  if (!wanted) {
+    if (wakeLock && wakeLock !== 'asking') { wakeLock.release().catch(() => {}); wakeLock = null; }
+    return;
+  }
+  if (wakeLock || !navigator.wakeLock) return;
+  wakeLock = 'asking';
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    wakeLock = lock;
+    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+    updateWakeLock(); // the game may have ended meanwhile
+  } catch { wakeLock = null; } // refused (low battery): the screen turns off as usual
+}
+document.addEventListener('visibilitychange', updateWakeLock);
 
 /////////////////////////
 // screens
@@ -917,6 +952,7 @@ function scheduleRender() {
 }
 
 function render() {
+  updateWakeLock();
   if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
   const app = document.getElementById('app');
   document.body.dataset.screen = state.replayView ? 'replay' : state.screen;
@@ -982,8 +1018,8 @@ const BUBBLE_MS_PER_CHAR = 70;
 const BUBBLE_MAX_MS = 12000;
 
 const chatInput = h('input', {
-  class: 'chat-input', maxlength: CHAT_MAX_CHARS, placeholder: 'Say something…',
-  'aria-label': 'Chat message', autocomplete: 'off', enterkeyhint: 'send',
+  class: 'chat-input', maxlength: CHAT_MAX_CHARS, placeholder: tr('Say something…'),
+  'aria-label': tr('Chat message'), autocomplete: 'off', enterkeyhint: 'send',
 });
 
 function submitChat(event) {
@@ -1000,7 +1036,7 @@ function canChatQuietly() {
   return state.screen === 'game' && !state.replayView
     && (state.watchers.has(state.myId) || (state.drawPile === 0 && state.hand.length === 0));
 }
-const QUIET_HINT = 'Hide from active players: only finished players and watchers see your messages';
+const QUIET_HINT = tr('Hide from active players: only finished players and watchers see your messages');
 const quietToggle = h('button', {
   type: 'button', class: 'btn btn-ghost btn-small chat-quiet-toggle', title: QUIET_HINT,
   onclick: () => {
@@ -1026,7 +1062,7 @@ const REACTIONS = [
   { id: 'jack', name: 'Crying jack', art: jackArt },
   { id: 'blunder', name: 'Blunder', art: blunderArt },
   { id: 'keineschande', name: 'Keine Schande', art: pickUpArt },
-  { id: 'done', name: 'Done', art: doneArt },
+  { id: 'done', name: tr('Done'), art: doneArt },
   { id: 'leg', name: 'Leg jetzt!', art: legArt },
   { id: 'speedrun', name: 'Speedrun', art: speedrunArt },
 ];
@@ -1337,9 +1373,9 @@ function reactionArt(reaction, elapsed = 0) {
 
 // --k: the place of each reaction on the phone's selection wheel (style.css), --n how many there are
 // (set through style.setProperty: the page's CSP does not allow style attributes)
-const reactionMenu = h('div', { class: 'reaction-menu', role: 'menu', 'aria-label': 'Reactions', hidden: true },
+const reactionMenu = h('div', { class: 'reaction-menu', role: 'menu', 'aria-label': tr('Reactions'), hidden: true },
   REACTIONS.map((r) => h('button', {
-    type: 'button', class: `reaction-option reaction-${r.id}`, role: 'menuitem', 'aria-label': `React: ${r.name}`, title: r.name,
+    type: 'button', class: `reaction-option reaction-${r.id}`, role: 'menuitem', 'aria-label': tr('React: {0}', r.name), title: r.name,
     onclick: () => sendReaction(r.id),
   }, reactionArt(r))));
 // on the phone's wheel the first half goes on the inner ring, the rest on the outer ring
@@ -1351,8 +1387,8 @@ const INNER_RING = Math.ceil(REACTIONS.length / 2);
   button.style.setProperty('--n', outer ? REACTIONS.length - INNER_RING : INNER_RING);
 });
 const reactionButton = h('button', {
-  type: 'button', class: 'btn btn-ghost btn-small reaction-toggle', title: 'Reactions',
-  'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'Send a reaction',
+  type: 'button', class: 'btn btn-ghost btn-small reaction-toggle', title: tr('Reactions'),
+  'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': tr('Send a reaction'),
   onclick: () => setReactionMenu(reactionMenu.hidden),
 }, '😀');
 const reactionPicker = h('span', { class: 'reaction-picker' }, reactionButton, reactionMenu);
@@ -1397,12 +1433,12 @@ const chatToggle = h('button', {
 });
 const chatLogList = h('ol', { class: 'chat-log', 'aria-live': 'polite' });
 const chatPanelForm = h('form', { class: 'chat chat-panel-form', onsubmit: submitChat },
-  h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
-const chatPanel = h('aside', { id: 'chat-panel', class: 'chat-panel', 'aria-label': 'Chat', hidden: true },
+  h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, tr('Send')));
+const chatPanel = h('aside', { id: 'chat-panel', class: 'chat-panel', 'aria-label': tr('Chat'), hidden: true },
   h('div', { class: 'chat-panel-head' },
-    h('strong', {}, 'Chat'),
-    h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-label': 'Close chat', onclick: () => setChatOpen(false) }, '✕')),
-  h('p', { class: 'chat-empty muted small' }, 'No messages yet. Messages sent before you joined are not shown.'),
+    h('strong', {}, tr('Chat')),
+    h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-label': tr('Close chat'), onclick: () => setChatOpen(false) }, '✕')),
+  h('p', { class: 'chat-empty muted small' }, tr('No messages yet. Messages sent before you joined are not shown.')),
   chatLogList,
   chatPanelForm);
 document.body.append(chatPanel);
@@ -1427,7 +1463,7 @@ function setChatOpen(open) {
 }
 
 function addToChatLog(player, text, at, quiet = false) {
-  const entry = { player, name: player === state.myId ? 'You' : nameOf(player), text, at, quiet };
+  const entry = { player, name: player === state.myId ? tr('You') : nameOf(player), text, at, quiet };
   state.chatLog.push(entry);
   const atBottom = chatLogList.scrollHeight - chatLogList.scrollTop - chatLogList.clientHeight < 40;
   chatLogList.append(chatLine(entry));
@@ -1444,17 +1480,17 @@ function chatLine({ player, name, text, at, quiet }) {
   const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return h('li', { class: `chat-line${player === state.myId ? ' chat-line-mine' : ''}${quiet ? ' chat-line-quiet' : ''}` },
     h('span', { class: 'chat-line-head' }, h('strong', {}, name), ' ', h('time', { class: 'muted' }, time),
-      quiet ? h('span', { class: 'chat-quiet-tag', title: 'Only finished players and watchers saw this' }, ' · 🤫 watchers only') : null),
+      quiet ? h('span', { class: 'chat-quiet-tag', title: tr('Only finished players and watchers saw this') }, tr(' · 🤫 watchers only')) : null),
     h('span', { class: 'chat-line-text' }, text));
 }
 
 function updateChatUi() {
   const unread = state.chatUnread;
-  chatToggle.replaceChildren(state.chatOpen ? 'Hide chat' : 'Chat',
+  chatToggle.replaceChildren(state.chatOpen ? tr('Hide chat') : tr('Chat'),
     ...(unread ? [h('span', { class: 'chat-unread' }, unread > 99 ? '99+' : String(unread))] : []));
   chatToggle.setAttribute('aria-expanded', String(state.chatOpen));
-  chatToggle.setAttribute('aria-label', state.chatOpen ? 'Hide chat'
-    : unread ? `Show chat, ${unread} new message${unread === 1 ? '' : 's'}` : 'Show chat');
+  chatToggle.setAttribute('aria-label', state.chatOpen ? tr('Hide chat')
+    : unread ? tr('Show chat, new messages: {0}', unread) : tr('Show chat'));
   const shown = state.chatOpen && !state.replayView && (state.screen === 'lobby' || state.screen === 'game');
   chatPanel.hidden = !shown;
   document.body.classList.toggle('chat-open', shown);
@@ -1470,15 +1506,15 @@ function updateChatUi() {
   quietToggle.classList.toggle('is-on', quiet);
   quietToggle.setAttribute('aria-pressed', String(quiet));
   quietToggle.setAttribute('aria-label', QUIET_HINT);
-  quietToggle.replaceChildren(quiet ? '🤫' : '📢', h('span', { class: 'chat-quiet-label' }, quiet ? ' Watchers only' : ' Everyone'));
-  chatInput.placeholder = quiet ? 'Only watchers and finished players see this…' : 'Say something…';
+  quietToggle.replaceChildren(quiet ? '🤫' : '📢', h('span', { class: 'chat-quiet-label' }, quiet ? tr(' Watchers only') : tr(' Everyone')));
+  chatInput.placeholder = quiet ? tr('Only watchers and finished players see this…') : tr('Say something…');
   chatInput.classList.toggle('chat-input-quiet', quiet);
 }
 
 function chatBox() {
   if (state.chatOpen) return h('div', { class: 'chat' }, chatToggle);
   return h('form', { class: 'chat', onsubmit: submitChat },
-    chatToggle, quietToggle, reactionPicker, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, 'Send'));
+    chatToggle, quietToggle, reactionPicker, chatInput, h('button', { type: 'submit', class: 'btn btn-secondary btn-small' }, tr('Send')));
 }
 
 // bubbles live in a layer on top of the screen, so the scrolling row of seats can not cut them off.
@@ -1523,26 +1559,33 @@ function placeBubbles() {
     const r = bubble.reaction;
     const el = r
       ? h('div', { class: `bubble bubble-reaction reaction-${r.id}${now - bubble.at < 400 ? ' bubble-new' : ''}${bubble.quiet ? ' bubble-quiet' : ''}` },
-        h('span', { class: 'sr-only' }, `${nameOf(id)} reacts: ${r.name}`),
+        h('span', { class: 'sr-only' }, tr('{0} reacts: {1}', nameOf(id), r.name)),
         h('span', { class: 'reaction-art', 'aria-hidden': 'true' }, reactionArt(r, now - bubble.at)))
       : h('div', { class: `bubble${now - bubble.at < 400 ? ' bubble-new' : ''}${bubble.quiet ? ' bubble-quiet' : ''}` },
-        h('span', { class: 'sr-only' }, `${nameOf(id)} says: `),
+        h('span', { class: 'sr-only' }, tr('{0} says: ', nameOf(id))),
         // on phones the bubbles stack under the seats, so they carry the name of the speaker
-        h('span', { class: 'bubble-name', 'aria-hidden': 'true' }, id === state.myId ? 'You' : nameOf(id)),
+        h('span', { class: 'bubble-name', 'aria-hidden': 'true' }, id === state.myId ? tr('You') : nameOf(id)),
         bubble.text);
     layer.append(el);
     const w = el.offsetWidth;
     const height = el.offsetHeight;
-    const left = Math.min(Math.max(x - base.left - w / 2, 4), base.width - w - 4);
+    // a reaction moves out of its own box (style.css --reach): room for that, the screen cuts off what leaves it
+    const style = r ? getComputedStyle(el) : null;
+    const side = 4 + (parseFloat(style?.getPropertyValue('--reach')) || 0);
+    const up = 4 + (parseFloat(style?.getPropertyValue('--reach-up')) || 0);
+    const left = Math.min(Math.max(x - base.left - w / 2, side), base.width - w - side);
     const rect = (top) => ({ left, right: left + w, top, bottom: top + height });
 
     // above the head, as long as it stays on the page; on phones always below (the status line is above)
     let top = head.top - base.top - height - 12;
     for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.top - height - 6;
-    let below = base.top + top < 4 || PHONE.matches;
+    let below = base.top + top < up || PHONE.matches;
     if (below) { // no room above (top of the page): under the whole seat, so the name stays readable
       top = card.bottom - base.top + 12;
       for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.bottom + 6;
+      // many at once on a phone: covering another one a little is better than being pushed off the screen
+      const lowest = base.height - height - 4;
+      if (top > lowest) top = Math.min(card.bottom - base.top + 12, lowest);
     }
     placed.push(rect(top));
     el.classList.toggle('bubble-below', below);
@@ -1559,7 +1602,7 @@ function renderBanner() {
   const banner = document.getElementById('banner');
   const show = state.status !== 'online' && state.screen !== 'login';
   banner.hidden = !show;
-  banner.textContent = show ? 'Connection lost. Reconnecting… your seat is kept for a bit.' : '';
+  banner.textContent = show ? tr('Connection lost. Reconnecting… your seat is kept for a bit.') : '';
   renderOfflineAlert();
   renderStopVote();
   renderReshuffle();
@@ -1569,7 +1612,7 @@ function renderBanner() {
 // Every player of the game has to agree within a minute, then it ends without a result: nobody is the
 // Durak and nobody loses Elo (Room::voteStop). Handy when someone is waiting to join: stop, then start
 // again with them. One "Keep playing" and the game goes on.
-const STOP_HINT = 'Ask everyone to end this game without a result: nobody loses Elo. Everyone has to agree within 60 s.';
+const STOP_HINT = tr('Ask everyone to end this game without a result: nobody loses Elo. Everyone has to agree within 60 s.');
 const stopVoteBar = h('div', { class: 'stop-vote', role: 'status', 'aria-live': 'polite', hidden: true });
 const reshuffleBar = h('div', { class: 'stop-vote reshuffle', role: 'status', hidden: true });
 document.body.append(h('div', { class: 'table-notices' }, reshuffleBar, stopVoteBar)); // below each other if both show
@@ -1582,7 +1625,7 @@ function stopGameButton() {
   return h('button', {
     type: 'button', class: 'btn btn-ghost stop-game-button', title: STOP_HINT, 'aria-label': STOP_HINT,
     onclick: () => send(outgoing.action(ClientAction.STOP_YES)),
-  }, '🤝 ', h('span', { class: 'stop-game-label' }, 'End together'));
+  }, '🤝 ', h('span', { class: 'stop-game-label' }, tr('End together')));
 }
 
 function renderStopVote() {
@@ -1598,23 +1641,23 @@ function renderStopVote() {
   const me = state.myId;
   const left = Math.max(0, Math.ceil((vote.until - Date.now()) / 1000));
   const waiting = [...vote.voters].filter((id) => !vote.votes.has(id)).sort((a, b) => (b === me) - (a === me));
-  const list = waiting.map((id) => (id === me ? 'you' : nameOf(id)));
+  const list = waiting.map((id) => (id === me ? tr('you') : nameOf(id)));
   const names = () => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
   const canVote = vote.voters.has(me);
   stopVoteBar.replaceChildren(
-    h('strong', { class: 'stop-vote-title' }, '🤝 End the game without a result?'),
-    h('p', { class: 'small' }, 'Nobody is the Durak, nobody loses Elo. ',
-      h('span', { class: 'stop-vote-count' }, `${vote.votes.size} of ${vote.voters.size} agree · ${left} s`)),
-    waiting.length ? h('p', { class: 'muted small' }, `Waiting for ${names()}.`) : null,
+    h('strong', { class: 'stop-vote-title' }, tr('🤝 End the game without a result?')),
+    h('p', { class: 'small' }, tr('Nobody is the Durak, nobody loses Elo. '),
+      h('span', { class: 'stop-vote-count' }, tr('{0} of {1} agree · {2} s', vote.votes.size, vote.voters.size, left))),
+    waiting.length ? h('p', { class: 'muted small' }, tr('Waiting for {0}.', names())) : null,
     canVote ? h('div', { class: 'stop-vote-buttons' },
       vote.votes.has(me) ? null : h('button', {
         type: 'button', class: 'btn btn-primary btn-small',
         onclick: () => send(outgoing.action(ClientAction.STOP_YES)),
-      }, 'Agree'),
+      }, tr('Agree')),
       h('button', {
         type: 'button', class: 'btn btn-secondary btn-small',
         onclick: () => send(outgoing.action(ClientAction.STOP_NO)),
-      }, 'Keep playing')) : null);
+      }, tr('Keep playing'))) : null);
 }
 
 // ---- new cards for everyone ----
@@ -1640,20 +1683,20 @@ function renderReshuffle() {
     reshuffleBar.dataset.kind = kind;
     reshuffleCount = h('span', { class: 'stop-vote-count', 'aria-live': 'off' });
     reshuffleBar.replaceChildren(...(wait.mine ? [
-      h('strong', { class: 'stop-vote-title' }, 'You have 5 or more cards of one suit'),
-      h('p', { class: 'small' }, 'Do you want a new deal, with a new trump? ', reshuffleCount),
+      h('strong', { class: 'stop-vote-title' }, tr('You have 5 or more cards of one suit')),
+      h('p', { class: 'small' }, tr('Do you want a new deal, with a new trump? '), reshuffleCount),
       h('div', { class: 'stop-vote-buttons' },
         h('button', {
           type: 'button', class: 'btn btn-primary btn-small',
           onclick: () => send(outgoing.action(ClientAction.RESHUFFLE)),
-        }, 'New cards for everyone'),
+        }, tr('New cards for everyone')),
         h('button', {
           type: 'button', class: 'btn btn-secondary btn-small',
           onclick: () => send(outgoing.action(ClientAction.KEEP_HAND)),
-        }, 'Keep my cards')),
+        }, tr('Keep my cards'))),
     ] : [
-      h('strong', { class: 'stop-vote-title' }, 'The game starts in a moment'),
-      h('p', { class: 'small' }, 'A player has 5 or more cards of one suit and may ask for new cards for everyone. ', reshuffleCount),
+      h('strong', { class: 'stop-vote-title' }, tr('The game starts in a moment')),
+      h('p', { class: 'small' }, tr('A player has 5 or more cards of one suit and may ask for new cards for everyone. '), reshuffleCount),
     ]));
   }
   reshuffleCount.textContent = `${Math.max(0, Math.ceil((wait.until - Date.now()) / 1000))} s`;
@@ -1679,7 +1722,7 @@ function connectionChanged(was, now) {
     clearInterval(offlineTicker);
     offlineTicker = setInterval(renderOfflineAlert, 1000); // the countdown
   } else if (now === 'online' && offlineSince) {
-    if (inGame && Date.now() - offlineSince > 2000) toast('Connection is back.');
+    if (inGame && Date.now() - offlineSince > 2000) toast(tr('Connection is back.'));
     offlineSince = 0;
     clearInterval(offlineTicker);
   }
@@ -1688,58 +1731,58 @@ function connectionChanged(was, now) {
 function renderOfflineAlert() {
   const show = state.status !== 'online' && offlineSince > 0 && state.screen === 'game' && !state.replayView;
   offlineAlert.hidden = !show;
-  document.title = show ? `⚠ Connection lost – ${DOCUMENT_TITLE}` : DOCUMENT_TITLE;
+  document.title = show ? tr('⚠ Connection lost – {0}', DOCUMENT_TITLE) : DOCUMENT_TITLE;
   if (!show) return;
   const away = Math.floor((Date.now() - offlineSince) / 1000);
   const left = RANKED_RETURN_S - away;
   const stillPlaying = state.hand.length > 0;
   offlineAlert.replaceChildren(
-    h('strong', { class: 'offline-alert-title' }, 'Connection lost'),
-    h('p', {}, 'Reconnecting… Check your Wi-Fi or mobile data.'),
+    h('strong', { class: 'offline-alert-title' }, tr('Connection lost')),
+    h('p', {}, tr('Reconnecting… Check your Wi-Fi or mobile data.')),
     state.rankedRoom && stillPlaying
       ? h('p', { class: 'offline-alert-count' }, left > 0
-        ? `Back within about ${left} s, or you lose this ranked game.`
-        : 'You may have lost this ranked game. Still trying…')
-      : h('p', { class: 'muted small' }, `Offline for ${away} s. Your seat is kept.`));
+        ? tr('Back within about {0} s, or you lose this ranked game.', left)
+        : tr('You may have lost this ranked game. Still trying…'))
+      : h('p', { class: 'muted small' }, tr('Offline for {0} s. Your seat is kept.', away)));
 }
 
 function buildLogin() {
   const params = new URLSearchParams(location.search);
   const nameInput = h('input', {
     id: 'name', name: 'name', maxlength: 20, autocomplete: 'nickname',
-    placeholder: 'Your name', spellcheck: 'false',
+    placeholder: tr('Your name'), spellcheck: 'false',
   });
   nameInput.value = storage.get(NAME_KEY) ?? '';
-  const nameField = h('div', { class: 'field' }, h('label', { for: 'name' }, 'Name'), nameInput);
+  const nameField = h('div', { class: 'field' }, h('label', { for: 'name' }, tr('Name')), nameInput);
   const roomInput = h('input', {
-    id: 'room', name: 'room', maxlength: 9, autocomplete: 'off', placeholder: 'e.g. K7QF3M',
+    id: 'room', name: 'room', maxlength: 9, autocomplete: 'off', placeholder: tr('e.g. K7QF3M'),
     spellcheck: 'false', autocapitalize: 'characters', class: 'code-input',
   });
   roomInput.value = (params.get('room') ?? '').slice(0, 9);
 
-  const createButton = h('button', { type: 'button', class: 'btn btn-secondary' }, 'Create new room');
-  const joinButton = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Join room');
+  const createButton = h('button', { type: 'button', class: 'btn btn-secondary' }, tr('Create new room'));
+  const joinButton = h('button', { type: 'submit', class: 'btn btn-primary' }, tr('Join room'));
   const status = h('p', { class: 'muted small', 'aria-live': 'polite' });
 
   // ranked / casual choice for new rooms (signed in only)
   const rankedCheckbox = h('input', { type: 'checkbox', id: 'ranked', checked: true });
   const rankedChoice = h('label', { class: 'ranked-choice', for: 'ranked' },
     rankedCheckbox,
-    h('span', {}, h('strong', {}, 'Ranked room'), h('span', { class: 'muted small' }, ' only Durak Ranked accounts can join')));
+    h('span', {}, h('strong', {}, tr('Ranked room')), h('span', { class: 'muted small' }, tr(' only Durak Ranked accounts can join'))));
   rankedCheckbox.addEventListener('change', () => loginView?.update());
-  const guestNote = h('p', { class: 'muted small guest-note' }, 'Guests play casual rooms. Sign in to play ranked.');
+  const guestNote = h('p', { class: 'muted small guest-note' }, tr('Guests play casual rooms. Sign in to play ranked.'));
 
   // open rooms: listed for everybody on the Play tab (the choice is remembered on this device)
   const openCheckbox = h('input', { type: 'checkbox', id: 'open-room', checked: storage.get(OPEN_ROOM_KEY) === '1' });
   openCheckbox.addEventListener('change', () => storage.set(OPEN_ROOM_KEY, openCheckbox.checked ? '1' : '0'));
   const openChoice = h('label', { class: 'ranked-choice', for: 'open-room' },
     openCheckbox,
-    h('span', {}, h('strong', {}, 'Open room'), h('span', { class: 'muted small' }, ' anyone can find it below and join')));
+    h('span', {}, h('strong', {}, tr('Open room')), h('span', { class: 'muted small' }, tr(' anyone can find it below and join'))));
 
   // friends online (signed in only): who has Durak Online open right now
   const friendsOnlineList = h('div', { class: 'open-rooms-list' });
-  const friendsOnlineSection = h('section', { class: 'open-rooms friends-online', 'aria-label': 'Friends online', hidden: true },
-    h('h2', { class: 'open-rooms-title' }, 'Friends online'),
+  const friendsOnlineSection = h('section', { class: 'open-rooms friends-online', 'aria-label': tr('Friends online'), hidden: true },
+    h('h2', { class: 'open-rooms-title' }, tr('Friends online')),
     friendsOnlineList);
   let shownFriendsKey = '';
   function updateFriendsOnline() {
@@ -1753,12 +1796,12 @@ function buildLogin() {
     shownFriendsKey = key;
     if (!signedIn) return;
     if (!friends.list) {
-      friendsOnlineList.replaceChildren(h('p', { class: 'muted small' }, 'Looking for your friends…'));
+      friendsOnlineList.replaceChildren(h('p', { class: 'muted small' }, tr('Looking for your friends…')));
       return;
     }
     if (!online.length) {
       friendsOnlineList.replaceChildren(h('p', { class: 'muted small' },
-        friends.list.length ? 'None of your friends is online right now.' : 'No Durak Ranked friends yet. Add them in the Friends tab.'));
+        friends.list.length ? tr('None of your friends is online right now.') : tr('No Durak Ranked friends yet. Add them in the Friends tab.')));
       return;
     }
     friendsOnlineList.replaceChildren(...online.map((friend) => h('div', { class: 'open-room' },
@@ -1770,8 +1813,8 @@ function buildLogin() {
   }
 
   const openRoomsList = h('div', { class: 'open-rooms-list' });
-  const openRoomsSection = h('section', { class: 'open-rooms', 'aria-label': 'Open rooms' },
-    h('h2', { class: 'open-rooms-title' }, 'Open rooms'),
+  const openRoomsSection = h('section', { class: 'open-rooms', 'aria-label': tr('Open rooms') },
+    h('h2', { class: 'open-rooms-title' }, tr('Open rooms')),
     openRoomsList);
   let shownRoomsKey = '';
 
@@ -1784,12 +1827,12 @@ function buildLogin() {
     if (key === shownRoomsKey) return;
     shownRoomsKey = key;
     if (rooms === null) {
-      openRoomsList.replaceChildren(h('p', { class: 'muted small' }, 'Looking for open rooms…'));
+      openRoomsList.replaceChildren(h('p', { class: 'muted small' }, tr('Looking for open rooms…')));
       return;
     }
     if (rooms.length === 0) {
       openRoomsList.replaceChildren(h('p', { class: 'muted small' },
-        'No open rooms right now. Create one with "Open room" ticked, and others can join you.'));
+        tr('No open rooms right now. Create one with "Open room" ticked, and others can join you.')));
       return;
     }
     openRoomsList.replaceChildren(...rooms.map((room) => {
@@ -1798,19 +1841,20 @@ function buildLogin() {
       return h('div', { class: 'open-room' },
         avatar(host, 'avatar-small'),
         h('div', { class: 'open-room-text' },
-          h('div', { class: 'open-room-name' }, `${host}'s room `,
-            h('span', { class: room.ranked ? 'tag tag-ranked' : 'tag' }, room.ranked ? 'Ranked' : 'Casual'),
-            room.playing === true ? h('span', { class: 'tag tag-playing' }, 'Playing') : null),
+          h('div', { class: 'open-room-name' }, tr("{0}'s room ", host),
+            h('span', { class: room.ranked ? 'tag tag-ranked' : 'tag' }, room.ranked ? tr('Ranked') : tr('Casual')),
+            room.playing === true ? h('span', { class: 'tag tag-playing' }, tr('Playing')) : null),
           h('div', { class: 'muted small open-room-players' },
-            `${room.players.length}/${state.maxPlayers} players · ${room.players.join(', ')}`)),
+            tr('{0}/{1} players · {2} · {3}', room.players.length, room.max_players || state.maxPlayers,
+              deckText(room.deck), room.players.join(', ')))),
         h('button', {
           type: 'button',
           class: 'btn btn-secondary btn-small',
           disabled: disabled || guestBlocked,
-          title: guestBlocked ? 'Ranked room: sign in with Durak Ranked to join'
-            : room.playing === true ? 'Watch the game, then play the next one' : null,
+          title: guestBlocked ? tr('Ranked room: sign in with Durak Ranked to join')
+            : room.playing === true ? tr('Watch the game, then play the next one') : null,
           onclick: () => submit(room.code),
-        }, guestBlocked ? 'Sign in' : room.playing === true ? 'Watch' : 'Join'));
+        }, guestBlocked ? tr('Sign in') : room.playing === true ? tr('Watch') : tr('Join')));
     }));
   }
 
@@ -1820,7 +1864,7 @@ function buildLogin() {
     if (!state.account.signedIn) {
       name = nameInput.value.trim();
       if (!name) {
-        toast('Please enter your name.');
+        toast(tr('Please enter your name.'));
         nameInput.focus();
         return;
       }
@@ -1839,7 +1883,7 @@ function buildLogin() {
       event.preventDefault();
       const room = roomInput.value.trim();
       if (!room) {
-        toast('Enter an invite code, or create a new room.');
+        toast(tr('Enter an invite code, or create a new room.'));
         roomInput.focus();
         return;
       }
@@ -1847,7 +1891,7 @@ function buildLogin() {
     },
   },
   nameField,
-  h('div', { class: 'field' }, h('label', { for: 'room' }, 'Invite code'), roomInput),
+  h('div', { class: 'field' }, h('label', { for: 'room' }, tr('Invite code')), roomInput),
   h('div', { class: 'login-buttons' }, joinButton, createButton),
   rankedChoice,
   openChoice,
@@ -1869,21 +1913,21 @@ function buildLogin() {
       state.account.signedIn = false;
       render();
     },
-  }, 'Sign out');
+  }, tr('Sign out'));
   const signedInRow = h('div', { class: 'account-row' },
     h('span', { class: 'account-badge', 'aria-hidden': 'true' }, '✓'),
-    h('span', { class: 'account-text' }, 'Signed in as ', accountName),
+    h('span', { class: 'account-text' }, tr('Signed in as '), accountName),
     signOutButton);
 
   const userInput = h('input', {
     id: 'ranked-user', name: 'username', autocomplete: 'username', maxlength: 22,
-    placeholder: 'Durak Ranked username', spellcheck: 'false', autocapitalize: 'none',
+    placeholder: tr('Durak Ranked username'), spellcheck: 'false', autocapitalize: 'none',
   });
   const passwordInput = h('input', {
     id: 'ranked-password', name: 'password', type: 'password', autocomplete: 'current-password',
-    maxlength: 128, placeholder: 'Password',
+    maxlength: 128, placeholder: tr('Password'),
   });
-  const signInButton = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Sign in');
+  const signInButton = h('button', { type: 'submit', class: 'btn btn-primary' }, tr('Sign in'));
   const signInForm = h('form', {
     class: 'signin-form',
     hidden: true,
@@ -1892,7 +1936,7 @@ function buildLogin() {
       const username = userInput.value.trim();
       const password = passwordInput.value;
       if (!/^[A-Za-z0-9_]{3,22}$/.test(username) || !password) {
-        toast('Enter your Durak Ranked username and password.');
+        toast(tr('Enter your Durak Ranked username and password.'));
         return;
       }
       state.account.busy = true;
@@ -1904,20 +1948,20 @@ function buildLogin() {
         await authenticate();
       } catch (error) {
         state.account.busy = false;
-        toast(error instanceof Error ? error.message : 'Sign-in failed.');
+        toast(error instanceof Error ? tr(error.message) : tr('Sign-in failed.'));
         render();
       }
     },
   },
-  h('label', { for: 'ranked-user' }, 'Username'), userInput,
-  h('label', { for: 'ranked-password' }, 'Password'), passwordInput,
+  h('label', { for: 'ranked-user' }, tr('Username')), userInput,
+  h('label', { for: 'ranked-password' }, tr('Password')), passwordInput,
   h('div', { class: 'login-buttons' }, signInButton,
-    h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => closeForm(signInForm) }, 'Back')));
+    h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => closeForm(signInForm) }, tr('Back'))));
 
   const newUsername = h('input', {
     id: 'signup-username', name: 'username', autocomplete: 'username', required: true,
     minlength: 3, maxlength: 22, pattern: '[A-Za-z0-9_]{3,22}',
-    title: '3–22 letters, numbers or underscores', spellcheck: 'false', autocapitalize: 'none',
+    title: tr('3–22 letters, numbers or underscores'), spellcheck: 'false', autocapitalize: 'none',
   });
   const newEmail = h('input', {
     id: 'signup-email', name: 'email', type: 'email', autocomplete: 'email', required: true,
@@ -1925,19 +1969,19 @@ function buildLogin() {
   });
   const newPassword = h('input', {
     id: 'signup-password', name: 'password', type: 'password', autocomplete: 'new-password',
-    required: true, minlength: 10, placeholder: 'At least 10 characters',
+    required: true, minlength: 10, placeholder: tr('At least 10 characters'),
   });
   const signupNotice = h('p', { class: 'muted small', role: 'status' });
-  const signupButton = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Create account');
-  const signupBack = h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => closeForm(signupForm) }, 'Back');
+  const signupButton = h('button', { type: 'submit', class: 'btn btn-primary' }, tr('Create account'));
+  const signupBack = h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => closeForm(signupForm) }, tr('Back'));
   let signingUp = false;
   const signupForm = h('form', {
-    class: 'signin-form', hidden: true, 'aria-label': 'Create account',
+    class: 'signin-form', hidden: true, 'aria-label': tr('Create account'),
     onsubmit: async (event) => {
       event.preventDefault();
       if (signingUp || state.account.busy || state.joining) return;
       signingUp = true;
-      signupNotice.textContent = 'Creating your account…';
+      signupNotice.textContent = tr('Creating your account…');
       loginView?.update();
       try {
         const signedIn = await signUp(newUsername.value.trim(), newEmail.value.trim(), newPassword.value,
@@ -1949,20 +1993,20 @@ function buildLogin() {
           signupNotice.textContent = '';
           await authenticate();
         } else {
-          signupNotice.textContent = 'Check your email for a confirmation link. Open it in this browser to finish signing in.';
+          signupNotice.textContent = tr('Check your email for a confirmation link. Open it in this browser to finish signing in.');
         }
       } catch (error) {
-        signupNotice.textContent = error instanceof Error ? error.message : 'Could not create the account.';
+        signupNotice.textContent = error instanceof Error ? tr(error.message) : tr('Could not create the account.');
       } finally {
         signingUp = false;
         loginView?.update();
       }
     },
   },
-  h('p', { class: 'muted small' }, 'One account works on Durak Online and Durak Ranked.'),
-  h('label', { for: 'signup-username' }, 'Username'), newUsername,
-  h('label', { for: 'signup-email' }, 'Email'), newEmail,
-  h('label', { for: 'signup-password' }, 'Password'), newPassword,
+  h('p', { class: 'muted small' }, tr('One account works on Durak Online and Durak Ranked.')),
+  h('label', { for: 'signup-username' }, tr('Username')), newUsername,
+  h('label', { for: 'signup-email' }, tr('Email')), newEmail,
+  h('label', { for: 'signup-password' }, tr('Password')), newPassword,
   h('div', { class: 'login-buttons' }, signupButton, signupBack), signupNotice);
 
   function openSignIn() {
@@ -1996,42 +2040,42 @@ function buildLogin() {
     type: 'button',
     class: 'btn btn-primary btn-small',
     onclick: () => goSignInAtRanked(),
-  }, 'Sign in with Durak Ranked');
+  }, tr('Sign in with Durak Ranked'));
   const showSignInButton = h('button', {
     type: 'button',
     class: 'btn btn-ghost btn-small',
     onclick: openSignIn,
-  }, 'Use password');
+  }, tr('Use password'));
   const showSignupButton = h('button', {
     type: 'button', class: 'btn btn-ghost btn-small', onclick: openSignUp,
-  }, 'Create account');
+  }, tr('Create account'));
   const guestRow = h('div', { class: 'account-row' },
-    h('span', { class: 'account-text' }, 'Playing as a guest.'),
+    h('span', { class: 'account-text' }, tr('Playing as a guest.')),
     h('span', { class: 'account-buttons' }, rankedSignInButton, showSignInButton, showSignupButton));
   const accountBusy = h('p', { class: 'muted small', 'aria-live': 'polite' });
   // coming from Durak Ranked ("Create table" in Online mode): help the player into a ranked room
   const fromRanked = params.get('ranked') === '1';
   const fromRankedNote = h('p', { class: 'from-ranked' },
-    'Welcome from Durak Ranked! Sign in with the same account, then create your ranked room.');
+    tr('Welcome from Durak Ranked! Sign in with the same account, then create your ranked room.'));
   if (fromRanked && !rankedSite()) signInForm.hidden = false; // no Durak Ranked website to sign in at
-  const accountSection = h('section', { class: 'account', 'aria-label': 'Durak Ranked account', hidden: true },
+  const accountSection = h('section', { class: 'account', 'aria-label': tr('Durak Ranked account'), hidden: true },
     fromRankedNote, signedInRow, guestRow, signInForm, signupForm, accountBusy);
 
   const root = h('div', { class: 'tab-play' },
-      h('p', { class: 'tagline' }, 'Play Durak with your friends, wherever they are.'),
+      h('p', { class: 'tagline' }, tr('Play Durak with your friends, wherever they are.')),
       accountSection,
       friendsOnlineSection,
       form,
       openRoomsSection,
       recentGamesSection(),
       h('details', { class: 'rules' },
-        h('summary', {}, 'How to play'),
+        h('summary', {}, tr('How to play')),
         h('ul', {},
-          h('li', {}, 'Create a room and send the invite link to 2 to 7 friends, or join an open room.'),
-          h('li', {}, 'Select cards in your hand, then click a spot on the table to play them.'),
-          h('li', {}, 'Defend by clicking the attacking card you want to beat.'),
-          h('li', {}, 'There is no winner, only one loser: the Durak.'),
-          h('li', {}, 'Ranked rooms are for Durak Ranked accounts. Guests can always play casual rooms.'))));
+          h('li', {}, tr('Create a room and send the invite link to 2 to 7 friends, or join an open room.')),
+          h('li', {}, tr('Select cards in your hand, then click a spot on the table to play them.')),
+          h('li', {}, tr('Defend by clicking the attacking card you want to beat.')),
+          h('li', {}, tr('There is no winner, only one loser: the Durak.')),
+          h('li', {}, tr('Ranked rooms are for Durak Ranked accounts. Guests can always play casual rooms.')))));
 
   return {
     root,
@@ -2042,7 +2086,7 @@ function buildLogin() {
       const offline = state.status !== 'online';
       createButton.disabled = offline || state.joining || busy || signingUp;
       joinButton.disabled = offline || state.joining || busy || signingUp;
-      status.textContent = offline ? 'Connecting to the server…' : (state.joining ? 'Joining…' : '');
+      status.textContent = offline ? tr('Connecting to the server…') : (state.joining ? tr('Joining…') : '');
 
       accountSection.hidden = !available;
       fromRankedNote.hidden = !fromRanked || signedIn;
@@ -2063,13 +2107,13 @@ function buildLogin() {
       signupBack.disabled = busy || signingUp;
       for (const input of [newUsername, newEmail, newPassword]) input.readOnly = signingUp;
       signOutButton.disabled = busy || offline;
-      accountBusy.textContent = busy ? 'Checking your account…' : '';
+      accountBusy.textContent = busy ? tr('Checking your account…') : '';
 
       nameField.hidden = signedIn; // signed-in players play under their Durak Ranked username
       rankedChoice.hidden = !signedIn;
       guestNote.hidden = !available || signedIn;
-      createButton.textContent = !signedIn ? 'Create new room'
-        : (rankedCheckbox.checked ? 'Create ranked room' : 'Create casual room');
+      createButton.textContent = !signedIn ? tr('Create new room')
+        : (rankedCheckbox.checked ? tr('Create ranked room') : tr('Create casual room'));
       updateOpenRooms();
       updateFriendsOnline();
     },
@@ -2083,8 +2127,8 @@ let rankingsPart = 'players';
 function rankingsPage(ctx) {
   const part = h('div', {});
   const parts = [
-    { id: 'players', label: 'Players', build: rankingsTab },
-    { id: 'bots', label: 'Bots', build: arenaTab },
+    { id: 'players', label: tr('Players'), build: rankingsTab },
+    { id: 'bots', label: tr('Bots'), build: arenaTab },
   ];
   const buttons = parts.map((p) => h('button', {
     type: 'button',
@@ -2100,13 +2144,13 @@ function rankingsPage(ctx) {
 }
 
 const TABS = [
-  { id: 'play', label: 'Play' },
-  { id: 'puzzles', label: 'Puzzles', build: puzzlesTab, guests: true }, // guests play too, without XP
-  { id: 'history', label: 'History', build: historyTab, signedOut: 'your game history' },
-  { id: 'records', label: 'Records', build: recordsTab, guests: true }, // everyone may look
-  { id: 'rankings', label: 'Rankings', build: rankingsPage, signedOut: 'the rankings and the bot arena' },
-  { id: 'friends', label: 'Friends', build: friendsTab, signedOut: 'your friends' },
-  { id: 'profile', label: 'Profile', build: profileTab, signedOut: 'your ratings and rating chart' },
+  { id: 'play', label: tr('Play') },
+  { id: 'puzzles', label: tr('Puzzles'), build: puzzlesTab, guests: true }, // guests play too, without XP
+  { id: 'history', label: tr('History'), build: historyTab, signedOut: tr('your game history') },
+  { id: 'records', label: tr('Records'), build: recordsTab, guests: true }, // everyone may look
+  { id: 'rankings', label: tr('Rankings'), build: rankingsPage, signedOut: tr('the rankings and the bot arena') },
+  { id: 'friends', label: tr('Friends'), build: friendsTab, signedOut: tr('your friends') },
+  { id: 'profile', label: tr('Profile'), build: profileTab, signedOut: tr('your ratings and rating chart') },
 ];
 
 function buildHome() {
@@ -2145,12 +2189,12 @@ function buildHome() {
 
   function signedOutPage(tab) {
     return h('section', { class: 'tab-page' },
-      h('p', { class: 'empty-note' }, `Sign in with your Durak Ranked account to see ${tab.signedOut}.`),
+      h('p', { class: 'empty-note' }, tr('Sign in with your Durak Ranked account to see {0}.', tab.signedOut)),
       h('div', { class: 'login-buttons' }, h('button', {
         type: 'button',
         class: 'btn btn-primary',
         onclick: () => goSignInAtRanked(),
-      }, 'Sign in with Durak Ranked'),
+      }, tr('Sign in with Durak Ranked')),
       h('button', {
         type: 'button',
         class: 'btn btn-ghost',
@@ -2158,22 +2202,29 @@ function buildHome() {
           selectTab('play');
           loginView?.openSignIn();
         },
-      }, 'Use password'),
+      }, tr('Use password')),
       h('button', {
         type: 'button', class: 'btn btn-ghost',
         onclick: () => {
           selectTab('play');
           loginView?.openSignUp();
         },
-      }, 'Create account')));
+      }, tr('Create account'))));
   }
 
   const invitesBox = h('div', {});
+  // a new visitor gets one big button: a game against bots, no account and no name needed. Whoever has finished a
+  // game, signs in or follows an invite link sees the small link instead.
+  const learnLink = h('button', { type: 'button', class: 'rules-link', onclick: startTutorial }, tr('Learn to play'));
+  const tryButton = h('button', { type: 'button', class: 'btn btn-primary btn-large try-button', onclick: startTutorial }, tr('Play now against bots'));
+  const tryBox = h('div', { class: 'try-box' }, tryButton,
+    h('p', { class: 'muted small' }, tr('No account needed. New to Durak? Hints show you every move.')));
   const root = h('main', { class: 'screen login' },
     h('div', { class: 'panel login-panel' }, logo(),
       h('div', { class: 'rules-links' },
-        h('button', { type: 'button', class: 'rules-link', onclick: openRules, 'aria-haspopup': 'dialog' }, 'Rules'),
-        h('button', { type: 'button', class: 'rules-link', onclick: startTutorial }, 'Learn to play')),
+        h('button', { type: 'button', class: 'rules-link', onclick: openRules, 'aria-haspopup': 'dialog' }, tr('Rules')),
+        learnLink),
+      tryBox,
       invitesBox, tabBar, content));
 
   return {
@@ -2182,6 +2233,12 @@ function buildHome() {
       const tabsShown = state.account.available;
       if (!tabsShown) state.tab = 'play';
       tabBar.hidden = !tabsShown;
+      const newVisitor = state.tab === 'play' && !state.account.signedIn && !hasStoredSession() && !playedBefore()
+        && !new URLSearchParams(location.search).get('room');
+      tryBox.hidden = !newVisitor;
+      learnLink.hidden = newVisitor;
+      root.classList.toggle('new-visitor', newVisitor);
+      tryButton.disabled = state.status !== 'online' || state.joining;
       root.firstChild.classList.toggle('panel-wide', state.tab !== 'play');
       buttons.forEach((button, i) => {
         const selected = TABS[i].id === state.tab;
@@ -2211,16 +2268,16 @@ function buildHome() {
   };
 }
 
-function leaveButton(label = 'Leave') {
+function leaveButton(label = tr('Leave')) {
   return h('button', {
     type: 'button',
     class: 'btn btn-ghost',
     onclick: () => {
       if (state.screen === 'game' && !state.gameEnding) {
         const question = state.rankedRoom
-          ? 'Leave this ranked game? It counts as a loss: you become the Durak.\n'
-            + 'Players who keep leaving ranked games can be banned.'
-          : 'Leave the game? You will lose your seat.';
+          ? tr('Leave this ranked game? It counts as a loss: you become the Durak.\n'
+            + 'Players who keep leaving ranked games can be banned.')
+          : tr('Leave the game? You will lose your seat.');
         if (!confirm(question)) return;
       }
       connection.leave();
@@ -2237,9 +2294,9 @@ function inviteLink() {
 async function copyInvite() {
   try {
     await navigator.clipboard.writeText(inviteLink());
-    toast('Invite link copied. Send it to your friends!');
+    toast(tr('Invite link copied. Send it to your friends!'));
   } catch {
-    prompt('Copy this invite link:', inviteLink());
+    prompt(tr('Copy this invite link:'), inviteLink());
   }
 }
 
@@ -2252,76 +2309,79 @@ function buildLobby() {
   const list = h('ul', { class: 'player-list lobby-players' },
     [...state.players].map(([id, name]) => h('li', { class: 'player-row', 'data-player': id },
       avatar(name),
-      h('span', { class: 'player-name' }, name, id === me ? h('span', { class: 'muted' }, ' (you)') : null),
-      state.bots.has(id) ? h('span', { class: 'tag tag-bot', title: 'A bot of the server' }, 'bot')
+      h('span', { class: 'player-name' }, name, id === me ? h('span', { class: 'muted' }, tr(' (you)')) : null),
+      state.bots.has(id) ? h('span', { class: 'tag tag-bot', title: tr('A bot of the server') }, tr('bot'))
         : state.account.available
         ? (state.accounts.has(id)
-          ? h('span', { class: 'tag tag-account', title: 'Signed in with a Durak Ranked account' }, '✓ account')
-          : h('span', { class: 'tag', title: 'Not signed in' }, 'guest'))
+          ? h('span', { class: 'tag tag-account', title: tr('Signed in with a Durak Ranked account') }, tr('✓ account'))
+          : h('span', { class: 'tag', title: tr('Not signed in') }, tr('guest')))
         : null,
-      state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null,
-      h('span', { class: state.ready.has(id) ? 'tag tag-ok' : 'tag' }, state.ready.has(id) ? 'ready' : 'not ready'),
+      state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, tr('reconnecting')) : null,
+      h('span', { class: state.ready.has(id) ? 'tag tag-ok' : 'tag' }, state.ready.has(id) ? tr('ready') : tr('not ready')),
       state.bots.has(id)
         ? h('button', {
-          type: 'button', class: 'btn btn-ghost btn-small', title: `Remove ${name} from the room`,
+          type: 'button', class: 'btn btn-ghost btn-small', title: tr('Remove {0} from the room', name),
           onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_BOT, id)),
-        }, 'Remove')
+        }, tr('Remove'))
         // lost the connection: blocks the start until the seat runs out (90 s), so anybody may remove them
         : state.offline.has(id) && id !== me
         ? h('button', {
-          type: 'button', class: 'btn btn-ghost btn-small', title: `${name} lost the connection: remove them from the room`,
-          'aria-label': `Remove ${name} from the room (lost the connection)`,
+          type: 'button', class: 'btn btn-ghost btn-small', title: tr('{0} lost the connection: remove them from the room', name),
+          'aria-label': tr('Remove {0} from the room (lost the connection)', name),
           onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_OFFLINE, id)),
-        }, 'Remove')
+        }, tr('Remove'))
         : null)));
 
   // the room: bots (casual only) and switching between casual and ranked
-  const full = count >= state.maxPlayers;
+  const full = count >= (state.deckCards === 36 ? MAX_PLAYERS_36 : state.maxPlayers);
   const everyoneSignedIn = [...state.players.keys()].every((id) => state.accounts.has(id));
   const roomButtons = h('div', { class: 'room-edit' },
     !state.rankedRoom
       ? h('button', {
         type: 'button', class: 'btn btn-secondary btn-small', disabled: full,
-        title: full ? 'The room is full' : 'A bot of the server takes a free seat',
+        title: full ? tr('The room is full') : tr('A bot of the server takes a free seat'),
         onclick: () => send(outgoing.roomEdit(RoomEdit.ADD_BOT)),
-      }, '+ Add bot')
+      }, tr('+ Add bot'))
       : null,
     state.rankedRoom
       ? h('button', {
         type: 'button', class: 'btn btn-ghost btn-small',
-        title: 'Casual games do not count for the rating; guests and bots can join',
+        title: tr('Casual games do not count for the rating; guests and bots can join'),
         onclick: () => send(outgoing.roomEdit(RoomEdit.CASUAL)),
-      }, 'Switch to casual')
-      : (state.account.available && everyoneSignedIn && state.bots.size === 0
+      }, tr('Switch to casual'))
+      : (state.account.available && everyoneSignedIn && state.bots.size === 0 && state.deckCards === 52
         ? h('button', {
-          type: 'button', class: 'btn btn-ghost btn-small', title: 'Ranked games count for the Durak Ranked rating',
+          type: 'button', class: 'btn btn-ghost btn-small', title: tr('Ranked games count for the Durak Ranked rating'),
           onclick: () => send(outgoing.roomEdit(RoomEdit.RANKED)),
-        }, 'Switch to ranked')
+        }, tr('Switch to ranked'))
         : null),
+    deckSwitch(count),
     h('button', {
       type: 'button', class: 'btn btn-ghost btn-small',
-      title: state.openRoom ? 'Only people with the invite code can join'
-        : 'The room is listed under Open rooms on the home screen: anyone can join',
+      title: state.openRoom ? tr('Only people with the invite code can join')
+        : tr('The room is listed under Open rooms on the home screen: anyone can join'),
       onclick: () => send(outgoing.roomEdit(state.openRoom ? RoomEdit.PRIVATE : RoomEdit.OPEN)),
-    }, state.openRoom ? 'Make private' : 'Open to everyone'),
+    }, state.openRoom ? tr('Make private') : tr('Open to everyone')),
     showCardsToggle(),
-    state.rankedRoom ? h('span', { class: 'muted small' }, 'Bots can play in casual rooms.') : null);
+    state.rankedRoom ? h('span', { class: 'muted small' }, tr('Bots can play in casual rooms.')) : null);
 
   let hint;
-  if (count < 3) hint = `Waiting for players: ${count} of at least 3.${state.rankedRoom ? '' : ' Or add a bot.'}`;
-  else if (!everyoneReady) hint = 'The game starts as soon as everyone is ready.';
+  const needed = state.rankedRoom ? 3 : 2; // Room::minPlayers
+  if (count < needed) hint = tr('Waiting for players: {0} of at least {1}.', count, needed) + (state.rankedRoom ? '' : tr(' Or add a bot.'));
+  else if (!everyoneReady) hint = tr('The game starts as soon as everyone is ready.');
   else hint = 'Starting…';
 
   return h('main', { class: 'screen lobby' },
     h('div', { class: 'panel lobby-panel' },
       h('div', { class: 'lobby-head' },
         h('div', {},
-          h('p', { class: 'muted small' }, 'Invite code ',
-            h('span', { class: state.rankedRoom ? 'tag tag-ranked' : 'tag' }, state.rankedRoom ? 'Ranked' : 'Casual'),
-            state.openRoom ? h('span', { class: 'tag tag-ok', title: 'Listed under Open rooms: anyone can join' }, 'Open') : null),
+          h('p', { class: 'muted small' }, tr('Invite code '),
+            h('span', { class: state.rankedRoom ? 'tag tag-ranked' : 'tag' }, state.rankedRoom ? tr('Ranked') : tr('Casual')),
+            state.deckCards === 36 ? h('span', { class: 'tag', title: tr('6 up to Ace, for 2 to 5 players') }, deckText(36)) : null,
+            state.openRoom ? h('span', { class: 'tag tag-ok', title: tr('Listed under Open rooms: anyone can join') }, tr('Open')) : null),
           h('p', { class: 'room-code' }, state.room)),
         h('div', { class: 'lobby-head-buttons' },
-          h('button', { type: 'button', class: 'btn btn-secondary', onclick: copyInvite }, 'Copy invite link'),
+          h('button', { type: 'button', class: 'btn btn-secondary', onclick: copyInvite }, tr('Copy invite link')),
           leaveButton())),
       lastGameCard(),
       list,
@@ -2329,13 +2389,30 @@ function buildLobby() {
       chatBox(),
       h('p', { class: 'muted' }, hint),
       lobbyFriends(),
-      state.rankedRoom ? h('p', { class: 'muted small' }, 'Ranked room: only players signed in with Durak Ranked can join.') : null,
+      state.rankedRoom ? h('p', { class: 'muted small' }, tr('Ranked room: only players signed in with Durak Ranked can join.')) : null,
       h('button', {
         type: 'button',
-        class: 'btn btn-primary btn-large',
+        class: 'btn btn-primary btn-large ready-button',
         disabled: iAmReady,
         onclick: () => send(outgoing.action(ClientAction.READY)),
-      }, iAmReady ? t('readyDone', 'Ready ✓') : t('ready', "I'm ready"))));
+      }, iAmReady ? t('readyDone', tr('Ready ✓')) : t('ready', tr("I'm ready")))));
+}
+
+const MAX_PLAYERS_36 = 5; // DurakServer::MAX_PLAYERS_SMALL_DECK
+const deckText = (cards) => (cards === 36 ? tr('36 cards') : tr('52 cards'));
+
+// casual rooms: 52 or 36 cards (anyone may change it before the game, like casual / ranked)
+function deckSwitch(count) {
+  if (state.rankedRoom || state.tutorial) return null;
+  const tooMany = count > MAX_PLAYERS_36;
+  const choice = (cards, edit, title, disabled = false) => h('button', {
+    type: 'button', class: `btn ${state.deckCards === cards ? 'btn-secondary' : 'btn-ghost'} btn-small`, disabled, title,
+    'aria-pressed': state.deckCards === cards ? 'true' : 'false',
+    onclick: () => { if (state.deckCards !== cards) send(outgoing.roomEdit(edit)); },
+  }, deckText(cards));
+  return h('span', { class: 'deck-switch', role: 'group', 'aria-label': tr('Deck') },
+    choice(52, RoomEdit.DECK_52, tr('2 up to Ace, for 2 to 8 players')),
+    choice(36, RoomEdit.DECK_36, tooMany ? tr('36 cards are for 2 to 5 players.') : tr('6 up to Ace, for 2 to 5 players'), tooMany));
 }
 
 function roleOf(id) {
@@ -2348,43 +2425,43 @@ function roleOf(id) {
 function myStatusText() {
   const me = state.myId;
   if (state.gameEnding) {
-    if (state.gameEnding === 'durak') return 'Game over: you are the Durak!';
-    return state.durakName ? `Game over: ${state.durakName} is the Durak!` : 'Game over: nobody is the Durak!';
+    if (state.gameEnding === 'durak') return tr('Game over: you are the Durak!');
+    return state.durakName ? tr('Game over: {0} is the Durak!', state.durakName) : tr('Game over: nobody is the Durak!');
   }
-  if (state.reshuffle) return state.reshuffle.mine ? 'New cards, or keep yours?' : 'The game starts in a moment';
+  if (state.reshuffle) return state.reshuffle.mine ? tr('New cards, or keep yours?') : tr('The game starts in a moment');
   const taker = state.pickedUp && state.defender ? nameOf(state.defender) : '';
   if (state.watchers.has(me)) {
-    if (taker) return `Watching: ${taker} picks up`;
-    return `Watching: ${state.attackers.map(nameOf).join(' & ') || '…'} vs ${nameOf(state.defender)}`;
+    if (taker) return tr('Watching: {0} picks up', taker);
+    return tr('Watching: {0} vs {1}', state.attackers.map(nameOf).join(' & ') || '…', nameOf(state.defender));
   }
-  if (state.hand.length === 0 && state.drawPile === 0) return 'You are out of cards. You are safe!';
+  if (state.hand.length === 0 && state.drawPile === 0) return tr('You are out of cards. You are safe!');
   const role = roleOf(me);
-  if (role === 'defend' && state.pickedUp) return 'You pick up: the attackers may still throw in cards';
+  if (role === 'defend' && state.pickedUp) return tr('You pick up: the attackers may still throw in cards');
   if (role === 'attack' && state.done.has(me)) {
-    return taker ? `${taker} picks up. You pressed Done` : 'You pressed Done: waiting for the others';
+    return taker ? tr('{0} picks up. You pressed Done', taker) : tr('You pressed Done: waiting for the others');
   }
-  if (role === 'attack' && taker) return `${taker} picks up: throw in more cards or press Done`;
-  if (taker) return `${taker} picks up`;
+  if (role === 'attack' && taker) return tr('{0} picks up: throw in more cards or press Done', taker);
+  if (taker) return tr('{0} picks up', taker);
   if (role === 'defend') {
     const attackers = state.attackers.map(nameOf).join(' & ');
-    return attackers ? `Defend against ${attackers}` : 'You are defending';
+    return attackers ? tr('Defend against {0}', attackers) : tr('You are defending');
   }
   if (role === 'attack') {
     const first = state.attackers[0] === me;
     const hasAttack = [...state.middle.keys()].some((slot) => slot < SLOT_COUNT);
-    if (first && !hasAttack) return `Your turn: attack ${nameOf(state.defender)}`;
-    return `You can throw in cards against ${nameOf(state.defender)}`;
+    if (first && !hasAttack) return tr('Your turn: attack {0}', nameOf(state.defender));
+    return tr('You can throw in cards against {0}', nameOf(state.defender));
   }
-  return `Watching: ${state.attackers.map(nameOf).join(' & ') || '…'} vs ${nameOf(state.defender)}`;
+  return tr('Watching: {0} vs {1}', state.attackers.map(nameOf).join(' & ') || '…', nameOf(state.defender));
 }
 
 const ROLE_ICON = { attack: 'attack.png', defend: 'defend.png', watch: 'watch.png' };
-const ROLE_TEXT = { attack: 'attacking', defend: 'defending', watch: 'watching', none: 'out' };
+const ROLE_TEXT = { attack: tr('attacking'), defend: tr('defending'), watch: tr('watching'), none: tr('out') };
 
 // the server sends the main attacker first, then the co-attacker who may throw in
 function roleText(id) {
   const role = roleOf(id);
-  if (role === 'attack' && state.attackers[0] !== id) return 'throws in';
+  if (role === 'attack' && state.attackers[0] !== id) return tr('throws in');
   return ROLE_TEXT[role];
 }
 
@@ -2397,9 +2474,9 @@ function nextRoundText(ids) {
   const at = active.indexOf(state.defender);
   if (at < 0 || active.length < 2) return null;
   const after = active[(at + 1) % active.length];
-  const name = (id) => (id === state.myId ? 'you' : nameOf(id));
-  return `Next round: ${name(state.defender)} attack${state.defender === state.myId ? '' : 's'} if the defence holds, `
-    + `${name(after)} if ${name(state.defender)} pick${state.defender === state.myId ? '' : 's'} up.`;
+  if (state.defender === state.myId) return tr('Next round: you attack if the defence holds, {0} if you pick up.', nameOf(after));
+  if (after === state.myId) return tr('Next round: {0} attacks if the defence holds, you if they pick up.', nameOf(state.defender));
+  return tr('Next round: {0} attacks if the defence holds, {1} if they pick up.', nameOf(state.defender), nameOf(after));
 }
 
 // what a player did is not a notice that goes away: it stays on their seat as long as it counts
@@ -2410,7 +2487,7 @@ function seatNotice(text) {
   const done = /^(.+) pressed done\.$/.exec(text);
   if (done) {
     const id = idOf(done[1]);
-    if (id) callout(id, '✓ Done', 'done');
+    if (id) callout(id, tr('✓ Done'), 'done');
     return !!id;
   }
   if (/ picked up( all cards)?\.( You can now throw in or press done\.)?$/.test(text)) {
@@ -2421,7 +2498,7 @@ function seatNotice(text) {
   if (moved) {
     if (state.tutorial) explainNotice(text);
     const id = moved[1] === 'You' ? state.myId : idOf(moved[1]);
-    if (id) callout(id, moved[2] === 'reflected' ? '↪ Reflects' : '↪ Passes on', 'pass');
+    if (id) callout(id, moved[2] === 'reflected' ? tr('↪ Reflects') : tr('↪ Passes on'), 'pass');
     return true;
   }
   return false;
@@ -2435,7 +2512,7 @@ function seatNotice(text) {
 function seatOrder(me, watching, others) {
   return [...(watching ? [] : [me]), ...others].filter((id) => state.players.has(id));
 }
-const seatName = (id, me) => (id === me ? 'You' : nameOf(id));
+const seatName = (id, me) => (id === me ? tr('You') : nameOf(id));
 // inline style attributes are blocked by the Content Security Policy: positions are set through the CSSOM
 function placed(el, styles) {
   for (const [key, value] of Object.entries(styles)) el.style.setProperty(key, value);
@@ -2451,8 +2528,8 @@ function circlePoint(index, count) {
 
 function seatArea(layout, me, watching, others) {
   if (layout === 'table') return h('div', { class: 'seat-spacer', 'aria-hidden': 'true' }); // the seats are around the table
-  return h('section', { class: 'opponents', 'aria-label': 'Players in turn order, counter-clockwise' },
-    h('span', { class: 'turn-arrow turn-wrap', title: 'then back to you', 'aria-hidden': 'true' }, '↻'),
+  return h('section', { class: 'opponents', 'aria-label': tr('Players in turn order, counter-clockwise') },
+    h('span', { class: 'turn-arrow turn-wrap', title: tr('then back to you'), 'aria-hidden': 'true' }, '↻'),
     [...seatOrder(me, watching, others)].reverse().flatMap((id, i) => [
       i > 0 ? h('span', { class: 'turn-arrow', 'aria-hidden': 'true' }, '‹') : null,
       seat(id, seatName(id, me), id === me),
@@ -2466,12 +2543,12 @@ function roundTable(me, watching, others, table) {
   const spot = (id, styles, side = '') => {
     // watching, or out of cards: their hand right below them
     const cards = state.openHands.get(id) ?? [];
-    const handRow = cards.length ? h('div', { class: 'seat-hand', 'aria-label': `${nameOf(id)}'s cards` },
+    const handRow = cards.length ? h('div', { class: 'seat-hand', 'aria-label': tr("{0}'s cards", nameOf(id)) },
       sortedHand(cards).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))) : null;
     const mine = id === me ? mySeat(id) : null; // me: only my picture (with my role) and my name
     return placed(h('div', { class: `round-spot${side}` }, mine ?? seat(id, seatName(id, me)), handRow), styles);
   };
-  return h('section', { class: 'round-table', 'aria-label': 'The table, players around it counter-clockwise' },
+  return h('section', { class: 'round-table', 'aria-label': tr('The table, players around it counter-clockwise') },
     table,
     order.map((id, i) => {
       const c = circlePoint(i, n);
@@ -2487,13 +2564,13 @@ function roundTable(me, watching, others, table) {
 function mySeat(id) {
   const role = roleOf(id);
   const takes = state.pickedUp && role === 'defend';
-  return h('div', { class: `seat-mine seat-mine-${role}${takes ? ' seat-taking' : ''}`, 'data-player': id, title: `You: ${roleText(id)}` },
+  return h('div', { class: `seat-mine seat-mine-${role}${takes ? ' seat-taking' : ''}`, 'data-player': id, title: tr('You: {0}', roleText(id)) },
     avatar(nameOf(id)),
     h('span', { class: 'seat-mine-name' }, nameOf(id)),
     // my role: a bigger icon at the right end of the pill
     ROLE_ICON[role] ? h('img', { class: 'seat-mine-role', src: themeAsset('icons', role, `/assets/icons/${ROLE_ICON[role]}`), alt: roleText(id) }) : null,
-    state.done.has(id) ? h('span', { class: 'seat-done', title: 'you pressed done' }, '✓', h('span', { class: 'seat-done-word' }, ' done')) : null,
-    takes ? h('span', { class: 'tag seat-tag seat-takes' }, 'picks up') : null);
+    state.done.has(id) ? h('span', { class: 'seat-done', title: tr('you pressed done') }, '✓', h('span', { class: 'seat-done-word' }, tr(' done'))) : null,
+    takes ? h('span', { class: 'tag seat-tag seat-takes' }, tr('picks up')) : null);
 }
 
 function seat(id, name, isMe = false) {
@@ -2508,12 +2585,12 @@ function seat(id, name, isMe = false) {
     h('div', { class: 'seat-name' }, name),
     // on phones only the number is shown (with a small card icon), the role is shown by the border and icon
     h('div', { class: 'seat-info muted small' },
-      h('span', { class: 'seat-cards', title: `${cards} card${cards === 1 ? '' : 's'}` },
-        String(cards), h('span', { class: 'seat-cards-word' }, cards === 1 ? ' card' : ' cards')),
+      h('span', { class: 'seat-cards', title: `${cards} ${cardsWord(cards)}` },
+        String(cards), h('span', { class: 'seat-cards-word' }, ` ${cardsWord(cards)}`)),
       h('span', { class: 'seat-role' }, ` · ${roleText(id)}`)),
-    showDone ? h('span', { class: 'seat-done', title: 'pressed done' }, '✓', h('span', { class: 'seat-done-word' }, ' done')) : null,
-    takes ? h('span', { class: 'tag seat-tag seat-takes', title: 'picks up the cards on the table' }, 'picks up') : null,
-    state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, 'reconnecting') : null,
+    showDone ? h('span', { class: 'seat-done', title: tr('pressed done') }, '✓', h('span', { class: 'seat-done-word' }, tr(' done'))) : null,
+    takes ? h('span', { class: 'tag seat-tag seat-takes', title: tr('picks up the cards on the table') }, tr('picks up')) : null,
+    state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, tr('reconnecting')) : null,
     // live analysis: the grade of the last move if it had no card
     liveGrades()?.seat?.id === id ? gradeBadge(liveGrades().seat.grade, ' seat-grade') : null);
 }
@@ -2527,11 +2604,11 @@ function showCardsToggle() {
     type: 'button',
     class: `btn btn-ghost btn-small show-cards${shown ? ' is-on' : ''}`,
     'aria-pressed': shown ? 'true' : 'false',
-    title: shown ? 'People watching (and players who are out) see your cards. Click to hide them.'
-      + ' While every player shows their cards, they also see a live analysis of the game.'
-      : 'People watching do not see your cards (nor a live analysis of the game). Click to show them.',
+    title: shown ? tr('People watching (and players who are out) see your cards. Click to hide them.')
+      + tr(' While every player shows their cards, they also see a live analysis of the game.')
+      : tr('People watching do not see your cards (nor a live analysis of the game). Click to show them.'),
     onclick: () => send(outgoing.roomEdit(shown ? RoomEdit.HIDE_CARDS : RoomEdit.SHOW_CARDS)),
-  }, shown ? 'My cards: shown' : 'My cards: hidden');
+  }, shown ? tr('My cards: shown') : tr('My cards: hidden'));
 }
 
 /////////////////////////
@@ -2543,7 +2620,7 @@ function showCardsToggle() {
 async function startFacts(id, watcher) {
   if (state.facts?.id === id) return;
   stopFacts();
-  const facts = { id, raw: null, dealLuck: null, watcher, worker: null, seen: new Set(), shown: false };
+  const facts = { id, raw: null, dealLuck: null, records: [], watcher, worker: null, seen: new Set(), shown: false };
   state.facts = facts;
   let raw;
   try {
@@ -2559,6 +2636,7 @@ async function startFacts(id, watcher) {
       players: raw.players.map((p) => p.name), durak: raw.durak ? nameIn(raw.durak) : '',
     });
   }
+  if (raw.ranked === true) loadGameRecords(facts); // only ranked games count for the records
   const ids = raw.players.map((p) => p.id);
   const useDraw = (draw) => { if (draw) facts.dealLuck = drawLuck(draw, ids); };
   const known = cachedDraw(id, 0);
@@ -2581,6 +2659,15 @@ async function startFacts(id, watcher) {
   render();
 }
 
+// the records this game set: the server saves them before it says that the game is over
+async function loadGameRecords(facts) {
+  try {
+    const response = await fetch('/records.json', { cache: 'no-store' });
+    if (response.ok) facts.records = recordsOfGame(await response.json(), facts.id);
+  } catch { /* no notice then: the Records tab still has them */ }
+  if (state.facts === facts && facts.records.length) render();
+}
+
 function stopFacts() {
   state.facts?.worker?.terminate();
   state.facts = null;
@@ -2592,16 +2679,28 @@ function funFacts() {
   if (!facts?.raw) return null;
   const names = new Map(facts.raw.players.map((p) => [p.id, p.name]));
   const list = factsOf(facts.raw, {
-    nameOf: (id) => names.get(id) ?? 'Someone', me: state.myId, dealLuck: facts.dealLuck, streaks: state.streaks,
+    nameOf: (id) => names.get(id) ?? tr('Someone'), me: state.myId, dealLuck: facts.dealLuck, streaks: state.streaks,
   });
   if (!list.length) return null;
   const later = facts.shown; // the first list appears with the screen, only what comes later fades in
   facts.shown = true;
-  return h('ul', { class: 'fun-facts', 'aria-label': 'Fun facts' }, list.map(({ text }) => {
+  return h('ul', { class: 'fun-facts', 'aria-label': tr('Fun facts') }, list.map(({ text }) => {
     const fresh = later && !facts.seen.has(text);
     facts.seen.add(text);
     return h('li', { class: `fun-fact${fresh ? ' fun-fact-new' : ''}` }, text);
   }));
+}
+
+// "New record: Biggest hand, 19 cards (Luffy)", above the fun facts; nothing when the game set none
+const MAX_RECORD_NOTES = 3;
+function recordNotes() {
+  const records = state.facts?.records ?? [];
+  if (!records.length) return null;
+  const more = records.length - MAX_RECORD_NOTES;
+  return h('ul', { class: 'record-notes', 'aria-label': tr('Records') },
+    records.slice(0, MAX_RECORD_NOTES).map(({ title, value, names, tied }) => h('li', { class: 'record-note' },
+      h('strong', {}, `${tied ? 'Record tied' : 'New record'}: ${title}`), `, ${value} (${names.join(', ')})`)),
+    more > 0 ? h('li', { class: 'record-note' }, `And ${more} more: see the Records tab.`) : null);
 }
 
 // watchers: the facts of the game they watched, in the lobby until the next game starts
@@ -2609,8 +2708,8 @@ function lastGameCard() {
   if (!state.facts?.watcher || !state.facts.raw) return null;
   const { id } = state.facts;
   // the players get "Watch replay" on their end screen; the watchers here, with the fun facts if there are any
-  return h('section', { class: 'last-game' }, h('h2', { class: 'last-game-title' }, 'Last game'), funFacts(),
-    h('button', { type: 'button', class: 'btn btn-secondary btn-small last-game-replay', onclick: () => openReplay(id, 0) }, 'Watch replay'));
+  return h('section', { class: 'last-game' }, h('h2', { class: 'last-game-title' }, tr('Last game')), recordNotes(), funFacts(),
+    h('button', { type: 'button', class: 'btn btn-secondary btn-small last-game-replay', onclick: () => openReplay(id, 0) }, tr('Watch replay')));
 }
 
 /////////////////////////
@@ -2674,7 +2773,7 @@ function openLivePanel() {
   if (!ids.includes(live.viewing)) live.viewing = ids.includes(state.myId) ? state.myId : ids[0];
   live.panel ??= analysisPanel({
     live: true, raw: live.raw, replay: live.replay, ids, short,
-    nameOf: (id) => (id === state.myId ? 'You' : names.get(id) ?? 'Someone'),
+    nameOf: (id) => (id === state.myId ? tr('You') : names.get(id) ?? tr('Someone')),
     onView: (id) => { live.viewing = id; render(); },
     // a badge appears on the table only if the move's cards are still there, or it was the last move
     onRating: (step) => {
@@ -2753,10 +2852,10 @@ function watchersLine() {
   const ids = [...state.watchers].filter((id) => state.players.has(id));
   if (!ids.length) return null;
   return h('span', { class: 'watchers-line' },
-    h('span', { class: 'watchers-label' }, 'Watching:'),
+    h('span', { class: 'watchers-label' }, tr('Watching:')),
     ids.map((id) => h('span', { class: 'watcher', 'data-player': id },
       avatar(nameOf(id), 'avatar-tiny'),
-      id === state.myId ? 'You' : nameOf(id))));
+      id === state.myId ? tr('You') : nameOf(id))));
 }
 
 function sortedHand(cards = state.hand) {
@@ -2770,13 +2869,40 @@ function sortedHand(cards = state.hand) {
   });
 }
 
+// what move-help.js needs to know: the game as I see it
+function moveView() {
+  return {
+    hand: state.hand, middle: state.middle, trump: state.trumpSuit, me: state.myId, defender: state.defender,
+    attackers: state.attackers, done: state.done, pickedUp: state.pickedUp, reshuffle: state.reshuffle, name: nameOf,
+  };
+}
+
+// a card of my hand: the first tap selects it, the second plays it if there is only one spot for it (else it
+// takes the selection back). A card that can't be played together with the selected ones replaces them.
+function tapHandCard(card) {
+  if (state.selected.has(card)) {
+    const slot = state.selected.size === 1 ? onlySpot(moveView(), card) : null;
+    if (slot !== null) { playSelected(slot); return; }
+    state.selected.delete(card);
+  } else {
+    if (state.selected.size && !goesWith(moveView(), card, state.selected)) state.selected.clear();
+    state.selected.add(card);
+  }
+  render();
+}
+
 function playSelected(slot) {
   if (state.reshuffle) {
-    toast(state.reshuffle.mine ? 'First choose: new cards, or keep yours.' : 'Wait a moment: a player may still ask for new cards.');
+    toast(state.reshuffle.mine ? tr('First choose: new cards, or keep yours.') : tr('Wait a moment: a player may still ask for new cards.'));
     return;
   }
   if (state.selected.size === 0) {
-    toast('Select cards in your hand first.');
+    toast(tr('Select cards in your hand first.'));
+    return;
+  }
+  const problem = whyNot(moveView(), [...state.selected], slot);
+  if (problem) { // the cards stay selected: usually only the spot was wrong
+    toast(problem);
     return;
   }
   send(outgoing.playCards([...state.selected], slot));
@@ -2801,15 +2927,15 @@ function buildGame() {
   const deck = h('div', { class: 'deck' },
     state.drawPile > 0
       ? h('div', { class: 'deck-stack' },
-        h('img', { class: 'card-img trump-card', src: cardImage(state.trumpCard), alt: `Trump card: ${cardLabel(state.trumpCard)}` }),
+        h('img', { class: 'card-img trump-card', src: cardImage(state.trumpCard), alt: tr('Trump card: {0}', cardLabel(state.trumpCard)) }),
         h('div', { class: 'card-back' }, String(state.drawPile)))
-      : h('img', { class: 'card-img', src: trumpImage(state.trumpSuit), alt: `Trump: ${suitLabel(state.trumpSuit)}` }),
-    h('p', { class: 'small' }, `Trump: ${suitLabel(state.trumpSuit)}`),
-    h('p', { class: 'muted small' }, `${state.drawPile} card${state.drawPile === 1 ? '' : 's'} left`),
-    lingering ? h('p', { class: 'small table-note', 'aria-live': 'polite' }, lingering.beaten ? 'Beaten: these cards are out' : 'Picked up') : null,
+      : h('img', { class: 'card-img', src: trumpImage(state.trumpSuit), alt: tr('Trump: {0}', suitLabel(state.trumpSuit)) }),
+    h('p', { class: 'small' }, tr('Trump: {0}', suitLabel(state.trumpSuit))),
+    h('p', { class: 'muted small' }, tr('{0} left', `${state.drawPile} ${cardsWord(state.drawPile)}`)),
+    lingering ? h('p', { class: 'small table-note', 'aria-live': 'polite' }, lingering.beaten ? tr('Beaten: these cards are out') : tr('Picked up')) : null,
     state.pickedUp && !lingering && state.defender
       ? h('p', { class: 'small table-note table-note-take', 'aria-live': 'polite' },
-        state.defender === me ? 'You pick these up' : `${nameOf(state.defender)} picks these up`)
+        state.defender === me ? tr('You pick these up') : tr('{0} picks these up', nameOf(state.defender)))
       : null);
 
   // Learn to play: the coach's suggestion glows. First the card, once it is selected the spot on the table
@@ -2825,8 +2951,8 @@ function buildGame() {
       const bottom = table.get(slot);
       const top = table.get(slot + SLOT_COUNT);
       const label = bottom === undefined
-        ? `Empty spot ${slot + 1}`
-        : `${cardLabel(bottom)}${top === undefined ? ', not beaten yet' : `, beaten by ${cardLabel(top)}`}`;
+        ? tr('Empty spot {0}', slot + 1)
+        : `${cardLabel(bottom)}${top === undefined ? tr(', not beaten yet') : tr(', beaten by {0}', cardLabel(top))}`;
       return h('button', {
         type: 'button',
         class: `slot${bottom === undefined ? ' slot-empty' : ''}${glow(coachSlot === slot)}`,
@@ -2841,37 +2967,34 @@ function buildGame() {
     }));
 
   const actions = h('div', { class: 'actions' },
-    state.actions.ok ? h('button', { type: 'button', class: `btn btn-primary${glow(coach?.button === 'ok')}`, onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', 'Done')) : null,
-    state.actions.pick_up ? h('button', { type: 'button', class: `btn btn-danger${glow(coach?.button === 'pick_up')}`, onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', 'Pick up')) : null,
-    state.actions.pass_on ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, t('reflect', 'Reflect')) : null);
+    state.actions.ok ? h('button', { type: 'button', class: `btn btn-primary${glow(coach?.button === 'ok')}`, onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', tr('Done'))) : null,
+    state.actions.pick_up ? h('button', { type: 'button', class: `btn btn-danger${glow(coach?.button === 'pick_up')}`, onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', tr('Pick up'))) : null,
+    state.actions.pass_on ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, t('reflect', tr('Reflect'))) : null);
 
   const handCards = sortedHand();
-  const hand = h('div', { class: 'hand', role: 'group', 'aria-label': 'Your hand' },
+  const useless = readCardHelp() === 'on' ? uselessCards(moveView()) : new Set();
+  const hand = h('div', { class: 'hand', role: 'group', 'aria-label': tr('Your hand') },
     handCards.map((card) => {
       const selected = state.selected.has(card);
       return h('button', {
         type: 'button',
-        class: `hand-card${selected ? ' selected' : ''}${cardSuit(card) === state.trumpSuit ? ' is-trump' : ''}${glow(!selected && coach?.cards.includes(card))}`,
+        class: `hand-card${selected ? ' selected' : ''}${cardSuit(card) === state.trumpSuit ? ' is-trump' : ''}${useless.has(card) ? ' is-useless' : ''}${glow(!selected && coach?.cards.includes(card))}`,
         'aria-pressed': selected ? 'true' : 'false',
         'aria-label': cardLabel(card),
         'data-card': card,
-        onclick: () => {
-          if (state.selected.has(card)) state.selected.delete(card);
-          else state.selected.add(card);
-          render();
-        },
+        onclick: () => tapHandCard(card),
       }, h('img', { class: 'card-img', src: cardImage(card), alt: '', draggable: 'false' }));
     }));
   hand.style.setProperty('--count', String(Math.max(handCards.length, 1)));
 
-  const myName = state.players.get(me) ?? 'You';
+  const myName = state.players.get(me) ?? tr('You');
   const layout = readSeats();
   // around the table, out of cards or watching: the others' hands under their seats, my empty hand row goes
   const openHandsAround = layout === 'table' && state.openHands.size > 0 && (watching || state.hand.length === 0);
   const withAnalysis = state.live?.open && !stillPlaying();
   return h('main', { class: `screen game seats-${layout}${layout === 'table' ? ' fit' : ''}${openHandsAround ? ' hands-around' : ''}${state.tutorial && !watching ? ' tutorial' : ''}${withAnalysis ? ' with-analysis' : ''}` },
     h('header', { class: 'topbar' },
-      h('span', { class: 'muted small' }, `Room ${state.room}`),
+      h('span', { class: 'muted small' }, tr('Room {0}', state.room)),
       h('span', { class: 'status-text' }, myStatusText()),
       liveButton(),
       bugButton(),
@@ -2884,12 +3007,12 @@ function buildGame() {
     h('div', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? '', watchersLine()),
     livePanel(),
     layout === 'table'
-      ? roundTable(me, watching, others, h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots))
-      : h('section', { class: 'table', 'aria-label': 'Table' }, deck, slots),
+      ? roundTable(me, watching, others, h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots))
+      : h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots),
     layout === 'table' ? null : openHands(ids), // around the table the hands are under the seats
     watching ? h('section', { class: 'me' },
-      h('p', { class: 'muted small watching-note' }, 'You are watching this game. You play from the next one on.',
-        state.rankedRoom && !state.openHands.size ? ' The players keep their cards hidden.' : ''),
+      h('p', { class: 'muted small watching-note' }, tr('You are watching this game. You play from the next one on.'),
+        state.rankedRoom && !state.openHands.size ? tr(' The players keep their cards hidden.') : ''),
       // phones: the top row has no room for them (web/css/settings.css)
       h('div', { class: 'me-info' }, bugButton('settings-phone'), settingsButton('settings-phone')),
       chatBox()) : null,
@@ -2907,7 +3030,7 @@ function buildGame() {
             storage.set(SORT_KEY, state.sortByRank ? '1' : '0');
             render();
           },
-        }, state.sortByRank ? 'Sort: rank' : 'Sort: suit'),
+        }, state.sortByRank ? tr('Sort: rank') : tr('Sort: suit')),
         showCardsToggle(),
         bugButton('settings-phone'),
         settingsButton('settings-phone')), // phones: here instead of the top row (web/css/settings.css)
@@ -2915,8 +3038,9 @@ function buildGame() {
       actions),
     state.tutorial && !watching ? coachBox(coach) : watching || !handCards.length ? null : h('p', { class: 'hint muted small' },
       hasSelection
-        ? `${state.selected.size} selected: click a spot on the table to play`
-        : 'Select cards, then click a spot on the table'),
+        ? tr('{0} selected: click a spot on the table to play', state.selected.size)
+          + (state.selected.size === 1 && onlySpot(moveView(), [...state.selected][0]) !== null ? tr(', or the card again') : '')
+        : tr('Select cards, then click a spot on the table')),
     watching || !handCards.length ? null : hand);
 }
 
@@ -2934,12 +3058,13 @@ function buildGameOver() {
       durakPoster(...durakPosterArgs())
         ?? h('img', { class: 'gameover-img', src: iAmDurak ? themeAsset('end', 'durak', '/assets/icons/durak_end.png') : themeAsset('end', 'king', '/assets/icons/king_end.png'), alt: '' }),
       // durak 0: the last players ran out of cards at the same time
-      h('h1', {}, iAmDurak ? t('youDurak', 'You are the Durak!')
-        : state.durak ? t('otherDurak', '{name} is the Durak!', { name: durakName }) : t('draw', 'Draw! Nobody is the Durak.')),
-      h('p', { class: 'muted' }, iAmDurak ? 'Better luck next time.' : 'Well played, you made it out.'),
+      h('h1', {}, iAmDurak ? t('youDurak', tr('You are the Durak!'))
+        : state.durak ? t('otherDurak', tr('{name} is the Durak!'), { name: durakName }) : t('draw', tr('Draw! Nobody is the Durak.'))),
+      h('p', { class: 'muted' }, iAmDurak ? tr('Better luck next time.') : tr('Well played, you made it out.')),
       state.tutorial ? h('p', { class: 'small' }, iAmDurak
-        ? 'Losing the first games is normal. Play again: the hints are still there.'
-        : 'You know how Durak works now! Play again, or create a room and invite your friends.') : null,
+        ? tr('Losing the first games is normal. Play again: the hints are still there.')
+        : tr('You know how Durak works now! Play again, or create a room and invite your friends.')) : null,
+      recordNotes(),
       funFacts(),
       h('div', { class: 'login-buttons' },
         state.tutorial ? h('button', {
@@ -2949,15 +3074,15 @@ function buildGameOver() {
             send(outgoing.action(ClientAction.LOBBY));
             send(outgoing.action(ClientAction.READY));
           },
-        }, 'Play again with the bots') : null,
+        }, tr('Play again with the bots')) : null,
         h('button', {
           type: 'button',
           class: state.tutorial ? 'btn btn-secondary btn-large' : 'btn btn-primary btn-large',
           onclick: () => send(outgoing.action(ClientAction.LOBBY)),
-        }, 'Back to the lobby'),
+        }, tr('Back to the lobby')),
         state.lastReplay ? h('button', {
           type: 'button', class: 'btn btn-secondary btn-large', onclick: () => openReplay(state.lastReplay, state.myId),
-        }, 'Watch replay') : null,
+        }, tr('Watch replay')) : null,
         leaveButton())));
 }
 
@@ -2973,6 +3098,7 @@ setBugToast(toast);
 onThemeChange(() => {
   if (state.screen !== 'login') render();
 });
+onCardHelpChange(() => { if (state.screen === 'game') render(); });
 onSeatsChange(() => {
   if (state.screen === 'game') render();
 });

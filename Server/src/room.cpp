@@ -203,7 +203,9 @@ void Room::leave(ClientID client) {
         return;
     }
 
-    if(game_ && players_.size() - watchers_.size() < minPlayers()) {
+    // only if they were still playing: when a player who is out (or a watcher) leaves, the game goes on. Before,
+    // that cancelled a ranked game of three, so nobody was the durak and nothing was booked
+    if(game_ && was_playing && players_.size() - watchers_.size() < minPlayers()) {
         broadcastPopup(name + " left. Not enough players to continue.");
         backToLobby();
         return;

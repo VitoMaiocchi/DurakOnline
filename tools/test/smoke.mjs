@@ -81,13 +81,12 @@ const SCENES = {
   // a bug report admin (signed in: the tabs only appear then) sees the inbox below the form
   bug_inbox: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history', '.bug-button'], must: { 'dialog.bug-sheet[open] .bug-note': 1, '.visit-table tbody tr': 2, '.bug-inbox .bug-item': 2, '.bug-item .bug-delete': 2 } },
   // the three built-in decks with every design, a design's own decks (and its backgrounds) only with that design
-  settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1, '.deck-option': 3 },
+  settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1, '.deck-option': 3, [SPACE_OPTION]: 1 },
     byDesign: {
-      // the hidden space design ("hidden" in web/themes/index.json): not in the picker of other designs, but in its own
-      classic: { none: { '.backdrop-option': 1, '.graphics-option': 1, '.design-credits': 1, '.deck-option .card-back[data-back="ascii"]': 1, '.deck-option .card-back[data-back="onepiece"]': 1, [SPACE_OPTION]: 1, '.deck-option .card-back[data-back^="space"]': 1 } },
+      classic: { none: { '.backdrop-option': 1, '.graphics-option': 1, '.design-credits': 1, '.deck-option .card-back[data-back="ascii"]': 1, '.deck-option .card-back[data-back="onepiece"]': 1, '.deck-option .card-back[data-back^="space"]': 1 } },
       ascii: { must: { '.deck-option .card-back[data-back="ascii"]': 6, '.backdrop-option': 3 }, none: { '.deck-option .card-back[data-back="onepiece"]': 1 } },
       onepiece: { none: { '.backdrop-option': 1, '.deck-option .card-back[data-back="ascii"]': 1 } },
-      space: { must: { [SPACE_OPTION]: 1, '.graphics-option': 4, '.design-credits': 1, '.deck-option .card-back[data-back="space"]': 1, '.deck-option .card-back[data-back="space:pioneers"]': 1, '.deck-option .card-back[data-back="space:retro"]': 1 } },
+      space: { must: { '.graphics-option': 4, '.design-credits': 1, '.deck-option .card-back[data-back="space"]': 1, '.deck-option .card-back[data-back="space:pioneers"]': 1, '.deck-option .card-back[data-back="space:retro"]': 1 } },
     } },
   // a recorded game (tools/test/fixtures/replay.json), as opened from a link or the History tab
   replay: { mock: 'login', url: `/?replay=${REPLAY_ID}`, screen: 'replay', must: { '.replay-slider': 1, '.replay-controls button': 2, '.slot': 6 } },

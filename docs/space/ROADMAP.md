@@ -596,7 +596,7 @@ motion = stills; no change to game logic or timing; the other designs stay ident
 Right after B8: the design is usable end to end and passes the phone checks. The space deck (E1) comes later as
 an update; the continuous flight (B9) stays frozen.
 
-- [ ] **D-1** Unhide the design (D13) and merge.
+- [x] **D-1** Unhide the design (D13) and merge. Done 2026-12-25: licences checked again at their sources.
 - [ ] **D-2** Tell friends; ask for screenshots of anything broken (that's the iPhone debug path).
 - [ ] **D-3** Watch bug reports for a week; decide D16 and D17 and move later ideas (twilight colours, seated cosmonauts during play, lander-part table) from `ideas.md` into phase E if you want them.
 

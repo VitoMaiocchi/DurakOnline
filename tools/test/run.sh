@@ -64,6 +64,7 @@ fi
 if [ "$MODE" != --fast ]; then
   step "C++ server tests" cpp_tests
   step "server limits (HTTP caching, waiting sessions)" node tools/test/server-limits.mjs --server "$BUILD_DIR/Server/DurakServer"
+  step "slow client (does not hold up the others)" node tools/test/slow-client.mjs --server "$BUILD_DIR/Server/DurakServer"
   step "a real game, end to end" node tools/test/e2e.mjs --server "$BUILD_DIR/Server/DurakServer" ${E2E_OUT:+--out "$E2E_OUT"}
 fi
 

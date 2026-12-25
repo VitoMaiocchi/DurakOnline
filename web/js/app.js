@@ -1400,16 +1400,24 @@ function setReactionMenu(open) {
   if (open) {
     reactionMenu.style.translate = '';
     reactionMenu.style.left = '';
+    reactionMenu.style.maxHeight = '';
     const room = document.documentElement.clientWidth;
     if (PHONE_WHEEL.matches) {
       // the wheel's middle is the middle of the screen, just above the chat bar
       const picker = reactionPicker.getBoundingClientRect();
       reactionMenu.style.left = `${Math.round(room / 2 - picker.left)}px`;
+      // the button near the top (a small phone on its side): move the wheel down so its outer ring stays on the screen
+      const reach = Math.min(170, Math.min(112, room / 2 - 40) + 58) + 56;
+      const down = Math.max(0, Math.round(reach - picker.top));
+      if (down) reactionMenu.style.translate = `0 ${down}px`;
     } else {
-      // keep the whole menu on the screen when the button sits near an edge
+      // keep the whole menu on the screen when the button sits near an edge; on a short screen (a phone on its side)
+      // it covers the button rather than leaving the top, and scrolls if it is higher than the screen
+      reactionMenu.style.maxHeight = `${Math.min(420, window.innerHeight - 16)}px`;
       const box = reactionMenu.getBoundingClientRect();
-      const shift = box.right > room - 8 ? room - 8 - box.right : box.left < 8 ? 8 - box.left : 0;
-      if (shift) reactionMenu.style.translate = `${Math.round(Math.max(shift, 8 - box.left))}px 0`;
+      const x = box.right > room - 8 ? Math.max(room - 8 - box.right, 8 - box.left) : Math.max(0, 8 - box.left);
+      const y = Math.max(0, 8 - box.top);
+      if (x || y) reactionMenu.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
     }
     reactionMenu.querySelector('button')?.focus({ preventScroll: true });
   }
@@ -2546,7 +2554,7 @@ function roundTable(me, watching, others, table) {
     const handRow = cards.length ? h('div', { class: 'seat-hand', 'aria-label': tr("{0}'s cards", nameOf(id)) },
       sortedHand(cards).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))) : null;
     const mine = id === me ? mySeat(id) : null; // me: only my picture (with my role) and my name
-    return placed(h('div', { class: `round-spot${side}` }, mine ?? seat(id, seatName(id, me)), handRow), styles);
+    return placed(h('div', { class: `round-spot${side}` }, mine ?? seat(id, seatName(id, me)), oneRow(handRow, cards.length)), styles);
   };
   return h('section', { class: 'round-table', 'aria-label': tr('The table, players around it counter-clockwise') },
     table,
@@ -2834,6 +2842,12 @@ function liveGrades() {
   return { cards, seat: seatGrade?.grade ? seatGrade : null };
 }
 
+// how many cards a shown hand has: its CSS overlaps them so that they stay in one row (style.css)
+function oneRow(row, count) {
+  row?.style.setProperty('--n', count);
+  return row;
+}
+
 // the cards of everyone still playing: for people watching and for players who are already out
 function openHands(ids) {
   const rows = ids.filter((id) => (state.openHands.get(id) ?? []).length > 0);
@@ -2841,9 +2855,9 @@ function openHands(ids) {
   return h('section', { class: 'open-hands', 'aria-label': 'The hands of the players' },
     rows.map((id) => h('div', { class: 'open-hand' },
       h('span', { class: 'open-hand-name small' }, nameOf(id)),
-      h('div', { class: 'open-hand-cards' },
+      oneRow(h('div', { class: 'open-hand-cards' },
         sortedHand(state.openHands.get(id)).map((card) =>
-          h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))))));
+          h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))), state.openHands.get(id).length))));
 }
 
 // people who joined during the game and watch it: they have no seat, but everybody should see that they

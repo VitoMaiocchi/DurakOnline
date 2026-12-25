@@ -194,7 +194,8 @@ function settings() {
 // the page as HTML, without the chat (other players' words are not ours to publish)
 function pageHtml() {
   const copy = document.documentElement.cloneNode(true);
-  copy.querySelectorAll('.chat-log, .bubble, .bug-sheet, script').forEach((el) => el.remove());
+  // (.ascii-big: the ASCII design's room code drawn in '#', which no text replacement would find)
+  copy.querySelectorAll('.chat-log, .bubble, .bug-sheet, script, .ascii-big').forEach((el) => el.remove());
   return copy.outerHTML;
 }
 
@@ -250,14 +251,26 @@ function loadHtml2canvas() {
   return html2canvasLoad;
 }
 
+// invite codes stay out of a report: it is public, and anybody could join with one
+const HIDDEN = '******';
+
+// in the copy of the page that is drawn: the code as shown (lobby, top bar, invites) and as typed
+function hideInPage(root, hideRoom) {
+  for (const element of root.querySelectorAll('.room-code')) element.textContent = HIDDEN; // also drawn big in ASCII
+  const texts = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) node.data = hideRoom(node.data);
+  for (const input of root.querySelectorAll('input, textarea')) input.value = hideRoom(input.value);
+}
+
 // a JPEG of what is on the screen right now (the form is left out), or '' if it can not be drawn
 // (view: the window at the tap; a phone keyboard that opens for the form must not change it)
-async function screenshot(view) {
+async function screenshot(view, hideRoom) {
   try {
     const html2canvas = await loadHtml2canvas();
     const scale = Math.min(view.dpr || 1, 2, SCREENSHOT_MAX_PX / Math.max(view.width, view.height));
     const work = html2canvas(document.body, {
       scale, logging: false,
+      onclone: (doc, body) => hideInPage(body, hideRoom),
       backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff',
       x: view.scrollX, y: view.scrollY, width: view.width, height: view.height,
       windowWidth: view.width, windowHeight: view.height,
@@ -393,9 +406,13 @@ export function setBugToast(toast) { toastText = toast; }
 export function openBugReport() {
   if (document.querySelector('.bug-sheet')) return;
   const report = snapshot();
-  // the room's invite code stays out (the report is public: anybody could join with it); the server knows it
-  const code = String(report.state.app?.room ?? '');
-  const hideRoom = (text) => (code.length >= 4 ? text.split(code).join('[room code]') : text);
+  // the invite codes stay out (the report is public: anybody could join with one); the server knows the room's.
+  // The room we are in, one typed or linked but not joined yet, and friends' invites
+  const codes = [report.state.app?.room, document.querySelector('#room')?.value,
+    new URLSearchParams(location.search).get('room'), ...(report.state.app?.invites ?? []).map((i) => i?.room)]
+    .map((c) => String(c ?? '').trim()).filter((c) => /^[a-z0-9]{4,}$/i.test(c));
+  const pattern = codes.length ? new RegExp(codes.join('|'), 'gi') : null;
+  const hideRoom = (text) => (pattern ? text.replace(pattern, HIDDEN) : text);
   const html = hideRoom(report.html);
   delete report.html;
   const compressed = gzipBase64(html).then((b64) => (b64 ? { html_gzip_base64: b64 } : { html: cut(html, 200000) }));
@@ -420,7 +437,7 @@ export function openBugReport() {
   if (appState().account?.signedIn) sendText(outgoing.bugReportList()); // only an admin gets an answer
 
   // the screenshot starts now: the form is left out of it
-  const shot = screenshot(report.viewport).then((result) => {
+  const shot = screenshot(report.viewport, hideRoom).then((result) => {
     if (result.canvas) {
       const thumb = h('canvas', { class: 'bug-thumb', width: 120, height: Math.round(120 * result.canvas.height / result.canvas.width), 'aria-hidden': 'true' });
       thumb.getContext('2d').drawImage(result.canvas, 0, 0, thumb.width, thumb.height);

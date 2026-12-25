@@ -153,7 +153,8 @@ A realistic Moon is 0.5° across. With a normal phone field of view (~70°) that
 - *Consequences:* b costs money and the files must **never** go into the public git repo (see D12); check the licence allows web use, because a `.glb` on a website can be downloaded by anyone. c costs the most hours.
 
 ### D9 · Hammer and sickle (B3, B5, important)
-- **Decided 2026-12-19:** b, emblem with a Settings switch that hides it.
+- **Decided 2026-12-19:** b, emblem with a Settings switch that hides it. **Replaced 2026-12-25:** no Soviet flag at all;
+  the camp flies our own flag, the jester of the app icon on its red, and the switch is gone.
 Public display of Soviet symbols is banned in Lithuania, Latvia and Ukraine (and restricted elsewhere); some players may find it offensive.
 - **a) Keep it** (private site among friends). **b) Settings switch** to a version without the emblem. **c) Never show the emblem**; use СССР lettering and a pennant.
 - Consequence: b adds ~1 h; c removes the decision forever.

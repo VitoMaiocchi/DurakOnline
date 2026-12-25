@@ -231,19 +231,18 @@ try {
   await sleep(1500);
   await skip();
   const legends = await sheet();
-  check(legends.includes('Moon landing') && legends.includes('Soviet flag'), `sheet: sections missing (${legends.join(', ')})`);
-  await browser.evaluate(`document.querySelectorAll('.arrival-option')[3].click(); document.querySelectorAll('.emblem-option')[1].click()`);
+  check(legends.includes('Moon landing'), `sheet: sections missing (${legends.join(', ')})`);
+  await browser.evaluate(`document.querySelectorAll('.arrival-option')[3].click()`);
   await reload('sheet');
   await sheet();
-  const checked = await browser.evaluate(`[...document.querySelectorAll('.arrival-option[aria-checked="true"], .emblem-option[aria-checked="true"]')].map((b) => b.querySelector('strong').textContent).join()`);
-  check(checked === 'Off,Without', `sheet: the choices were not kept (${checked})`);
-  await browser.evaluate(`localStorage.removeItem('durak.emblem')`);
+  const checked = await browser.evaluate(`[...document.querySelectorAll('.arrival-option[aria-checked="true"]')].map((b) => b.querySelector('strong').textContent).join()`);
+  check(checked === 'Off', `sheet: the choices were not kept (${checked})`);
   await browser.send('Page.navigate', { url: `${base}/set-theme/classic` });
   await sleep(300);
   await browser.send('Page.navigate', { url: `${base}/` });
   await until(`!!document.querySelector('.settings-button') && document.body.dataset.screen === 'lobby'`, 15000);
   const classic = await sheet();
-  check(classic.includes('Design') && !classic.includes('Moon landing') && !classic.includes('Soviet flag'), `sheet: Classic shows ${classic.join(', ')}`);
+  check(classic.includes('Design') && !classic.includes('Moon landing'), `sheet: Classic shows ${classic.join(', ')}`);
   await clean('sheet');
 
   // 6. no WebGL: nothing plays, nothing is logged

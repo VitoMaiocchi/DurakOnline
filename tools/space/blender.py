@@ -1,6 +1,6 @@
 """Blender scene for the space design (ROADMAP step B3). Build tool only: nothing here ships to players.
 
-    blender -b --factory-startup --python tools/space/blender.py -- ground|hand|binoculars|flag-us|flag-su|flag-su-plain|landing [--width 1280] [--samples 48]
+    blender -b --factory-startup --python tools/space/blender.py -- ground|hand|binoculars|flag-us|flag-durak|landing [--width 1280] [--samples 48]
     ... landing --only plant|plant-tall|still --out preview-b --frames 0 4 8 --glove quilted|posed
 
 Writes tools/space/raw/blender/<shot>.png (git-ignored). Everything is made here; no downloaded textures or models.
@@ -273,26 +273,26 @@ def us_flag(x, y, white=(236, 236, 232)):
     return img
 
 
-def soviet_flag(x, y, emblem):
-    red, gold = (190, 20, 24), (255, 205, 40)
-    img = np.empty(x.shape + (3,))
-    paint(img, x >= 0, red)
-    cx = 0.33
-    if not emblem:                                  # D9, switch on: the gold star alone
-        paint(img, star(x, y, cx, 0.3, 0.15), gold)
-        return img
-    paint(img, star(x, y, cx, 0.13, 0.085), gold)
-    paint(img, star(x, y, cx, 0.13, 0.055), red)
-    # sickle: a crescent opening to the upper left, with a handle at the lower left
-    blade = (np.hypot(x - cx, y - 0.40) < 0.17) & (np.hypot(x - cx + 0.035, y - 0.375) > 0.150)
-    blade &= ~((x < cx) & (y < 0.40))
-    paint(img, blade, gold)
-    paint(img, bar(x, y, (cx - 0.07, 0.535), (cx - 0.15, 0.605), 0.022), gold)
-    paint(img, bar(x, y, (cx - 0.10, 0.515), (cx - 0.04, 0.575), 0.012), gold)
-    # hammer: handle to the lower right, head across its upper end
-    paint(img, bar(x, y, (cx - 0.07, 0.34), (cx + 0.14, 0.575), 0.020), gold)
-    paint(img, bar(x, y, (cx - 0.125, 0.375), (cx - 0.035, 0.29), 0.038), gold)
-    return img
+def durak_flag(x, y):
+    """Our own flag at the camp: the jester of the app icon (web/icons/jester.png), black on the icon's red (deeper here,
+    because the sunlight washes it out)."""
+    red, black = np.array((206, 62, 62)) / 255, np.array((12, 10, 12)) / 255
+    source = bpy.data.images.load(str(Path(__file__).resolve().parents[2] / "web/icons/jester.png"))
+    cols, rows = source.size
+    alpha = np.empty(cols * rows * 4, np.float32)
+    source.pixels.foreach_get(alpha)
+    alpha = alpha.reshape(rows, cols, 4)[::-1, :, 3]         # Blender's first row is the lowest
+    height = 0.74                                           # of the flag's height; centred on the cloth
+    aspect = x.max() + x.min()
+    u = (x - aspect / 2) / height * rows + cols / 2 - 0.5
+    v = (y - 0.5) / height * rows + rows / 2 - 0.5
+    inside = (u >= 0) & (v >= 0) & (u < cols - 1) & (v < rows - 1)
+    u, v = np.where(inside, u, 0), np.where(inside, v, 0)
+    i, j = v.astype(int), u.astype(int)
+    fv, fu = v - i, u - j
+    ink = ((alpha[i, j] * (1 - fu) + alpha[i, j + 1] * fu) * (1 - fv)
+           + (alpha[i + 1, j] * (1 - fu) + alpha[i + 1, j + 1] * fu) * fv) * inside
+    return red + (black - red) * ink[..., None]
 
 
 def flag_material(name, pixels):
@@ -1191,8 +1191,7 @@ SHOTS = {
     "hand": build_hand,
     "binoculars": build_binoculars,
     "flag-us": lambda: build_flag(us_flag, 1.9),
-    "flag-su": lambda: build_flag(lambda x, y: soviet_flag(x, y, True), 2),
-    "flag-su-plain": lambda: build_flag(lambda x, y: soviet_flag(x, y, False), 2),
+    "flag-durak": lambda: build_flag(durak_flag, 2),
 }
 
 

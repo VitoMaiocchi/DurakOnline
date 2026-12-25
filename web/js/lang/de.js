@@ -515,11 +515,6 @@ export default {
   'Once a day': 'Einmal am Tag',
   'The first lobby of the day': 'In der ersten Lobby des Tages',
   'The lobby shows at once, and there is no walk to the camp at game start': 'Die Lobby erscheint sofort, und beim Spielstart gibt es keinen Gang zum Lager',
-  'Soviet flag': 'Sowjetflagge',
-  'With hammer and sickle': 'Mit Hammer und Sichel',
-  'The flag at the camp, seen at the first game of a room': 'Die Flagge am Lager, zu sehen beim ersten Spiel eines Raums',
-  'Without': 'Ohne',
-  'A star only': 'Nur ein Stern',
   // report a bug
   'Report a bug': 'Fehler melden',
   'What went wrong? (optional)': 'Was ist schiefgelaufen? (freiwillig)',

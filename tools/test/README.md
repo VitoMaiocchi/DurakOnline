@@ -34,6 +34,7 @@ tests below fail on exactly that.
 | Browser smoke tests | `smoke.mjs` | on any screen, design and size: a JS error or unhandled rejection, a CSP violation, a required file that doesn't load, a screen the app is on but didn't draw, a missing must-have element, a button a design hid, an error note on a tab | ~2 min |
 | C++ server tests | `Test/*.cpp` (GoogleTest, `ctest`) | the game rules on the server: battles, roles, the game, bots, networking, earlier bug fixes, the room: who gets the live analysis, the streaks (`test_room.cpp`, with a stub network) | build + a few s |
 | Server limits | `server-limits.mjs` | the real server, without a browser: a file the browser already has doesn't come back as `304 Not Modified` (ETag); one address that connects and drops again and again keeps more than 8 sessions waiting for a reconnect, or the limit ends more than the oldest; a private design (One Piece) that a guest or another player can load or see in the list, that a chosen player does not get, or that Cloudflare could cache for everybody | ~20 s |
+| Slow client | `slow-client.mjs` | the real server, without a browser: a player who does not read what the server sends holds up everybody else (another player waits more than 1 s for an answer), or is never dropped | ~5 s |
 | A real game | `e2e.mjs` | see below: anything on the way from the home screen through a whole game to the replay's analysis | ~1 min |
 
 The smoke tests use the mock server (`tools/screenshots/mock_server.py`): it sends scripted messages, so no

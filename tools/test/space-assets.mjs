@@ -3,16 +3,19 @@
 //
 //   node tools/test/space-assets.mjs
 //
-// 1. Size: everything the server serves from web/themes/space/ ≤ 17 MB (a warning above the 8 MB target), and from
-//    all of web/ ≤ 50 MB: the server loads every served file into memory and silently drops files past 64 MB.
+// 1. Size: everything the server serves from web/themes/space/ ≤ 17 MB (a warning above the 8 MB target), not
+//    counting its card decks (cards-*/), which have their own limit of 2.2 MB each; and from all of web/ ≤ 50 MB:
+//    the server loads every served file into memory and silently drops files past 64 MB.
 // 2. Memory: each picture's size read from its own header (not from the manifest) within the device plan's limits
 //    for its tier, and all pictures of one screen together (of alternatives, `oneOf`, only the largest counts).
 // 3. Licences: every picture in assets/ has an entry in assets/manifest.json with source, licence and credit, and
 //    every entry's file exists with the size it states.
 // 4. No metadata: JPEGs carry no EXIF, XMP, ICC profile, IPTC or comment; PNGs no text, EXIF, ICC or time chunk.
+//    Card pictures (not in the manifest; credits in CREDITS.md) too, and every card is 500 × 726, also an SVG.
 // 5. Nothing from outside: no http(s) or protocol-relative address in the space design's CSS, JS and JSON (the
 //    manifest's "source" fields are the one exception: they record where a picture came from, nothing loads them),
-//    and no SVG at all (an SVG can carry script and outside links).
+//    and no SVG (it can carry script and outside links) except as a card in a deck (cards-*/), and there only a plain
+//    drawing: no script, foreignObject, event handler, doctype or entity, and no reference to anything outside the file.
 //
 // The built pictures are git-ignored until they are final (D12), so on a fresh clone this checks little; it runs
 // fully on the laptop that ran tools/space/build.py. Exit code 1 if anything is wrong. No npm packages.
@@ -32,7 +35,7 @@ const MB = 1024 * 1024;
 const SERVED = new Set(['.html', '.css', '.js', '.json', '.webmanifest', '.txt', '.cpp', '.hpp', '.png', '.jpg',
   '.jpeg', '.svg', '.ico', '.woff2', '.ttf']);
 const LIMITS = {
-  space: 17 * MB, spaceTarget: 8 * MB, web: 50 * MB,
+  space: 17 * MB, spaceTarget: 8 * MB, deck: 2.2 * MB, web: 50 * MB,
   // device plan (ROADMAP.md): longest side, pixels of one picture, decoded bytes of one screen (4 bytes a pixel)
   full: { side: 4096, pixels: 16e6, screen: 96 * MB },
   lite: { side: 2560, pixels: 4e6, screen: 40 * MB },
@@ -57,7 +60,11 @@ function walk(dir) {
 
 const servedBytes = (dir) => walk(dir).filter((p) => SERVED.has(extname(p).toLowerCase()))
   .reduce((sum, p) => sum + statSync(p).size, 0);
-const spaceBytes = SPACE_DIRS.reduce((sum, d) => sum + servedBytes(d), 0);
+const themeDir = SPACE_DIRS[0];
+const decks = readdirSync(themeDir, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && d.name.startsWith('cards-')).map((d) => join(themeDir, d.name));
+const spaceBytes = SPACE_DIRS.reduce((sum, d) => sum + servedBytes(d), 0)
+  - decks.reduce((sum, d) => sum + servedBytes(d), 0);
 const webBytes = servedBytes(WEB);
 const mb = (b) => `${(b / MB).toFixed(1)} MB`;
 if (spaceBytes > LIMITS.space) errors.push(`the space design serves ${mb(spaceBytes)}, more than ${mb(LIMITS.space)}`);
@@ -115,6 +122,44 @@ function metadataOf(pic) {
       .map(({ m }) => JPEG_NAMES[m] || `marker 0x${m.toString(16)}`);
   }
   return pic.chunks.filter((c) => !PNG_ALLOWED.has(c)).map((c) => `a ${c} chunk`);
+}
+
+// --- card decks ------------------------------------------------------------------------------------------------
+
+let cardPictures = 0;
+for (const dir of decks) {
+  const bytes = servedBytes(dir);
+  if (bytes > LIMITS.deck) errors.push(`the card deck ${rel(dir)} serves ${mb(bytes)}, more than ${mb(LIMITS.deck)}`);
+  for (const path of walk(dir).filter((p) => /\.(jpe?g|png)$/i.test(p))) {
+    cardPictures++;
+    const pic = readPicture(path);
+    if (pic.error) { errors.push(`${rel(path)}: ${pic.error}`); continue; }
+    const meta = metadataOf(pic);
+    if (meta.length) errors.push(`${rel(path)} carries metadata: ${meta.join(', ')}`);
+    if (pic.width !== 500 || pic.height !== 726) errors.push(`${rel(path)} is ${pic.width} × ${pic.height}, not 500 × 726`);
+  }
+  for (const path of walk(dir).filter((p) => /\.svg$/i.test(p))) {
+    cardPictures++;
+    const bad = svgProblems(readFileSync(path, 'utf8'));
+    if (bad.length) errors.push(`${rel(path)}: not allowed in a card's SVG: ${bad.join(', ')}`);
+  }
+}
+
+// What a card's SVG must not have. Its xmlns is a name, not an address: it alone is left out of the search.
+function svgProblems(source) {
+  const text = source.replace('xmlns="http://www.w3.org/2000/svg"', '');
+  const rules = {
+    'a script': /<\s*(?:[\w-]+:)?script\b|javascript:/i,
+    'foreignObject': /<\s*(?:[\w-]+:)?foreignObject\b/i,
+    'an event handler': /[\s"'\/]on[a-z]+\s*=/i,
+    'a doctype, entity or processing instruction': /<!(?:DOCTYPE|ENTITY)|<\?(?!xml\s)/i,
+    // escapes can hide any of the others ("&#104;ttps:", "\\75rl(")
+    'an escaped character': /&#|\\/,
+    'an outside reference': /@import|\b[a-z]+:\/\/|(?:href|src)\s*=\s*["']?\s*(?!["'#\s])|url\(\s*["']?\s*(?!["'#\s])/i,
+  };
+  const found = Object.entries(rules).filter(([, rule]) => rule.test(text)).map(([what]) => what);
+  if (!/^\s*<svg\b[^>]*\bwidth="500"[^>]*\bheight="726"/.test(text)) found.push('a size other than 500 × 726');
+  return found;
 }
 
 // --- 2., 3., 4. pictures ---------------------------------------------------------------------------------------
@@ -197,7 +242,10 @@ for (const part of parts) {
 const OUTSIDE = /\bhttps?:\/\/|url\(\s*['"]?\/\//i;
 for (const path of SPACE_DIRS.flatMap(walk)) {
   const ext = extname(path).toLowerCase();
-  if (ext === '.svg') { errors.push(`${rel(path)}: no SVG in the space design (raster pictures only)`); continue; }
+  if (ext === '.svg') {
+    if (!decks.some((d) => path.startsWith(d + '/'))) errors.push(`${rel(path)}: no SVG in the space design outside its card decks`);
+    continue; // a card: checked above
+  }
   if (!['.css', '.js', '.json', '.html', '.txt'].includes(ext)) continue;
   let text = readFileSync(path, 'utf8');
   if (path === manifestPath) text = text.replace(/"source":\s*"(?:[^"\\]|\\.)*"/g, '"source": ""');
@@ -211,5 +259,5 @@ for (const path of SPACE_DIRS.flatMap(walk)) {
 for (const w of warnings) console.log(`warning: ${w}`);
 for (const e of errors) console.log(`✗ ${e}`);
 console.log(`space design ${mb(spaceBytes)} served, web/ ${mb(webBytes)}; ${pictures.length} pictures checked, `
-  + `${entries.size} manifest entries; ${errors.length ? `${errors.length} problem(s)` : 'all fine'}`);
+  + `${entries.size} manifest entries, ${cardPictures} card pictures in ${decks.length} deck(s); ${errors.length ? `${errors.length} problem(s)` : 'all fine'}`);
 process.exit(errors.length ? 1 : 0);

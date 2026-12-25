@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Space Pioneers: every animated card</title>
+<style>
+body { margin: 0; padding: 16px; background: #1d2b24; color: #e6e2d6; font: 15px/1.4 sans-serif; }
+#cards { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
+img { display: block; width: 230px; max-width: 44vw; border-radius: 4%; cursor: pointer; -webkit-touch-callout: none; }
+button { font: inherit; padding: 8px 18px; margin-right: 8px; }
+</style>
+<button id="all">play one after another</button><button id="static">static</button>
+<div>Hover, tap or click a card to play it once.</div>
+<div id="cards"></div>
+<script>
+const CARDS = __CARDS__;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const url = (svg) => 'data:image/svg+xml,' + encodeURIComponent(svg);
+let count = 0, run = 0;                                    // a new address each time, so that every play starts afresh
+const shown = Object.entries(CARDS).map(([name, [still, moving]]) => {
+  const img = document.getElementById('cards').appendChild(new Image());
+  img.alt = name.replaceAll('_', ' ');
+  img.id = name;
+  const card = { rest: () => { img.src = url(still); },
+    play: () => { img.src = reduced.matches ? url(still) : url(moving + `<!--${++count}-->`); } };
+  img.onpointerenter = card.play;
+  img.onclick = card.play;
+  card.rest();
+  return card;
+});
+document.getElementById('static').onclick = () => { run++; shown.forEach((c) => c.rest()); };
+document.getElementById('all').onclick = async () => {
+  const mine = ++run;
+  for (const card of shown) {
+    if (mine !== run) return;
+    card.play();
+    await new Promise((done) => setTimeout(done, 2700));
+  }
+};
+</script>

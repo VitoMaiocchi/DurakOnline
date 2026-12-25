@@ -684,6 +684,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .table .muted { color: var(--on-table-muted); }
 .card-img { width: var(--card-w); aspect-ratio: 500 / 726; height: auto; border-radius: 6px; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+.card-playing { background: none; box-shadow: none; pointer-events: none; } /* over the still card (web/js/card-play.js) */
 .deck { display: grid; justify-items: center; gap: 2px; text-align: center; flex: none; }
 .deck p { margin: 0; }
 .deck-stack { position: relative; width: calc(var(--card-w) * 2); height: calc(var(--card-w) * 1.45); }

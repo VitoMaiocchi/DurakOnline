@@ -1,0 +1,76 @@
+[
+ {
+  "file": "moon.jpg",
+  "id": "SVS 5691",
+  "title": "Moon Phase and Libration 2027, one full-Moon frame (a visualisation from LRO data, not a photograph)",
+  "credit": "NASA's Scientific Visualization Studio (Ernie Wright)",
+  "licence": "NASA media guidelines: NASA material generally is not subject to copyright in the United States; acknowledge NASA. https://www.nasa.gov/nasa-brand-center/images-and-media/",
+  "page": "https://svs.gsfc.nasa.gov/5691",
+  "changes": "cut out, recoloured in few inks, shaded, grain added",
+  "used": [
+   "samples: 7_of_spades"
+  ]
+ },
+ {
+  "file": "hadley_delta.jpg",
+  "id": "as15-87-11748",
+  "title": "View of Hadley Delta from top hatch of Apollo 15 Lunar Module after landing",
+  "credit": "NASA",
+  "licence": "NASA media guidelines: NASA material generally is not subject to copyright in the United States; acknowledge NASA. https://www.nasa.gov/nasa-brand-center/images-and-media/",
+  "page": "https://images.nasa.gov/details/as15-87-11748",
+  "changes": "cut out, recoloured in few inks, shaded, grain added",
+  "used": [
+   "queen, king, ace and trump_of_clubs",
+   "samples: queen_of_hearts"
+  ]
+ },
+ {
+  "file": "mount_hadley.jpg",
+  "id": "as15-90-12187",
+  "title": "View looking north showing Mount Hadley photographed during Apollo 15 EVA",
+  "credit": "NASA",
+  "licence": "NASA media guidelines: NASA material generally is not subject to copyright in the United States; acknowledge NASA. https://www.nasa.gov/nasa-brand-center/images-and-media/",
+  "page": "https://images.nasa.gov/details/as15-90-12187",
+  "changes": "cut out, recoloured in few inks, shaded, grain added, camera measuring crosses filled in",
+  "used": [
+   "2 to 10 and jack_of_clubs",
+   "samples: 7_of_spades"
+  ]
+ },
+ {
+  "file": "mount_sharp.jpg",
+  "id": "PIA19912",
+  "title": "Mount Sharp Comes In Sharply",
+  "credit": "NASA/JPL-Caltech/MSSS",
+  "licence": "JPL image use policy: any use without prior permission, with a credit line; no implied endorsement; no logos. https://www.jpl.nasa.gov/jpl-image-use-policy",
+  "page": "https://images.nasa.gov/details/PIA19912",
+  "changes": "cut out, recoloured in few inks, shaded, grain added",
+  "used": [
+   "samples: queen_of_hearts"
+  ]
+ },
+ {
+  "file": "../../space/pictures/stars/mars.jpg",
+  "id": "PIA00407",
+  "title": "Global Color Views of Mars",
+  "credit": "NASA/JPL/USGS",
+  "licence": "JPL image use policy: any use without prior permission, with a credit line; no implied endorsement; no logos. https://www.jpl.nasa.gov/jpl-image-use-policy",
+  "page": "https://images.nasa.gov/details/PIA00407",
+  "changes": "cut out, recoloured in few inks, shaded, grain added",
+  "used": [
+   "samples: queen_of_hearts"
+  ]
+ },
+ {
+  "file": "../../space/pictures/stars/earth.jpg",
+  "id": "as17-148-22727",
+  "title": "Earth seen by Apollo 17",
+  "credit": "NASA",
+  "licence": "NASA media guidelines: NASA material generally is not subject to copyright in the United States; acknowledge NASA. https://www.nasa.gov/nasa-brand-center/images-and-media/",
+  "page": "https://images.nasa.gov/details/as17-148-22727",
+  "changes": "cut out, recoloured in few inks, shaded, grain added",
+  "used": [
+   "2 to 10, jack, queen, king and ace_of_clubs"
+  ]
+ }
+]

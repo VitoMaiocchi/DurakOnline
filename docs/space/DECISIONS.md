@@ -250,3 +250,41 @@ stutter or jumps seen in the zoom, landing, flag planting or walk (frame rate no
 
 The owner chose to remove the head and card loops, which nothing in the game played. This replaces the B6 "Loops"
 choice above: each cosmonaut is one still picture. Served: 16.4 of 17 MB.
+
+## 2026-12-25 · E1 (D18): the star chart card deck
+
+The owner approved the star chart samples. Classic suits; J, Q, K and A show one kind of object per rank: comets,
+planets, nebulae, galaxies (one per suit). Cards 2 to 10 show suit symbols (pictures may come later). One space card
+back. The planned "photo archive" deck with the crew is dropped.
+
+- **Size:** card decks count apart from the 17 MB of the space design, at most 2.2 MB per deck (this one: 1.7 MB;
+  `space-assets.mjs`). The 50 MB limit for all of `web/` stays and includes them.
+- **Licences:** NASA and JPL pictures, plus CC BY pictures from ESA/Hubble and Wikimedia Commons, and one CC BY-SA 4.0
+  picture (comet NEOWISE), so the jack of hearts card is CC BY-SA 4.0 too. All listed in `CREDITS.md`.
+- **Shared code:** the design credits shown at the end of Settings may now be up to 3000 characters (was 300, which
+  already cut off the space design's text).
+
+## 2026-12-25 · E1 (D18): a second deck, Space Pioneers
+
+The owner approved the Space Pioneers style and its animation. It is a second deck of the space design, next to the star
+chart, which stays the default. Courts are cosmonauts, astronauts and animals of early spaceflight, aces are
+spacecraft; drawn by `tools/card-art/pioneers/deck.py` as SVG (1.0 MB with the moving versions, limit 2.2 MB).
+
+- **Motion:** cards are still in the hand and on the table. A court card or ace that is played to the table moves once
+  (2.5 s), then the still card shows. Only the newest card moves; it stops early when the round ends or another moving
+  card is played. Not with Animations off, and not when the system asks for less motion.
+- **Shared code:** a card set in `theme.json` can name moving pictures (`play`; the owner approved this change) and have
+  a card back of its own (`back`, needed because the decks of a design shared one). No other deck uses either.
+- **Detail view, open for the owner:** the brief also asked for the motion in an enlarged card on hover or long-press.
+  The game has no such view. Left out for now: a long press and a tap on a hand card would compete, and hovering would
+  move cards that should be still.
+- **SVG:** `space-assets.mjs` now allows SVG files in the card decks only, as plain drawings without script, event
+  handlers or references to other files.
+
+## 2026-12-25 · E1 (D18): a third deck, Retro
+
+The owner approved a dark retro deck with one style per suit: hearts are racing craft (cel painting), clubs a road on the
+Moon (collage with NASA pictures), diamonds a lone observer on strange worlds (screen print), spades ringed giants. It has
+its own back and does not move. Built by `tools/card-art/retro/dark_1.py`, `dark_2.py`, `dark_3.py` and `dark_5a.py`,
+copied into the game by `deck_sheet.py --game` (limit 2.2 MB per deck). Star chart stays the default. Credits for the
+NASA pictures: `CREDITS.md` and the end of Settings.

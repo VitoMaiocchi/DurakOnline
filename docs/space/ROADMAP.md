@@ -199,11 +199,11 @@ home → lobby → game → home. **Until decided: fade through black.**
 Stay at the table, or something of their own (e.g. the durak "stranded on the Moon", see `ideas.md`).
 **Until decided: the default game-over and durak screens over the table scene.**
 
-### D18 · Cards (decided 2026-12-18: a space deck will be made; style and timing open)
+### D18 · Cards (decided 2026-12-18: a space deck will be made; 2026-12-25: star chart)
 Card faces, card back and trump marking are the biggest things on the game screen and may look out of place on a
-realistic Moon table. **Decided: a space deck (faces and back) will be made**, step E1. Still open: which style (the
-card ideas in `ideas.md`: pips as moons, star chart, mission patches, …; it should fit the realistic look) and when
-(after release, or earlier if you want it). **Until then: the default cards.**
+realistic Moon table. **Decided: a space deck (faces and back) will be made**, step E1.
+**2026-12-25:** the owner chose the star chart style; that deck is built and is the design's default. Two more decks,
+Space Pioneers and Retro, can be picked in Settings → Cards.
 
 ### D19 · Where the pictures come from (decided 2026-12-18 for phase A; B open until step BD; C frozen)
 Realism of the pictures (stars, Moon, Moon surface) matters most; a live sky is nice but not required. As few external
@@ -652,6 +652,14 @@ flight (B9) stays frozen.*
     `tools/card-art/SPEC.md`); a card back in `web/themes/space/back.css` (+ `"back": "back.css"` in `index.json`);
     a `cardSets` entry in `theme.json`, with a `?v=` version tag.
   - Done when: the deck reads at 32 px on a phone and fits the Moon table next to the default deck.
+  - 2026-12-25: **star chart deck built** (`tools/card-art/build_space_cards.py --game` → `web/themes/space/cards-stars/`,
+    `back.css`; jacks comets, queens planets, kings nebulae, aces galaxies; credits in `CREDITS.md`). The other three
+    styles of the owner's plan are not built (the photo deck is dropped). Open: the owner's check on the phone.
+  - 2026-12-25: **Space Pioneers deck built** (`tools/card-art/pioneers/deck.py --game` →
+    `web/themes/space/cards-pioneers/`, with its own back in `back.css`; courts and aces move once when played,
+    `web/js/card-play.js`, test `tools/test/card-play.mjs`). Open: the owner's check on the phone, also for stutter.
+  - 2026-12-25: **Retro deck built** (`tools/card-art/retro/dark_*.py`, then `deck_sheet.py --game` →
+    `web/themes/space/cards-retro/`, own back, still cards). Open: the owner's check on the phone.
 
 ---
 

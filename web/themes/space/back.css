@@ -1,0 +1,26 @@
+/* Space card back: rings of moon phases on a night sky (tools/card-art/build_space_cards.py --game).
+   Loaded for every design (web/themes/index.json → "back", see web/themes/onepiece/back.css).
+   After a new picture, raise ?v= here too: browsers keep pictures for a day. */
+:root[data-back='space'] .card-back:not([data-back]),
+.card-back[data-back='space'] {
+  background: url('cards-stars/back.jpg?v=1') center / 100% 100% no-repeat border-box, #090e1e;
+  border-color: transparent; /* the edge is in the picture */
+  color: #fff;
+  text-shadow: 0 0 5px #000, 0 0 3px #000, 0 0 2px #000;
+}
+/* the Space Pioneers deck has its own back ("back": true in theme.json; tools/card-art/pioneers/deck.py --game) */
+:root[data-back='space:pioneers'] .card-back:not([data-back]),
+.card-back[data-back='space:pioneers'] {
+  background: url('cards-pioneers/back.svg?v=1') center / 100% 100% no-repeat border-box, #1c2340;
+  border-color: transparent;
+  color: #fff;
+  text-shadow: 0 0 5px #000, 0 0 3px #000, 0 0 2px #000;
+}
+/* the Retro deck's own back (tools/card-art/retro/deck_sheet.py --game) */
+:root[data-back='space:retro'] .card-back:not([data-back]),
+.card-back[data-back='space:retro'] {
+  background: url('cards-retro/back.jpg?v=1') center / 100% 100% no-repeat border-box, #07080d;
+  border-color: transparent;
+  color: #fff;
+  text-shadow: 0 0 5px #000, 0 0 3px #000, 0 0 2px #000;
+}

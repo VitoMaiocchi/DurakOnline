@@ -81,8 +81,11 @@
     var deck = localStorage.getItem('durak.deck');
     if (deck && /^[a-z0-9-]{1,32}(:[a-z0-9-]{1,32})?$/.test(deck)) back = deck.split(':')[0];
     var backCache = JSON.parse(localStorage.getItem('durak.cardBackCss') || 'null');
-    if (backCache && backCache.id === back && typeof backCache.css === 'string'
+    // the id is the design's, or the deck's if it has a back of its own ("space:pioneers")
+    if (backCache && /^[a-z0-9-]{1,32}(:[a-z0-9-]{1,32})?$/.test(backCache.id) && backCache.id.split(':')[0] === back
+        && typeof backCache.css === 'string'
         && backCache.css.indexOf('/themes/' + back + '/') === 0 && backCache.css.indexOf('..') < 0) {
+      back = backCache.id;
       var backLink = document.createElement('link');
       backLink.rel = 'stylesheet';
       backLink.className = 'back-css';

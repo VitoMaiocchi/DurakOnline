@@ -21,6 +21,7 @@
     "description": "The real night sky, the Moon, and a table on it",
     "color": "#000000",
     "swatch": ["#000000", "#c8d2e0"],
+    "back": "back.css",
     "hidden": true
   }
 ]

@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Queen of spades: motion test</title>
+<style>
+body { margin: 0; padding: 16px; background: #1d2b24; color: #e6e2d6; font: 15px/1.4 sans-serif; }
+img { display: block; border-radius: 4%; }
+.pair { display: flex; gap: 24px; align-items: flex-end; margin: 12px 0 24px; }
+.table { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#large { width: 300px; -webkit-touch-callout: none; }
+#small { width: 60px; }
+.table img { width: 100px; }
+button { font: inherit; padding: 8px 18px; margin-right: 8px; }
+</style>
+<button id="play">play</button><button id="static">static</button><button id="all">play 12</button>
+<div class="pair"><img id="large" alt="Queen of spades, large"><img id="small" alt="Queen of spades, 60 px"></div>
+<div>Hovering (or touching) the large card also plays it. Twelve cards at once, far more than the game would play:
+<span id="meter"></span></div>
+<div class="table" id="table"></div>
+<script>
+const STILL = __STILL__, PLAY = __PLAY__;
+// Pictures with the same address share one clock, so each play gets its own address: a counter in a comment at the end.
+let count = 0;
+const url = (svg) => 'data:image/svg+xml,' + encodeURIComponent(svg);
+const still = url(STILL);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const fresh = () => (reduced.matches ? still : url(PLAY + `<!--${++count}-->`));
+const $ = (id) => document.getElementById(id);
+const pair = [$('large'), $('small')];
+const row = Array.from({ length: 12 }, () => $('table').appendChild(new Image()));
+const rest = () => [...pair, ...row].forEach((i) => { i.src = still; });
+rest();
+const playPair = () => { const u = fresh(); pair.forEach((i) => { i.src = u; }); };
+$('play').onclick = playPair;
+$('static').onclick = rest;
+$('large').onpointerenter = playPair;
+$('all').onclick = () => {
+  row.forEach((i) => { i.src = fresh(); });
+  const times = [];
+  const tick = (t) => {                                    // only measures; it moves nothing
+    times.push(t);
+    if (t - times[0] < 2600) return requestAnimationFrame(tick);
+    const gaps = times.slice(1).map((x, k) => x - times[k]).sort((a, b) => a - b);
+    $('meter').textContent = `${gaps.length} frames in 2.6 s, middle ${gaps[gaps.length >> 1].toFixed(1)} ms, `
+      + `slowest ${gaps.at(-1).toFixed(1)} ms, over 25 ms: ${gaps.filter((g) => g > 25).length}`;
+  };
+  requestAnimationFrame(tick);
+};
+</script>

@@ -18,6 +18,12 @@
 //                                 "trump": "cards/trump_of_{key}.jpg" }, … ] }
 //                                 several card decks (the first is the design's default; a set whose cards are
 //                                 not on the server is left out). Without cardSets: assets.cards/trump.
+//                                 Optional in a set:
+//                                 "back": true   the set has a card back of its own instead of the design's: in back.css
+//                                                with the deck's id as data-back ("<theme id>:<card set id>")
+//                                 "play": { "cards": "cards/{key}_play.svg", "ranks": ["jack", …] }   SVGs that show
+//                                                once (up to 3 s, ending as the still card) when a card of these ranks
+//                                                is played to the table (web/js/card-play.js)
 //                 "decor":   { "lobby": { "parts": ["law-body", …], "needs": ["img/law/body.png", …] } }
 //                                 empty elements added to a screen, only for the theme's CSS to draw on
 //                                 (web/js/screen-marks.js); they never take clicks. If a file in "needs" is not on
@@ -26,7 +32,7 @@
 //                 "effects": { "backdrop": "suits" }   pieces made in code (web/js/effects.js lists them);
 //                                 a design names them, it brings no code of its own
 //                 "graphics": true        the design follows Settings → Graphics (gfx.js), which is shown only then
-//                 "credits": "…"          whom the design's pictures are by, shown at the end of Settings (300 characters)
+//                 "credits": "…"          whom the design's pictures are by, shown at the end of Settings (3000 characters)
 //                 "backdrops": [ { "id": "winter-bright", "name": "Winter sunset" }, { "id": "suits", … }, … ]
 //                                 backdrops (effects.js) the player can pick from, Settings → Background (shown when
 //                                 there are two or more); the first is the default. Replaces effects.backdrop.
@@ -65,7 +71,8 @@ const SAFE_PATH = /^[A-Za-z0-9_-][A-Za-z0-9_./{}-]{0,120}(\?v=[A-Za-z0-9.-]{1,20
 const COLOR = /^#[0-9a-fA-F]{3,8}$/;
 
 let list = THEMES.slice();
-// { id, name, design, back, base, cards, trump }: back is a theme id (data-back), cards/trump patterns under base
+// { id, name, design, back, base, cards, trump, play }: back is a theme id or the deck's own id (data-back), cards/trump/play
+// patterns under base
 const BUILTIN_DECKS = THEMES.map((t) => ({ id: t.id, name: t.name, design: t.id, back: t.id, base: '', cards: '', trump: '' }));
 let decks = BUILTIN_DECKS.slice();
 let deck = null; // the deck in use; null: default faces and the design's own striped back
@@ -152,7 +159,7 @@ async function loadDecks(theme) {
     const found = sets.filter((_, i) => available[i]).map((set) => ({
       id: set.id ? `${theme.id}:${set.id}` : theme.id,
       name: set.id && sets.length > 1 ? `${theme.name}: ${set.name}` : theme.name,
-      design: theme.id, back: theme.id, base, cards: set.cards, trump: set.trump,
+      design: theme.id, back: set.back ? `${theme.id}:${set.id}` : theme.id, base, cards: set.cards, trump: set.trump, play: set.play,
     }));
     // a design with its own back but no card pictures (on this server): its back with the default faces
     if (!found.length && theme.back) found.push({ id: theme.id, name: theme.name, design: theme.id, back: theme.id, base, cards: '', trump: '' });
@@ -198,7 +205,7 @@ function applyDeck() {
   deck = currentDeck();
   const back = deck?.back ?? readTheme();
   document.documentElement.dataset.back = back;
-  const css = list.find((theme) => theme.id === back)?.back;
+  const css = list.find((theme) => theme.id === back.split(':')[0])?.back;
   if (css) storage.set(BACK_CSS_KEY, JSON.stringify({ id: back, css }));
   else storage.remove(BACK_CSS_KEY);
 }
@@ -237,7 +244,7 @@ export async function applyTheme(id) {
     const theme = { ...emptyTheme(id), base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings),
       decor: cleanDecor(data.decor), effects: cleanEffects(data.effects), backdrops: cleanBackdrops(data.backdrops),
       graphics: data.graphics === true,
-      credits: typeof data.credits === 'string' ? data.credits.slice(0, 300) : '' };
+      credits: typeof data.credits === 'string' ? data.credits.slice(0, 3000) : '' };
     // the card pictures come from the deck (Settings → Cards), not from the design
     delete theme.assets.cards;
     delete theme.assets.trump;
@@ -309,7 +316,8 @@ function cleanCardSets(sets) {
   if (!Array.isArray(sets)) return [];
   const safe = (path) => typeof path === 'string' && SAFE_PATH.test(path) && !path.includes('..');
   return sets.filter((set) => set && ID.test(set.id) && typeof set.name === 'string' && safe(set.cards) && (!set.trump || safe(set.trump)))
-    .map((set) => ({ id: set.id, name: set.name.slice(0, 24), cards: set.cards, trump: set.trump || '' }));
+    .map((set) => ({ id: set.id, name: set.name.slice(0, 24), cards: set.cards, trump: set.trump || '', back: set.back === true,
+      play: safe(set.play?.cards) && Array.isArray(set.play.ranks) ? { cards: set.play.cards, ranks: set.play.ranks } : null }));
 }
 
 // keep the pattern in sync with web/js/theme-init.js
@@ -452,6 +460,11 @@ export function themeAsset(kind, key, fallback) {
   const url = (fromDeck ? deck.base : active.base) + path;
   fallbacks.set(url, fallback);
   return url;
+}
+
+/** The chosen deck's moving picture for a card just played, or null (most decks and cards have none). */
+export function deckPlayImage(rank, suit) {
+  return deck?.play?.ranks.includes(rank) ? deck.base + deck.play.cards.replaceAll('{key}', `${rank}_of_${suit}`) : null;
 }
 
 /** The current theme's label for key ({name} is replaced), or fallback. */

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The real server's HTTP caching and connection limits (tools/test/README.md), without a browser: starts the C++
-// server on a free port and talks to it with fetch and WebSocket (Node 22). About 6 seconds.
+// server on a free port and talks to it with fetch and WebSocket (Node 22). About 8 seconds.
 //
 //   node tools/test/server-limits.mjs [--server build_test/Server/DurakServer]
 //
@@ -138,7 +138,11 @@ try {
 
   // 2. waiting sessions: one more than allowed connects and drops; the oldest ends early, the next is still there
   const dropped = [];
-  for (let i = 0; i <= MAX_DORMANT_PER_IP; i++) dropped.push(await session(''));
+  for (let i = 0; i <= MAX_DORMANT_PER_IP; i++) {
+    dropped.push(await session(''));
+    // each connection has its own server thread: let this one start waiting before the next, or "oldest" is a race
+    await new Promise((r) => setTimeout(r, 200));
+  }
   const oldest = dropped[0];
   const second = dropped[1];
   await logLine(new RegExp(`session ${oldest.client_id} ended early`), 5000, `session ${oldest.client_id} ended early`);

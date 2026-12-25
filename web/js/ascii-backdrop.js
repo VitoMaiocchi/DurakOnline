@@ -13,7 +13,7 @@
 import { readMotion, onMotionChange } from './motion.js';
 
 const FPS = 12;
-// the character grid, also used by the other ASCII backdrop (web/js/ascii-winter.js)
+// the character grid
 export const CELL_W = 10;   // CSS px of one character cell
 export const CELL_H = 18;
 export const FONT = "500 14px 'JetBrains Mono', ui-monospace, monospace";

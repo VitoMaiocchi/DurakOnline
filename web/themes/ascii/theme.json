@@ -6,7 +6,6 @@
   },
   "backdrops": [
     { "id": "winter-bright", "name": "Winter sunset" },
-    { "id": "winter", "name": "Winter evening, calm" },
     { "id": "suits", "name": "Drifting suits" },
     { "id": "ocean", "name": "Ocean waves" },
     { "id": "hanriver", "name": "Han river sunset" }

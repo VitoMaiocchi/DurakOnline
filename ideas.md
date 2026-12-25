@@ -202,7 +202,7 @@ The card motion they need exists now (`web/js/motion.js`); the hooks for designs
 Done (commit `f353e83`): look, six decks (Neon, Typewriter, Matrix, each with the owner's J/Q/K pictures or with
 faces drawn in code), winter sunset background (`winter-bright` in use), lobby suit, extras, card animations
 (play dissolves, pick-up swirls in, beaten cards burn). The J/Q/K pictures are the owner's own.
-Settings → Background (theme.json `backdrops`): Winter sunset (default), Winter evening calm, Drifting suits, saved per
+Settings → Background (theme.json `backdrops`): Winter sunset (default, `web/js/ascii-sunset.js`), Drifting suits, saved per
 device and design; the ASCII decks (and One Piece's) are only offered while their design is chosen.
 Ocean waves and Han river sunset (`web/js/ascii-ocean.js`, `ascii-hanriver.js`, drawn by `ascii-scene.js`): ports of
 Python animations by @leo.code.art (credit kept, see `CREDITS.md`); waiting for the owner's verdict.

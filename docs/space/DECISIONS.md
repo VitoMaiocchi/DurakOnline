@@ -238,3 +238,10 @@ First visit to home: Full 2.31 MB (limit 2.5), Lite 1.19 MB (limit 1.5). First r
 (laptop, Full) and 4.2 MB (upright, Lite). Decoded during the walk: about 86 / 40 MB at most (limits 96 / 40). Served: 16.9 of
 17 MB. No security finding; the other five designs are unchanged; `run.sh` passed. Open: battery and frame rate on the
 phone.
+
+## 2026-12-25 · B8: battery on the phone
+
+Measured by the owner in real games over Wi-Fi, local server. Classic: 15 minutes, 3 games, battery 84 % to 82 %.
+Space: 12.5 minutes, 2 games, 82 % to 81 %. Per minute Space used no more than Classic. The percentage is coarse and the
+runs differ in length, so a small difference would not show. No warmth in either run, and no
+stutter or jumps seen in the zoom, landing, flag planting or walk (frame rate not measured, judged by eye). B8 done.

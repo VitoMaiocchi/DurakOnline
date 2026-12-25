@@ -582,12 +582,12 @@ motion = stills; no change to game logic or timing; the other designs stay ident
   - Built 2026-12-23 (`plans/B7.md`; `tools/test/space-sighting.mjs` covers those cases). Note: the head and card loops chosen for B6 do not play
     anywhere in the game yet. 16.8 of 17 MB are used.
 
-- [ ] **B8 Phone, speed, size; finish** · Who: CC+YOU · Test on: BOTH · Needs: B5, B7
+- [x] **B8 Phone, speed, size; finish** · Who: CC+YOU · Test on: BOTH · Needs: B5, B7
   - Phone checklist, frame rate, battery, first-load size per tier; if too heavy on phones, a short version.
     `/game-audit`, `run.sh`, pixel comparison of the other designs, credits.
   - Done when: all pass and the numbers are in `DECISIONS.md`.
-  - 2026-12-23: audit, tests, comparison, credits and numbers done (`plans/B8-audit.md`). Open: the phone's frame rate
-    and battery.
+  - 2026-12-23: audit, tests, comparison, credits and numbers done (`plans/B8-audit.md`). 2026-12-25: the owner's phone
+    check passed (battery, warmth, stutter; DECISIONS.md).
 
 ---
 

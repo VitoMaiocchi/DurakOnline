@@ -228,6 +228,26 @@
 :root[data-theme='ascii'] input:where(:not([type='checkbox'], [type='radio'], [type='range'])):focus {
   border-image-source: url('img/border.svg'); box-shadow: 0 0 12px rgba(77, 227, 255, 0.2);
 }
+/* the brackets make the buttons wide, so the field gets room of its own: a line of its own in the lobby; in the
+   game a width it keeps (the row wraps below a long note), and on phones, whose game screen may not get taller,
+   buttons without brackets and a field without the > instead */
+:root[data-theme='ascii'] .lobby .chat { flex-wrap: wrap; }
+:root[data-theme='ascii'] .lobby .chat .chat-input { flex-basis: 100%; order: -1; }
+@media (min-width: 721px) {
+  :root[data-theme='ascii'] .game .chat { min-width: min-content; }
+  :root[data-theme='ascii'] .game .chat .chat-input:not(:focus) { min-width: 9rem; }
+}
+/* phones, also held sideways */
+@media (max-width: 720px), (max-height: 520px) {
+  :root[data-theme='ascii'] .game .chat { gap: 2px; }
+  :root[data-theme='ascii'] .game .chat .btn { padding-inline: 2px; }
+  :root[data-theme='ascii'] .game .chat .btn::before,
+  :root[data-theme='ascii'] .game .chat .btn::after { content: none; }
+  :root[data-theme='ascii'] .game .chat .chat-input { padding-left: 4px; padding-right: 4px; background-image: none; }
+}
+@media (min-width: 721px) and (max-height: 520px) {
+  :root[data-theme='ascii'] .game .chat .chat-input:not(:focus) { min-width: 5rem; }
+}
 /* small phones: the brackets make the buttons wide, the chat row ran off the screen in the lobby */
 @media (max-width: 400px) { :root[data-theme='ascii'] .lobby .chat { gap: 0; } :root[data-theme='ascii'] .lobby .chat .btn { padding-inline: 3px; } }
 :root[data-theme='ascii'] .chat-input-quiet { border-image-source: url('img/border-selected.svg'); }

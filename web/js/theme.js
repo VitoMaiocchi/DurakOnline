@@ -52,6 +52,8 @@
 // web/js/theme-init.js applies the saved theme before the first paint, from the cache written here;
 // keep KEY, CACHE_KEY, ID and the built-in ids in sync with it.
 
+import { tr } from './i18n.js';
+
 export const THEMES = [
   { id: 'classic', name: 'Classic', description: 'The original red Durak look', color: '#de5d5d' },
   { id: 'cards', name: 'Cards', description: 'Card stock, ink and forest green', color: '#ece6da' },
@@ -169,7 +171,7 @@ async function loadDecks(theme) {
     const available = await Promise.all(sets.map((set) => exists(base + set.cards.replaceAll('{key}', 'ace_of_spades'))));
     const found = sets.filter((_, i) => available[i]).map((set) => ({
       id: set.id ? `${theme.id}:${set.id}` : theme.id,
-      name: set.id && sets.length > 1 ? `${theme.name}: ${set.name}` : theme.name,
+      name: set.id && sets.length > 1 ? `${tr(theme.name)}: ${tr(set.name)}` : theme.name,
       design: theme.id, back: set.back ? `${theme.id}:${set.id}` : theme.id, base, cards: set.cards, trump: set.trump, play: set.play,
     }));
     // a design with its own back but no card pictures (on this server): its back with the default faces

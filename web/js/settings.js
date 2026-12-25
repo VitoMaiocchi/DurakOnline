@@ -162,34 +162,34 @@ function backdropSection() {
 
 // only for designs that follow it (theme.json "graphics"; web/js/gfx.js)
 const GRAPHICS_CHOICES = [
-  { id: 'auto', name: 'Auto', description: 'Lite on touch devices, else Full' },
-  { id: 'full', name: 'Full', description: 'Large pictures and blurred glass' },
-  { id: 'lite', name: 'Lite', description: 'Smaller pictures and solid panels' },
-  { id: 'off', name: 'Off', description: 'Like Lite, and the background never moves' },
+  { id: 'auto', name: tr('Auto'), description: tr('Lite on touch devices, else Full') },
+  { id: 'full', name: tr('Full'), description: tr('Large pictures and blurred glass') },
+  { id: 'lite', name: tr('Lite'), description: tr('Smaller pictures and solid panels') },
+  { id: 'off', name: tr('Off'), description: tr('Like Lite, and the background never moves') },
 ];
 function graphicsSection() {
   if (!themeGraphics()) return '';
-  const { group } = radioGroup('theme-option seat-option graphics-option', 'Graphics', GRAPHICS_CHOICES, readGfx(), saveGfx,
+  const { group } = radioGroup('theme-option seat-option graphics-option', tr('Graphics'), GRAPHICS_CHOICES, readGfx(), saveGfx,
     (choice) => [h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
   group.className = 'theme-options seat-options';
-  return section('Graphics', group);
+  return section(tr('Graphics'), group);
 }
 
 // only for the space design (web/js/space/prefs.js)
 const ARRIVAL_CHOICES = [
-  { id: 'room', name: 'Once per room', description: 'The first time you are in the lobby of a room' },
-  { id: 'visit', name: 'Every visit', description: 'Each time you come to a lobby from the home screen, also after a reload' },
-  { id: 'day', name: 'Once a day', description: 'The first lobby of the day' },
-  { id: 'off', name: 'Off', description: 'The lobby shows at once, and there is no walk to the camp at game start' },
+  { id: 'room', name: tr('Once per room'), description: tr('The first time you are in the lobby of a room') },
+  { id: 'visit', name: tr('Every visit'), description: tr('Each time you come to a lobby from the home screen, also after a reload') },
+  { id: 'day', name: tr('Once a day'), description: tr('The first lobby of the day') },
+  { id: 'off', name: tr('Off'), description: tr('The lobby shows at once, and there is no walk to the camp at game start') },
 ];
 const EMBLEM_CHOICES = [
-  { id: 'show', name: 'With hammer and sickle', description: 'The flag at the camp, seen at the first game of a room' },
-  { id: 'hide', name: 'Without', description: 'A star only' },
+  { id: 'show', name: tr('With hammer and sickle'), description: tr('The flag at the camp, seen at the first game of a room') },
+  { id: 'hide', name: tr('Without'), description: tr('A star only') },
 ];
 function spaceSections() {
   if (readBackdrop() !== 'space') return [];
-  return [['Moon landing', ARRIVAL_CHOICES, readArrival(), saveArrival, 'arrival-option'],
-    ['Soviet flag', EMBLEM_CHOICES, readEmblem(), saveEmblem, 'emblem-option']].map(([title, choices, current, save, name]) => {
+  return [[tr('Moon landing'), ARRIVAL_CHOICES, readArrival(), saveArrival, 'arrival-option'],
+    [tr('Soviet flag'), EMBLEM_CHOICES, readEmblem(), saveEmblem, 'emblem-option']].map(([title, choices, current, save, name]) => {
     const { group } = radioGroup(`theme-option seat-option ${name}`, title, choices, current, save, (choice) => [
       h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
     group.className = 'theme-options seat-options';

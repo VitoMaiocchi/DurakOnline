@@ -302,9 +302,6 @@ glass UI and fonts A2 are done, open with `?preview=space`). The items below are
 - **Moving between screens:** a short hyperspace jump with streaking stars.
 
 **Later (from the planning on 2026-12-18; the plan is `docs/space/ROADMAP.md`)**
-- **Important: the hammer and sickle.** Showing Soviet symbols in public is banned in Lithuania, Latvia and Ukraine
-  (restricted elsewhere) and may offend players. For now the Soviet flag keeps it; decide in roadmap D9: a Settings
-  switch, or "СССР" lettering and a pennant instead of the emblem.
 - **Twilight colours on the home sky:** around the real sunset and sunrise the horizon glows in real twilight colours
   and the stars fade in (for now the sky is always drawn as night).
 - **First person with a glove:** in the landing intro, your gloved hand holds the flag pole (from a real 3D scan of an

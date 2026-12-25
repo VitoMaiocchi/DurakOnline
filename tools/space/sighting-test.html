@@ -8,7 +8,7 @@
      game. Open this file in a browser (first: build.py arrival camp landing walk). Only transform and opacity change.
      The ground is two pictures seen from above, laid flat in front of CSS's own 3D camera, which stands where the
      arrival picture's camera stood. Testing switches in the address:
-     ?t=<seconds> (freeze) &players=2..8 &portrait=1 &lite=1 &plain=1 &offer=1 &speed=1 -->
+     ?t=<seconds> (freeze) &players=2..8 &portrait=1 &lite=1 &offer=1 &speed=1 -->
 <style>
   body { margin: 0; background: #16181d; color: #e6eaf0; font: 14px system-ui, sans-serif; }
   #bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 12px; }
@@ -45,7 +45,6 @@
   <label>players <select id="players"></select></label>
   <label><input id="portrait" type="checkbox"> upright phone</label>
   <label><input id="lite" type="checkbox"> Lite</label>
-  <label><input id="plain" type="checkbox"> no hammer and sickle</label>
   <label><input id="offer" type="checkbox"> new-deal offer to me</label>
   <label>speed <input id="speed" type="range" min="0.25" max="2" step="0.25" value="1"> <output id="speedOut"></output></label>
   <span>click the picture to skip</span>
@@ -80,7 +79,7 @@
 
   for (let n = 2; n <= 8; n++) $('players').add(new Option(n, n, n === 5, n === 5));
   $('players').value = q.get('players') || 5;
-  for (const id of ['portrait', 'lite', 'plain', 'offer']) $(id).checked = q.has(id);
+  for (const id of ['portrait', 'lite', 'offer']) $(id).checked = q.has(id);
   $('speed').value = q.get('speed') || 1;
 
   let ticker = 0, builds = 0, draw = () => {}, W = 0, H = 0;
@@ -121,7 +120,6 @@
     stage.classList.toggle('portrait', $('portrait').checked);
     const tier = $('lite').checked ? 'lite' : 'full';
     const players = +$('players').value;
-    const emblem = $('plain').checked ? 'flag-star' : 'flag-emblem';
     const [start, bg, hills, near, far, binos, ground, flag, [table, figures]] = await Promise.all([
       load(`${ASSETS}landing/${tier}/still${$('portrait').checked ? '-tall' : ''}.jpg`),
       load(`${ASSETS}arrival/${tier}/bg.jpg`),
@@ -130,7 +128,7 @@
       load(`${ASSETS}walk/${tier}/far.jpg`),
       load(`${ASSETS}walk/${tier}/binos.png`),
       load(`${ASSETS}camp/${tier}/ground.jpg`),
-      load(`${ASSETS}arrival/${tier}/${emblem}.png`),
+      load(`${ASSETS}arrival/${tier}/flag.png`),
       camp(tier, players),
     ]);
     if (mine !== builds) return;
@@ -185,7 +183,7 @@
     });
     // flag and camp: flat pictures that stand at their distance; 1:1 with the arrival picture when the walk ends
     const size = LAYOUT[tier].size, one = cw / size[0];
-    const [fx, fy, fw, fhigh] = LAYOUT[tier].layers[emblem];
+    const [fx, fy, fw, fhigh] = LAYOUT[tier].layers.flag;
     Object.assign(flag.style, { width: fw * one + 'px', height: fhigh * one + 'px' });
     flag.className = 'sprite';
     comp.append(flag);
@@ -341,7 +339,7 @@
   window.at = (t) => { cancelAnimationFrame(ticker); draw(t); };   // for the frame check
   $('play').onclick = play;
   stage.onclick = () => { cancelAnimationFrame(ticker); draw(END + 0.3); };
-  for (const id of ['players', 'portrait', 'lite', 'plain', 'offer']) $(id).onchange = build;
+  for (const id of ['players', 'portrait', 'lite', 'offer']) $(id).onchange = build;
   $('speed').oninput = () => { $('speedOut').textContent = $('speed').value + '×'; };
   $('speed').oninput();
   let pending = 0;

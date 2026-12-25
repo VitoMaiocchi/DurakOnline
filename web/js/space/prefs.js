@@ -1,15 +1,13 @@
-// The space design's own settings (Settings → Moon landing and Soviet flag, ../settings.js;
+// The space design's own settings (Settings → Moon landing, ../settings.js;
 // docs/space/ROADMAP.md step B5). Stored per device.
 // How often the arrival (./landing.js) plays:
 //   room   once per room (default)
 //   visit  every time the lobby is entered from the home screen, also after a reload
 //   day    the first time of a day (the device's own date)
 //   off    never
-// The hammer and sickle on the Soviet flag (decision D9): 'show' (default) or 'hide'.
 // The walk to the camp (./sighting.js, step B7) comes at the first game start in a room; 'off' above turns it off too.
 
 const ARRIVAL_KEY = 'durak.arrival';
-const EMBLEM_KEY = 'durak.emblem';
 const SEEN_KEY = 'durak.seenArrivals'; // { day, rooms, games }; not a setting: bug reports must not pick it up
 const ROOMS_KEPT = 20;
 
@@ -28,13 +26,6 @@ export function readArrival() {
 }
 export function saveArrival(value) {
   set(ARRIVAL_KEY, value);
-}
-
-export function readEmblem() {
-  return get(EMBLEM_KEY) === 'hide' ? 'hide' : 'show';
-}
-export function saveEmblem(value) {
-  set(EMBLEM_KEY, value);
 }
 
 function seen() {

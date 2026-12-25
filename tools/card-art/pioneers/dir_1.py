@@ -96,17 +96,10 @@ def helmet():
 
 
 def flag(kind, x, y, w, turn):
-    """A small cloth patch with a paper edge."""
+    """A small cloth patch with a paper edge: the French flag."""
     h = w * .68
-    if kind == 'ussr':
-        star = [(-.27 * w + r * w * math.sin(math.pi * i / 5), -.12 * w - r * w * math.cos(math.pi * i / 5))
-                for i in range(10) for r in [.13 if i % 2 == 0 else .055]]
-        inner = core.poly([(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)], RED) + core.poly(star, OCHRE) + group(
-            ribbon(arc(0, 0, 9, 9, -100, 130, 9), 4, OCHRE, .4) + ribbon([(-8, 9), (6, -5)], 3.5, OCHRE, 1) + ribbon([(-1, -8), (8, 0)], 4, OCHRE, 1),
-            None, f'translate({.12 * w:.1f} {.06 * w:.1f})')
-    else:
-        inner = ''.join(core.poly([(x0 * w, -h / 2), (x0 * w + w / 3, -h / 2), (x0 * w + w / 3, h / 2), (x0 * w, h / 2)], c)
-                        for x0, c in ((-.5, INK), (-1 / 6, PAPER), (1 / 6, RED)))
+    inner = ''.join(core.poly([(x0 * w, -h / 2), (x0 * w + w / 3, -h / 2), (x0 * w + w / 3, h / 2), (x0 * w, h / 2)], c)
+                    for x0, c in ((-.5, INK), (-1 / 6, PAPER), (1 / 6, RED)))
     b = 5
     edge = core.poly([(-w / 2 - b, -h / 2 - b), (w / 2 + b, -h / 2 - b), (w / 2 + b, h / 2 + b), (-w / 2 - b, h / 2 + b)], PAPER)
     return group(edge + inner, 'flag', f'translate({x} {y}) rotate({turn})')
@@ -156,7 +149,6 @@ def queen_of_spades():
         'head', 'translate(292 206) rotate(-9)')
     body = (capsule + suit + lines + neck + head
             + group(group(helmet(), 'helmet'), None, 'translate(108 350) rotate(-14)')
-            + flag('ussr', 350, 424, 44, 5)
             + caption(['VALENTINA', 'TERESHKOVA'], 'VOSTOK 6 · 1963', 26, 628))
     return core.card(body + core.index('queen', 'spades', INK), PAPER)
 

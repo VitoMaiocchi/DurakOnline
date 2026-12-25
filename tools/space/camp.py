@@ -1,4 +1,4 @@
-"""Block-out of the Moon camp (ROADMAP step B6): Soviet flag, folding table, seated placeholder cosmonauts.
+"""Block-out of the Moon camp (ROADMAP step B6): our flag, folding table, seated placeholder cosmonauts.
 Build tool only, preview quality: nothing here ships to players.
 
     blender -b --factory-startup --python tools/space/camp.py -- [far near down] [--players 2 4 8] [--width 960] [--samples 12] [--sun 20]
@@ -249,7 +249,7 @@ def cosmonaut(m, lean=0.0, turn=(0.0, 0.0), lay=0.0, mirror=False):
     puts the cards in the other hand. After the
     Krechet-94 lunar suit (references/9-camp/): canvas over a hard torso with the life support in the back, a hood round
     a wide gold visor, orange stripes, a chest control box, white gloves and overshoes. The body is one welded surface.
-    No flags, badges or lettering: the Settings switch for the emblem could not reach them."""
+    No national flags, badges or lettering."""
     before = set(bpy.context.scene.collection.objects)
     stool(m)
     hip = STOOL_H + 0.12
@@ -472,7 +472,7 @@ def scene(view, players, tall):
         B["add_camera"](1.35, fov=62.0, pitch=-16.0)
         return
     if view != "down":
-        flag = B["soviet_flag"](*B["grid_points"](1200, 600), True)
+        flag = B["durak_flag"](*B["grid_points"](1200, 600))
         fx, fy = (0.5, cy + 2.4) if tall else (1.85, cy + 3.0)     # landscape: behind, its pole between two helmets
         B["add_flag"](ground, flag, fx, fy, height=2.6 if tall or view != "near" else 2.45)
     if view == "down":
@@ -541,7 +541,7 @@ SEAT_TABLE = ["l", "m", "s", "s", "s", "m", "l"]
 
 def layers(width, samples, only):
     """The arrival view (landscape) taken apart, so the page can show one cosmonaut per other player: the ground with
-    nothing on it, and on transparency the flag in both versions, the table in its three lengths (with my empty stool)
+    nothing on it, and on transparency the flag, the table in its three lengths (with my empty stool)
     and every seat's figure, each with the shadows it casts. Ground and table catch the shadows and hide what stands
     behind them, so the layers stack in the order bg, flag, table, seats 1 to 5, seats 0 and 6."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -586,11 +586,10 @@ def layers(width, samples, only):
 
     if wanted("bg"):
         shot("bg", set(), [])
-    for name, emblem in (("flag-emblem", True), ("flag-star", False)):
-        if wanted(name):
-            flag = B["soviet_flag"](*B["grid_points"](1200, 600), emblem)
-            items = built(lambda: B["add_flag"](ground, flag, 1.85, cy + 3.0, height=2.45))
-            shot(name, land, items)
+    if wanted("flag"):
+        flag = B["durak_flag"](*B["grid_points"](1200, 600))
+        items = built(lambda: B["add_flag"](ground, flag, 1.85, cy + 3.0, height=2.45))
+        shot("flag", land, items)
     for key in TABLES:
         if wanted(f"table-{key}"):
             items = table_of(key)

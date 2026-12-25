@@ -13,7 +13,7 @@ import { tr, LANGUAGES, language, saveLanguage } from './i18n.js';
 import { hasEffect } from './effects.js';
 import { readMotion, saveMotion } from './motion.js';
 import { readGfx, saveGfx } from './gfx.js';
-import { readArrival, saveArrival, readEmblem, saveEmblem } from './space/prefs.js';
+import { readArrival, saveArrival } from './space/prefs.js';
 
 // where the players sit on the game screen (app.js seatArea / roundTable)
 const SEATS_KEY = 'durak.seats';
@@ -182,19 +182,12 @@ const ARRIVAL_CHOICES = [
   { id: 'day', name: tr('Once a day'), description: tr('The first lobby of the day') },
   { id: 'off', name: tr('Off'), description: tr('The lobby shows at once, and there is no walk to the camp at game start') },
 ];
-const EMBLEM_CHOICES = [
-  { id: 'show', name: tr('With hammer and sickle'), description: tr('The flag at the camp, seen at the first game of a room') },
-  { id: 'hide', name: tr('Without'), description: tr('A star only') },
-];
 function spaceSections() {
   if (readBackdrop() !== 'space') return [];
-  return [[tr('Moon landing'), ARRIVAL_CHOICES, readArrival(), saveArrival, 'arrival-option'],
-    [tr('Soviet flag'), EMBLEM_CHOICES, readEmblem(), saveEmblem, 'emblem-option']].map(([title, choices, current, save, name]) => {
-    const { group } = radioGroup(`theme-option seat-option ${name}`, title, choices, current, save, (choice) => [
-      h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
-    group.className = 'theme-options seat-options';
-    return section(title, group);
-  });
+  const { group } = radioGroup('theme-option seat-option arrival-option', tr('Moon landing'), ARRIVAL_CHOICES, readArrival(), saveArrival, (choice) => [
+    h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
+  group.className = 'theme-options seat-options';
+  return [section(tr('Moon landing'), group)];
 }
 
 function seatsSection() {

@@ -515,11 +515,6 @@ export default {
   'Once a day': 'Раз в день',
   'The first lobby of the day': 'В первом лобби за день',
   'The lobby shows at once, and there is no walk to the camp at game start': 'Лобби показывается сразу, и в начале игры нет прогулки к лагерю',
-  'Soviet flag': 'Советский флаг',
-  'With hammer and sickle': 'С серпом и молотом',
-  'The flag at the camp, seen at the first game of a room': 'Флаг у лагеря, виден в первой игре в комнате',
-  'Without': 'Без них',
-  'A star only': 'Только звезда',
   // report a bug
   'Report a bug': 'Сообщить об ошибке',
   'What went wrong? (optional)': 'Что пошло не так? (необязательно)',

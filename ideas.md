@@ -204,6 +204,8 @@ faces drawn in code), winter sunset background (`winter-bright` in use), lobby s
 (play dissolves, pick-up swirls in, beaten cards burn). The J/Q/K pictures are the owner's own.
 Settings → Background (theme.json `backdrops`): Winter sunset (default), Winter evening calm, Drifting suits, saved per
 device and design; the ASCII decks (and One Piece's) are only offered while their design is chosen.
+Ocean waves and Han river sunset (`web/js/ascii-ocean.js`, `ascii-hanriver.js`, drawn by `ascii-scene.js`): ports of
+Python animations by @leo.code.art (credit kept, see `CREDITS.md`); waiting for the owner's verdict.
 - [ ] **Real game and phone test (step 8):** how the animations feel, readability of the winter background, battery.
 - [ ] **Small leftovers:**
   - `winter-bright`: the big tree stands out less against the dense sky than in `winter`; make it stronger

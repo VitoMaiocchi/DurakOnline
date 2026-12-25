@@ -15,6 +15,8 @@ const EFFECTS = {
     suits: () => import('./ascii-backdrop.js'), // the ASCII design: suits of characters drifting by
     winter: () => import('./ascii-winter.js'),  // the ASCII design: a snowy cottage at sunset, snow falling
     'winter-bright': () => import('./ascii-winter.js').then((m) => ({ start: m.startBright })), // the same, fuller and glowing
+    ocean: () => import('./ascii-ocean.js'),    // the ASCII design: waves on a beach (after @leo.code.art)
+    hanriver: () => import('./ascii-hanriver.js'), // the ASCII design: sunset over the Han river (after @leo.code.art)
     space: () => import('./space/backdrop.js'), // the space design: NASA pictures behind the page (docs/space/ROADMAP.md, D19)
   },
   play: {

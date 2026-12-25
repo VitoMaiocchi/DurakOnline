@@ -7,7 +7,9 @@
   "backdrops": [
     { "id": "winter-bright", "name": "Winter sunset" },
     { "id": "winter", "name": "Winter evening, calm" },
-    { "id": "suits", "name": "Drifting suits" }
+    { "id": "suits", "name": "Drifting suits" },
+    { "id": "ocean", "name": "Ocean waves" },
+    { "id": "hanriver", "name": "Han river sunset" }
   ],
   "vars": {
     "--bg": "#07090d",
@@ -52,6 +54,7 @@
     "--peak": "#ffe066",
     "--sheet-bg": "#0c1219"
   },
+  "credits": "The backgrounds Ocean waves and Han river sunset are after animations by @leo.code.art.",
   "cardSets": [
     {
       "id": "neon",

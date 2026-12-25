@@ -108,7 +108,7 @@ async function themeKey(name, ms = 30000) {
         if (message.session) ws.send(JSON.stringify({ message_type: CLIENT_AUTH_EVENT, content: { access_token: `token.${name}.x` } }));
         else if (message.message_type === AUTH_UPDATE && message.content.signed_in) done(message.content);
       };
-      ws.onerror = () => done(null); // refused (429), as in session()
+      ws.onerror = () => { clearTimeout(timer); resolve(null); }; // refused (429); no close(): Node 22 recurses
     });
     if (answer) return answer.theme_key;
     if (Date.now() > deadline) throw new Error(`${name} could not sign in`);

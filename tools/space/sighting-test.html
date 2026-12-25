@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space sighting test (B7)</title>
+<!-- Test page for docs/space/ROADMAP.md step B7 (docs/space/plans/B7.md), with the real pictures; never served by the
+     game. Open this file in a browser (first: build.py arrival camp landing walk). Only transform and opacity change.
+     The ground is two pictures seen from above, laid flat in front of CSS's own 3D camera, which stands where the
+     arrival picture's camera stood. Testing switches in the address:
+     ?t=<seconds> (freeze) &players=2..8 &portrait=1 &lite=1 &plain=1 &offer=1 &speed=1 -->
+<style>
+  body { margin: 0; background: #16181d; color: #e6eaf0; font: 14px system-ui, sans-serif; }
+  #bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 12px; }
+  button, select { font: inherit; padding: 3px 10px; }
+  #stage { position: relative; overflow: hidden; background: #000; margin: 0 auto; cursor: pointer; user-select: none;
+    width: min(100vw, (100vh - 100px) * 16 / 9); height: min(100vh - 100px, 100vw * 9 / 16); }
+  #stage.portrait { width: min(100vw, (100vh - 100px) * 9 / 19); height: min(100vh - 100px, 100vw * 19 / 9); }
+  #stage img, #stage canvas, #stage svg, #stage div { position: absolute; }
+  #stage img, #stage canvas { display: block; max-width: none; }
+  .fill { left: 0; top: 0; width: 100%; height: 100%; }
+  .cover { object-fit: cover; }
+  .fade-down { -webkit-mask-image: linear-gradient(var(--fade)); mask-image: linear-gradient(var(--fade)); }
+  .soft { -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent); mask-image: radial-gradient(closest-side, #000 72%, transparent); }
+  #scene { perspective-origin: 50% 50%; }
+  .plate { transform-origin: 0 0; }
+  .sprite { transform-origin: 0 0; }
+  #ui { pointer-events: none; }
+  #stage .gametable { left: 12%; right: 12%; top: 24%; bottom: 28%; border-radius: 10px; opacity: 0;
+    background: #1e2321 url('../../web/themes/space/assets/camp/table.jpg') repeat;
+    box-shadow: inset 0 0 0 3px #8b9096, inset 0 0 0 4px #2b2e31, inset 0 0 30px rgba(0, 0, 0, 0.35),
+      0 0 0 1px #3a3d41, 18px -12px 3px rgba(0, 0, 0, 0.55); }
+  #hand { left: 0; right: 0; bottom: 3%; display: flex; justify-content: center; }
+  #hand span { position: static; width: 46px; aspect-ratio: 500 / 726; box-sizing: border-box; padding: 3px 5px; margin: 0 -1px;
+    border-radius: 6px; background: #f4f4f0; color: #111; border: 1px solid #555; font-weight: 700; font-size: 16px; line-height: 1; }
+  #note { left: 50%; top: 10%; translate: -50% 0; white-space: nowrap; padding: 6px 12px; border-radius: 8px;
+    background: #0b0e14ee; border: 1px solid #e8c27a; }
+  #beat { color: #e8c27a; }
+  #missing { color: #ff7a6b; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="play">Game start</button>
+  <label>players <select id="players"></select></label>
+  <label><input id="portrait" type="checkbox"> upright phone</label>
+  <label><input id="lite" type="checkbox"> Lite</label>
+  <label><input id="plain" type="checkbox"> no hammer and sickle</label>
+  <label><input id="offer" type="checkbox"> new-deal offer to me</label>
+  <label>speed <input id="speed" type="range" min="0.25" max="2" step="0.25" value="1"> <output id="speedOut"></output></label>
+  <span>click the picture to skip</span>
+  <output id="beat"></output> <output id="missing"></output>
+</div>
+<div id="stage"></div>
+<script src="raw/arrival-layout.js"></script>
+<script>
+  const ASSETS = '../../web/themes/space/assets/';
+  // the arrival picture's camera (camp.py prints it): width of view, looking down by, height above the camp's ground
+  const FOV = 68, PITCH = 8.6492 * Math.PI / 180, EYE = 1.4741;
+  const CAMP = 4.6, FLAG = [1.85, 7.6];                    // metres ahead (and right) of where the walk ends
+  const PLATES = { near: [0, 6, 14], far: [0, -3.5, 33] };   // camp.py PLATES: centre x, y and side
+  const HILLS_FOV = 40;
+  const AWAY = 14;                                         // metres the walk covers
+  const HOPS = 3, HOP = 0.16;                              // how many, and how high (m)
+  // seconds: binoculars up, sighting, walk, look down (the short length, hops a quarter longer)
+  const T = { binos: 1.2, sight: 2, walk: 3.1, down: 0.8 };
+  const END = T.binos + T.sight + T.walk + T.down;
+  const USED = { 2: [3], 3: [2, 4], 4: [1, 3, 5], 5: [1, 2, 4, 5], 6: [1, 2, 3, 4, 5], 7: [0, 1, 2, 4, 5, 6], 8: [0, 1, 2, 3, 4, 5, 6] };
+
+  const $ = (id) => document.getElementById(id);
+  const stage = $('stage');
+  const q = new URLSearchParams(location.search);
+  const clamp = (u) => Math.min(Math.max(u, 0), 1);
+  const smooth = (u) => { u = clamp(u); return u * u * (3 - 2 * u); };
+  const part = (t, from, to) => clamp((t - from) / (to - from));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  window.errors = []; // for the screenshot check
+  addEventListener('error', (e) => { window.errors.push(e.message || e.target.src); }, true);
+  addEventListener('unhandledrejection', (e) => { window.errors.push(String(e.reason)); });
+
+  for (let n = 2; n <= 8; n++) $('players').add(new Option(n, n, n === 5, n === 5));
+  $('players').value = q.get('players') || 5;
+  for (const id of ['portrait', 'lite', 'plain', 'offer']) $(id).checked = q.has(id);
+  $('speed').value = q.get('speed') || 1;
+
+  let ticker = 0, builds = 0, draw = () => {}, W = 0, H = 0;
+
+  async function load(src) {
+    const img = new Image();
+    img.src = src;
+    img.alt = '';
+    try { await img.decode(); } catch { window.errors.push(src); $('missing').textContent = 'missing: ' + src; }
+    return img;
+  }
+  const el = (tag, className, parent) => {
+    const e = parent.appendChild(document.createElement(tag));
+    e.className = className;
+    return e;
+  };
+
+  // the camp as at most two pictures, so that little has to move: the table (with my stool), and the figures
+  async function camp(tier, players) {
+    const { size, layers } = LAYOUT[tier];
+    const used = USED[players];
+    const table = 'table-' + (used.includes(0) ? 'l' : used.includes(1) ? 'm' : 's');
+    const names = [table, ...used.map((s) => `seat${s}-shadow`),
+      ...[1, 2, 3, 4, 5, 0, 6].filter((s) => used.includes(s)).map((s) => `seat${s}-0`)];
+    const imgs = await Promise.all(names.map((n) => load(`${ASSETS}arrival/${tier}/${n}.png`)));
+    return [imgs.slice(0, 1), imgs.slice(1)].map((set, i) => {
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = size;
+      const g = canvas.getContext('2d');
+      set.forEach((img, k) => { const [x, y] = layers[names[i ? k + 1 : 0]]; g.drawImage(img, x, y); });
+      return canvas;
+    });
+  }
+
+  async function build() {
+    const mine = ++builds;
+    cancelAnimationFrame(ticker);
+    stage.classList.toggle('portrait', $('portrait').checked);
+    const tier = $('lite').checked ? 'lite' : 'full';
+    const players = +$('players').value;
+    const emblem = $('plain').checked ? 'flag-star' : 'flag-emblem';
+    const [start, bg, hills, near, far, binos, ground, flag, [table, figures]] = await Promise.all([
+      load(`${ASSETS}landing/${tier}/still${$('portrait').checked ? '-tall' : ''}.jpg`),
+      load(`${ASSETS}arrival/${tier}/bg.jpg`),
+      load(`${ASSETS}walk/${tier}/hills.jpg`),
+      load(`${ASSETS}walk/${tier}/near.jpg`),
+      load(`${ASSETS}walk/${tier}/far.jpg`),
+      load(`${ASSETS}walk/${tier}/binos.png`),
+      load(`${ASSETS}camp/${tier}/ground.jpg`),
+      load(`${ASSETS}arrival/${tier}/${emblem}.png`),
+      camp(tier, players),
+    ]);
+    if (mine !== builds) return;
+    W = stage.clientWidth;
+    H = stage.clientHeight;
+    // the arrival picture covers the screen, as the game would place it; everything else is measured on it
+    const cw = Math.max(W, H * 16 / 9), ch = cw * 9 / 16;
+    const f = cw / 2 / Math.tan(FOV / 2 * Math.PI / 180);
+    const horizon = ch / 2 - f * Math.tan(PITCH);
+    const sin = Math.sin(PITCH), cos = Math.cos(PITCH);
+    // where a point x right, d ahead and `up` above the ground shows, in pixels of the picture
+    const project = (x, d, up, eye) => {
+      const down = eye - up, ahead = d * cos + down * sin;
+      return [cw / 2 + f * x / ahead, ch / 2 + f * (down * cos - d * sin) / ahead, ahead];
+    };
+
+    stage.replaceChildren();
+    const world = el('div', 'fill', stage);
+    const comp = el('div', '', world);
+    Object.assign(comp.style, { left: (W - cw) / 2 + 'px', top: (H - ch) / 2 + 'px', width: cw + 'px', height: ch + 'px' });
+    const whole = (img, className, parent = comp) => {
+      img.className = 'fill ' + className;
+      parent.append(img);
+      return img;
+    };
+    whole(bg, '');
+    // the hills through the narrow lens, for the binoculars: the same hills, about three times as sharp
+    const fh = 2560 / 2 / Math.tan(HILLS_FOV / 2 * Math.PI / 180);
+    const hw = 2560 * f / fh, hh = hw / 4;
+    const hillsBox = el('div', 'fade-down', comp);
+    hillsBox.style.setProperty('--fade', '#000 52%, transparent 62%');
+    Object.assign(hillsBox.style, { left: (cw - hw) / 2 + 'px', top: horizon - hh / 2 + 'px', width: hw + 'px', height: hh + 'px' });
+    hills.className = 'fill';
+    hillsBox.append(hills);
+
+    const scene = el('div', 'fill', comp);
+    scene.id = 'scene';
+    scene.style.perspective = f + 'px';
+    const plates = ['far', 'near'].map((name) => {
+      const img = name === 'near' ? near : far;
+      const [x0, y0, side] = PLATES[name];
+      const s = img.naturalWidth / side;                     // picture pixels per metre
+      img.className = 'plate' + (name === 'near' ? ' soft' : ' fade-down');
+      if (name === 'far') img.style.setProperty('--fade', 'transparent, #000 25%');
+      Object.assign(img.style, { left: cw / 2 + 'px', top: ch / 2 + 'px', width: img.naturalWidth + 'px', height: img.naturalHeight + 'px' });
+      scene.append(img);
+      return (m, eye) => {
+        const X = (x0 - side / 2) * s, c = (y0 + side / 2 + m) * s, h = eye * s;
+        img.style.transform = `matrix3d(1,0,0,0, 0,${sin},${cos},0, 0,0,1,0, `
+          + `${X},${h * cos - c * sin},${f - c * cos - h * sin},1)`;
+      };
+    });
+    // flag and camp: flat pictures that stand at their distance; 1:1 with the arrival picture when the walk ends
+    const size = LAYOUT[tier].size, one = cw / size[0];
+    const [fx, fy, fw, fhigh] = LAYOUT[tier].layers[emblem];
+    Object.assign(flag.style, { width: fw * one + 'px', height: fhigh * one + 'px' });
+    flag.className = 'sprite';
+    comp.append(flag);
+    for (const c of [table, figures]) {
+      c.className = 'sprite';
+      Object.assign(c.style, { width: cw + 'px', height: ch + 'px' });
+      comp.append(c);
+    }
+    const stand = (element, x, d, left, top) => {
+      const [u0, v0, z0] = project(x, d, 0, EYE);
+      return (m, eye) => {
+        const [u, v, z] = project(x, d + m, 0, eye);
+        const k = z0 / z;
+        element.style.transform = `translate(${u + (left - u0) * k}px, ${v + (top - v0) * k}px) scale(${k})`;
+      };
+    };
+    const movers = [...plates, stand(flag, FLAG[0], FLAG[1], fx * one, fy * one),
+      stand(table, 0, CAMP, 0, 0), stand(figures, 0, CAMP, 0, 0)];
+
+    const still = whole(start, 'cover', stage);
+    const down = whole(ground, 'cover', stage);
+    // a stand-in for the game's table box (theme.css .table), so the look down ends on a table
+    const top = el('div', 'gametable', stage);
+
+    // the moment the glasses reach the eyes: all black, behind which the view changes
+    const dark = el('div', 'fill', stage);
+    dark.style.background = '#000';
+
+    // the eyepieces: black all round two circles
+    const R = Math.min(H * 0.46, W * ($('portrait').checked ? 0.46 : 0.27));
+    const gap = $('portrait').checked ? R * 0.25 : R * 0.72;
+    const mask = el('div', 'fill', stage);
+    mask.innerHTML = `<svg class="fill" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="overflow:visible">
+      <defs><radialGradient id="rim"><stop offset="0.93" stop-color="#000"/><stop offset="1" stop-color="#fff"/></radialGradient>
+      <mask id="holes" maskUnits="userSpaceOnUse" x="${-W}" y="${-H}" width="${3 * W}" height="${3 * H}">
+        <rect x="${-W}" y="${-H}" width="${3 * W}" height="${3 * H}" fill="#fff"/>
+        <circle cx="${W / 2 - gap}" cy="${H / 2}" r="${R}" fill="url(#rim)" style="mix-blend-mode:darken"/>
+        <circle cx="${W / 2 + gap}" cy="${H / 2}" r="${R}" fill="url(#rim)" style="mix-blend-mode:darken"/>
+      </mask></defs>
+      <rect x="${-W}" y="${-H}" width="${3 * W}" height="${3 * H}" fill="#000" mask="url(#holes)"/></svg>`;
+    binos.className = 'fill cover';
+    // upright: the whole picture at twice the screen's width, standing on its lower edge, so that both hands show
+    if (H > W) {
+      binos.className = '';
+      Object.assign(binos.style, { left: -W / 2 + 'px', bottom: '0', width: 2 * W + 'px', height: W * 9 / 8 + 'px' });
+    }
+    stage.append(binos);
+    stage.insertBefore(binos, dark);
+
+    const ui = el('div', 'fill', stage);
+    ui.id = 'ui';
+    const hand = el('div', '', ui);
+    hand.id = 'hand';
+    for (const c of ['6♠', '9♥', '10♣', 'J♦', 'Q♠', 'A♥']) {
+      const card = el('span', '', hand);
+      card.style.color = /[♥♦]/.test(c) ? '#b8101c' : '';
+      card.innerHTML = c.slice(0, -1) + '<br>' + c.slice(-1);
+    }
+    const note = el('div', '', ui);
+    note.id = 'note';
+    note.textContent = 'New deal? (the walk is skipped so you see your cards)';
+    note.hidden = !$('offer').checked;
+
+    // where the binoculars look: (seconds into sighting, [picture x, y], magnification). Positions are of things as
+    // they stand AWAY metres off: the flag, the table, the camp's two ends
+    const at = (x, d, up) => project(x, d + AWAY, up, EYE).slice(0, 2);
+    const campHalf = (CAMP + AWAY) / CAMP;                   // how much smaller the camp is over there
+    const tall = H > W;
+    const zoom = tall ? 2.2 : 2.9;
+    const flagAt = at(FLAG[0] + 0.3, FLAG[1], 1.9), mid = at(0, CAMP, 0.9);
+    const edge = (side) => [cw / 2 + side * cw * 0.33 / campHalf, mid[1]];
+    const looks = tall
+      // upright: find the flag, then sweep across the whole camp
+      ? [[0, [cw / 2 - cw * 0.22, horizon]], [0.55, flagAt], [0.75, flagAt], [1.55, edge(-1)], [2, mid]]
+      : [[0, [cw / 2 - cw * 0.22, horizon]], [0.7, flagAt], [1.05, flagAt], [1.55, mid], [2, mid]];
+    const lookAt = (s) => {
+      let k = 0;
+      while (k < looks.length - 2 && looks[k + 1][0] <= s) k++;
+      const [[a, p], [b, r]] = [looks[k], looks[k + 1]];
+      const u = smooth(part(s, a, b));
+      return [lerp(p[0], r[0], u), lerp(p[1], r[1], u)];
+    };
+
+    const skipped = () => $('offer').checked;
+    draw = (t) => {
+      if (skipped()) t = END + 0.3;
+      const s = t - T.binos, w = s - T.sight, d = w - T.walk;
+      // walking: metres still to go, and the height of the eye
+      const u = part(w, 0, T.walk);
+      const m = AWAY * (1 - (0.35 * u + 0.65 * smooth(u)));
+      const eye = EYE + HOP * Math.abs(Math.sin(Math.PI * HOPS * u)) * (1 - 0.6 * u);
+      for (const move of movers) move(m, eye);
+      // each hop lifts the whole view and dips it a little on landing
+      const hopping = w > 0 && u < 1 ? (1 - 0.5 * u) * smooth(part(u, 0, 0.08)) * (1 - smooth(part(u, 0.9, 1))) : 0;
+      const bob = (Math.abs(Math.sin(Math.PI * HOPS * u)) - 0.4) * 0.028 * ch * hopping;
+      const cover = smooth(part(u, 0.8, 1));                  // the arrival picture takes over from the plates
+      near.style.opacity = far.style.opacity = 1 - cover;
+      figures.style.opacity = 1 - smooth(part(d, 0.05, 0.3));
+
+      // through the glasses: magnified, the point looked at in the middle; taken away as the walk begins
+      const through = t >= T.binos * 0.82 ? 1 - smooth(part(w, 0, 0.45)) : 0;
+      const z = lerp(1, zoom, through);
+      let [lx, ly] = lookAt(Math.min(Math.max(s, 0), T.sight));
+      lx += 2.2 * Math.sin(5.1 * t) + 1.3 * Math.sin(11.3 * t);     // hands are never quite still
+      ly += 1.6 * Math.sin(6.7 * t + 1);
+      const px = lx + (W - cw) / 2, py = ly + (H - ch) / 2;
+      world.style.transformOrigin = '0 0';
+      world.style.transform = `translate(${lerp(px, W / 2, through) - px * z}px, ${lerp(py, H / 2, through) - py * z}px) scale(${z})`;
+      hillsBox.style.opacity = smooth(part(through, 0.05, 0.6));
+
+      // the lobby's still, then the glasses come up from below and pass the eyes
+      still.style.visibility = t < T.binos * 0.82 ? 'visible' : 'hidden';
+      const up = smooth(part(t, 0, T.binos * 0.62)), past = smooth(part(t, T.binos * 0.55, T.binos * 0.85));
+      binos.style.visibility = t < T.binos * 0.82 ? 'visible' : 'hidden';
+      binos.style.transform = `translateY(${(1 - up) * (H > W ? 100 : 70) - past * (H > W ? 30 : 8)}%) scale(${1 + past * 2.6})`;
+      // black closes round the eyes as the glasses arrive, then the eyepieces open
+      const off = smooth(part(w, 0, 0.45));
+      dark.style.opacity = t < T.binos * 0.82 ? smooth(part(t, T.binos * 0.66, T.binos * 0.82)) : 1 - smooth(part(t, T.binos * 0.82, T.binos));
+      dark.style.visibility = t > T.binos * 0.66 && t < T.binos ? 'visible' : 'hidden';
+      mask.style.visibility = t >= T.binos * 0.82 && off < 1 ? 'visible' : 'hidden';
+      mask.style.transform = `scale(${1 + off * 2.2})`;
+
+      // the look down: the arrival view slides up out of sight and the game's ground comes in from below
+      const tip = smooth(part(d, 0.05, T.down));
+      comp.style.transform = `translateY(${bob - tip * 0.45 * ch}px) scale(${1 + 0.035 * hopping + tip * 0.9})`;
+      down.style.opacity = smooth(part(tip, 0.45, 0.95));
+      down.style.transform = tip < 1 ? `scale(${1 + (1 - tip) * 0.2})` : '';   // never smaller than the screen: no edge
+      down.style.visibility = tip ? 'visible' : 'hidden';
+      top.style.opacity = smooth(part(tip, 0.6, 1));
+      top.style.transform = `scale(${1 + (1 - tip) * 0.2})`;
+
+      hand.style.opacity = smooth(part(d, T.down - 0.1, T.down + 0.2));
+      $('beat').textContent = t >= END ? 'table' : s < 0 ? 'binoculars' : w < 0 ? 'sighting' : d < 0 ? 'walk' : 'look down';
+    };
+
+    window.ready = true;
+    if (q.has('t')) { draw(+q.get('t')); return; }
+    play();
+  }
+
+  let begun = 0;
+  function play() {
+    cancelAnimationFrame(ticker);
+    begun = performance.now();
+    const step = (now) => {
+      const t = (now - begun) / 1000 * +$('speed').value;
+      draw(Math.min(Math.max(t, 0), END + 0.3));
+      if (t < END + 0.3) ticker = requestAnimationFrame(step);
+    };
+    ticker = requestAnimationFrame(step);
+  }
+
+  window.at = (t) => { cancelAnimationFrame(ticker); draw(t); };   // for the frame check
+  $('play').onclick = play;
+  stage.onclick = () => { cancelAnimationFrame(ticker); draw(END + 0.3); };
+  for (const id of ['players', 'portrait', 'lite', 'plain', 'offer']) $(id).onchange = build;
+  $('speed').oninput = () => { $('speedOut').textContent = $('speed').value + '×'; };
+  $('speed').oninput();
+  let pending = 0;
+  addEventListener('resize', () => {
+    clearTimeout(pending);
+    pending = setTimeout(() => { if (stage.clientWidth !== W) build(); }, 200);
+  });
+  build();
+</script>
+</body>
+</html>

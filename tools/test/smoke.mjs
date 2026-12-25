@@ -38,6 +38,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ALWAYS_VISIBLE = ['.bug-button'];
 const REPLAY_ID = JSON.parse(readFileSync(join(ROOT, 'tools/test/fixtures/replay.json'), 'utf8')).id;
 const TAB_ERROR = { '.tab-content [role="alert"]': 1 }; // a tab page could not load its data
+// the space design's entry in Settings → Design (its title is the description in web/themes/index.json)
+const SPACE_OPTION = '.theme-option[title^="The real night sky"]';
 const SCENES = {
   // somebody new: one big button into a game against bots
   login: { screen: 'login', must: { '#name': 1 }, visible: ['.try-button'] },
@@ -81,9 +83,11 @@ const SCENES = {
   // the three built-in decks with every design, a design's own decks (and its backgrounds) only with that design
   settings: { mock: 'game', screen: 'game', click: ['.settings-button'], must: { 'dialog.settings-sheet[open] .settings-body': 1, '.hand-card': 1, '.deck-option': 3 },
     byDesign: {
-      classic: { none: { '.backdrop-option': 1, '.deck-option .card-back[data-back="ascii"]': 1, '.deck-option .card-back[data-back="onepiece"]': 1 } },
+      // the hidden space design ("hidden" in web/themes/index.json): not in the picker of other designs, but in its own
+      classic: { none: { '.backdrop-option': 1, '.graphics-option': 1, '.design-credits': 1, '.deck-option .card-back[data-back="ascii"]': 1, '.deck-option .card-back[data-back="onepiece"]': 1, [SPACE_OPTION]: 1, '.deck-option .card-back[data-back^="space"]': 1 } },
       ascii: { must: { '.deck-option .card-back[data-back="ascii"]': 6, '.backdrop-option': 3 }, none: { '.deck-option .card-back[data-back="onepiece"]': 1 } },
       onepiece: { none: { '.backdrop-option': 1, '.deck-option .card-back[data-back="ascii"]': 1 } },
+      space: { must: { [SPACE_OPTION]: 1, '.graphics-option': 4, '.design-credits': 1, '.deck-option .card-back[data-back="space"]': 1, '.deck-option .card-back[data-back="space:pioneers"]': 1, '.deck-option .card-back[data-back="space:retro"]': 1 } },
     } },
   // a recorded game (tools/test/fixtures/replay.json), as opened from a link or the History tab
   replay: { mock: 'login', url: `/?replay=${REPLAY_ID}`, screen: 'replay', must: { '.replay-slider': 1, '.replay-controls button': 2, '.slot': 6 } },
@@ -231,6 +235,8 @@ try {
         await sleep(100);
         await browser.send('Page.navigate', { url: `${mock.base}/set-theme/${design}` });
         await sleep(300);
+        // the space design in Lite (web/js/gfx.js): small pictures keep the run time down
+        if (design === 'space') await browser.evaluate("localStorage.setItem('durak.gfx', 'lite')");
         // a fake sign-in for the Durak Ranked tabs, or none (each mock server has its own address, so its own storage)
         if (spec.session) {
           await browser.send('Page.navigate', { url: `${mock.base}/set-session` });

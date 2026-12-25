@@ -28,7 +28,11 @@ for (const file of readdirSync(js).filter((name) => name.endsWith('.js'))) {
   for (const [text] of code.matchAll(JOINED)) literals.add(value(text));
   for (const [, text] of code.matchAll(new RegExp(String.raw`(?<![\w.])tr\(\s*((?:${LITERAL})(?:\s*\+\s*(?:${LITERAL}))*)`, 'g'))) wanted.set(value(text), file);
 }
-for (const { description } of JSON.parse(readFileSync(join(root, 'web', 'themes', 'index.json'), 'utf8'))) literals.add(description);
+for (const { id, name, description } of JSON.parse(readFileSync(join(root, 'web', 'themes', 'index.json'), 'utf8'))) {
+  literals.add(name).add(description);
+  const { cardSets = [] } = JSON.parse(readFileSync(join(root, 'web', 'themes', id, 'theme.json'), 'utf8'));
+  for (const set of cardSets) literals.add(set.name); // the deck names in Settings
+}
 const server = ['src', 'include'].flatMap((folder) => readdirSync(join(root, 'Server', folder)).map((name) => join(root, 'Server', folder, name)))
   .filter((file) => /\.[ch]pp$/.test(file)).map((file) => readFileSync(file, 'utf8')).join('\n').replace(/"\s*\n\s*"/g, '');
 

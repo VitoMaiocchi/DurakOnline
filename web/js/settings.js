@@ -7,10 +7,13 @@
 import { h, svg } from './dom.js';
 import {
   themes, readTheme, saveTheme, onThemeChange, cardDecks, readDeck, saveDeck, themeBackdrops, readBackdrop, saveBackdrop,
+  themeGraphics, themeCredits,
 } from './theme.js';
 import { tr, LANGUAGES, language, saveLanguage } from './i18n.js';
 import { hasEffect } from './effects.js';
 import { readMotion, saveMotion } from './motion.js';
+import { readGfx, saveGfx } from './gfx.js';
+import { readArrival, saveArrival, readEmblem, saveEmblem } from './space/prefs.js';
 
 // where the players sit on the game screen (app.js seatArea / roundTable)
 const SEATS_KEY = 'durak.seats';
@@ -83,8 +86,12 @@ export function openSettings() {
     h('div', { class: 'sheet-head' }, h('h2', { id: 'settings-title' }, tr('Settings')), closeButton),
     body);
 
-  const fill = () => body.replaceChildren(languageSection(), designSection(), deckSection(), backdropSection(), seatsSection(), motionSection(), cardHelpSection(),
-    h('p', { class: 'settings-note' }, tr('Saved on this device only. Other players keep their own look.')));
+  const fill = () => body.replaceChildren(languageSection(), designSection(), deckSection(), backdropSection(), graphicsSection(), ...spaceSections(),
+    seatsSection(),
+    motionSection(),
+    cardHelpSection(),
+    h('p', { class: 'settings-note' }, tr('Saved on this device only. Other players keep their own look.')),
+    themeCredits() ? h('p', { class: 'settings-note design-credits' }, themeCredits()) : '');
   fill();
   // the decks are known once the designs are loaded; picking a design also picks its deck
   const stop = onThemeChange(fill);
@@ -151,6 +158,43 @@ function backdropSection() {
     (choice) => [h('strong', {}, choice.name)]);
   group.className = 'theme-options seat-options';
   return section(tr('Background'), group);
+}
+
+// only for designs that follow it (theme.json "graphics"; web/js/gfx.js)
+const GRAPHICS_CHOICES = [
+  { id: 'auto', name: tr('Auto'), description: tr('Lite on touch devices, else Full') },
+  { id: 'full', name: tr('Full'), description: tr('Large pictures and blurred glass') },
+  { id: 'lite', name: tr('Lite'), description: tr('Smaller pictures and solid panels') },
+  { id: 'off', name: tr('Off'), description: tr('Like Lite, and the background never moves') },
+];
+function graphicsSection() {
+  if (!themeGraphics()) return '';
+  const { group } = radioGroup('theme-option seat-option graphics-option', tr('Graphics'), GRAPHICS_CHOICES, readGfx(), saveGfx,
+    (choice) => [h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
+  group.className = 'theme-options seat-options';
+  return section(tr('Graphics'), group);
+}
+
+// only for the space design (web/js/space/prefs.js)
+const ARRIVAL_CHOICES = [
+  { id: 'room', name: tr('Once per room'), description: tr('The first time you are in the lobby of a room') },
+  { id: 'visit', name: tr('Every visit'), description: tr('Each time you come to a lobby from the home screen, also after a reload') },
+  { id: 'day', name: tr('Once a day'), description: tr('The first lobby of the day') },
+  { id: 'off', name: tr('Off'), description: tr('The lobby shows at once, and there is no walk to the camp at game start') },
+];
+const EMBLEM_CHOICES = [
+  { id: 'show', name: tr('With hammer and sickle'), description: tr('The flag at the camp, seen at the first game of a room') },
+  { id: 'hide', name: tr('Without'), description: tr('A star only') },
+];
+function spaceSections() {
+  if (readBackdrop() !== 'space') return [];
+  return [[tr('Moon landing'), ARRIVAL_CHOICES, readArrival(), saveArrival, 'arrival-option'],
+    [tr('Soviet flag'), EMBLEM_CHOICES, readEmblem(), saveEmblem, 'emblem-option']].map(([title, choices, current, save, name]) => {
+    const { group } = radioGroup(`theme-option seat-option ${name}`, title, choices, current, save, (choice) => [
+      h('strong', {}, choice.name), h('span', { class: 'muted small' }, choice.description)]);
+    group.className = 'theme-options seat-options';
+    return section(title, group);
+  });
 }
 
 function seatsSection() {

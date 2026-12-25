@@ -43,7 +43,7 @@ const readyAt = new Map();
  */
 export function markScreen(root, state) {
   if (!root) return;
-  updateEffects(state.screen); // the design's effects made in code (animated background, …), if it has any
+  updateEffects(state.screen, sceneFacts(state)); // the design's effects made in code (animated background, …), if it has any
   const now = performance.now();
   if (state.screen !== screen) {
     screen = state.screen;
@@ -90,6 +90,18 @@ export function markScreen(root, state) {
     mark(row, 'row-joined', '--join-since', joinedAt.get(id), now);
     mark(row, 'row-ready', '--ready-since', ready.has(id) ? readyAt.get(id) : undefined, now);
   }
+}
+
+/** What an effect may want to know besides the screen's name. */
+function sceneFacts(state) {
+  return {
+    room: state.room,
+    ranked: state.rankedRoom === true,
+    tutorial: state.tutorial === true,
+    watching: state.watchers?.has(state.myId) === true,
+    offer: state.reshuffle?.mine === true,            // I may ask for new cards, and must see mine to decide
+    players: state.players.size - (state.watchers?.size ?? 0),
+  };
 }
 
 function addDecor(root, names) {

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space motion test (B1)</title>
+<!-- Rough motion test (docs/space/ROADMAP.md step B1): storyboard, timing and feel only, never served by the game.
+     Open this file in a browser. Photos come from the git-ignored references/ folder and the space design's built
+     pictures; hands, binoculars, flags, table and cosmonauts are placeholders.
+     Lobby entry: zoom, landing (two versions), flag. Game start: binoculars, Soviet flag, walk to the table.
+     Testing switches: ?part=a|b &t=<seconds> freezes one moment, &landing=down, &portrait=1. -->
+<style>
+  body { margin: 0; background: #16181d; color: #e6eaf0; font: 14px system-ui, sans-serif; }
+  #bar { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 8px 12px; }
+  button, select { font: inherit; padding: 3px 10px; }
+  #stage { position: relative; overflow: hidden; background: #000; margin: 0 auto; cursor: pointer;
+    container-type: size; width: min(100vw, (100vh - 90px) * 16 / 9); height: min(100vh - 90px, 100vw * 9 / 16); }
+  #stage.portrait { width: calc((100vh - 90px) * 9 / 19); height: calc(100vh - 90px); }
+  .scene { position: absolute; inset: 0; overflow: hidden; opacity: 0; }
+  .fill { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform, opacity; }
+
+  /* home and zoom */
+  #stars { position: absolute; left: 50%; top: 50%; width: 120cqmax; height: 120cqmax; translate: -50% -50%; }
+  #hills { position: absolute; left: 0; bottom: 0; width: 100%; height: 15.625cqmax; object-fit: cover; object-position: bottom; }
+  #moonBox { position: absolute; left: 0; top: 0; width: 100cqmin; height: 100cqmin; transform-origin: 0 0; }
+  #moonBox img { width: 100%; height: 100%; border-radius: 0; }
+  /* cuts the sky around the disc, so the stars show next to the small Moon */
+  #moonBox img { clip-path: circle(38% at 50.1% 50.6%); }
+
+  /* landing */
+  .orbit { position: absolute; left: 0; bottom: 0; width: max(175cqw, 160cqh); transform-origin: 25% 70%; clip-path: inset(0 36% 0 0); }
+  #frame { position: absolute; inset: 0; background: linear-gradient(160deg, #3a3d42, #17181b 60%, #2a2c30);
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 16% 9%, 7% 78%, 93% 86%, 84% 12%, 16% 9%); }
+  .dust { position: absolute; left: 50%; bottom: -20%; width: 70cqmax; height: 30cqmax; translate: -50% 0; opacity: 0;
+    border-radius: 50%; background: radial-gradient(closest-side, rgb(190 188 182 / 0.95), rgb(190 188 182 / 0)); }
+  .ground { background-repeat: no-repeat; position: absolute; left: 50%; top: 50%; width: 120cqmax; height: 120cqmax; translate: -50% -50%; }
+  /* the same two photos as the window landing: the terrain from orbit, then the flat ground (lower edge only) */
+  #far { background-image: url(references/3-orbit-taurus-littrow/as17-147-22465.jpg); background-size: 180%; background-position: 0 92%; }
+  #near { background-image: url(references/4-apollo17-surface/jsc2004e52779.jpg); background-size: auto 180%; background-position: 24% 100%; }
+  #shadow { position: absolute; left: 50%; top: 55%; width: 30cqmin; height: 30cqmin; translate: -50% -50%; }
+
+  .ground-here { object-position: 24% 50%; }
+
+  /* flags */
+  .flag { position: absolute; }
+  .flag i { position: absolute; left: 0; top: 0; width: 3%; height: 100%; background: linear-gradient(90deg, #eee, #999); }
+  .flag b { position: absolute; left: 3%; top: 0; width: 97%; height: 40%; display: flex; transform-origin: 0 50%; }
+  .us b { background: repeating-linear-gradient(#b22234 0 7.7%, #fff 7.7% 15.4%); }
+  .us b::before { content: ''; width: 45%; height: 54%; background: #3c3b6e; }
+  .su b { background: #c1121f; align-items: center; justify-content: center; }
+  .su { container-type: inline-size; }
+  .su b span { color: #ffd700; font-size: 45cqw; }
+  #plant { position: absolute; left: 36%; bottom: 6%; width: 36cqmin; height: 68cqh; transform-origin: 0 100%; }
+  #plant .flag { inset: 0; }
+  #hand { position: absolute; left: -12cqmin; top: 52%; width: 70cqmin; height: 70cqmin; }
+  #binos { position: absolute; left: 50%; bottom: 0; width: 80cqmin; translate: -50% 0; }
+  #mask { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* the panorama strip: as high as the stage, 9495 x 1200 */
+  .world { position: absolute; left: 0; top: 0; width: calc(100cqh * 9495 / 1200); height: 100cqh; transform-origin: 0 0; }
+  .world > img { width: 100%; height: 100%; }
+  .world .flag { left: 53.2%; top: 58%; width: 1.3%; height: 22%; }
+  .camp { position: absolute; left: 55%; top: 66%; width: 3.2%; height: 17%; }
+  .table { position: absolute; left: 20%; top: 55%; width: 60%; height: 9%; background: #8b8f96; }
+  .table::before, .table::after { content: ''; position: absolute; top: 100%; width: 5%; height: 250%; background: #6c7077; }
+  .table::before { left: 8%; } .table::after { right: 8%; }
+  .man { position: absolute; width: 24%; height: 60%; top: 15%; background: #d9dbd6; border-radius: 45% 45% 10% 10%; }
+  .man::after { content: ''; position: absolute; left: 18%; top: 8%; width: 64%; height: 30%; border-radius: 50%; background: #c9a227; }
+  .man:nth-of-type(1) { left: -6%; } .man:nth-of-type(2) { left: 38%; top: 0; height: 52%; } .man:nth-of-type(3) { left: 82%; }
+  .card { position: absolute; width: 4%; height: 9%; top: 52%; background: #fff; }
+
+  #beat { position: absolute; left: 8px; bottom: 6px; padding: 2px 8px; background: #000a; border-radius: 4px; }
+  #missing { position: absolute; top: 8px; left: 8px; color: #ff7a6b; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="playA">Lobby entry</button>
+  <button id="playB">Game start</button>
+  <button id="playAll">Everything</button>
+  <label>landing <select id="landing"><option value="window">through the window</option><option value="down">straight down</option></select></label>
+  <label>speed <input id="speed" type="range" min="0.5" max="2" step="0.1" value="1"> <output id="speedOut"></output></label>
+  <label><input id="portrait" type="checkbox"> phone frame</label>
+  <span>click the picture to skip</span>
+</div>
+<div id="stage">
+  <div class="scene" id="sZoom">
+    <img id="stars" src="../../web/themes/space/assets/stars/full.jpg" alt="">
+    <div id="moonBox"><img src="references/1-moon/gibbous-96pct.jpg" alt=""></div>
+    <img id="hills" src="../../web/themes/space/assets/horizon/full.png" alt="">
+  </div>
+
+  <div class="scene" id="sWindow">
+    <div class="fill" id="wShake">
+      <div class="fill" id="wHigh"><img class="orbit" id="wOrbit" src="references/3-orbit-taurus-littrow/as17-147-22465.jpg" alt=""></div>
+      <img class="fill ground-here" id="wLow" src="references/4-apollo17-surface/jsc2004e52779.jpg" alt="">
+    </div>
+    <div class="dust" id="wDust"></div>
+    <div id="frame"></div>
+  </div>
+
+  <div class="scene" id="sDown">
+    <div class="fill" id="dShake">
+      <div class="ground" id="far"></div>
+      <div class="ground" id="near"></div>
+      <svg id="shadow" viewBox="-50 -50 100 100">
+        <g fill="#000" stroke="#000" stroke-width="3" opacity="0.8">
+          <path d="M-14-14H14L20 0 14 14H-14L-20 0Z"/><path d="M-14-14-34-34M14-14 34-34M14 14 34 34M-14 14-34 34"/>
+          <circle cx="-34" cy="-34" r="5"/><circle cx="34" cy="-34" r="5"/><circle cx="34" cy="34" r="5"/><circle cx="-34" cy="34" r="5"/>
+        </g>
+      </svg>
+    </div>
+    <div class="dust" id="dDust"></div>
+  </div>
+
+  <div class="scene" id="sFlag">
+    <div class="fill" id="flagWorld">
+      <img class="fill ground-here" src="references/4-apollo17-surface/jsc2004e52779.jpg" alt="">
+      <div id="plant">
+        <div class="flag us"><i></i><b id="cloth"></b></div>
+        <svg id="hand" viewBox="0 0 100 100">
+          <path d="M112 112 52 56" stroke="#cfd1cc" stroke-width="30" stroke-linecap="round"/>
+          <path d="M68 71 58 62" stroke="#8d9093" stroke-width="33"/>
+          <g fill="#e4e5e0" stroke="#9a9d99" stroke-width="1.2">
+            <path d="M58 62C44 66 28 62 20 54 14 46 18 34 28 32 40 30 56 36 62 46 66 54 64 60 58 62Z"/>
+            <rect x="8" y="34" width="22" height="8" rx="4"/><rect x="7" y="43" width="23" height="8" rx="4"/>
+            <rect x="9" y="52" width="22" height="8" rx="4"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <svg id="binos" viewBox="0 0 120 80">
+      <g fill="#1b1c1f" stroke="#55585e" stroke-width="1.5">
+        <rect x="16" y="10" width="38" height="50" rx="14"/><rect x="66" y="10" width="38" height="50" rx="14"/>
+        <rect x="50" y="26" width="20" height="14"/>
+        <circle cx="35" cy="22" r="14"/><circle cx="85" cy="22" r="14"/>
+      </g>
+      <g fill="#e4e5e0" stroke="#9a9d99">
+        <path d="M-4 90C0 62 6 46 20 42 30 42 30 54 24 60L30 90Z"/><path d="M124 90C120 62 114 46 100 42 90 42 90 54 96 60L90 90Z"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="scene" id="sFar">
+    <div class="world" id="world">
+      <img src="references/4-apollo17-surface/jsc2004e52779.jpg" alt="">
+      <div class="flag su"><i></i><b><span>☭</span></b></div>
+      <div class="camp" id="camp">
+        <div class="man"></div><div class="man"></div><div class="man"></div>
+        <div class="table"></div>
+        <div class="card" style="left: 34%"></div><div class="card" style="left: 52%"></div>
+      </div>
+    </div>
+    <svg id="mask" viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" style="overflow: visible">
+      <defs><mask id="holes" maskUnits="userSpaceOnUse" x="-500" y="-500" width="1100" height="1100">
+        <rect x="-500" y="-500" width="1100" height="1100" fill="#fff"/>
+        <circle cx="33" cy="30" r="27" fill="#000"/><circle cx="67" cy="30" r="27" fill="#000"/>
+      </mask></defs>
+      <rect x="-500" y="-500" width="1100" height="1100" fill="#000" mask="url(#holes)"/>
+    </svg>
+  </div>
+  <div id="beat"></div>
+  <div id="missing"></div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const stage = $('stage');
+  const q = new URLSearchParams(location.search);
+  // seconds per beat at speed 1; lengths are decided later, so these are roomy
+  const BEATS = {
+    a: [['1 zoom', 3.5], ['2 landing', 4.5], ['3 flag', 4]],
+    b: [['4 binoculars', 2], ['5 sighting', 3], ['6 walk to the table', 5]],
+  };
+  let running = [];
+  let timers = [];
+  let parts = [q.get('part') === 'b' ? 'b' : 'a'];
+
+  for (const img of document.images) {
+    img.onerror = () => { $('missing').textContent = 'Picture missing: ' + img.getAttribute('src'); };
+    if (img.complete && !img.naturalWidth) img.onerror();
+  }
+
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const smooth = (u) => { u = Math.min(Math.max(u, 0), 1); return u * u * (3 - 2 * u); };
+
+  // one element's keyframes, given as [seconds, style] within a part of `total` seconds
+  function track(el, total, points) {
+    const frames = points.map(([t, style]) => ({ offset: Math.min(t / total, 1), ...style }));
+    if (points[0][0] > 0) frames.unshift({ offset: 0, ...points[0][1] });
+    if (points[points.length - 1][0] < total) frames.push({ offset: 1, ...points[points.length - 1][1] });
+    running.push(el.animate(frames, { duration: total * 1000, fill: 'forwards' }));
+  }
+  // samples a function of time between two moments (for curved paths and geometric zooms)
+  const sample = (from, to, f, n = 40) => Array.from({ length: n + 1 }, (_, k) => [lerp(from, to, k / n), f(k / n)]);
+  const tf = (transform) => ({ transform });
+  const op = (opacity) => ({ opacity });
+  // a short shake and a cloud of dust at touchdown
+  function touchdown(world, dust, total, t) {
+    track(world, total, [[t - 0.05, tf('none')], [t + 0.05, tf('translateY(1.6%)')], [t + 0.15, tf('translateY(-0.6%)')], [t + 0.3, tf('none')]]);
+    track(dust, total, [[t - 1.1, { opacity: 0, transform: 'scale(0.2)' }], [t - 0.3, { opacity: 0.8, transform: 'scale(1.3)' }],
+      [t + 0.2, { opacity: 0.9, transform: 'scale(2.2)' }], [t + 1.2, { opacity: 0, transform: 'scale(3)' }]]);
+  }
+
+  // part a: zoom, landing, flag
+  function lobbyEntry(total, [z, land, flag]) {
+    const W = stage.clientWidth, H = stage.clientHeight, B = Math.min(W, H), portrait = H > W;
+    // the Moon starts where the home screen has it, at its size there (theme.css), and ends on the landing site
+    const s0 = 0.0371 * Math.max(W, H) / (0.76 * B);
+    const home = portrait ? [0.15 * W, 36] : [0.84 * W, 0.2 * H];
+    const centre = [0.501 * B, 0.506 * B], site = [0.684 * B, 0.376 * B];
+    track($('moonBox'), total, sample(0, z, (k) => {
+      const s = s0 * Math.pow(9 / s0, smooth(k));
+      const move = smooth(k / 0.55), aim = smooth((k - 0.35) / 0.5);
+      const x = lerp(home[0], W / 2, move) - s * lerp(centre[0], site[0], aim);
+      const y = lerp(home[1], H / 2, move) - s * lerp(centre[1], site[1], aim);
+      return tf(`translate(${x}px, ${y}px) scale(${s})`);
+    }, 60));
+    track($('sZoom'), total, [[0, op(1)], [z - 0.2, op(1)], [z + 0.5, op(0)]]);
+    track($('hills'), total, [[0, tf('none')], [z * 0.5, tf('translateY(110%)')]]);
+    track($('stars'), total, [[0, op(1)], [z * 0.6, op(0.2)]]);
+
+    const end = z + land; // the landing runs from z to end, touchdown a little before its end
+    const down = end - 0.8;
+    const scene = $('landing').value === 'down' ? $('sDown') : $('sWindow');
+    track(scene, total, [[z - 0.2, op(0)], [z + 0.5, op(1)], [end - 0.1, op(1)], [end + 0.6, op(0)]]);
+    if (scene === $('sWindow')) {
+      const mid = z + land * 0.45;
+      track($('wOrbit'), total, sample(z - 0.2, mid + 0.5, (k) => tf(`rotate(${-7 * (1 - k)}deg) scale(${Math.pow(2.6, k)})`)));
+      track($('wLow'), total, [[mid - 0.4, { opacity: 0, transform: 'scale(1.9) translateY(-20%) rotate(5deg)' }],
+        [mid + 0.4, { opacity: 1, transform: 'scale(1.5) translateY(-12%) rotate(3deg)', easing: 'ease-out' }],
+        [down, { opacity: 1, transform: 'scale(1) translateY(0) rotate(0deg)' }]]);
+      touchdown($('wShake'), $('wDust'), total, down);
+    } else {
+      track($('far'), total, sample(z - 0.2, down, (k) => tf(`rotate(${14 * (1 - smooth(k))}deg) scale(${Math.pow(4, smooth(k))})`)));
+      track($('near'), total, sample(z - 0.2, down, (k) => ({ opacity: smooth((k - 0.35) / 0.35),
+        transform: `rotate(${14 * (1 - smooth(k))}deg) scale(${0.85 * Math.pow(2.6, smooth(k))})` })));
+      track($('shadow'), total, sample(z, down, (k) => ({ opacity: smooth(k * 2),
+        transform: `translate(${60 * (1 - smooth(k))}cqmin, ${-35 * (1 - smooth(k))}cqmin) scale(${0.15 * Math.pow(12, smooth(k))})` })));
+      touchdown($('dShake'), $('dDust'), total, down);
+    }
+
+    // the flag: the hand brings it in, the cloth opens, two pushes into the ground, the hand leaves
+    const s = end;
+    track($('sFlag'), total, [[s - 0.1, op(0)], [s + 0.6, op(1)]]);
+    track($('flagWorld'), total, [[s, tf('scale(1.08)')], [s + 0.9, tf('scale(1)')]]);
+    track($('plant'), total, [
+      [s + 0.3, { transform: 'translate(60%, 45cqh) rotate(32deg)', easing: 'ease-out' }],
+      [s + flag * 0.45, { transform: 'translate(0, -9cqh) rotate(3deg)', easing: 'ease-in' }],
+      [s + flag * 0.55, { transform: 'translate(0, -3cqh) rotate(-3deg)' }],
+      [s + flag * 0.63, { transform: 'translate(0, -6cqh) rotate(1deg)', easing: 'ease-in' }],
+      [s + flag * 0.72, { transform: 'translate(0, 1cqh) rotate(0deg)' }]]);
+    track($('cloth'), total, [[s + flag * 0.2, tf('scaleX(0.12)')], [s + flag * 0.48, tf('scaleX(1.04)')], [s + flag * 0.6, tf('scaleX(1)')]]);
+    track($('hand'), total, [[s + flag * 0.72, { transform: 'none', opacity: 1, easing: 'ease-in' }],
+      [s + flag * 0.95, { transform: 'translate(70%, 80%)', opacity: 1 }], [s + flag, { transform: 'translate(90%, 100%)', opacity: 0 }]]);
+    track($('binos'), total, [[0, op(0)]]);
+  }
+
+  // part b: binoculars, sighting, walk
+  function gameStart(total, [b, sight, walk]) {
+    const W = stage.clientWidth, H = stage.clientHeight;
+    const world = $('world'), w = world.offsetWidth;
+    // the camera shows the point (x, y) of the strip (fractions) in the middle of the stage, scaled by s
+    const camera = (x, y, s, bob = 0, masked = false) => {
+      // never past the top or bottom of the strip; behind the binoculars' small round view that can't be seen
+      if (!(masked && W < H)) y = Math.min(Math.max(y, 0.5 / s), 1 - 0.5 / s);
+      return `translate(${W / 2 - s * x * w}px, ${H / 2 - s * y * H + bob}px) scale(${s})`;
+    };
+    track($('sFlag'), total, [[0, op(1)], [b - 0.15, op(1)], [b + 0.1, op(0)]]);
+    // the planted flag, without the hand
+    track($('plant'), total, [[0, tf('translate(0, 1cqh)')]]);
+    track($('cloth'), total, [[0, tf('none')]]);
+    track($('hand'), total, [[0, op(0)]]);
+    track($('binos'), total, [[0.2, { opacity: 1, transform: 'translateY(105%) scale(1)', easing: 'ease-out' }],
+      [b * 0.65, { opacity: 1, transform: 'translateY(-10%) scale(1)', easing: 'ease-in' }],
+      [b, { opacity: 1, transform: 'translateY(-35%) scale(4)' }]]);
+
+    const seen = b + sight;
+    track($('sFar'), total, [[b - 0.15, op(0)], [b + 0.15, op(1)]]);
+    // through the binoculars: look around the hills, find the flag, look closer
+    const near = Math.max(1.02, Math.min(3, 0.82 * W / (0.056 * w))); // never below 1: no gap above the strip
+    const look = sample(b, seen, (k) => {
+      const u = smooth(k / 0.6);
+      return tf(camera(lerp(0.33, 0.557, u), lerp(0.45, 0.72, u), lerp(2.2, near, smooth((k - 0.5) / 0.4)), 0, true));
+    });
+    // walking there: the binoculars go down (the camp is small and far again), then steps that bob
+    const last = Math.max(1, Math.min(3.8, 0.9 * W / (0.058 * w)));
+    const go = sample(seen + 0.35, seen + walk - 0.4, (k) => {
+      const u = smooth(k);
+      const bob = Math.abs(Math.sin(k * Math.PI * 7)) * -0.012 * H * (1 - smooth((k - 0.85) / 0.15));
+      return tf(camera(lerp(0.557, 0.5575, u), lerp(0.55, 0.72, u), Math.pow(last, u), bob));
+    }, 80);
+    track(world, total, [...look, ...go]);
+    track($('mask'), total, [[seen - 0.1, { opacity: 1, transform: 'scale(1)' }], [seen + 0.35, { opacity: 0, transform: 'scale(2)' }]]);
+  }
+
+  function reset() {
+    running.forEach((a) => a.cancel());
+    timers.forEach(clearTimeout);
+    running = [];
+    timers = [];
+  }
+
+  // plays one part; `at` (seconds) freezes it at that moment
+  function playPart(part, at) {
+    reset();
+    const speed = Number($('speed').value);
+    const lengths = BEATS[part].map(([, s]) => s);
+    const total = lengths.reduce((a, b) => a + b);
+    (part === 'a' ? lobbyEntry : gameStart)(total, lengths);
+    running.forEach((a) => { a.playbackRate = speed; });
+    let start = 0;
+    BEATS[part].forEach(([name, s]) => {
+      const label = () => { $('beat').textContent = `${name} (${(s / speed).toFixed(1)} s)`; };
+      if (at === undefined) timers.push(setTimeout(label, start * 1000 / speed));
+      else if (at >= start) label();
+      start += s;
+    });
+    if (at !== undefined) running.forEach((a) => { a.pause(); a.currentTime = at * 1000; });
+    return total / speed;
+  }
+
+  function play(list) {
+    parts = list;
+    const at = q.has('t') ? Number(q.get('t')) : undefined;
+    const seconds = playPart(list[0], at);
+    if (list.length > 1) timers.push(setTimeout(() => play(list.slice(1)), seconds * 1000 + 800));
+  }
+
+  stage.onclick = () => { timers.forEach(clearTimeout); running.forEach((a) => a.finish()); };
+  $('playA').onclick = () => play(['a']);
+  $('playB').onclick = () => play(['b']);
+  $('playAll').onclick = () => play(['a', 'b']);
+  $('landing').onchange = () => play(['a']);
+  const showSpeed = () => { $('speedOut').textContent = '×' + Number($('speed').value).toFixed(1); };
+  $('speed').oninput = showSpeed;
+  showSpeed();
+  $('portrait').onchange = () => { stage.classList.toggle('portrait', $('portrait').checked); play(parts); };
+  // positions are computed in pixels, so a new window size starts the animation again
+  addEventListener('resize', () => play(parts));
+
+  if (q.has('portrait')) { $('portrait').checked = true; stage.classList.add('portrait'); }
+  if (q.get('landing')) $('landing').value = q.get('landing');
+  addEventListener('load', async () => {
+    // decode the large photos first, so the first play does not stutter
+    await Promise.race([Promise.all([...document.images].map((img) => img.decode().catch(() => {}))),
+      new Promise((done) => setTimeout(done, 3000))]);
+    play(parts);
+  });
+</script>
+</body>
+</html>

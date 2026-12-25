@@ -10,6 +10,21 @@
   }
 })();
 
+// ?debug=1: counts Content-Security-Policy violations in a small corner badge (docs/space/ROADMAP.md, A9). Here so
+// that the listener is in place before anything else loads.
+(function () {
+  if (!/[?&]debug=1(&|$)/.test(location.search)) return;
+  var count = 0;
+  var badge = document.createElement('div');
+  badge.id = 'csp-count';
+  badge.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:99999;padding:2px 6px;'
+    + 'font:12px monospace;background:#000;color:#fff;pointer-events:none';
+  function show() { badge.textContent = 'CSP: ' + count; }
+  show();
+  document.addEventListener('securitypolicyviolation', function () { count++; show(); });
+  document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(badge); });
+})();
+
 // Built-in themes only need data-theme. For a folder theme (web/themes/<id>/) the colours and the
 // stylesheet are taken from the cache that web/js/theme.js writes; theme.js then loads the theme properly.
 // Keep the keys, the id pattern and the built-in ids in sync with web/js/theme.js.
@@ -35,6 +50,19 @@
             root.style.setProperty(name, vars[name]);
           }
         }
+        // the design's fonts (theme.json "preload"; pattern as in theme.js), fetched while the stylesheet loads
+        var preload = Array.isArray(cache.preload) ? cache.preload.slice(0, 4) : [];
+        for (var i = 0; i < preload.length; i++) {
+          if (typeof preload[i] !== 'string' || !/^\/fonts\/[a-z0-9-]{1,60}\.woff2$/.test(preload[i])) continue;
+          var font = document.createElement('link');
+          font.rel = 'preload';
+          font.as = 'font';
+          font.type = 'font/woff2';
+          font.crossOrigin = 'anonymous';
+          font.className = 'theme-preload';
+          font.href = preload[i];
+          document.head.appendChild(font);
+        }
         if (typeof cache.css === 'string' && cache.css.indexOf('/themes/' + saved + '/') === 0 && cache.css.indexOf('..') < 0) {
           var link = document.createElement('link');
           link.id = 'theme-css';
@@ -53,8 +81,11 @@
     var deck = localStorage.getItem('durak.deck');
     if (deck && /^[a-z0-9-]{1,32}(:[a-z0-9-]{1,32})?$/.test(deck)) back = deck.split(':')[0];
     var backCache = JSON.parse(localStorage.getItem('durak.cardBackCss') || 'null');
-    if (backCache && backCache.id === back && typeof backCache.css === 'string'
+    // the id is the design's, or the deck's if it has a back of its own ("space:pioneers")
+    if (backCache && /^[a-z0-9-]{1,32}(:[a-z0-9-]{1,32})?$/.test(backCache.id) && backCache.id.split(':')[0] === back
+        && typeof backCache.css === 'string'
         && backCache.css.indexOf('/themes/' + back + '/') === 0 && backCache.css.indexOf('..') < 0) {
+      back = backCache.id;
       var backLink = document.createElement('link');
       backLink.rel = 'stylesheet';
       backLink.className = 'back-css';

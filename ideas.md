@@ -15,7 +15,7 @@ everything of `origin/transition-to-web-app`).*
 **Contents**
 1. [One Piece design](#1-one-piece-design): the Law lobby (current work), getting it to the friends, cards, pictures,
    effects, easter eggs
-2. [Designs for everyone](#2-designs-for-everyone): the theme engine, animations, sound
+2. [Designs for everyone](#2-designs-for-everyone): the theme engine, ASCII and space designs, animations, sound
 3. [Game screens and layout](#3-game-screens-and-layout)
 4. [Analysis, replays and fun facts](#4-analysis-replays-and-fun-facts)
 5. [Performance, battery and page load](#5-performance-battery-and-page-load)
@@ -234,6 +234,92 @@ device and design; the ASCII decks (and One Piece's) are only offered while thei
 - **"Basic" ASCII deck without pictures for J, Q, K:** the face cards drawn only with characters (a big letter J / Q / K
   and the suit, maybe a simple crown or hat made of characters), no photo or poster. Small files, no question about
   where the pictures come from, so it can always go into git.
+
+### Space design (branch `space-theme`, ideas from 2026-12-18)
+Planets, spaceships, the universe. Main focus: **lobby and game screen**. Design only, no game logic changes. Being
+built step by step from `docs/space/ROADMAP.md` (progress = its ticked boxes; on 2026-12-18 the hidden shell A1 and the
+glass UI and fonts A2 are done, open with `?preview=space`). The items below are ideas. ★ = the more unusual ones.
+
+**Main idea that ties it together (recommended): the table is a small solar system.**
+- **The deck is a star:** it shrinks and dims as cards are drawn; when the deck runs out it collapses into a white
+  dwarf. A timer you can see for the whole game.
+- **The beaten pile is a black hole:** beaten cards spiral in and stretch as they fall; the black hole grows as the
+  game goes on.
+- **The trump suit is a planet:** each suit has its own planet; when the trump is shown, that planet rises behind the
+  table and gives the table the trump's colour.
+- **The players are ships** parked in orbit around the table.
+
+**Lobby (room)**
+- **Docking ring:** every player who joins is a ship flying in and docking at a ring station; Ready lights up the
+  ship's engines; when the host starts: countdown, then a warp jump straight into the game screen. (Recommended,
+  together with the name planets below.)
+- **Mission control:** green telemetry screens, crew badges for the players, a "GO / NO-GO" check where Ready becomes
+  **GO**; the host is the Flight Director.
+- ★ **Room code as a constellation:** the 4 letters drawn as stars joined by lines ("meet me at constellation XKTR").
+- ★ **A planet made from each player's name:** the same name always gives the same planet (colour, rings, moons,
+  craters); used as the avatar on every screen.
+- **Radio telescope:** players who join appear as signals rising out of the noise on a waveform.
+
+**Game screen**
+- **Attack:** the card flies in like a comet with a short glowing trail.
+- **Defence:** a shield bubble flashes where the defending card covers the attacker.
+- **Pick-up:** a tractor beam pulls all table cards into the hand.
+- **Floating hand:** the cards in the hand drift slightly, as in zero gravity.
+- ★ **Doppler colours:** cards coming toward you slightly blue, cards moving away slightly red (real physics, still
+  visible on a phone).
+- ★ **Lensing around the trump card:** the stars behind it bend, like light around something very heavy.
+- **Whose turn:** a radar sweep or a comet pointing at the attacker.
+- **A player runs out of cards:** their ship jumps to warp and leaves the table ("escaped").
+- ★ **Tilting the phone:** the starfield shifts in layers, so it looks deep (iPhones ask for permission once).
+- **Table surface:** the dark side of a planet seen from orbit, with city lights, while the line between day and night
+  slowly moves across it.
+
+**Cards (2–3 decks, like the ASCII decks)**
+- ★ **Pips as moons:** the suit symbol is a planet and a 7 has 7 moons orbiting it; the ace is a sun.
+- **Star chart:** dark blue blueprint style, the pips are stars connected into constellations.
+- **Mission patches:** each card looks like an embroidered round mission patch.
+- **1950s pulp sci-fi:** ray guns, round rockets, poster colours.
+- Face cards: jack = pilot / astronaut, queen = alien queen or ship's AI, king = captain or emperor. Drawn by the owner
+  or made by a script, not taken from existing art.
+- Card back: a spiral galaxy, or a gold disc in the spirit of the Voyager Golden Record.
+
+**Other screens**
+- **Home:** in orbit above a planet; the tabs become places on a star map: Puzzles = an asteroid field of "missions",
+  History = the ship's log, Records = a hall of fame, Rankings = a galaxy map, Friends = radio contacts, Profile = an
+  astronaut ID card.
+- **Winners:** a safe landing or re-entry.
+- ★ **Loser (durak):** "LOST IN SPACE": the loser drifts away in a spacesuit, with a newspaper-style headline poster
+  ("Signal lost: [name] stranded").
+- **Replays:** the ship's black box recorder.
+- **Settings:** a panel of toggle switches.
+- **Connecting:** "Establishing contact…" with radio static; toasts are short radio calls.
+
+**More unusual extras ★**
+- **The real sky:** the background shows today's actual moon phase, worked out on the device (no outside data).
+- **Rare events:** now and then a satellite slowly crosses the table; a comet passes in December.
+- **Hidden supernova:** tap the star (the deck) 10 times and it explodes.
+- **Time-delay joke:** cards from far-away seats arrive with a tiny "light-speed" delay and trail (visual only).
+- **Moving between screens:** a short hyperspace jump with streaking stars.
+
+**Later (from the planning on 2026-12-18; the plan is `docs/space/ROADMAP.md`)**
+- **Important: the hammer and sickle.** Showing Soviet symbols in public is banned in Lithuania, Latvia and Ukraine
+  (restricted elsewhere) and may offend players. For now the Soviet flag keeps it; decide in roadmap D9: a Settings
+  switch, or "СССР" lettering and a pennant instead of the emblem.
+- **Twilight colours on the home sky:** around the real sunset and sunrise the horizon glows in real twilight colours
+  and the stars fade in (for now the sky is always drawn as night).
+- **First person with a glove:** in the landing intro, your gloved hand holds the flag pole (from a real 3D scan of an
+  Apollo suit, Smithsonian, CC0). For now only your shadow is seen.
+- **A table made from lander parts:** improvised from a Soviet lander's foil-wrapped panels and struts, instead of the
+  folding camp table.
+- **Cosmonauts at the table during play:** one per other player, gold visors down, sitting around the table while
+  the game is played (for now they disappear when the game starts).
+- **A richer home horizon** (2026-12-19, A7): a distant tree line on the hills, or another landscape such as desert
+  mesas or a canyon rim. For now the silhouette is low hills only. At the 15° telephoto view (D7) any trees must look
+  far away and small.
+
+**How it fits the engine:** a folder design `web/themes/space/` with `theme.json` hooks (effects, backgrounds, decks per
+design; the "backdrops" list and per-design decks are on `ascii-theme`, not yet upstream) and a card-building script
+like `tools/card-art/build_ascii_cards.py`.
 
 ### Animations (old Phase 5): the rest
 The card motion is done and merged (`web/js/motion.js`, PR #13, see [Done](#done)). Still open from the plan:

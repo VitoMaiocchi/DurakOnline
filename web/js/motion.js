@@ -15,8 +15,9 @@
 // Only the client is involved: the game goes on at once, the cards just arrive a moment later on the screen.
 // Switched off by Settings → Animations (off by default with the system setting "reduce motion").
 
-import { cardImage, SLOT_COUNT } from './protocol.js';
+import { cardImage, cardPlayImage, SLOT_COUNT } from './protocol.js';
 import { h } from './dom.js';
+import { keepPlaying, playCard, prepareCard, stopPlaying } from './card-play.js';
 
 const MOTION_KEY = 'durak.motion';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -31,6 +32,7 @@ export function readMotion() {
 }
 export function saveMotion(value) {
   try { localStorage.setItem(MOTION_KEY, value); } catch { /* the choice just is not remembered */ }
+  if (value === 'off') stopPlaying();
   for (const listener of listeners) listener();
 }
 export function onMotionChange(listener) {
@@ -38,6 +40,8 @@ export function onMotionChange(listener) {
   return () => listeners.delete(listener);
 }
 const motionOn = () => readMotion() === 'on' && !document.hidden;
+// moving card pictures (card-play.js) are decoration: not even with Animations on if the system asks for less motion
+const picturesMove = () => motionOn() && !reducedMotion.matches;
 
 // timings (ms)
 const PLAY_MS = 340;      // hand or seat → table
@@ -185,6 +189,7 @@ export function animateScene(before, root, view) {
       played(prev, now, view, before, rect);
     }
   }
+  keepPlaying(root);
   hidePending(root);
 }
 
@@ -193,6 +198,7 @@ export function forgetScene() {
   last = null;
   round = null;
   pending.clear();
+  stopPlaying();
 }
 
 function sameMap(a, b) {
@@ -213,13 +219,16 @@ function played(prev, now, view, before, rect) {
   // whose cards: mine come from my hand, the others from the seat whose count went down
   const dropped = [...prev.counts].filter(([id, n]) => (now.counts.get(id) ?? 0) < n).map(([id]) => id);
   const other = dropped.find((id) => id !== view.me) ?? dropped[0];
+  // a deck can have a moving picture for a card just played; of several at once only the last one moves
+  const moving = picturesMove() ? added.map(([, card]) => card).filter((card) => cardPlayImage(card)).pop() : undefined;
+  if (moving !== undefined) prepareCard(moving);
   added.forEach(([slot, card], i) => {
     const to = rect(`table:${card}`);
     const from = before.get(`hand:${card}`) ?? (other !== undefined ? rect(`seat:${other}`) : null);
     if (!to || !from) return;
     const key = `table:${card}`;
     pending.add(key);
-    const flight = { from, to, card, delay: i * 70, spin: slot >= SLOT_COUNT ? 8 : 0, onLand: () => release(key) };
+    const flight = { from, to, card, delay: i * 70, spin: slot >= SLOT_COUNT ? 8 : 0, onLand: () => { release(key); if (card === moving) playCard(card); } };
     const normal = () => fly({ ...flight, ms: PLAY_MS });
     if (cardEffects.play) cardEffects.play({ ...flight, fromHand: before.has(`hand:${card}`), fallback: normal });
     else normal();

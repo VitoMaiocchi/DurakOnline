@@ -3,7 +3,9 @@
 // Built-in themes: "classic" is the look of the original desktop client (red table, black text),
 // "cards" and "blue" are the two themes of Durak Ranked. Their styles are in web/css/style.css.
 //
-// Folder themes live in web/themes/<id>/ and are listed in web/themes/index.json:
+// Folder themes live in web/themes/<id>/ and are listed in web/themes/index.json. An entry with "hidden": true
+// (a design still being built) is left out of the picker unless the address has ?preview=<id> or this device
+// already uses it; picking another design hides it again.
 //   theme.json  { "vars":    { "--bg": "#0d3b66", … }        CSS variables (colours, fonts; no url())
 //                 "css":     "theme.css",                     optional stylesheet, url()s relative to it
 //                 "assets":  { "cards":   "cards/{key}.png",  {key} = 2_of_clubs … ace_of_spades
@@ -16,6 +18,12 @@
 //                                 "trump": "cards/trump_of_{key}.jpg" }, … ] }
 //                                 several card decks (the first is the design's default; a set whose cards are
 //                                 not on the server is left out). Without cardSets: assets.cards/trump.
+//                                 Optional in a set:
+//                                 "back": true   the set has a card back of its own instead of the design's: in back.css
+//                                                with the deck's id as data-back ("<theme id>:<card set id>")
+//                                 "play": { "cards": "cards/{key}_play.svg", "ranks": ["jack", …] }   SVGs that show
+//                                                once (up to 3 s, ending as the still card) when a card of these ranks
+//                                                is played to the table (web/js/card-play.js)
 //                 "decor":   { "lobby": { "parts": ["law-body", …], "needs": ["img/law/body.png", …] } }
 //                                 empty elements added to a screen, only for the theme's CSS to draw on
 //                                 (web/js/screen-marks.js); they never take clicks. If a file in "needs" is not on
@@ -23,10 +31,14 @@
 //                                 plain look. A plain list instead of { parts, needs } needs no files.
 //                 "effects": { "backdrop": "suits" }   pieces made in code (web/js/effects.js lists them);
 //                                 a design names them, it brings no code of its own
+//                 "graphics": true        the design follows Settings → Graphics (gfx.js), which is shown only then
+//                 "credits": "…"          whom the design's pictures are by, shown at the end of Settings (3000 characters)
 //                 "backdrops": [ { "id": "winter-bright", "name": "Winter sunset" }, { "id": "suits", … }, … ]
 //                                 backdrops (effects.js) the player can pick from, Settings → Background (shown when
 //                                 there are two or more); the first is the default. Replaces effects.backdrop.
 //                                 The choice is stored per device and per design.
+//                 "preload": [ "/fonts/orbitron-var.woff2", … ]   up to 4 font files of web/fonts/ the first screen
+//                                 needs; theme-init.js preloads them on the next visit, before the stylesheet asks
 //                 Any path may end in a version tag, "cards/{key}.jpg?v=2": raise it whenever the pictures change.
 // Decks: the card faces and the card back are one choice, Settings → Cards. A deck is a card set of a folder design
 // (its faces + that design's back), or a built-in design (default faces + its striped back). The built-in decks can
@@ -40,6 +52,8 @@
 // web/js/theme-init.js applies the saved theme before the first paint, from the cache written here;
 // keep KEY, CACHE_KEY, ID and the built-in ids in sync with it.
 
+import { tr } from './i18n.js';
+
 export const THEMES = [
   { id: 'classic', name: 'Classic', description: 'The original red Durak look', color: '#de5d5d' },
   { id: 'cards', name: 'Cards', description: 'Card stock, ink and forest green', color: '#ece6da' },
@@ -47,7 +61,7 @@ export const THEMES = [
 ];
 
 const KEY = 'durak.theme';
-const CACHE_KEY = 'durak.themeCache'; // { id, color, vars, css } of the last folder theme, for theme-init.js
+const CACHE_KEY = 'durak.themeCache'; // { id, color, vars, css, preload } of the last folder theme, for theme-init.js
 const DECK_KEY = 'durak.deck'; // the chosen deck, "<theme id>" or "<theme id>:<card set id>"; missing: the design's
 const BACK_CSS_KEY = 'durak.cardBackCss'; // { id, css } of the back of the chosen deck, for theme-init.js
 const BACKDROP_KEY = 'durak.backdrop'; // the chosen backdrops, { "<design id>": "<backdrop id>" }; missing: the first
@@ -60,7 +74,8 @@ const SAFE_PATH = /^[A-Za-z0-9_-][A-Za-z0-9_./{}-]{0,120}(\?v=[A-Za-z0-9.-]{1,20
 const COLOR = /^#[0-9a-fA-F]{3,8}$/;
 
 let list = THEMES.slice();
-// { id, name, design, back, base, cards, trump }: back is a theme id (data-back), cards/trump patterns under base
+// { id, name, design, back, base, cards, trump, play }: back is a theme id or the deck's own id (data-back), cards/trump/play
+// patterns under base
 const BUILTIN_DECKS = THEMES.map((t) => ({ id: t.id, name: t.name, design: t.id, back: t.id, base: '', cards: '', trump: '' }));
 let decks = BUILTIN_DECKS.slice();
 let deck = null; // the deck in use; null: default faces and the design's own striped back
@@ -72,7 +87,7 @@ let loading = 0;
 let listLoaded = false; // the server's list of designs is known: a saved design that is not on it can't be used
 
 function emptyTheme(id) {
-  return { id, base: '', assets: {}, strings: {}, decor: {}, effects: {}, backdrops: [] };
+  return { id, base: '', assets: {}, strings: {}, decor: {}, effects: {}, backdrops: [], graphics: false, credits: '' };
 }
 
 const storage = {
@@ -83,7 +98,9 @@ const storage = {
 
 /** All themes for the picker: the built-in ones, then the folder themes once loadThemes() is done. */
 export function themes() {
-  return list;
+  const preview = new URLSearchParams(location.search).get('preview');
+  const current = readTheme();
+  return list.filter((t) => !t.hidden || t.id === preview || t.id === current);
 }
 
 /** Reads web/themes/index.json ([{ id, name, description, color, swatch: [a, b] }]). Never throws. */
@@ -103,6 +120,7 @@ export async function loadThemes() {
         color: COLOR.test(t.color) ? t.color : '#888888',
         swatch: Array.isArray(t.swatch) && t.swatch.length === 2 && t.swatch.every((c) => COLOR.test(c)) ? t.swatch : null,
         back: typeof t.back === 'string' && SAFE_PATH.test(t.back) && !t.back.includes('..') ? `/themes/${t.id}/${t.back}` : '',
+        hidden: t.hidden === true,
       }));
     list = [...THEMES, ...folder];
   } catch {
@@ -153,8 +171,8 @@ async function loadDecks(theme) {
     const available = await Promise.all(sets.map((set) => exists(base + set.cards.replaceAll('{key}', 'ace_of_spades'))));
     const found = sets.filter((_, i) => available[i]).map((set) => ({
       id: set.id ? `${theme.id}:${set.id}` : theme.id,
-      name: set.id && sets.length > 1 ? `${theme.name}: ${set.name}` : theme.name,
-      design: theme.id, back: theme.id, base, cards: set.cards, trump: set.trump,
+      name: set.id && sets.length > 1 ? `${tr(theme.name)}: ${tr(set.name)}` : theme.name,
+      design: theme.id, back: set.back ? `${theme.id}:${set.id}` : theme.id, base, cards: set.cards, trump: set.trump, play: set.play,
     }));
     // a design with its own back but no card pictures (on this server): its back with the default faces
     if (!found.length && theme.back) found.push({ id: theme.id, name: theme.name, design: theme.id, back: theme.id, base, cards: '', trump: '' });
@@ -200,7 +218,7 @@ function applyDeck() {
   deck = currentDeck();
   const back = deck?.back ?? readTheme();
   document.documentElement.dataset.back = back;
-  const css = list.find((theme) => theme.id === back)?.back;
+  const css = list.find((theme) => theme.id === back.split(':')[0])?.back;
   if (css) storage.set(BACK_CSS_KEY, JSON.stringify({ id: back, css }));
   else storage.remove(BACK_CSS_KEY);
 }
@@ -258,7 +276,9 @@ export async function applyTheme(id) {
     const data = await response.json();
     if (mine !== applying) return; // another theme was picked meanwhile
     const theme = { ...emptyTheme(id), base, assets: cleanAssets(data.assets), strings: cleanStrings(data.strings),
-      decor: cleanDecor(data.decor), effects: cleanEffects(data.effects), backdrops: cleanBackdrops(data.backdrops) };
+      decor: cleanDecor(data.decor), effects: cleanEffects(data.effects), backdrops: cleanBackdrops(data.backdrops),
+      graphics: data.graphics === true,
+      credits: typeof data.credits === 'string' ? data.credits.slice(0, 3000) : '' };
     // the card pictures come from the deck (Settings → Cards), not from the design
     delete theme.assets.cards;
     delete theme.assets.trump;
@@ -271,8 +291,9 @@ export async function applyTheme(id) {
     const vars = cleanVars(data.vars);
     const css = typeof data.css === 'string' && SAFE_PATH.test(data.css) && !data.css.includes('..') ? base + data.css : '';
     const color = (list.find((t) => t.id === id) ?? {}).color ?? vars['--bg'] ?? '#888888';
-    install(theme, COLOR.test(color) ? color : '#888888', vars, css);
-    storage.set(CACHE_KEY, JSON.stringify({ id, color, vars, css }));
+    const preload = cleanPreload(data.preload);
+    install(theme, COLOR.test(color) ? color : '#888888', vars, css, preload);
+    storage.set(CACHE_KEY, JSON.stringify({ id, color, vars, css, preload }));
   } catch (error) {
     console.warn('Theme could not be loaded, using Classic:', error);
     if (mine === applying) install(emptyTheme('classic'), THEMES[0].color, {}, '');
@@ -287,8 +308,15 @@ export function saveTheme(id) {
   return applyTheme(id);
 }
 
-function install(theme, color, vars, css) {
+function install(theme, color, vars, css, preload = []) {
   const root = document.documentElement;
+  // font preloads of the design (a link already added by theme-init.js stays)
+  for (const old of document.querySelectorAll('link.theme-preload')) if (!preload.includes(old.getAttribute('href'))) old.remove();
+  for (const href of preload) {
+    if (document.querySelector(`link.theme-preload[href="${href}"]`)) continue;
+    document.head.append(Object.assign(document.createElement('link'),
+      { rel: 'preload', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous', href, className: 'theme-preload' }));
+  }
   // variables set by an earlier folder theme or by theme-init.js
   for (const name of [...root.style]) if (name.startsWith('--')) root.style.removeProperty(name);
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
@@ -325,7 +353,14 @@ function cleanCardSets(sets) {
   if (!Array.isArray(sets)) return [];
   const safe = (path) => typeof path === 'string' && SAFE_PATH.test(path) && !path.includes('..');
   return sets.filter((set) => set && ID.test(set.id) && typeof set.name === 'string' && safe(set.cards) && (!set.trump || safe(set.trump)))
-    .map((set) => ({ id: set.id, name: set.name.slice(0, 24), cards: set.cards, trump: set.trump || '' }));
+    .map((set) => ({ id: set.id, name: set.name.slice(0, 24), cards: set.cards, trump: set.trump || '', back: set.back === true,
+      play: safe(set.play?.cards) && Array.isArray(set.play.ranks) ? { cards: set.play.cards, ranks: set.play.ranks } : null }));
+}
+
+// keep the pattern in sync with web/js/theme-init.js
+const PRELOAD = /^\/fonts\/[a-z0-9-]{1,60}\.woff2$/;
+function cleanPreload(list) {
+  return Array.isArray(list) ? list.filter((href) => typeof href === 'string' && PRELOAD.test(href)).slice(0, 4) : [];
 }
 
 function cleanVars(vars) {
@@ -396,6 +431,16 @@ function readBackdrops() {
   }
 }
 
+/** Whether the current design follows Settings → Graphics (web/js/gfx.js). */
+export function themeGraphics() {
+  return active.graphics;
+}
+
+/** Whom the current design's pictures are by (theme.json "credits"), or ''. */
+export function themeCredits() {
+  return active.credits;
+}
+
 /** The backdrops the current design offers to pick from: [{ id, name }], the first is its default. */
 export function themeBackdrops() {
   return active.backdrops.slice();
@@ -452,6 +497,11 @@ export function themeAsset(kind, key, fallback) {
   const url = (fromDeck ? deck.base : active.base) + path;
   fallbacks.set(url, fallback);
   return url;
+}
+
+/** The chosen deck's moving picture for a card just played, or null (most decks and cards have none). */
+export function deckPlayImage(rank, suit) {
+  return deck?.play?.ranks.includes(rank) ? deck.base + deck.play.cards.replaceAll('{key}', `${rank}_of_${suit}`) : null;
 }
 
 /** The current theme's label for key ({name} is replaced), or fallback. */

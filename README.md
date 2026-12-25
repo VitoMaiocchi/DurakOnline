@@ -82,6 +82,8 @@ Without a domain (quick test only, unencrypted): `docker build -t durak-online .
 - The old OpenGL desktop client (`Client/`) used raw TCP and cannot talk to the new server.
   It is still in the repo and builds with `-DDURAK_BUILD_DESKTOP_CLIENT=ON`.
 
+Fonts, pictures and 3D models used by the designs, with their licences and credits: [`CREDITS.md`](CREDITS.md).
+
 ## Security
 - HTTPS/WSS via Cloudflare Tunnel or Caddy in production, HSTS, strict Content-Security-Policy and other security headers.
 - The server never trusts the client: every message is validated (types, ranges, sizes) and only game input

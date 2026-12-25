@@ -50,6 +50,12 @@ if [ "$MODE" != --server ]; then
   step "static check (syntax, imports)" node tools/test/static-check.mjs
   step "protocol contract (client vs server numbers)" node tools/test/contract.mjs
   step "fun facts (end of game)" node tools/test/fun-facts.mjs
+  step "space design files (size, licences, metadata)" node tools/test/space-assets.mjs
+  step "space Moon (phase frame, hemisphere)" node tools/test/space-moon.mjs
+  step "space graphics (Full / Lite tiers)" node tools/test/space-gfx.mjs
+  step "space arrival (zoom, landing, flag; skip, abort, no WebGL)" node tools/test/space-arrival.mjs
+  step "space sighting (the walk to the camp at game start)" node tools/test/space-sighting.mjs
+  step "moving picture of a card just played" node tools/test/card-play.mjs
   step "decks of 36 and 52 cards (analysis)" node tools/test/deck.mjs
   step "languages (every text translated)" node tools/test/languages.mjs
   step "move help (compared with the rules engine)" node tools/test/move-help.mjs

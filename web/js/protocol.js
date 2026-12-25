@@ -1,7 +1,7 @@
 // Mirrors Networking/include/Networking/message.hpp and util.hpp.
 // The numeric values are the wire protocol: keep them in sync with the C++ enums.
 
-import { themeAsset } from './theme.js';
+import { deckPlayImage, themeAsset } from './theme.js';
 import { tr } from './i18n.js';
 
 export const MessageType = Object.freeze({
@@ -81,6 +81,11 @@ export function cardRank(card) { return card % RANKS.length; }
 export function cardImage(card) {
   const key = `${RANKS[cardRank(card)]}_of_${SUITS[cardSuit(card)]}`;
   return themeAsset('cards', key, `/assets/cards/${key}.png`);
+}
+
+/** The moving picture the chosen deck shows once when this card is played (web/js/card-play.js), or null. */
+export function cardPlayImage(card) {
+  return deckPlayImage(RANKS[cardRank(card)], SUITS[cardSuit(card)]);
 }
 
 export function trumpImage(suit) {

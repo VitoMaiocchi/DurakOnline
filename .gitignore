@@ -4,7 +4,9 @@
 Networking/build/
 Client/build/
 Server/build/
-docs/
+# generated code docs are ignored; the space design roadmap is not
+docs/*
+!docs/space/
 build/
 build_test/
 .cache
@@ -21,9 +23,44 @@ web/themes/onepiece/img/wanted-durak.jpg
 # the ASCII decks are drawn by tools/card-art/build_ascii_cards.py; their J/Q/K pictures are the owner's own
 # (tools/card-art/ascii/faces.json) or drawn in code (cards-*-drawn): they may be in the repo
 !web/themes/ascii/cards-*/
+# drawn by tools/card-art/pioneers/deck.py (own work); the tests need it
+!web/themes/space/cards-pioneers/
+# drawn by tools/card-art/retro/dark_*.py, with NASA pictures on the clubs (CREDITS.md)
+!web/themes/space/cards-retro/
 
 # rembg for cutting out card pictures (tools/card-art/build_cards.py), local only
 tools/card-art/.venv/
 
 # puzzles made so far by tools/make-puzzles.mjs (it goes on from there)
 tools/.make-puzzles-cache.jsonl
+
+# space design (docs/space/ROADMAP.md): raw NASA downloads, reference photos, paid models (never in git)
+tools/space/raw/
+tools/space/references/
+web/themes/space/assets/private/
+# built space pictures stay out of git until the step that makes each one final (D12); new-moons.json is committed
+web/themes/space/assets/**/*.jpg
+web/themes/space/assets/**/*.png
+web/themes/space/assets/manifest.json
+# final, committed: the star crop (A5) and the manifest (a listed picture may be missing while it is ignored)
+!web/themes/space/assets/stars/*.jpg
+!web/themes/space/assets/manifest.json
+# final, committed: the Moon frames (A6)
+!web/themes/space/assets/moon/**/*.jpg
+# final, committed: the horizon hills (A7)
+!web/themes/space/assets/horizon/*.png
+# final, committed: the arrival, landing and flag planting (B4)
+!web/themes/space/assets/landing/**/*.jpg
+# final, committed: the game screen's ground and tabletop (B6, accepted 2026-12-22)
+!web/themes/space/assets/camp/**/*.jpg
+# final, committed: the arrival picture's layers (B6, accepted 2026-12-23 with the B7 plan)
+!web/themes/space/assets/arrival/*/*.jpg
+!web/themes/space/assets/arrival/*/*.png
+# final, committed: the walk to the camp (B7, accepted 2026-12-23)
+!web/themes/space/assets/walk/*/*.jpg
+!web/themes/space/assets/walk/*/*.png
+
+# space card decks: samples (tools/card-art/build_space_*.py)
+tools/card-art/space/samples/
+# NASA pictures the space highway cards are built from: fetch again from photos/sources.json
+tools/card-art/retro/photos/*.jpg

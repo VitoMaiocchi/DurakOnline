@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space arrival test (B4)</title>
+<!-- The arrival (docs/space/ROADMAP.md step B4) as two clips: (1) the zoom to the Moon, cut, (2) the landing seen
+     forward and down, then the flag. Never served by the game. Needs `tools/space/build.py approach`,
+     `blender.py -- landing` and `descent.py`. Testing switches: ?zoom=<s> &land=<s> &frames=8|12|24 &portrait and
+     &t=<seconds>, which freezes one moment. -->
+<style>
+  body { margin: 0; background: #16181d; color: #e6eaf0; font: 14px system-ui, sans-serif; }
+  #bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 12px; }
+  button, select { font: inherit; padding: 3px 10px; }
+  #stage { position: relative; overflow: hidden; background: #000; margin: 0 auto; cursor: pointer;
+    width: min(100vw, (100vh - 100px) * 16 / 9); height: min(100vh - 100px, 100vw * 9 / 16); }
+  #stage.portrait { width: min(100vw, (100vh - 100px) * 9 / 19); height: min(100vh - 100px, 100vw * 19 / 9); }
+  .full, #turn { position: absolute; inset: 0; }
+  .full { width: 100%; height: 100%; object-fit: cover; }
+  .pic, #moon { position: absolute; left: 50%; top: 50%; translate: -50% -50%; will-change: transform, opacity; }
+  /* soft edges, so a narrower picture melts into the wider one below it */
+  .pic.soft { -webkit-mask: linear-gradient(90deg, #0000, #000 8%, #000 92%, #0000),
+      linear-gradient(#0000, #000 8%, #000 92%, #0000); -webkit-mask-composite: source-in;
+    mask: linear-gradient(90deg, #0000, #000 8%, #000 92%, #0000), linear-gradient(#0000, #000 8%, #000 92%, #0000);
+    mask-composite: intersect; }
+  /* every frame stays in the page, decoded and ready; playing only changes which one is visible */
+  #frames img, #end img { opacity: 0; }
+  #moon { clip-path: circle(38% at 50% 50%); }
+  #gl { visibility: hidden; }
+  #veil { background: #000; opacity: 0; }
+  #info { position: absolute; left: 8px; bottom: 6px; padding: 2px 8px; background: #000a; border-radius: 4px; }
+  #missing { position: absolute; top: 8px; left: 8px; color: #ff7a6b; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="play">Play</button>
+  <label>zoom <input id="zoom" type="range" min="3" max="9" step="0.5" value="5.5"> <output id="zoomOut"></output></label>
+  <label>landing <input id="land" type="range" min="3" max="9" step="0.5" value="5.5"> <output id="landOut"></output></label>
+  <label>scrub <input id="scrub" type="range" min="0" max="1" step="0.0005" value="0"></label>
+  <label>planting frames <select id="count"><option>8</option><option>12</option><option selected>24</option></select></label>
+  <label><input id="portrait" type="checkbox"> phone frame</label>
+</div>
+<div id="stage">
+  <img id="home" class="full" alt="">
+  <div id="turn"></div>
+  <img id="moon" alt="" src="../../web/themes/space/assets/moon/full/moon-08.jpg">
+  <canvas id="gl" class="full"></canvas>
+  <div id="frames" class="full"></div>
+  <div id="end" class="full"></div>
+  <div id="veil" class="full"></div>
+  <div id="info">click the picture to skip</div>
+  <div id="missing"></div>
+</div>
+<script src="raw/descent/textures.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const q = new URLSearchParams(location.search);
+  const ASSETS = '../../web/themes/space/assets/', RENDERS = 'raw/blender/landing/';
+
+  // ---- clip 1: the zoom ---------------------------------------------------
+  // widths on the ground in metres: tools/space/build.py (APPROACH_*)
+  const N = 7, FIRST = 2 * 1737400 / 0.9, LAST = 3000, MOON = 2 * 1737400;
+  const widths = Array.from({ length: N }, (_, k) => FIRST * (LAST / FIRST) ** (k / (N - 1)));
+  const pics = widths.map((_, k) => {
+    const img = document.createElement('img');
+    img.className = k ? 'pic soft' : 'pic';
+    img.src = `${ASSETS}approach/full/approach-${k}.jpg`;
+    $('turn').append(img);
+    return img;
+  });
+  const plant = Array.from({ length: 24 }, (_, k) => Object.assign(new Image(), { src: `${RENDERS}plant-${k}.png` }));
+  const still = Object.assign(new Image(), { src: `${RENDERS}still.png` });
+  const stillTall = Object.assign(new Image(), { src: `${RENDERS}still-tall.png` });
+  for (const img of plant) { img.className = 'full'; img.alt = ''; $('frames').append(img); }
+  for (const img of [still, stillTall]) { img.className = 'full'; img.alt = ''; $('end').append(img); }
+  $('home').src = ASSETS + 'stars/full.jpg';
+
+  const clamp = (u) => Math.min(Math.max(u, 0), 1);
+  const smooth = (u) => { u = clamp(u); return u * u * (3 - 2 * u); };
+  const part = (s, from, to) => clamp((s - from) / (to - from));
+
+  function times() {
+    const zoom = Number($('zoom').value);                  // the cut
+    const down = zoom + Number($('land').value);           // touchdown
+    const turn = down + 1.1, start = turn + 0.5, planted = start + 2.4, end = planted + 1.2;
+    return { zoom, down, turn, start, planted, end };
+  }
+
+  // metres of ground across the screen's longer side: the speed of ln(view) ramps up, then stays level, so the cut
+  // comes while still moving
+  function viewAt(s, Z) {
+    const home = MOON / (0.0379 * 0.76), d = Math.log(home / LAST), R = 0.8;
+    const speed = d / (Z - R / 2);
+    s = Math.min(Math.max(s, 0), Z);
+    const gone = s < R ? speed * (s ** 3 / R ** 2 - s ** 4 / (2 * R ** 3)) : speed * (s - R / 2);
+    return home * Math.exp(-gone);
+  }
+
+  function zoomClip(s, Z) {
+    const W = $('stage').clientWidth, H = $('stage').clientHeight, L = Math.max(W, H);
+    const view = viewAt(s, Z);
+    pics.forEach((img, k) => {
+      const px = L * widths[k] / view, next = widths[k + 1];
+      // too small to matter, or completely hidden under the solid middle of the next picture
+      const shown = px > 0.02 * L && !(next && px * next / widths[k] * 0.84 > L * 1.02);
+      img.style.visibility = shown ? 'visible' : 'hidden';
+      if (!shown) return;
+      img.style.width = img.style.height = `${L}px`;
+      img.style.transform = `scale(${px / L})`;
+    });
+    // the Moon starts where the home screen has it and drifts to the middle while it grows
+    const home = H > W ? [0.15 * W - W / 2, 36 - H / 2] : [0.34 * W, -0.3 * H];
+    const away = 1 - smooth(s / (0.4 * Z));
+    const disc = MOON / view;                              // of the longer side
+    const at = `translate(${home[0] * away}px, ${home[1] * away}px)`;
+    // once faded out, the Moon and the stars must go: the browser still draws an invisible picture, however large
+    const faded = smooth(part(disc, 0.14, 0.4)), stars = smooth(part(disc, 0.04, 0.3));
+    $('moon').style.visibility = faded < 1 ? 'visible' : 'hidden';
+    $('moon').style.width = $('moon').style.height = `${L}px`;
+    $('moon').style.transform = `${at} scale(${Math.min(disc, 0.4) / 0.76})`;
+    $('moon').style.opacity = 1 - faded;
+    $('turn').style.transform = at;
+    $('turn').style.opacity = smooth(part(disc, 0.07, 0.25));
+    $('home').style.opacity = 1 - stars;
+    $('home').style.visibility = stars < 1 ? 'visible' : 'hidden';
+    return view;
+  }
+
+  // ---- clip 2: the landing -------------------------------------------------
+  // The ground is one rendered picture seen straight down laid flat and looked
+  // at by a camera that flies down to the spot; above the horizon is a rendered panorama. Because it is real
+  // geometry, the lander's shadow falls where the sun puts it, ahead and to the right, and closes in by itself.
+  const HEADING = 50 * Math.PI / 180;      // blender.py HEADING: where the camera looks, east of north
+  const NEAR = 90, NEAR_AHEAD = 28;
+  const SUN_FROM = 250 * Math.PI / 180;    // the sun stands in the west-south-west, 20 degrees up
+  const EYE = 5;                           // the window above the footpads
+
+  const VERTEX = 'attribute vec2 p; varying vec2 v; void main() { v = p; gl_Position = vec4(p, 0.0, 1.0); }';
+  const FRAGMENT = `
+    precision highp float;
+    varying vec2 v;
+    uniform sampler2D near, sky, shade;
+    uniform vec3 eye, forward, right, up;
+    uniform vec2 lens, centre, nadir, sun, look;
+    uniform float base, dust, time;
+
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    }
+
+    void main() {
+      vec3 ray = normalize(forward + v.x * lens.x * right + v.y * lens.y * up);
+      float azimuth = atan(ray.x, ray.y), height = asin(ray.z);
+      vec3 skyline = texture2D(sky, vec2(azimuth / 6.2831853 + 0.5, (0.6108652 - height) / 0.7853982)).rgb;
+      if (ray.z > -0.004) { gl_FragColor = vec4(skyline, 1.0); return; }
+      vec2 g = eye.xy - ray.xy * (eye.z / ray.z);
+      float away = length(g - eye.xy);
+
+      vec2 rel = g - nadir;
+      vec2 n = (g - centre) / ${NEAR}.0;
+
+      // dust: a veil flat on the ground that washes it out, with soft streaks racing away from under the engine
+      float cover = 0.0, thick = 0.0;
+      if (dust > 0.0) {
+        vec2 from = rel - look * 3.0;
+        float r = length(from);
+        vec2 way = from / max(r, 0.01);
+        way += (vec2(noise(g * 0.5 - time * 2.0), noise(g * 0.5 + 31.0 + time * 1.7)) - 0.5) * 0.025;
+        float fan = noise(way * 4.0) * 0.65 + noise(way * 11.0 + 7.0) * 0.35;              // uneven: broad gaps and gusts
+        float sheets = noise(way * 7.0 + vec2(r * 0.19 - time * 9.0)) * 0.6 + noise(g * 0.3 - way * time * 6.0) * 0.4;
+        float racing = noise(way * 30.0 + vec2(r * 0.3 - time * 18.0));
+        thick = smoothstep(0.2, 0.8, sheets * 0.5 + fan * 0.35 + racing * 0.15);
+        float reach = exp(-r / (14.0 + 34.0 * fan)) * smoothstep(0.0, 3.0, r);
+        cover = clamp(dust * reach * (0.25 + 1.3 * thick), 0.0, 0.82);
+      }
+      // further out, the same picture again, larger and mirrored so that it has no seams
+      vec3 wide = texture2D(near, abs(fract(g / 440.0 + 0.73) * 2.0 - 1.0), cover * 4.0).rgb;
+      wide = mix(wide, vec3(0.4), 0.45);
+      vec3 close = texture2D(near, vec2(n.x, -n.y) + 0.5, cover * 4.0).rgb;
+      float edge = smoothstep(0.34, 0.5, max(abs(n.x), abs(n.y)));
+      vec3 ground = mix(close, wide, edge);
+      ground = max((ground - 0.36) * 1.3 + 0.39, 0.14);
+      // grain finer than the picture holds, only where the ground is near
+      float grain = noise(g * 9.0) * 0.6 + noise(g * 31.0) * 0.4;
+      ground *= 1.0 + (grain - 0.5) * 0.3 * (1.0 - smoothstep(6.0, 35.0, away));
+
+      ground = mix(ground, vec3(0.56, 0.54, 0.5) * (0.86 + 0.28 * thick), cover);
+
+      // the lander's shadow: a point this far along the sun's direction is shaded by the craft at that height.
+      // It is drawn 7 m further out than the window would have it, so that legs and pads stay in the picture.
+      float along = dot(rel, sun) - 7.0, across = dot(rel, vec2(sun.y, -sun.x));
+      float level = along / 2.747 - base;
+      vec2 at = vec2((across + 8.0) / 16.0, (8.0 - level) / 10.0);
+      if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0) {
+        float soft = 0.002 + base * 0.00012 + cover * 0.004;
+        float shadow = (texture2D(shade, at + vec2(soft, soft)).a + texture2D(shade, at + vec2(-soft, soft)).a
+          + texture2D(shade, at + vec2(soft, -soft)).a + texture2D(shade, at - vec2(soft, soft)).a) / 4.0;
+        ground *= 1.0 - 0.88 * shadow * (1.0 - 0.25 * cover);
+      }
+      gl_FragColor = vec4(mix(ground, skyline, smoothstep(120.0, 300.0, length(g))), 1.0);
+    }`;
+
+  // the craft seen from the sun's side, in metres: u across, v above the footpads
+  function silhouette() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 320;                          // u -8..8, v -2..8
+    const g = c.getContext('2d');
+    g.scale(32, -32);
+    g.translate(8, -8);
+    g.fillStyle = g.strokeStyle = '#000';
+    const shape = (points) => { g.beginPath(); points.forEach(([u, v]) => g.lineTo(u, v)); g.fill(); };
+    const line = (width, ...points) => { g.lineWidth = width; g.beginPath(); points.forEach(([u, v]) => g.lineTo(u, v)); g.stroke(); };
+    const oval = (u, v, a, b) => { g.beginPath(); g.ellipse(u, v, a, b, 0, 0, 7); g.fill(); };
+    shape([[-2.1, 1.5], [2.1, 1.5], [2.3, 1.9], [2.3, 3.0], [1.9, 3.3], [-1.9, 3.3], [-2.3, 3.0], [-2.3, 1.9]]);
+    shape([[-1.5, 3.2], [1.5, 3.2], [2.0, 4.0], [1.8, 5.2], [0.9, 5.9], [-0.9, 5.9], [-1.8, 5.2], [-2.0, 4.0]]);
+    shape([[-0.5, 0.7], [0.5, 0.7], [0.3, 1.5], [-0.3, 1.5]]);      // engine bell
+    oval(-1.9, 4.2, 0.65, 0.75); oval(1.9, 4.4, 0.55, 0.9);          // tanks
+    for (const side of [-1, 1]) {
+      line(0.22, [side * 2.0, 3.0], [side * 4.2, 0.2]);              // main strut
+      line(0.11, [side * 2.1, 1.7], [side * 3.6, 0.95]);
+      oval(side * 4.25, 0.15, 0.55, 0.2);                            // footpad
+      line(0.05, [side * 4.25, 0.1], [side * 4.25, -1.6]);           // contact probe
+      line(0.13, [side * 1.8, 4.8], [side * 2.8, 4.8]);              // thrusters
+      oval(side * 2.85, 4.8, 0.2, 0.4);
+    }
+    line(0.2, [0, 1.7], [0, 0.2]); oval(0, 0.15, 0.55, 0.2);
+    line(0.09, [0.8, 5.8], [2.4, 6.7]); oval(2.55, 6.75, 0.55, 0.55);  // dish antenna
+    line(0.07, [-0.6, 5.8], [-0.9, 7.3]); line(0.2, [0, 5.8], [0, 6.3]);
+    return c;
+  }
+
+  const gl = $('gl').getContext('webgl', { antialias: true, preserveDrawingBuffer: true });
+  const uniform = {};
+  async function prepare() {
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const images = await Promise.all(['near', 'sky'].map(async (name) => {
+      const img = Object.assign(new Image(), { src: TEXTURES[name] });
+      await img.decode();
+      return img;
+    }));
+    const sharp = gl.getExtension('EXT_texture_filter_anisotropic');   // the ground is seen at a flat angle
+    [...images, silhouette()].forEach((picture, unit) => {
+      const texture = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      // the silhouette is 512 x 320: not a power of two, so no mipmaps and no repeating
+      const pot = unit < 2;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, unit === 1 ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, pot && unit !== 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      if (pot && unit !== 1) {
+        gl.generateMipmap(gl.TEXTURE_2D);
+        if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+      }
+    });
+    for (const name of ['near', 'sky', 'shade', 'eye', 'forward', 'right', 'up', 'lens', 'centre', 'nadir',
+      'sun', 'look', 'base', 'dust', 'time']) uniform[name] = gl.getUniformLocation(program, name);
+    ['near', 'sky', 'shade'].forEach((name, unit) => gl.uniform1i(uniform[name], unit));
+    gl.uniform2f(uniform.centre, NEAR_AHEAD * Math.sin(HEADING), NEAR_AHEAD * Math.cos(HEADING));
+  }
+
+  function landingClip(s, T) {
+    const stage = $('stage'), W = stage.clientWidth, H = stage.clientHeight, L = Math.max(W, H);
+    const canvas = $('gl'), scale = Math.min(devicePixelRatio, 1.5);
+    const w = Math.round(W * scale), h = Math.round(H * scale);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
+    // flying down: fast at first, slower near the ground, still moving when the pads touch
+    const u = part(s, T.zoom, T.down), left = 1 - u;
+    const base = 42 * (0.9 * left ** 1.8 + 0.1 * left);
+    const back = 85 * (0.93 * left ** 1.9 + 0.07 * left);
+    const bump = part(s, T.down, T.down + 0.45);
+    const jolt = bump > 0 && bump < 1 ? Math.sin(bump * Math.PI * 5) * (1 - bump) ** 2 * 0.012 : 0;
+    const pitch = -(20 - 6 * smooth(u)) * Math.PI / 180 + jolt;
+    const sh = Math.sin(HEADING), ch = Math.cos(HEADING), sp = Math.sin(pitch), cp = Math.cos(pitch);
+    const ex = -back * sh, ey = -back * ch;
+    gl.uniform3f(uniform.eye, ex, ey, base + EYE + jolt * 6);
+    gl.uniform3f(uniform.forward, sh * cp, ch * cp, sp);
+    gl.uniform3f(uniform.right, ch, -sh, 0);
+    gl.uniform3f(uniform.up, -sh * sp, -ch * sp, cp);
+    gl.uniform2f(uniform.lens, 0.7 * W / L, 0.7 * H / L);
+    gl.uniform2f(uniform.nadir, ex, ey);
+    gl.uniform2f(uniform.look, sh, ch);
+    const sunFrom = H > W ? 233 * Math.PI / 180 : SUN_FROM;
+    gl.uniform2f(uniform.sun, -Math.sin(sunFrom), -Math.cos(sunFrom));
+    gl.uniform1f(uniform.base, base);
+    // the engine reaches the ground from about 30 m and stops at touchdown: with no air the dust is gone at once
+    gl.uniform1f(uniform.dust, smooth(part(34 - base, 0, 30)) * (1 - part(s, T.down, T.down + 0.22)));
+    gl.uniform1f(uniform.time, s);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return base;
+  }
+
+  // ---- the whole arrival ----------------------------------------------------
+  let visible = null;
+  function show(img, opacity) {
+    if (visible && visible !== img) visible.style.opacity = 0;
+    visible = img;
+    if (img) img.style.opacity = opacity;
+  }
+
+  let at = 0, raf = 0;
+  function draw(t) {
+    // in the tall phone frame the crop moves over, so that the flag is in the picture
+    for (const img of plant) img.style.objectPosition = $('stage').clientHeight > $('stage').clientWidth ? '58% 50%' : '50% 50%';
+    const T = times(), s = Math.min(t, T.end);
+    at = s;
+    let veil = 0, info = 'click to skip';
+    const zooming = s < T.zoom;
+    const view = zoomClip(s, T.zoom);
+    for (const id of ['turn']) $(id).style.visibility = zooming ? 'visible' : 'hidden';
+    if (!zooming) { $('moon').style.visibility = 'hidden'; $('home').style.visibility = 'hidden'; }
+    $('gl').style.visibility = !zooming && s < T.turn + 0.25 ? 'visible' : 'hidden';
+    if (zooming) {
+      info = `${view > 1e4 ? Math.round(view / 1000) + ' km' : Math.round(view) + ' m'} across`;
+      veil = smooth(part(s, T.zoom - 0.07, T.zoom));           // the cut
+    } else if (s < T.turn + 0.25) {
+      const base = landingClip(s, T);
+      veil = Math.max(1 - smooth(part(s, T.zoom, T.zoom + 0.07)), smooth(part(s, T.turn, T.turn + 0.22)));
+      info = s < T.down ? `${Math.round(base)} m up` : 'touchdown';
+    }
+    if (s < T.turn + 0.25) show(null, 0);
+    else if (s < T.planted) {
+      veil = 1 - smooth(part(s, T.turn + 0.25, T.start));
+      const n = Number($('count').value);                     // fewer frames: every 2nd or 3rd of the 24
+      const k = Math.min(n - 1, Math.floor(part(s, T.start, T.planted) * n));
+      show(plant[Math.round(k * 23 / (n - 1))], 1);
+    } else {
+      // a blink while stepping back: two viewpoints blended would show two flags
+      const back = part(s, T.planted, T.end);
+      show(plant[23], back < 0.5 ? 1 : 0);
+      veil = back < 0.5 ? smooth(part(back, 0.4, 0.5)) : 1 - smooth(part(back, 0.5, 0.6));
+    }
+    const tall = $('stage').clientHeight > $('stage').clientWidth;
+    const arrived = s >= (T.planted + T.end) / 2;
+    still.style.opacity = arrived && !tall ? 1 : 0;
+    stillTall.style.opacity = arrived && tall ? 1 : 0;
+    $('veil').style.opacity = veil;
+    $('info').textContent = s < T.end ? `${info}, ${s.toFixed(1)} s` : 'arrived (the lobby panel would show now)';
+    $('scrub').value = s / T.end;
+  }
+
+  function play() {
+    cancelAnimationFrame(raf);
+    let start, last, frames = 0, spent = 0, worst = 0;    // frame times of the landing, to report if it stutters
+    const step = (now) => {
+      start ??= now;
+      const T = times();
+      if (last && at > T.zoom && at < T.down) { frames++; spent += now - last; worst = Math.max(worst, now - last); }
+      last = now;
+      draw((now - start) / 1000);
+      if (at < T.end) raf = requestAnimationFrame(step);
+      else if (frames) $('info').textContent += `. Landing: ${Math.round(spent / frames)} ms per frame, worst ${Math.round(worst)}`;
+    };
+    raf = requestAnimationFrame(step);
+  }
+
+  const labels = () => { for (const id of ['zoom', 'land']) $(`${id}Out`).textContent = `${$(id).value} s`; };
+  for (const id of ['zoom', 'land']) { $(id).oninput = labels; $(id).onchange = play; }
+  $('play').onclick = play;
+  $('count').onchange = play;
+  $('stage').onclick = () => { cancelAnimationFrame(raf); draw(times().end); };
+  $('scrub').oninput = () => { cancelAnimationFrame(raf); draw(Number($('scrub').value) * times().end); };
+  $('portrait').onchange = () => { $('stage').classList.toggle('portrait', $('portrait').checked); draw(at); };
+  addEventListener('resize', () => draw(at));
+  for (const [key, id] of [['frames', 'count'], ['zoom', 'zoom'], ['land', 'land']]) {
+    if (q.has(key)) $(id).value = q.get(key);
+  }
+  if (q.has('portrait')) { $('portrait').checked = true; $('stage').classList.add('portrait'); }
+  labels();
+  const all = [...pics, ...plant, still, stillTall, $('moon'), $('home')];
+  for (const img of all) img.onerror = () => { $('missing').textContent = 'Picture missing: ' + img.getAttribute('src'); };
+  // decode everything first, so the first play does not stutter
+  Promise.all([prepare(), ...all.map((img) => img.decode().catch(() => {}))]).then(() => {
+    if (q.has('t')) draw(Number(q.get('t'))); else play();
+  }).catch((e) => { $('missing').textContent = e.message; });
+</script>
+</body>
+</html>

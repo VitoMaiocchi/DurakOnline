@@ -91,7 +91,11 @@ function decorate(root) {
 function symbols(node) {
   if (!node.data || !/[^\x00-\x7F]/.test(node.data)) return;
   if (node.parentElement?.closest(TYPED)) return;
-  const text = node.data.replace(SYMBOL, (_, symbol) => SYMBOLS[symbol]);
+  let data = node.data;
+  // "✓ account" is a [tag] without a tick, "Ready ✓" a ticked box, in every language
+  if (node.parentElement?.closest('.tag-account')) data = data.replace(/^✓\s*/, '');
+  else if (node.parentElement?.closest('.ready-button')) data = data.replace('✓', '[x]');
+  const text = data.replace(SYMBOL, (_, symbol) => SYMBOLS[symbol]);
   if (text === node.data) return;
   if (changedTexts.size > 400) for (const [old] of changedTexts) if (!old.isConnected) changedTexts.delete(old); // gone
   if (!changedTexts.has(node)) changedTexts.set(node, node.data);
@@ -132,7 +136,8 @@ function avatar(img) {
 // the picture as characters; null when it can not be read (then the img keeps its picture)
 async function draw(src) {
   try {
-    await document.fonts?.load("700 14px 'JetBrains Mono'"); // the characters in the design's font
+    // the characters in the design's font; if it can not be loaded, the fallback font draws them
+    await document.fonts?.load("700 14px 'JetBrains Mono'").catch(() => {});
     const picture = new Image();
     picture.src = src;
     await picture.decode();

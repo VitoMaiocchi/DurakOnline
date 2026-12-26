@@ -204,10 +204,6 @@
 :root[data-theme='ascii'] .tag-role-attack { color: var(--attack); }
 :root[data-theme='ascii'] .tag-role-defend { color: var(--defend); }
 :root[data-theme='ascii'] .tag-playing { background: none; color: #f0a020; }
-/* "✓ account": the tick is not in the font */
-:root[data-theme='ascii'] .tag-account { font-size: 0; }
-:root[data-theme='ascii'] .tag-account::before { content: '[account'; font-size: 0.8rem; }
-:root[data-theme='ascii'] .tag-account::after { font-size: 0.8rem; }
 /* online: a star instead of a dot */
 :root[data-theme='ascii'] .presence-dot { width: auto; height: auto; background: none; box-shadow: none; border-radius: 0; color: #2fb35a; }
 :root[data-theme='ascii'] .presence-dot::before { content: '*'; font-weight: 700; }
@@ -347,3 +343,20 @@
   border: 1px solid transparent; border-image: url('img/border-dim.svg') 10 / 9px / 0 round; padding: 6px;
 }
 
+
+/* ---------- small phones: the mono font is wide ---------- */
+@media (max-width: 400px) {
+  /* four tabs in a row without running into each other */
+  :root[data-theme='ascii'] .tab { font-size: 0.72rem; letter-spacing: -0.07em; padding-inline: 1px; overflow-wrap: anywhere; }
+  /* the friends page stays inside the panel: fields, buttons and filters wrap */
+  :root[data-theme='ascii'] .tab-page { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme='ascii'] .friend-add-row, :root[data-theme='ascii'] .tab-page .player-row { flex-wrap: wrap; }
+  :root[data-theme='ascii'] .friend-add-row input { flex: 1 1 100%; }
+  :root[data-theme='ascii'] .tab-page :has(> .chip) { flex-wrap: wrap; }
+  /* the big room code as wide as its box */
+  :root[data-theme='ascii'] .lobby-head > div:first-child { flex: 1 1 100%; align-self: stretch; width: 100%; container-type: inline-size; }
+  :root[data-theme='ascii'] .room-code .ascii-big { font-size: min(11.5px, 2.5cqw); }
+  /* puzzle roadmap: the stage names do not reach into the next row */
+  :root[data-theme='ascii'] .road-text strong { font-size: 0.63rem; letter-spacing: -0.07em; }
+  :root[data-theme='ascii'] .road-text > span { font-size: 0.62rem; }
+}

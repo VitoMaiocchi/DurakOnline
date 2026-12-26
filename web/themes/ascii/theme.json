@@ -93,9 +93,6 @@
       "trump": "cards-matrix-drawn/trump_of_{key}.png?v=1"
     }
   ],
-  "strings": {
-    "readyDone": "Ready [x]"
-  },
   "assets": {
     "icons": {
       "attack": "img/icon-attack.png?v=1",

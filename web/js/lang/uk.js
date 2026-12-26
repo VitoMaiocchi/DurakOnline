@@ -515,11 +515,6 @@ export default {
   'Once a day': 'Раз на день',
   'The first lobby of the day': 'У першому лобі за день',
   'The lobby shows at once, and there is no walk to the camp at game start': 'Лобі з’являється одразу, і на початку гри немає прогулянки до табору',
-  'Soviet flag': 'Радянський прапор',
-  'With hammer and sickle': 'З серпом і молотом',
-  'The flag at the camp, seen at the first game of a room': 'Прапор біля табору, видно в першій грі в кімнаті',
-  'Without': 'Без них',
-  'A star only': 'Лише зірка',
   // report a bug
   'Report a bug': 'Повідомити про помилку',
   'What went wrong? (optional)': "Що пішло не так? (необов'язково)",

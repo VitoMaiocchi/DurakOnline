@@ -153,7 +153,8 @@ A realistic Moon is 0.5° across. With a normal phone field of view (~70°) that
 - *Consequences:* b costs money and the files must **never** go into the public git repo (see D12); check the licence allows web use, because a `.glb` on a website can be downloaded by anyone. c costs the most hours.
 
 ### D9 · Hammer and sickle (B3, B5, important)
-- **Decided 2026-12-19:** b, emblem with a Settings switch that hides it.
+- **Decided 2026-12-19:** b, emblem with a Settings switch that hides it. **Replaced 2026-12-25:** no Soviet flag at all;
+  the camp flies our own flag, the jester of the app icon on its red, and the switch is gone.
 Public display of Soviet symbols is banned in Lithuania, Latvia and Ukraine (and restricted elsewhere); some players may find it offensive.
 - **a) Keep it** (private site among friends). **b) Settings switch** to a version without the emblem. **c) Never show the emblem**; use СССР lettering and a pennant.
 - Consequence: b adds ~1 h; c removes the decision forever.
@@ -596,7 +597,7 @@ motion = stills; no change to game logic or timing; the other designs stay ident
 Right after B8: the design is usable end to end and passes the phone checks. The space deck (E1) comes later as
 an update; the continuous flight (B9) stays frozen.
 
-- [ ] **D-1** Unhide the design (D13) and merge.
+- [x] **D-1** Unhide the design (D13) and merge. Done 2026-12-25: licences checked again at their sources.
 - [ ] **D-2** Tell friends; ask for screenshots of anything broken (that's the iPhone debug path).
 - [ ] **D-3** Watch bug reports for a week; decide D16 and D17 and move later ideas (twilight colours, seated cosmonauts during play, lander-part table) from `ideas.md` into phase E if you want them.
 

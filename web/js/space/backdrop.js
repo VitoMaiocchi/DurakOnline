@@ -15,7 +15,7 @@
 import { readMotion, onMotionChange } from '../motion.js';
 import { readGfx, onGfxChange } from '../gfx.js';
 import { GROUPS, groupOf } from './pictures.js';
-import { arrivalDue, arrivalPlayed, gameStarted, readEmblem, walkDue } from './prefs.js';
+import { arrivalDue, arrivalPlayed, gameStarted, walkDue } from './prefs.js';
 
 const FADE_MS = 400; // keep equal to the transition in web/themes/space/theme.css
 
@@ -106,42 +106,41 @@ export function start() {
   // are loaded while the lobby shows; if they are not there when the game starts, the table shows at once.
   let screen = null;
   let walk = null;          // { cancel, done } while it plays
-  let ready = null;         // the loaded pictures: { key, module, data }
-  let loading = null;       // the key being loaded
-  let failed = null;        // the key that could not be: not tried again with every update of the lobby
+  let ready = null;         // the loaded pictures: { tier, module, data }
+  let loading = null;       // the tier being loaded
+  let failed = null;        // the tier that could not be: not tried again with every update of the lobby
   let arriving = null;      // the landing, from its start to its end
   const allowed = (facts) => !!facts && !facts.ranked && !facts.tutorial && !facts.watching && !facts.offer;
   function endWalk(fade) {
     walk?.cancel(fade);
     walk = null;
   }
-  // which pictures the settings ask for now
-  const wanted = () => ({ tier: html.dataset.gfx === 'lite' ? 'lite' : 'full', emblem: readEmblem() === 'show' });
+  // which pictures the Graphics setting asks for now
+  const wanted = () => (html.dataset.gfx === 'lite' ? 'lite' : 'full');
   async function prepareWalk(facts) {
     if (still() || !allowed(facts) || !walkDue(facts.room)) return;
-    const { tier, emblem } = wanted();
-    const key = `${tier} ${emblem}`;
-    if (ready?.key === key || loading === key || failed === key) return;
-    loading = key;
+    const tier = wanted();
+    if (ready?.tier === tier || loading === tier || failed === tier) return;
+    loading = tier;
     try {
       await arriving;                          // not while the landing plays: decoding would make it stutter
       if (stopped || screen !== 'lobby') return;
       const module = await import('./sighting.js');
-      const data = await module.prepareSighting({ tier, emblem });
-      if (!stopped) ready = { key, module, data };
+      const data = await module.prepareSighting({ tier });
+      if (!stopped) ready = { tier, module, data };
     } catch (error) {
-      failed = key;
+      failed = tier;
       console.warn('The walk to the camp could not be loaded:', error);
     } finally {
-      if (loading === key) loading = null;
+      if (loading === tier) loading = null;
     }
   }
   function maybeWalk(facts) {
     if (!facts) return;
     const due = walkDue(facts.room);
     gameStarted(facts.room);
-    // loaded for other settings (the flag or Graphics was changed since): the table at once
-    const loaded = ready?.key === `${wanted().tier} ${wanted().emblem}` ? ready : null;
+    // loaded for other settings (Graphics was changed since): the table at once
+    const loaded = ready?.tier === wanted() ? ready : null;
     ready = null;                              // once a room, so the pictures are not kept
     if (!due || !loaded || still() || document.hidden || !allowed(facts)) return;
     endArrival();

@@ -1010,7 +1010,7 @@ def build_arrival(manifest):
             part.save(folder / f"{stem}.png", "PNG", optimize=True)
             layout[tier]["layers"][stem] = [box[0], box[1], box[2] - box[0], box[3] - box[1]]
             kind = stem.split("-")[0]
-            names.append((f"{stem}.png", f"arrival-{kind}" if kind in ("table", "flag") else None))
+            names.append((f"{stem}.png", "arrival-table" if kind == "table" else None))
 
         table = np.asarray(clean_layer(raw / "table-l.png")[0].getchannel("A")) > 200
 

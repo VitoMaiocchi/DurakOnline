@@ -1844,28 +1844,15 @@
    "credit": "Durak Online contributors"
   },
   {
-   "file": "arrival/full/flag-emblem.png",
+   "file": "arrival/full/flag.png",
    "width": 624,
-   "height": 475,
+   "height": 474,
    "tier": "full",
    "screen": "arrival",
-   "bytes": 38167,
+   "bytes": 38419,
    "source": "own work (tools/space/camp.py)",
    "licence": "own work",
-   "credit": "Durak Online contributors",
-   "oneOf": "arrival-flag"
-  },
-  {
-   "file": "arrival/full/flag-star.png",
-   "width": 624,
-   "height": 475,
-   "tier": "full",
-   "screen": "arrival",
-   "bytes": 36037,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors",
-   "oneOf": "arrival-flag"
+   "credit": "Durak Online contributors"
   },
   {
    "file": "arrival/full/seat0-0.png",
@@ -2069,28 +2056,15 @@
    "credit": "Durak Online contributors"
   },
   {
-   "file": "arrival/lite/flag-emblem.png",
+   "file": "arrival/lite/flag.png",
    "width": 418,
    "height": 320,
    "tier": "lite",
    "screen": "arrival",
-   "bytes": 24099,
+   "bytes": 25326,
    "source": "own work (tools/space/camp.py)",
    "licence": "own work",
-   "credit": "Durak Online contributors",
-   "oneOf": "arrival-flag"
-  },
-  {
-   "file": "arrival/lite/flag-star.png",
-   "width": 418,
-   "height": 320,
-   "tier": "lite",
-   "screen": "arrival",
-   "bytes": 22782,
-   "source": "own work (tools/space/camp.py)",
-   "licence": "own work",
-   "credit": "Durak Online contributors",
-   "oneOf": "arrival-flag"
+   "credit": "Durak Online contributors"
   },
   {
    "file": "arrival/lite/seat0-0.png",

@@ -4,9 +4,11 @@
 #include "ws_util.hpp"
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -41,9 +43,14 @@ Threading model:
   - one acceptor thread
   - one thread per connection, it only READS (frames -> parsed Message -> queue)
   - one janitor thread (keepalive pings, expiring dormant sessions)
+  - one writer thread: sends what a slow client could not take right away
   - the game server thread calls reciveMessage()/sendMessage()
 Writes to a socket are serialised by Connection::write_mut. All shared maps are
-guarded by state_mut. Lock order is always state_mut -> write_mut -> queue_mut.
+guarded by state_mut. Lock order is always state_mut -> write_mut -> queue_mut / slow_mut.
+Nobody waits for a client while sending a websocket frame: what does not fit into the socket
+stays in Connection::outbox. Before, one client that did not read held up the game thread, and
+with it every room, for up to SEND_TIMEOUT_S at a time. (HTTP answers are sent by the thread of
+their own connection, which may wait.)
 Sockets are only close()d in the Connection destructor (shared_ptr), other
 threads use shutdown() to wake up a blocked reader. That avoids fd reuse races.
 */
@@ -59,6 +66,9 @@ constexpr int HANDSHAKE_TIMEOUT_S = 10;  // time to send the http request / sess
 constexpr int IDLE_TIMEOUT_S = 75;       // no frame at all (not even a pong) for this long = dead
 constexpr int PING_INTERVAL_S = 25;      // keeps proxies from closing idle sockets
 constexpr int SEND_TIMEOUT_S = 5;        // a client that does not read is dropped
+// frames waiting for one slow client: with more than this it is dropped (it can reconnect and gets the current
+// state). A single larger frame is still sent; the largest ones, a whole game for the live analysis, are ~200 KB.
+constexpr size_t MAX_OUTBOX_BYTES = 1024 * 1024;
 constexpr int MAX_INVALID_MESSAGES = 20; // malformed / forbidden messages before we kick the socket
 constexpr double HANDSHAKE_RATE_PER_IP = 0.2; // new websocket sessions per second and ip (sustained)
 constexpr double HANDSHAKE_BURST_PER_IP = 10;
@@ -133,11 +143,17 @@ struct TokenBucket {
     }
 };
 
-struct Connection {
+struct Connection : std::enable_shared_from_this<Connection> {
     int fd;
     std::string ip;
     std::mutex write_mut;
     std::atomic<bool> closing{false};
+    // guarded by write_mut: websocket frames the socket did not take yet
+    std::string outbox;
+    size_t outbox_sent = 0;             // bytes at the start of outbox that are sent already
+    Clock::time_point outbox_progress;  // when the client last took something
+    Clock::time_point close_deadline;   // closing: the outbox is still sent until then
+    size_t pendingBytes() const { return outbox.size() - outbox_sent; }
     explicit Connection(int fd) : fd(fd) {}
     ~Connection() { ::close(fd); }
 };
@@ -169,6 +185,10 @@ std::unordered_map<std::string, TokenBucket> handshake_buckets;
 std::set<ConnPtr> ws_conns;
 uint total_conns = 0;
 ClientID next_id = 1; // 0 means "nobody" in the game protocol
+
+std::mutex slow_mut;
+std::set<ConnPtr> slow_conns; // connections with an outbox, for the writer thread
+int writer_wake[2] = {-1, -1}; // pipe: wakes the writer thread when slow_conns got a new one
 
 std::mutex queue_mut;
 std::condition_variable queue_cv;
@@ -242,7 +262,66 @@ std::string peerAddress(const sockaddr_storage& addr) {
 // websocket frames
 ////////////////////////
 
-bool sendFrame(Connection& c, uint8_t opcode, const std::string& payload) {
+// gives up on a connection: wakes up the reader thread, which cleans up. Called with write_mut held.
+void dropConnection(Connection& c) {
+    c.closing = true;
+    std::string().swap(c.outbox);
+    c.outbox_sent = 0;
+    ::shutdown(c.fd, SHUT_RDWR);
+}
+
+// sends as much of the outbox as the socket takes without waiting; false if the socket is broken.
+// Called with write_mut held.
+bool flushOutbox(Connection& c) {
+    while(c.pendingBytes() > 0) {
+        const ssize_t n = ::send(c.fd, c.outbox.data() + c.outbox_sent, c.pendingBytes(), MSG_NOSIGNAL | MSG_DONTWAIT);
+        if(n < 0) {
+            if(errno == EINTR) continue;
+            return errno == EAGAIN || errno == EWOULDBLOCK;
+        }
+        c.outbox_sent += static_cast<size_t>(n);
+        c.outbox_progress = Clock::now();
+    }
+    std::string().swap(c.outbox);
+    c.outbox_sent = 0;
+    return true;
+}
+
+// sends a frame, or leaves the rest of it to the writer thread. Called with write_mut held.
+bool queueFrame(Connection& c, std::string frame) {
+    if(c.closing) return false;
+    const bool was_waiting = c.pendingBytes() > 0;
+    if(was_waiting) {
+        if(c.pendingBytes() + frame.size() > MAX_OUTBOX_BYTES) {
+            std::cerr << "a client that reads too slowly was dropped" << std::endl;
+            dropConnection(c);
+            return false;
+        }
+        if(c.outbox_sent > c.outbox.size() / 2) {
+            c.outbox.erase(0, c.outbox_sent);
+            c.outbox_sent = 0;
+        }
+        c.outbox += frame;
+    } else {
+        c.outbox = std::move(frame);
+        c.outbox_progress = Clock::now();
+    }
+    if(!flushOutbox(c)) {
+        dropConnection(c);
+        return false;
+    }
+    if(!was_waiting && c.pendingBytes() > 0) {
+        {
+            std::lock_guard<std::mutex> lock(slow_mut);
+            slow_conns.insert(c.shared_from_this());
+        }
+        const char wake = 1;
+        if(::write(writer_wake[1], &wake, 1) < 0) {} // a full pipe wakes it up as well
+    }
+    return true;
+}
+
+std::string buildFrame(uint8_t opcode, const std::string& payload) {
     std::string frame;
     frame.reserve(payload.size() + 10);
     frame.push_back(static_cast<char>(0x80 | opcode)); // FIN + opcode, server frames are never masked
@@ -258,15 +337,13 @@ bool sendFrame(Connection& c, uint8_t opcode, const std::string& payload) {
         for(int i = 7; i >= 0; --i) frame.push_back(static_cast<char>((n >> (8 * i)) & 0xff));
     }
     frame += payload;
+    return frame;
+}
 
+bool sendFrame(Connection& c, uint8_t opcode, const std::string& payload) {
+    std::string frame = buildFrame(opcode, payload);
     std::lock_guard<std::mutex> lock(c.write_mut);
-    if(c.closing) return false;
-    if(!sendAll(c.fd, frame.data(), frame.size())) {
-        c.closing = true;
-        ::shutdown(c.fd, SHUT_RDWR); // wakes up the reader thread which cleans up
-        return false;
-    }
-    return true;
+    return queueFrame(c, std::move(frame));
 }
 
 void closeConnection(Connection& c, uint16_t code, const std::string& reason) {
@@ -274,10 +351,51 @@ void closeConnection(Connection& c, uint16_t code, const std::string& reason) {
     payload.push_back(static_cast<char>(code >> 8));
     payload.push_back(static_cast<char>(code & 0xff));
     payload += reason.substr(0, 120);
-    sendFrame(c, OP_CLOSE, payload); // best effort
+    std::string frame = buildFrame(OP_CLOSE, payload);
     std::lock_guard<std::mutex> lock(c.write_mut);
+    if(c.closing) return;
+    if(!queueFrame(c, std::move(frame))) return; // best effort
     c.closing = true;
-    ::shutdown(c.fd, SHUT_RDWR);
+    c.close_deadline = Clock::now() + std::chrono::seconds(SEND_TIMEOUT_S);
+    // a slow client still gets what waits for it (the writer thread closes the socket then), but nothing is read any more
+    ::shutdown(c.fd, c.pendingBytes() > 0 ? SHUT_RD : SHUT_RDWR);
+}
+
+// sends the outboxes of slow clients as soon as they take more, and drops those that take nothing
+void writerLoop() {
+    while(true) {
+        std::vector<ConnPtr> waiting;
+        {
+            std::lock_guard<std::mutex> lock(slow_mut);
+            waiting.assign(slow_conns.begin(), slow_conns.end());
+        }
+        std::vector<pollfd> fds;
+        fds.push_back({writer_wake[0], POLLIN, 0});
+        for(const auto& c : waiting) {
+            fds.push_back({c->fd, POLLOUT, 0});
+        }
+        ::poll(fds.data(), fds.size(), waiting.empty() ? -1 : 1000);
+        char wakes[64];
+        while(::read(writer_wake[0], wakes, sizeof(wakes)) > 0) {}
+
+        for(const auto& c : waiting) {
+            std::lock_guard<std::mutex> lock(c->write_mut);
+            const auto now = Clock::now();
+            if(!flushOutbox(*c)) {
+                dropConnection(*c);
+            } else if(c->pendingBytes() > 0) {
+                const bool stuck = now - c->outbox_progress > std::chrono::seconds(SEND_TIMEOUT_S);
+                if(!stuck && !(c->closing && now > c->close_deadline)) {
+                    continue; // still waiting
+                }
+                dropConnection(*c);
+            } else if(c->closing) {
+                ::shutdown(c->fd, SHUT_RDWR); // the close frame is out
+            }
+            std::lock_guard<std::mutex> slow_lock(slow_mut);
+            slow_conns.erase(c);
+        }
+    }
 }
 
 struct Frame {
@@ -1017,6 +1135,13 @@ void openSocket(const ServerConfig& config) {
     freeaddrinfo(result);
     if(::listen(listen_fd, 128) != 0) THROW_ERROR("FAILED TO LISTEN");
 
+    if(::pipe(writer_wake) != 0) THROW_ERROR("FAILED TO CREATE PIPE");
+    for(const int fd : writer_wake) {
+        ::fcntl(fd, F_SETFL, O_NONBLOCK);
+        ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+    }
+
+    std::thread(writerLoop).detach();
     std::thread(acceptLoop).detach();
     std::thread(janitorLoop).detach();
     std::cout << "listening on " << cfg.bind_address << ":" << cfg.port << std::endl;

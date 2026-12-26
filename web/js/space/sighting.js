@@ -1,5 +1,5 @@
 // The space design's walk to the camp (docs/space/ROADMAP.md step B7, docs/space/plans/B7.md): at the first game start
-// in a room, the binoculars come up, find the Soviet flag and the camp, the eye hops there and looks down at the table.
+// in a room, the binoculars come up, find our flag and the camp, the eye hops there and looks down at the table.
 // Then the overlay fades and the game screen underneath shows. ./backdrop.js decides whether it plays.
 //
 // prepareSighting() loads the pictures while the lobby shows; playSighting() puts the overlay up in the same task, so
@@ -41,14 +41,14 @@ async function load(path) {
   return img;
 }
 
-/** Every picture of the walk, decoded. Rejects if one cannot be had. `emblem`: the flag with hammer and sickle. */
-export async function prepareSighting({ tier, emblem }) {
-  const response = await fetch(`${ASSETS}arrival/layout.json${V}`);
+/** Every picture of the walk, decoded. Rejects if one cannot be had. */
+export async function prepareSighting({ tier }) {
+  const response = await fetch(`${ASSETS}arrival/layout.json?v=2`);
   if (!response.ok) throw new Error('no layout.json');
   const { size, layers } = (await response.json())[tier];
   const paths = {
     bg: `arrival/${tier}/bg.jpg`,
-    flag: `arrival/${tier}/flag-${emblem ? 'emblem' : 'star'}.png`,
+    flag: `arrival/${tier}/flag.png`,
     ground: `camp/${tier}/ground.jpg`,
     hills: `walk/${tier}/hills.jpg`,
     near: `walk/${tier}/near.jpg`,
@@ -59,7 +59,7 @@ export async function prepareSighting({ tier, emblem }) {
     if (/^table-|^seat\d-(0|shadow)$/.test(name)) paths[name] = `arrival/${tier}/${name}.png`;
   }
   const entries = await Promise.all(Object.entries(paths).map(async ([name, path]) => [name, await load(path)]));
-  return { tier, size, layers, emblem, pictures: Object.fromEntries(entries) };
+  return { tier, size, layers, pictures: Object.fromEntries(entries) };
 }
 
 /**
@@ -151,8 +151,7 @@ export function playSighting({ data, players, still }) {
   });
 
   const one = cw / size[0];
-  const flagName = data.emblem ? 'flag-emblem' : 'flag-star';
-  const [fx, fy, fw, fhigh] = layers[flagName];
+  const [fx, fy, fw, fhigh] = layers.flag;
   const flag = put(pictures.flag, 'sighting-sprite sighting-flag', comp);
   Object.assign(flag.style, { width: fw * one + 'px', height: fhigh * one + 'px' });
   // the camp as two pictures, so that little has to move: the table with my stool and everyone's shadows, and the figures

@@ -82,8 +82,8 @@ def sokol(x, y):
 
 
 def flag(kind, x, y, w=44, turn=0):
-    """dir_1's patch, with the other countries."""
-    if kind in ('ussr', 'france'):
+    """dir_1's patch, with the other countries. The Soviet cosmonauts wear none (docs/space/DECISIONS.md, D9)."""
+    if kind == 'france':
         return d.flag(kind, x, y, w, turn)
     h = w * .68
     box = lambda x0, y0, x1, y1, c: core.poly([(x0 * w, y0 * h), (x1 * w, y0 * h), (x1 * w, y1 * h), (x0 * w, y1 * h)], c)
@@ -203,7 +203,7 @@ def king_of_spades():
              + ellipse(262, 446, 14, 15, GREY) + ink(*arc(259, 449, 14, 15, -40, 300), w=4) + ink((262, 462), (252, 500), (264, 550), w=8, ends=.8))
     held = group(group(helmet(), 'helmet'), None, 'translate(150 548) rotate(-10) scale(.9)')
     return finish(night + arm + body + lines + neck(296, 350) + head(*crop(OCHRE, PAPER), 300, 212, 7, True) + held + near
-                  + flag('ussr', 346, 430, 44, 4) + caption(['YURI', 'GAGARIN'], 'VOSTOK 1 · 1961', 26, 634), 'king', 'spades')
+                  + caption(['YURI', 'GAGARIN'], 'VOSTOK 1 · 1961', 26, 634), 'king', 'spades')
 
 
 def king_of_hearts():
@@ -354,7 +354,7 @@ def jack_of_spades():
     harness = (path('M262 330 L372 322 L376 350 L258 358Z', GREEN) + path('M254 430 L406 426 L424 460 L262 466Z', GREEN) + path('M300 352 L326 350 L334 430 L306 432Z', GREEN)
                + ink((254, 362), (320, 360), (382, 350), w=5) + ink((258, 472), (340, 470), (430, 460), w=5) + ellipse(319, 446, 11, 11, OCHRE))
     base = path('M120 630 L510 622 L510 656 L112 658Z', GREEN) + ink((106, 634), (300, 640), (504, 628), w=6)
-    return finish(cabin + tail + chains + body + harness + group(dog, 'head') + base + flag('ussr', 384, 446, 38, -3)
+    return finish(cabin + tail + chains + body + harness + group(dog, 'head') + base
                   + caption(['LAIKA'], 'SPUTNIK 2 · 1957', 26, 672), 'jack', 'spades')
 
 

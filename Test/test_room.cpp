@@ -8,6 +8,7 @@
 #include "../Server/include/accounts.hpp"
 #include "../Server/include/records.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -25,8 +26,9 @@ void holdMessages() {}
 void releaseMessages(bool) {}
 }
 namespace Accounts {
-bool resultsEnabled() { return false; }
-bool recordOnlineGame(const OnlineGame&) { return false; }
+std::vector<OnlineGame> booked; // the ranked results the room wanted to book
+bool resultsEnabled() { return true; }
+bool recordOnlineGame(const OnlineGame& game) { booked.push_back(game); return true; }
 }
 
 namespace {
@@ -232,12 +234,11 @@ TEST_F(RoomTest, RankedGamesCountForTheRecordsCasualGamesDoNot) {
 namespace {
 
 template<typename M> std::optional<M> last(ClientID client) {
-    std::optional<M> found;
-    for(const auto& [id, message] : sent) {
-        if(id != client) continue;
-        if(auto* m = dynamic_cast<M*>(message.get())) found = *m;
+    for(auto it = sent.rbegin(); it != sent.rend(); ++it) { // from the newest: long games send many messages
+        if(it->first != client) continue;
+        if(auto* m = dynamic_cast<M*>(it->second.get())) return *m;
     }
-    return found;
+    return std::nullopt;
 }
 
 std::set<unsigned> handOf(ClientID client) {
@@ -606,4 +607,116 @@ TEST_F(RoomTest, NeverRankedWith36Cards) {
     edit(room, 1, ROOMEDIT_DECK_52);
     edit(room, 1, ROOMEDIT_RANKED);
     EXPECT_TRUE(room.ranked());
+}
+
+////////////////////
+// leaving a ranked game after getting rid of all cards
+////////////////////
+
+namespace {
+
+// Everybody tries every card and every button once (the room ignores what is not allowed).
+// Stops as soon as somebody is out while the game goes on, and returns them (0 = nobody yet).
+ClientID playRound(Room& room, const std::vector<ClientID>& clients) {
+    const auto out = [&]() -> ClientID {
+        if(!room.gameRunning()) return 0;
+        const auto cards = last<CardUpdate>(clients.front());
+        if(cards->draw_pile_cards > 0) return 0;
+        for(ClientID id : clients) if(handOf(id).empty()) return id;
+        return 0;
+    };
+    for(ClientID id : clients) {
+        const auto hand = last<CardUpdate>(id)->hand;
+        for(const Card& card : hand) {
+            for(int slot = 0; slot < 6 && room.gameRunning(); slot++) {
+                auto event = std::make_unique<PlayCardEvent>();
+                event->cards.insert(card);
+                event->slot = static_cast<CardSlot>(slot);
+                room.handlePlayCard(id, std::move(event));
+                if(const ClientID finished = out()) return finished;
+            }
+        }
+        for(const ClientAction action : {CLIENTACTION_PICK_UP, CLIENTACTION_OK}) {
+            if(!room.gameRunning()) return 0;
+            act(room, id, action);
+            if(const ClientID finished = out()) return finished;
+        }
+    }
+    return 0;
+}
+
+}
+
+// The room had fewer than three players then, so it went back to the lobby: no Durak and no rating. A player who
+// was out could save a friend who was about to lose.
+TEST_F(RoomTest, ARankedGameGoesOnWhenAPlayerWhoIsOutLeaves) {
+    int tested = 0;
+    for(int i = 0; i < 200 && tested < 20; i++) {
+        sent.clear();
+        Accounts::booked.clear();
+        Room room("SAFE", true);
+        std::vector<ClientID> clients{1, 2, 3};
+        for(ClientID id : clients) room.join(id, "P" + std::to_string(id), USER + std::to_string(id));
+        start(room, clients);
+        ClientID finished = 0;
+        for(int round = 0; round < 1000 && room.gameRunning() && !finished; round++) finished = playRound(room, clients);
+        if(!finished) continue; // two players got out at once: the game is over already
+        tested++;
+
+        room.leave(finished);
+        ASSERT_TRUE(room.gameRunning()) << "the game was cancelled because a player who was out left";
+        clients.erase(std::find(clients.begin(), clients.end(), finished));
+        for(int round = 0; round < 1000 && room.gameRunning(); round++) playRound(room, clients);
+        ASSERT_FALSE(room.gameRunning()) << "the game of the last two never ended";
+        if(Accounts::booked.empty()) continue; // a draw is not booked
+        ASSERT_EQ(Accounts::booked.size(), 1u);
+        EXPECT_EQ(Accounts::booked[0].players.size(), 3u) << "the player who left still counts";
+        EXPECT_NE(Accounts::booked[0].durak, USER + std::to_string(finished)) << "leaving after getting out is safe";
+    }
+    EXPECT_EQ(tested, 20);
+}
+
+// the last two of a ranked game: whoever leaves with cards still loses
+TEST_F(RoomTest, LeavingWithCardsStillLosesAfterAPlayerWhoWasOutLeft) {
+    for(int i = 0; i < 200; i++) {
+        sent.clear();
+        Accounts::booked.clear();
+        Room room("LOSE", true);
+        const std::vector<ClientID> clients{1, 2, 3};
+        for(ClientID id : clients) room.join(id, "P" + std::to_string(id), USER + std::to_string(id));
+        start(room, clients);
+        ClientID finished = 0;
+        for(int round = 0; round < 1000 && room.gameRunning() && !finished; round++) finished = playRound(room, clients);
+        if(!finished) continue;
+        room.leave(finished);
+        ASSERT_TRUE(room.gameRunning());
+        const ClientID quitter = finished == 1 ? 2 : 1;
+        room.leave(quitter);
+        EXPECT_FALSE(room.gameRunning());
+        ASSERT_EQ(Accounts::booked.size(), 1u);
+        EXPECT_EQ(Accounts::booked[0].durak, USER + std::to_string(quitter));
+        return;
+    }
+    FAIL() << "nobody got out in 200 games";
+}
+
+// "P picked up" was announced even when the game refused it, for example from a player who is not the defender
+TEST_F(RoomTest, OnlyARealPickUpIsAnnounced) {
+    Room room("PICK", false);
+    const std::vector<ClientID> clients{1, 2, 3, 4};
+    for(ClientID id : clients) room.join(id, "P" + std::to_string(id), "");
+    start(room, clients);
+    const auto roles = last<BattleStateUpdate>(1);
+    const ClientID defender = roles->defender;
+    const std::vector<ClientID> attackers(roles->attackers.begin(), roles->attackers.end());
+    act(room, defender, CLIENTACTION_PICK_UP); // nothing to pick up yet
+    attack(room, attackers.front());
+    for(ClientID id : clients) if(id != defender) act(room, id, CLIENTACTION_PICK_UP);
+    for(ClientID id : attackers) EXPECT_FALSE(told(id, "picked up")) << "a refused pick up was announced";
+
+    act(room, defender, CLIENTACTION_PICK_UP);
+    for(ClientID id : attackers) EXPECT_TRUE(told(id, "P" + std::to_string(defender) + " picked up"));
+    sent.clear();
+    act(room, defender, CLIENTACTION_PICK_UP); // pressed twice
+    for(ClientID id : attackers) EXPECT_FALSE(told(id, "picked up")) << "announced twice";
 }

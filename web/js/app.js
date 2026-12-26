@@ -12,6 +12,7 @@ import { uselessCards, onlySpot, goesWith, whyNot } from './move-help.js';
 import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBugToast, receiveBugReportList } from './bug-report.js';
 import { markScreen } from './screen-marks.js';
 import { updateEffects } from './effects.js';
+import { rememberFocus } from './keep-focus.js';
 import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h, svg } from './dom.js';
@@ -952,7 +953,14 @@ function scheduleRender() {
   if (!renderFrame) renderFrame = requestAnimationFrame(() => { renderFrame = 0; render(); });
 }
 
+// builds the screen for the state as it is now; keyboard focus stays where it was
 function render() {
+  const restoreFocus = rememberFocus(document.getElementById('app'));
+  drawScreen();
+  restoreFocus();
+}
+
+function drawScreen() {
   updateWakeLock();
   if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
   const app = document.getElementById('app');
@@ -2973,6 +2981,7 @@ function buildGame() {
         type: 'button',
         class: `slot${bottom === undefined ? ' slot-empty' : ''}${glow(coachSlot === slot)}`,
         'aria-label': label,
+        'data-focus': `slot-${slot}`,
         onclick: () => playSelected(slot),
       },
       bottom !== undefined ? h('img', { class: 'card-img', src: cardImage(bottom), alt: '', 'data-card': bottom }) : null,
@@ -2983,9 +2992,9 @@ function buildGame() {
     }));
 
   const actions = h('div', { class: 'actions' },
-    state.actions.ok ? h('button', { type: 'button', class: `btn btn-primary${glow(coach?.button === 'ok')}`, onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', tr('Done'))) : null,
-    state.actions.pick_up ? h('button', { type: 'button', class: `btn btn-danger${glow(coach?.button === 'pick_up')}`, onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', tr('Pick up'))) : null,
-    state.actions.pass_on ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, t('reflect', tr('Reflect'))) : null);
+    state.actions.ok ? h('button', { type: 'button', 'data-focus': 'done', class: `btn btn-primary${glow(coach?.button === 'ok')}`, onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', tr('Done'))) : null,
+    state.actions.pick_up ? h('button', { type: 'button', 'data-focus': 'pick-up', class: `btn btn-danger${glow(coach?.button === 'pick_up')}`, onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', tr('Pick up'))) : null,
+    state.actions.pass_on ? h('button', { type: 'button', 'data-focus': 'pass-on', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, t('reflect', tr('Reflect'))) : null);
 
   const handCards = sortedHand();
   const useless = readCardHelp() === 'on' ? uselessCards(moveView()) : new Set();
@@ -3041,6 +3050,7 @@ function buildGame() {
         openHandsAround ? null : h('button', {
           type: 'button',
           class: 'btn btn-ghost btn-small',
+          'data-focus': 'sort',
           onclick: () => {
             state.sortByRank = !state.sortByRank;
             storage.set(SORT_KEY, state.sortByRank ? '1' : '0');

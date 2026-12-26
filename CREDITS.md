@@ -95,3 +95,4 @@ Python originals, Copyright (c) 2026 leo.code.art: "You may use and modify this 
 | --- | --- | --- |
 | `web/js/ascii-ocean.js` | Ocean waves | @leo.code.art |
 | `web/js/ascii-hanriver.js` | Han river sunset | @leo.code.art |
+| `web/js/ascii-canal.js`, `web/themes/ascii/canal/` (made by `tools/ascii-backdrops/build_canal.py` from `canal_city.py`) | Canal City | @leo.code.art |

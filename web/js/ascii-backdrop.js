@@ -7,12 +7,14 @@
 // In the lobby a big suit turns in 3D next to the room (two, one on each side, when there is room; on phones one
 // behind the panel): a solid suit made of characters, lit from the top left; each time it is edge-on it becomes
 // the next suit, hearts → spades → diamonds → clubs.
-// About 12 frames a second; nothing runs while the tab is hidden. With Settings → Animations off (or the system
+// About 12 frames a second (GAME_FPS during a game), only the cells that changed are drawn again; nothing runs while the tab is hidden. With Settings → Animations off (or the system
 // asking for less motion) it shows one still picture.
 
 import { readMotion, onMotionChange } from './motion.js';
 
 const FPS = 12;
+const GAME_FPS = 12;
+const GAME_SCREENS = ['game', 'replay'];
 // the character grid
 export const CELL_W = 10;   // CSS px of one character cell
 export const CELL_H = 18;
@@ -53,7 +55,9 @@ export function start() {
   let floaters = [];
   let dust = [];
   let strength = 1;
+  let drawn = null;          // what each cell of the canvas shows now; null: draw everything
   let timer = 0;
+  let waiting = 0;           // the frame asked for, so that restart() and stop() can cancel it
   let stopped = false;
   const begin = performance.now();
 
@@ -66,6 +70,7 @@ export function start() {
     light = new Float32Array(cols * rows);
     colour = new Uint8Array(cols * rows);
     atlas = makeAtlas(scale);
+    drawn = null;
     // about one suit per 330 × 330 px, at least 4
     const count = Math.max(4, Math.min(12, Math.round((window.innerWidth * window.innerHeight) / 110000)));
     const random = seeded(7);
@@ -196,28 +201,46 @@ export function start() {
     }
   }
 
+  // Most cells stay the same from one picture to the next, so only the changed ones are cleared and drawn. Not where
+  // a cell is not a whole number of pixels (its neighbours would get seams), nor in the lobby (the turning suits
+  // are drawn over the grid).
   function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
     const gw = CELL_W * scale, gh = CELL_H * scale;
+    const all = !drawn || screen === 'lobby' || !Number.isInteger(gw) || !Number.isInteger(gh);
+    if (all) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawn = new Uint16Array(light.length);
+    }
     for (let i = 0; i < light.length; i++) {
       const l = light[i] * strength;
-      if (l < 0.05) continue;
-      const ch = Math.min(RAMP.length - 1, 1 + Math.floor(l * (RAMP.length - 1)));
-      const level = Math.min(LEVELS.length - 1, Math.floor(l * LEVELS.length));
+      let ch = 0, row = 0;
+      if (l >= 0.05) {
+        ch = Math.min(RAMP.length - 1, 1 + Math.floor(l * (RAMP.length - 1)));
+        row = colour[i] * LEVELS.length + Math.min(LEVELS.length - 1, Math.floor(l * LEVELS.length));
+      }
+      const look = ch && row * RAMP.length + ch; // 0: empty
+      if (look === drawn[i]) continue;
       const x = (i % cols) * gw, y = Math.floor(i / cols) * gh;
-      ctx.drawImage(atlas, ch * gw, (colour[i] * LEVELS.length + level) * gh, gw, gh, x, y, gw, gh);
+      if (drawn[i]) ctx.clearRect(x, y, gw, gh);
+      if (look) ctx.drawImage(atlas, ch * gw, row * gh, gw, gh, x, y, gw, gh);
+      drawn[i] = look;
     }
+    if (screen === 'lobby') drawn = null;
   }
 
   function tick() {
     timer = 0;
+    waiting = 0;
     if (stopped) return;
     frame(performance.now());
-    if (readMotion() === 'on' && !document.hidden) timer = setTimeout(() => requestAnimationFrame(tick), 1000 / FPS);
+    const fps = GAME_SCREENS.includes(screen) ? GAME_FPS : FPS;
+    if (readMotion() === 'on' && !document.hidden) timer = setTimeout(() => { waiting = requestAnimationFrame(tick); }, 1000 / fps);
   }
+  // draws everything anew now; only ever one timer or frame is waiting afterwards
   function restart() {
     clearTimeout(timer);
-    timer = 0;
+    cancelAnimationFrame(waiting);
+    drawn = null;
     tick();
   }
   function resized() {
@@ -241,6 +264,7 @@ export function start() {
     stop() {
       stopped = true;
       clearTimeout(timer);
+      cancelAnimationFrame(waiting);
       window.removeEventListener('resize', resized);
       document.removeEventListener('visibilitychange', restart);
       offMotion();

@@ -384,6 +384,18 @@ export function create(cols, rows, cw, ch, view) {
     if (r % 3) put(mid + (r % 2 ? -0.6 : 0.6) * max(1, half * 0.35), r, C(s > 0.45 ? 'O' : 'o'), [60, 30, 130]);
   }
 
+  // ---- what the moving sky needs to know about each of its cells ----
+  const fromSun = new Float64Array(skyCells), overSun = new Float64Array(skyCells), glowAt = new Float64Array(skyCells);
+  for (let r = 0; r < horizon; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      const d = sunDist(c, r);
+      fromSun[i] = d;
+      overSun[i] = 0.2 + 0.8 * step(sunR * 0.8, sunR * 1.5, d); // thinner over the sun, so that it stays a disc
+      glowAt[i] = exp(-d / (V * 0.3));
+    }
+  }
+
   // ---- what moves ----
   const random = seeded(23);
   const flakes = Array.from({ length: round((width * height) / 6500) }, () => {
@@ -424,13 +436,13 @@ export function create(cols, rows, cw, ch, view) {
       const whole = floor(move), part = move - whole;
       for (let c = 0; c < cols; c++) {
         const i = r * cols + c;
+        if (mask[i]) continue; // something that stands still covers it
         const j = mod(c - whole, CLOUD_W), k = mod(j - 1, CLOUD_W);
         const at = r * CLOUD_W;
-        const d = sunDist(c, r);
-        // thinner over the sun, so that it stays a disc
-        const thick = (cloud[at + j] * (1 - part) + cloud[at + k] * part) * (0.2 + 0.8 * step(sunR * 0.8, sunR * 1.5, d));
+        const d = fromSun[i];
+        const thick = (cloud[at + j] * (1 - part) + cloud[at + k] * part) * overSun[i];
         const ring = d > sunR && d < sunR + 2.2;
-        const glow = exp(-d / (V * 0.3));
+        const glow = glowAt[i];
         let char, R, G, B;
         if (thick > 0.12) {
           // lit from below: bright where the cloud ends underneath, purple where it is thick above
@@ -456,13 +468,15 @@ export function create(cols, rows, cw, ch, view) {
           const u = (r - sunY + sunR) / (2 * sunR);
           const line = u > 0.55 && (r - round(sunY)) % 3 === 0;
           const k = sat(thick * 1.6);
-          const gold = [255, 244 - 120 * u, 182 - 130 * u];
-          R += (gold[0] - R) * (1 - k);
-          G += (gold[1] - G) * (1 - k);
-          B += (gold[2] - B) * (1 - k);
+          R += (255 - R) * (1 - k);
+          G += (244 - 120 * u - G) * (1 - k);
+          B += (182 - 130 * u - B) * (1 - k);
           char = line ? C('=') : ramp(SUN_CHARS, grain[i] + 0.3 * (1 - d / sunR));
         }
-        paint(i, char, [R, G, B]);
+        letters[i] = char;
+        rgb[i * 3] = R;
+        rgb[i * 3 + 1] = G;
+        rgb[i * 3 + 2] = B;
       }
     }
     for (const s of stars) {

@@ -82,30 +82,34 @@ function normals(random, n) {
   return out;
 }
 
-// a gaussian blur, one direction after the other, mirrored at the edges
+// a gaussian blur, one direction after the other, mirrored at the edges. Each line is first laid out with its
+// mirrored ends, so that the long sum runs over it without looking for the edge (this is where the time goes).
+function blurPass(out, sigma, n, lines, step, lineStep, first = 0, end = lines) {
+  const radius = floor(4 * sigma + 0.5);
+  if (!radius) return;
+  const size = 2 * radius + 1;
+  const kernel = Float32Array.from({ length: size }, (_, i) => exp(-0.5 * ((i - radius) / sigma) ** 2));
+  let total = 0;
+  for (let k = 0; k < size; k++) total += kernel[k];
+  const from = Int32Array.from({ length: n + 2 * radius }, (_, i) => {
+    const j = mod(i - radius, 2 * n);
+    return j >= n ? 2 * n - 1 - j : j;
+  });
+  const line = new Float32Array(n + 2 * radius);
+  for (let l = first; l < end; l++) {
+    const base = l * lineStep;
+    for (let i = 0; i < line.length; i++) line[i] = out[base + from[i] * step];
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      for (let k = 0; k < size; k++) sum += line[i + k] * kernel[k];
+      out[base + i * step] = sum / total;
+    }
+  }
+}
 function blur(data, rows, cols, sy, sx) {
   const out = Float32Array.from(data);
-  const line = new Float32Array(max(rows, cols));
-  const pass = (sigma, n, lines, at) => {
-    const radius = floor(4 * sigma + 0.5);
-    if (!radius) return;
-    const kernel = Float32Array.from({ length: 2 * radius + 1 }, (_, i) => exp(-0.5 * ((i - radius) / sigma) ** 2));
-    const total = kernel.reduce((a, b) => a + b, 0);
-    for (let l = 0; l < lines; l++) {
-      for (let i = 0; i < n; i++) line[i] = out[at(l, i)];
-      for (let i = 0; i < n; i++) {
-        let sum = 0;
-        for (let k = -radius; k <= radius; k++) {
-          let j = mod(i + k, 2 * n);
-          if (j >= n) j = 2 * n - 1 - j;
-          sum += line[j] * kernel[k + radius];
-        }
-        out[at(l, i)] = sum / total;
-      }
-    }
-  };
-  pass(sy, rows, cols, (c, r) => r * cols + c);
-  pass(sx, cols, rows, (r, c) => r * cols + c);
+  blurPass(out, sy, rows, cols, cols, 1);
+  blurPass(out, sx, cols, rows, 1, cols);
   return out;
 }
 
@@ -121,14 +125,42 @@ function standardize(data) {
 // the water's five noise pictures (a pair each), made once: the same for every screen size
 const FIELD_ROWS = 234, FIELD_COLS = 290;
 let fields = null;
-function seaFields() {
-  if (fields) return fields;
+function* makeFields() {
   const random = seeded(416);
-  fields = [[18, 2.7, 1], [10, 1.01, 2], [5, 0.62, 3], [2.05, 0.42, 5], [1.08, 0.21, 7]].map(([length, width, cycles]) => ({
-    pair: [0, 1].map(() => blur(normals(random, FIELD_ROWS * FIELD_COLS), FIELD_ROWS, FIELD_COLS, width * 2, length)),
-    cycles,
-  }));
+  const all = [];
+  for (const [length, width, cycles] of [[18, 2.7, 1], [10, 1.01, 2], [5, 0.62, 3], [2.05, 0.42, 5], [1.08, 0.21, 7]]) {
+    const pair = [];
+    for (let n = 0; n < 2; n++) {
+      const field = normals(random, FIELD_ROWS * FIELD_COLS);
+      yield;
+      blurPass(field, width * 2, FIELD_ROWS, FIELD_COLS, FIELD_COLS, 1);
+      yield;
+      // the long kernels of this direction take the longest: some rows at a time
+      for (let r = 0; r < FIELD_ROWS; r += 40) {
+        blurPass(field, length, FIELD_COLS, FIELD_ROWS, 1, FIELD_COLS, r, min(r + 40, FIELD_ROWS));
+        yield;
+      }
+      pair.push(field);
+    }
+    all.push({ pair, cycles });
+  }
+  return all;
+}
+const making = makeFields();
+function seaFields() {
+  while (!fields) { const next = making.next(); if (next.done) fields = next.value; }
   return fields;
+}
+// the same in pieces, the page answering in between
+export function prepare() {
+  return new Promise((done) => {
+    const piece = () => {
+      const until = performance.now() + 12;
+      while (!fields && performance.now() < until) { const next = making.next(); if (next.done) fields = next.value; }
+      if (fields) done(); else setTimeout(piece);
+    };
+    piece();
+  });
 }
 
 // the water's seven wave layers on `cols` × `deep` cells: a cosine and a sine part and how many turns per loop
@@ -184,11 +216,17 @@ export function create(cols, rows) {
     rgbf[i * 3 + 1] = g;
     rgbf[i * 3 + 2] = b;
   };
+  // the tower, the city and the bridge never move: put together once, then only copied
+  const fixed = new Uint8Array(H * cols);
+  const fixedRgb = new Float32Array(H * cols * 3);
   const put = (x, y, text, colourHex) => {
     const [r, g, b] = hex(colourHex);
     for (let u = 0; u < text.length; u++) {
       const c = x + u;
-      if (c >= 0 && c < cols && y >= 0 && y < H && text[u] !== ' ') set(y * cols + c, text.charCodeAt(u), r, g, b);
+      if (c >= 0 && c < cols && y >= 0 && y < H && text[u] !== ' ') {
+        fixed[y * cols + c] = text.charCodeAt(u);
+        fixedRgb.set([r, g, b], (y * cols + c) * 3);
+      }
     }
   };
 
@@ -209,30 +247,62 @@ export function create(cols, rows) {
     i += w + between(0, 2);
   }
 
+  TOWER.forEach((line, j) => {
+    const text = line.trim();
+    const pad = 5 - text.length;
+    put(towerX + floor(pad / 2), H - 26 + j, text, j < 2 ? ['ff6047', 'ffb26a'][j % 2] : '122333');
+  });
+  put(towerX, H - 20, '-:::=', 'ffd184');
+  for (const [x, y, text, c] of houses) put(x, y, text, c);
+  for (let x = 0; x < cols; x++) { // the bridge
+    const q = mod(x - 7, 29);
+    put(x, H - 3, '_', x % 7 ? '9c7963' : 'ffe8a6');
+    put(x, H - 2, '=', '102039');
+    put(x, H - 1, q < 3 ? 'H' : '-', q < 3 ? '213049' : '458ba1');
+  }
+
+  // where the hills begin in each column
+  const hills = Float64Array.from({ length: cols }, (_, x) => {
+    const xo = (x * 180) / cols;
+    return ((26.7 - 7.2 * exp(-(((xo - 149) / 19) ** 2)) - 5 * exp(-(((xo - 37) / 23) ** 2))
+      + 0.6 * sin(x * 0.26) + 0.22 * sin(x * 0.63)) - 35) + H;
+  });
+  // the three slow waves of the sky: each cell's part of their angles, as sine and cosine
+  const silks = new Float64Array(H * cols * 6);
+  for (let y = 0; y < H; y++) {
+    const yo = (y * 35) / H;
+    for (let x = 0; x < cols; x++) {
+      const p = 0.235 * x + yo * 1.7, q = 0.081 * x + 2.2 * yo, r = 0.17 * x + 5 * yo;
+      silks.set([sin(p), cos(p), sin(q), cos(q), sin(r), cos(r)], (y * cols + x) * 6);
+    }
+  }
+
   function sky(t) {
     const a = (t * TAU) / 16;
     const sy = ((16.6 - 0.22 * sin(a)) * H) / 35;
+    const s1 = sin(a), c1 = cos(a), s2 = sin(2 * a), c2 = cos(2 * a);
     for (let y = 0; y < H; y++) {
-      const yo = (y * 35) / H;
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x;
-        const d = hypot(x - sun, (y - sy) * 1.66);
+        if (fixed[i]) { // behind the tower, a house or the bridge
+          set(i, fixed[i], fixedRgb[i * 3], fixedRgb[i * 3 + 1], fixedRgb[i * 3 + 2]);
+          continue;
+        }
+        const dx = x - sun, dy = (y - sy) * 1.66;
+        const d = sqrt(dx * dx + dy * dy);
         const g = grain[i];
-        let wash = 0.12 + (0.42 * y) / H + 0.4 * exp(-d / 32) + 0.09 * g;
-        const silk = sin(0.235 * x + yo * 1.7 - a) + sin(0.081 * x + 2.2 * yo - 2 * a) + 0.7 * sin(0.17 * x + 5 * yo - a);
-        wash += 0.04 * silk + 0.24 * exp(-d / 9);
-        const xo = (x * 180) / cols;
-        const hill = ((26.7 - 7.2 * exp(-(((xo - 149) / 19) ** 2)) - 5 * exp(-(((xo - 37) / 23) ** 2))
-          + 0.6 * sin(x * 0.26) + 0.22 * sin(x * 0.63)) - 35) + H;
-        let ch, c;
-        if (y >= hill) {
-          ch = ramp(LAND_CHARS, g);
+        if (y >= hills[x]) {
           const k = exp(-d / 19);
-          c = colour;
-          c[0] = 36 + (212 - 36) * k;
-          c[1] = 76 + (128 - 76) * k;
-          c[2] = 117 + (84 - 117) * k;
-        } else if (d < 9.2) {
+          set(i, ramp(LAND_CHARS, g), 36 + (212 - 36) * k, 76 + (128 - 76) * k, 117 + (84 - 117) * k);
+          continue;
+        }
+        let ch, c;
+        const j = i * 6;
+        let wash = 0.12 + (0.42 * y) / H + 0.4 * exp(-d / 32) + 0.09 * g;
+        const silk = silks[j] * c1 - silks[j + 1] * s1 + (silks[j + 2] * c2 - silks[j + 3] * s2)
+          + 0.7 * (silks[j + 4] * c1 - silks[j + 5] * s1);
+        wash += 0.04 * silk + 0.24 * exp(-d / 9);
+        if (d < 9.2) {
           ch = ramp(CORE_CHARS, g);
           c = tint(SUN_TINT, (sy + 7 - y) / 10, colour);
         } else {
@@ -242,75 +312,93 @@ export function create(cols, rows) {
         set(i, ch, c[0], c[1], c[2]);
       }
     }
-    TOWER.forEach((line, j) => {
-      const text = line.trim();
-      const pad = 5 - text.length;
-      put(towerX + floor(pad / 2), H - 26 + j, text, j < 2 ? ['ff6047', 'ffb26a'][j % 2] : '122333');
-    });
-    put(towerX, H - 20, '-:::=', 'ffd184');
-    for (const [x, y, text, c] of houses) put(x, y, text, c);
-    for (let x = 0; x < cols; x++) { // the bridge
-      const q = mod(x - 7, 29);
-      put(x, H - 3, '_', x % 7 ? '9c7963' : 'ffe8a6');
-      put(x, H - 2, '=', '102039');
-      put(x, H - 1, q < 3 ? 'H' : '-', q < 3 ? '213049' : '458ba1');
-    }
     for (let i = 0; i < H * cols; i++) {
-      if (letters[i] === 32) rgbf.fill(0, i * 3, i * 3 + 3);
-      else for (let k = 0; k < 3; k++) rgbf[i * 3 + k] *= 0.91;
+      if (letters[i] === 32) rgbf[i * 3] = rgbf[i * 3 + 1] = rgbf[i * 3 + 2] = 0;
+      else {
+        rgbf[i * 3] *= 0.91;
+        rgbf[i * 3 + 1] *= 0.91;
+        rgbf[i * 3 + 2] *= 0.91;
+      }
     }
   }
 
   const layers = spectrum(cols, deep);
   const water = deep * cols;
-  const tilt = new Float32Array(water), flux = new Float32Array(water);
-  const swellNow = new Float32Array(water), facetNow = new Float32Array(water), fineNow = new Float32Array(water);
   const value7 = new Float32Array(7);
-  const bright = new Float32Array(water);
+  const bright = new Float32Array(water), flux = new Float32Array(water), shoulder = new Float32Array(water);
+  // a layer's angle is cycles × a + shift: the time's part once per picture, the cell's part once per cell
+  const turns = Float64Array.from(layers, (l) => l.cycles);
+  const cosT = new Float64Array(7), sinT = new Float64Array(7);
+  const cosNow = layers.map((l) => l.ca), sinNow = layers.map((l) => l.sa);
+  // the first part of each cell's shift
+  const sinS = new Float64Array(water), cosS = new Float64Array(water);
+  for (let y = 0; y < deep; y++) {
+    for (let x = 0; x < cols; x++) {
+      const angle = 0.22 * y - 0.024 * (x - cols / 2 + 90);
+      sinS[y * cols + x] = sin(angle);
+      cosS[y * cols + x] = cos(angle);
+    }
+  }
+
+  // the seven layers at one cell, into value7 (a function of its own, like the next one: the browser inlines
+  // more that way, which is much faster)
+  function waves(i, shift) {
+    const cs = cos(shift), ss = sin(shift);
+    for (let n = 0; n < 7; n++) {
+      value7[n] = 0.707 * (cosNow[n][i] * (cosT[n] * cs - sinT[n] * ss) + sinNow[n][i] * (sinT[n] * cs + cosT[n] * ss));
+    }
+  }
+
+  // one cell of the water: its letter, colour and how strongly it glitters
+  function ripple(x, y, u, shadow, spread, dim, a) {
+    const i = y * cols + x;
+    const long = value7[0], swale = value7[1], short = value7[2], f0 = value7[3], fine0 = value7[4], cap = value7[5];
+    const g = value7[6];
+    const moving = 0.53 * sin(y * 1.54 + 0.063 * (x - cols / 2 + 90) + swale * 0.66 - 3 * a + 0.16 * long);
+    const facet = 0.62 * f0 + 0.61 * cap + 0.39 * moving;
+    const fine = 0.66 * fine0 + 0.61 * g;
+    const slope = 0.25 * long + 0.52 * swale + 0.55 * short + 0.35 * facet + 0.6 * moving + 0.41 * cap;
+
+    const offset = x - sun + 2.3 * long + 1.8 * slope + 2.45 * facet;
+    const path = exp(-((offset / spread) ** 2));
+    const fringe = exp(-abs(offset) / (20 + 11 * u));
+    const value = 0.48 + 0.157 * slope + 0.035 * long + 0.027 * fine + dim - shadow;
+    const slate = tint(SLATE, value, colour);
+    const veil = tint(VEIL, value, other);
+    const k = sat(0.54 * fringe + 0.46 * path);
+    set((y + H) * cols + x, ramp(WATER_CHARS, value + 0.041 * facet),
+      slate[0] + (veil[0] - slate[0]) * k, slate[1] + (veil[1] - slate[1]) * k, slate[2] + (veil[2] - slate[2]) * k);
+
+    const surface = 0.42 + 0.235 * slope + 0.31 * facet + 0.24 * fine + 0.045 * long;
+    const glint = sat((0.29 * slope + 0.56 * facet + 0.75 * fine - 0.66) * 1.38) ** 2;
+    const sparks = glint === 0 ? 0 : fringe ** 1.6 * glint;
+    const micro = sat((0.64 * fine + 0.52 * facet + 0.27 * slope - 1.18) * 2.12) ** 2;
+    flux[i] = (path * 0.87 + 0.21 * fringe) * max(0, surface) + 0.72 * sparks + micro * fringe * 1.35;
+    bright[i] = sat(flux[i] - 0.52);
+  }
 
   function river(t) {
     const a = (t * TAU) / 16;
+    for (let n = 0; n < 7; n++) {
+      cosT[n] = cos(turns[n] * a);
+      sinT[n] = sin(turns[n] * a);
+    }
+    const sa = sin(a), ca = cos(a);
     for (let y = 0; y < deep; y++) {
       const u = y / (deep - 1);
       const shadow = exp(-y / 4) * 0.24;
       const spread = 8.05 + 5.8 * u + 3.4 * exp(-y / 7);
+      const dim = 0.09 * (1 - u);
+      const far = 0.075 * u ** 3;
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x;
-        const xo = x - cols / 2 + 90;
-        const shift = 0.31 * sin(0.22 * y - 0.024 * xo + a) + 0.17 * cos(2 * a + 0.085 * xo);
-        for (let n = 0; n < 7; n++) {
-          const { ca, sa, cycles } = layers[n];
-          const phase = cycles * a + shift;
-          value7[n] = 0.707 * (ca[i] * cos(phase) + sa[i] * sin(phase));
-        }
-        const [long, swale, short, f0, fine0, cap, g] = value7;
-        const moving = 0.53 * sin(y * 1.54 + 0.063 * xo + swale * 0.66 - 3 * a + 0.16 * long);
-        const facet = 0.62 * f0 + 0.61 * cap + 0.39 * moving;
-        const fine = 0.66 * fine0 + 0.61 * g;
-        const slope = 0.25 * long + 0.52 * swale + 0.55 * short + 0.35 * facet + 0.6 * moving + 0.41 * cap;
-        tilt[i] = slope;
-        swellNow[i] = long;
-        facetNow[i] = facet;
-        fineNow[i] = fine;
-
-        const offset = x - sun + 2.3 * long + 1.8 * slope + 2.45 * facet;
-        const path = exp(-((offset / spread) ** 2));
-        const fringe = exp(-abs(offset) / (20 + 11 * u));
-        const value = 0.48 + 0.157 * slope + 0.035 * long + 0.027 * fine + 0.09 * (1 - u) - 0.075 * u ** 3 - shadow;
-        const slate = tint(SLATE, value, colour);
-        const veil = tint(VEIL, value, other);
-        const k = sat(0.54 * fringe + 0.46 * path);
-        set((y + H) * cols + x, ramp(WATER_CHARS, value + 0.041 * facet),
-          slate[0] + (veil[0] - slate[0]) * k, slate[1] + (veil[1] - slate[1]) * k, slate[2] + (veil[2] - slate[2]) * k);
-
-        const surface = 0.42 + 0.235 * slope + 0.31 * facet + 0.24 * fine + 0.045 * long;
-        const sparks = fringe ** 1.6 * sat((0.29 * slope + 0.56 * facet + 0.75 * fine - 0.66) * 1.38) ** 2;
-        const micro = sat((0.64 * fine + 0.52 * facet + 0.27 * slope - 1.18) * 2.12) ** 2;
-        flux[i] = (path * 0.87 + 0.21 * fringe) * max(0, surface) + 0.72 * sparks + micro * fringe * 1.35;
-        bright[i] = sat(flux[i] - 0.52);
+        waves(i, 0.31 * (sinS[i] * ca + cosS[i] * sa) + 0.17 * cos(2 * a + 0.085 * (x - cols / 2 + 90)));
+        ripple(x, y, u, shadow + far, spread, dim, a);
       }
     }
-    const shoulder = blur(bright, deep, cols, 0.42, 1.46);
+    shoulder.set(bright);
+    blurPass(shoulder, 0.42, deep, cols, cols, 1);
+    blurPass(shoulder, 1.46, cols, deep, 1, cols);
     for (let i = 0; i < water; i++) {
       const lit = flux[i] + 0.48 * shoulder[i];
       const at = i + H * cols;
@@ -320,7 +408,7 @@ export function create(cols, rows) {
         for (let j = 0; j < 3; j++) rgbf[at * 3 + j] += (spark[j] - rgbf[at * 3 + j]) * k;
       }
       if (lit > 0.15) letters[at] = ramp(LIT_CHARS, (lit - 0.15) * 1.31);
-      if (letters[at] === 32) rgbf.fill(0, at * 3, at * 3 + 3);
+      if (letters[at] === 32) rgbf[at * 3] = rgbf[at * 3 + 1] = rgbf[at * 3 + 2] = 0;
     }
   }
 
@@ -354,20 +442,41 @@ export function create(cols, rows) {
     return { h, phi, knots };
   });
 
+  // the same as a list of numbers, with all of each character's sway that does not depend on the time: the sines
+  // and cosines of its parts of the angles (the time's parts are made once per picture)
+  const EACH = 16;
+  const parts = [];
+  for (const { h, phi, knots } of sprays) {
+    const anchor = knots[0][0];
+    for (const [xx, y, k, rim, tip] of knots) {
+      if (y < 0 || y >= rows) continue;
+      const u = y / h;
+      parts.push(xx, y * cols, k.charCodeAt(0), rim ? 1 : 0, tip, max(0, u) ** 1.46);
+      for (const angle of [-0.022 * anchor - 0.7 * u, -0.036 * anchor - 1.14 * u, -0.089 * anchor - 0.73 * u, phi - u, phi - 0.11 * y]) {
+        parts.push(sin(angle), cos(angle));
+      }
+    }
+  }
+  const sway = Float64Array.from(parts);
+  const flutters = Float64Array.from({ length: (sway.length / EACH) * 2 }, (_, n) => {
+    const angle = -0.15 * (sway[(n >> 1) * EACH + 1] / cols);
+    return n & 1 ? cos(angle) : sin(angle);
+  });
+
   function willows(t) {
     const a = (t * TAU) / 16;
-    for (const { h, phi, knots } of sprays) {
-      const anchor = knots[0][0];
-      for (const [xx, y, k, rim, tip] of knots) {
-        if (y < 0 || y >= rows) continue;
-        const u = y / h;
-        const bend = max(0, u) ** 1.46 * (2.25 * breeze(a, anchor, u) + 0.87 * sin(3 * a + phi - u));
-        const flutter = tip * (0.68 * sin(5 * a + phi - 0.11 * y) + 0.78 * sin(2 * a - 0.15 * y));
-        const x = round(xx + bend + flutter);
-        if (x < 0 || x >= cols) continue;
-        if (rim) set(y * cols + x, k.charCodeAt(0), 44, 65, 72);
-        else set(y * cols + x, k.charCodeAt(0), 3, 8, 15);
-      }
+    const s2 = sin(2 * a), c2 = cos(2 * a), s3 = sin(3 * a), c3 = cos(3 * a), s5 = sin(5 * a), c5 = cos(5 * a);
+    for (let o = 0, n = 0; o < sway.length; o += EACH, n += 2) {
+      const gust = 0.93 * (s2 * sway[o + 7] + c2 * sway[o + 6]) + 0.39 * (s3 * sway[o + 9] + c3 * sway[o + 8])
+        + 0.25 * (s5 * sway[o + 11] + c5 * sway[o + 10]);
+      const bend = sway[o + 5] * (2.25 * gust + 0.87 * (s3 * sway[o + 13] + c3 * sway[o + 12]));
+      const tip = sway[o + 4];
+      const flutter = tip === 0 ? 0 : tip * (0.68 * (s5 * sway[o + 15] + c5 * sway[o + 14])
+        + 0.78 * (s2 * flutters[n + 1] + c2 * flutters[n]));
+      const x = round(sway[o] + bend + flutter);
+      if (x < 0 || x >= cols) continue;
+      if (sway[o + 3]) set(sway[o + 1] + x, sway[o + 2], 44, 65, 72);
+      else set(sway[o + 1] + x, sway[o + 2], 3, 8, 15);
     }
   }
 
@@ -423,6 +532,10 @@ export function create(cols, rows) {
     willows(t);
     grasses(t);
     for (let i = 0; i < cells; i++) {
+      if (letters[i] === 32) { // black: the colours are all 0 there
+        rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = 0;
+        continue;
+      }
       const R = round(rgbf[i * 3]), G = round(rgbf[i * 3 + 1]), B = round(rgbf[i * 3 + 2]);
       const warm = sat((R - B + 16) / 40);
       const curve = i < H * cols ? SKY : WATER;
@@ -438,12 +551,18 @@ export function create(cols, rows) {
 export function start() {
   return run({
     fps: 12,
+    gameFps: 8, // during a game and in a replay: two thirds of the frames (the one scene too costly at its full rate)
     stillAt: 7,
     halo: 0,
+    ready: prepare(), // the page stays usable while the water's noise is made
     cell(width, height) {
       const w = max(5, min(8, round(width / 200)));
       return [w, max(round(w * 1.67), ceil((height + 100) / 130))];
     },
-    create,
+    create(cols, rows) {
+      let draw = null;
+      const none = { letters: new Uint8Array(cols * rows).fill(32), rgb: new Uint8ClampedArray(cols * rows * 3) };
+      return (t) => (fields ? (draw ||= create(cols, rows))(t) : none);
+    },
   });
 }

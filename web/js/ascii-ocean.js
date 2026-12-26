@@ -19,6 +19,13 @@ function step(a, b, v) {
 }
 const bell = (x) => exp(-x * x);
 const mod = (a, n) => ((a % n) + n) % n; // as Python's %
+// mod(a, 14) to the last bit, without the two slow % (a stays within -14 … 28 in draw())
+function loop(a) {
+  if (a >= 14) a -= 14;
+  if (!(a >= -14 && a < 14)) return mod(a, 14);
+  const b = a + 14;
+  return b >= 14 ? b - 14 : b;
+}
 const code = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
 const pick = (chars, level) => chars[clip(level * chars.length, 0, chars.length - 1) | 0];
 const BED = code(" ...'.,.:;+x");
@@ -94,182 +101,277 @@ export function create(cols, rows, unit, random = randoms(cols * rows)) {
 
   const letters = new Uint8Array(cells);
   const rgb = new Uint8ClampedArray(cells * 3);
-  let flow = 0; // the second result of pulse()
+  const flow = new Float64Array(1); // the second result of pulse() (in an array: no memory per cell)
 
   function pulse(t, top, start, span, retreat) {
     const u = (t - start) / span;
+    if (u <= -0.25) { flow[0] = 0; return -17; } // the wave has not started yet
     const f = step(-0.25, 0.22, u);
-    const up = 1 - max(0, 1 - u) ** 1.72;
+    const up = u >= 1 ? 1 : 1 - (1 - u) ** 1.72;
     const v = (t - start - span) / retreat;
-    flow = f * step(0.23, -0.12, v);
+    flow[0] = f * step(0.23, -0.12, v);
     return -17 + (top + 17) * f * (up - step(0, 1.1, v));
   }
 
-  return function draw(time) {
-    const T = mod(time, 14);
-    const w = (2 * PI * T) / 14;
-    for (let i = 0; i < cells; i++) {
-      const s = S[i], d = D[i], g = grain[i];
-      // where the water's edge is, and how hard it rushes
-      const tp = T + phase[i];
-      const a = pulse(mod(tp + 3, 14) - 3, 2, -0.84, 3.02, 3.42);
-      const pa = flow;
-      const b = pulse(mod(tp + 0.55, 14) - 0.55, 47, 5.62, 3.13, 4.15);
-      const rush = max(pa, flow);
-      const reach = max(a, b);
-      const theta = (2 * PI * tp) / 14;
-      const arc = bevel[i] + 2.5 * sin(0.23 * s + 2 * theta) + 1.2 * sin(0.59 * s - 4 * theta);
-      const lipNoise = noise(s * 0.83, 3 * sin(theta) + s * 0.09 + reach * 0.14);
-      const edge = reach + arc + 1.5 * lipNoise + 1.6 * coarse[i];
-      const z = edge - d;
+  // Everything in the cell loop that only depends on the cell, worked out once. A sine of (cell + time) is made of
+  // the sine and cosine of the cell's part, kept here, and those of the time's part.
+  const each = (f) => Float64Array.from({ length: cells }, (_, i) => f(S[i], D[i], i));
+  const waves = (f) => [each((s, d, i) => sin(f(s, d, i))), each((s, d, i) => cos(f(s, d, i)))];
+  const turn = (i) => (2 * PI * phase[i]) / 14; // the cell's part of theta
+  const [sTheta, cTheta] = waves((s, d, i) => turn(i));
+  const [sArc2, cArc2] = waves((s, d, i) => 0.23 * s + 2 * turn(i));
+  const [sArc4, cArc4] = waves((s, d, i) => 0.59 * s - 4 * turn(i));
+  const [sQa, cQa] = waves((s, d) => 0.47 * d);
+  const [sQb, cQb] = waves((s, d) => d * 0.21 + s * 0.16);
+  const [sV, cV] = waves((s) => s * 0.069);
+  const [sSwa, cSwa] = waves((s) => s * 0.51);
+  const [sSwb, cSwb] = waves((s) => 0.094 * s);
+  const [sRay, cRay] = waves((s, d) => 0.068 * d);
+  const [sC0, cC0] = waves((s) => s * 0.15);
+  const [sC1, cC1] = waves((s) => s * 0.15 + 1);
+  const sandLight = each((s, d, i) => fringe[i] * sandshine[i] * (0.91 + 0.23 * bell((d - 19) / 23)));
+  const sandK = each((s, d, i) => clip(grain[i] * 0.85 + 0.25 * dune[i], 0, 1));
+  const landward = each((s, d, i) => d - bevel[i]);
+  const advectAt = each((s, d) => step(-52, -7, d) * 0.74 + 0.12);
+  const wide = each((s) => step(122, 88, abs(s)));
+  const shallowAt = each((s, d, i) => step(-40, 8, d - bevel[i]));
+  const arrivalAt = each((s) => 5.68 + 0.0077 * abs(s + 13) + 0.062 * sin(s * 0.19));
+  const brightLag = each((s) => abs(s + 16) * 0.007);
+  const glimmerLag = each((s) => abs(s + 16) * 0.008);
 
-      // the sand: only seen where the water isn't, so only drawn there
-      let ch = 32, R = 0, G = 0, B = 0;
-      const dry = d - edge;
-      if (dry > 0) {
-        const high = mod(T - 7.29 + phase[i], 14);
-        const low = mod(T - 1.12 + phase[i], 14);
-        let wet = step(0.2, 1.19, high) * step(8.4, 1, high) * step(52, 41, d - bevel[i]);
-        wet = max(wet, step(7, -1, d - bevel[i]) * step(0.05, 0.84, low) * step(5.6, 1, low));
-        wet = max(wet, 0.8 * step(13, 0, dry));
-        const light = fringe[i] * sandshine[i] * (0.91 + 0.23 * bell((d - 19) / 23));
-        const gain = light * (1 - 0.53 * wet);
-        ch = g > 0.93 ? pick(SPECK, lit[i]) : bed[i];
-        if (gain < 0.115 || seed[i] > fringe[i]) ch = 32;
-        const k = clip(g * 0.85 + 0.25 * dune[i], 0, 1);
-        const damp = wet * 0.49;
-        R = 129 + (255 - 129) * k;
-        G = 62 + (184 - 62) * k;
-        B = 34 + (90 - 34) * k;
-        R = (R + (189 - R) * damp) * gain * 1.42;
-        G = (G + (104 - G) * damp) * gain * 1.42;
-        B = (B + (61 - B) * damp) * gain * 1.42;
+  // draw() is in several functions on purpose: the browser only inlines so much into one, and with everything in one
+  // loop step() and bell() stay real calls and a picture takes much longer. They hand numbers on in these:
+  const out = new Float64Array(3); // the cell's red, green and blue
+  const sum = new Float64Array(3); // what the two waves leave on it: trail, lip, glimmer
+  const at = new Float64Array(3);  // the cell's water: how hard it rushes, how far it reaches, where its edge is
+  // the time of this picture, and sines and cosines of its angle w
+  let T = 0, w = 0, sw = 0, cw = 0, s2 = 0, c2 = 0, s3 = 0, c3 = 0, s4 = 0, c4 = 0;
+
+  // where the water's edge is, and how hard it rushes
+  function water(i) {
+    const s = S[i];
+    const tp = T + phase[i];
+    const a = pulse(loop(tp + 3) - 3, 2, -0.84, 3.02, 3.42);
+    const pa = flow[0];
+    const b = pulse(loop(tp + 0.55) - 0.55, 47, 5.62, 3.13, 4.15);
+    const reach = max(a, b);
+    const sinTheta = sw * cTheta[i] + cw * sTheta[i];
+    const arc = bevel[i] + 2.5 * (sArc2[i] * c2 + cArc2[i] * s2) + 1.2 * (sArc4[i] * c4 - cArc4[i] * s4);
+    const lipNoise = noise(s * 0.83, 3 * sinTheta + s * 0.09 + reach * 0.14);
+    at[0] = max(pa, flow[0]);
+    at[1] = reach;
+    at[2] = reach + arc + 1.5 * lipNoise + 1.6 * coarse[i];
+  }
+
+  // the sand: only seen where the water isn't, so only drawn there. Returns the letter, the colour is in out
+  function sand(i, dry) {
+    const s = S[i], d = D[i], g = grain[i];
+    let ch = 32, R = 0, G = 0, B = 0;
+    const high = loop(T - 7.29 + phase[i]);
+    const low = loop(T - 1.12 + phase[i]);
+    let wet = step(0.2, 1.19, high) * step(8.4, 1, high) * step(52, 41, landward[i]);
+    wet = max(wet, step(7, -1, landward[i]) * step(0.05, 0.84, low) * step(5.6, 1, low));
+    wet = max(wet, 0.8 * step(13, 0, dry));
+    const gain = sandLight[i] * (1 - 0.53 * wet);
+    if (!(gain < 0.115)) ch = g > 0.93 ? pick(SPECK, lit[i]) : bed[i];
+    if (ch !== 32) {
+      const k = sandK[i];
+      const damp = wet * 0.49;
+      R = 129 + (255 - 129) * k;
+      G = 62 + (184 - 62) * k;
+      B = 34 + (90 - 34) * k;
+      R = (R + (189 - R) * damp) * gain * 1.42;
+      G = (G + (104 - G) * damp) * gain * 1.42;
+      B = (B + (61 - B) * damp) * gain * 1.42;
+      if (wet !== 0) {
         const reflected = wet * (0.6 + 0.37 * sin(s * 0.13 - d * 0.33 + 4 * w)) * step(29, 2, dry);
         R += (44 + (111 - 44) * g) * reflected;
         G += (95 + (226 - 95) * g) * reflected;
         B += (138 + (230 - 138) * g) * reflected;
-        if (ch === 32) R = G = B = 0;
-        else {
-          R = clip(R, 0, 255);
-          G = clip(G, 0, 255);
-          B = clip(B, 0, 255);
-        }
       }
+      R = clip(R, 0, 255);
+      G = clip(G, 0, 255);
+      B = clip(B, 0, 255);
+    }
+    out[0] = R;
+    out[1] = G;
+    out[2] = B;
+    return ch;
+  }
 
-      // the sea (z >= 0 below the edge; a little spray flies ahead of it, where -14 < z < 0)
-      if (z > -14) {
-        const q = s + 0.85 * sin(0.47 * d - 4 * w) + 1.93 * sin(d * 0.21 + 2 * w + s * 0.16);
-        const advect = step(-52, -7, d) * 0.74 + 0.12;
-        const v = d - advect * edge + 0.065 * d * sin(s * 0.069 + 2 * w);
-        const dx = noise(q * 0.124 + 1.12 * cos(2 * w), v * 0.103 + 1.07 * sin(2 * w));
-        const dy = noise(q * 0.084 - 1.7 * sin(w), v * 0.137 + 1.2 * cos(w));
-        const p = q + dx * 4;
-        const r = v + dy * 3.6;
-        const eddy = noise(0.25 * p + sin(w), r * 0.27 - cos(2 * w));
-        const fines = noise(p * 0.59 + cos(3 * w), r * 0.54 + sin(2 * w));
-        const lace = abs(eddy + 0.24 * fines + 0.37 * dx);
-        const net = step(0.27, 0.015, lace);
+  // ahead of the water (z < 0): only a flying mote or a fleck of film can show. Returns the letter, or 0: neither
+  function mist(i, z, dy, eddy) {
+    const g = grain[i], rush = at[0], arrival = arrivalAt[i];
+    let ch = 0, R = 0, G = 0, B = 0;
+    const fleckCan = g > 0.8 && rush < 0.5;
+    let glimmer = 0;
+    for (let j = 0; j < 2; j++) {
+      const age = loop(T + phase[i] - (j ? 5.62 : -0.84) + 8) - 8;
+      glimmer += step(-0.34, 0.03, age - glimmerLag[i]) * step(2.44, 0.77, age);
+    }
+    const flash = step(-0.08, 0.17, T - arrival) * step(2.37, 0.32, T - arrival);
+    const energy = (0.26 + 0.74 * rush) * (0.7 + 0.6 * glimmer) + 0.59 * flash;
+    const spray = step(0, -1, z) * step(-3.4 - 10 * energy, -0.6, z) * (0.14 + 0.38 * energy) * (0.9 + 0.63 * eddy);
+    if (frag[i] < spray) {
+      ch = pick(MOTE, g);
+      const k = step(-0.01, 0.09, spray - frag[i]);
+      R = (37 + (231 - 37) * g) * k;
+      G = (141 + (255 - 141) * g) * k;
+      B = (187 + (253 - 187) * g) * k;
+    } else if (fleckCan) {
+      const film = step(0.05, 1.8, -z) * step(13, 2, -z) * step(0.5, 0.03, rush);
+      const fleck = film * step(0.8, 1, g) * step(-0.39, 0.69, dy + 0.35 * eddy);
+      if (fleck > 0.18) {
+        ch = pick(FILM, lit[i]);
+        const k = clip(fleck, 0, 1);
+        R = 61 + (167 - 61) * k;
+        G = 127 + (236 - 127) * k;
+        B = 158 + (255 - 158) * k;
+      }
+    }
+    if (ch !== 0) {
+      out[0] = R;
+      out[1] = G;
+      out[2] = B;
+    }
+    return ch;
+  }
 
-        const swell = d + 0.9 * sin(s * 0.51 - 3 * w) + 2.4 * sin(0.094 * s + 3 * w) + 1.08 * coarse[i];
-        const satin = noise(s / 8 + 0.64 * sin(3 * w), swell * 0.55 + 3 * cos(2 * w));
-        const streak = sin(0.81 * swell - 16 * w + 2.4 * satin);
-        const ray = bell((s + 11 + 13 * sin(0.068 * d + 2 * w)) / 23);
-        const offshore = step(-84, -26, d + 7 * dx) * step(122, 88, abs(s));
-        const shallow = step(-40, 8, d - bevel[i]);
-        const wave = step(0.39, 1, streak) * step(0.04, 0.86, satin + 0.53 * glint[i]);
-        let water = 0.16 + 0.26 * shallow + 0.31 * (dy + 0.55) + 0.095 * fines + wave * (0.59 + 0.48 * ray);
-        const glints = step(0.31, 0.96, cos(0.36 * swell - 8 * w + dy + dx * 0.83)) * step(-0.56, 0.76, dx + 0.43 * eddy);
-        water += glints * (0.49 + 0.38 * ray);
-        water *= 0.89 + 0.21 * sin(0.22 * swell - 6 * w + 1.1 * dx);
+  // what the two waves leave on a cell of the sea: a wake behind them, a bright lip, a glimmer after
+  function surf(i, eddy, fines) {
+    const d = D[i];
+    let trail = 0, lip = 0, glimmer = 0;
+    for (let j = 0; j < 2; j++) {
+      const start = j ? 5.62 : -0.84, speed = j ? 19 : 16;
+      const age = loop(T + phase[i] - start + 8) - 8;
+      const rising = step(-4.2, -1, age) * step(0.76, -0.04, age);
+      const wake = step(0.08, -0.2, age) * step(-5, -0.5, age);
+      glimmer += step(-0.34, 0.03, age - glimmerLag[i]) * step(2.44, 0.77, age);
+      if (rising === 0 && wake === 0) continue; // this wave leaves no mark here now
+      const bend = j ? sC1[i] * c3 - cC1[i] * s3 : sC0[i] * c3 - cC0[i] * s3;
+      const center = -17 + speed * age + bevel[i] * 0.75 + 2.3 * bend + 1.5 * coarse[i];
+      const dz = center - d + eddy * 1.7 + fines * 0.7;
+      if (wake !== 0) trail += wake * (0.45 * bell((dz + 3) / 7) + 0.31 * bell((dz + 19) / 3.7));
+      if (rising !== 0) {
+        const bright = step(-1.15, -0.84, age - brightLag[i]);
+        lip += rising * bell(dz / (1.8 + 3.2 * bright)) * (0.39 + 1.12 * bright);
+      }
+    }
 
-        let trail = 0, lip = 0, glimmer = 0;
-        for (let j = 0; j < 2; j++) {
-          const start = j ? 5.62 : -0.84, speed = j ? 19 : 16;
-          const age = mod(T + phase[i] - start + 8, 14) - 8;
-          const center = -17 + speed * age + bevel[i] * 0.75 + 2.3 * sin(s * 0.15 - 3 * w + j) + 1.5 * coarse[i];
-          const dz = center - d + eddy * 1.7 + fines * 0.7;
-          const rising = step(-4.2, -1, age) * step(0.76, -0.04, age);
-          const wake = step(0.08, -0.2, age) * step(-5, -0.5, age);
-          trail += wake * (0.45 * bell((dz + 3) / 7) + 0.31 * bell((dz + 19) / 3.7));
-          const bright = step(-1.15, -0.84, age - abs(s + 16) * 0.007);
-          lip += rising * bell(dz / (1.8 + 3.2 * bright)) * (0.39 + 1.12 * bright);
-          glimmer += step(-0.34, 0.03, age - abs(s + 16) * 0.008) * step(2.44, 0.77, age);
+    sum[0] = trail;
+    sum[1] = lip;
+    sum[2] = glimmer;
+  }
+
+  // the sea (z >= 0, below the edge). Returns the letter, or 0: nothing of the sea shows here
+  function sea(i, z, offshore, q, v, dx, dy, eddy) {
+    const s = S[i], d = D[i], g = grain[i], rush = at[0], arrival = arrivalAt[i];
+    const p = q + dx * 4;
+    const r = v + dy * 3.6;
+    const fines = noise(p * 0.59 + c3, r * 0.54 + s2);
+    const lace = abs(eddy + 0.24 * fines + 0.37 * dx);
+    const net = step(0.27, 0.015, lace);
+
+    const swell = d + 0.9 * (sSwa[i] * c3 - cSwa[i] * s3) + 2.4 * (sSwb[i] * c3 + cSwb[i] * s3) + 1.08 * coarse[i];
+    const satin = noise(s / 8 + 0.64 * s3, swell * 0.55 + 3 * c2);
+    const streak = sin(0.81 * swell - 16 * w + 2.4 * satin);
+    const ray = bell((s + 11 + 13 * (sRay[i] * c2 + cRay[i] * s2)) / 23);
+    const shallow = shallowAt[i];
+    const wave = step(0.39, 1, streak) * step(0.04, 0.86, satin + 0.53 * glint[i]);
+    let water = 0.16 + 0.26 * shallow + 0.31 * (dy + 0.55) + 0.095 * fines + wave * (0.59 + 0.48 * ray);
+    const across = step(-0.56, 0.76, dx + 0.43 * eddy);
+    if (across !== 0) water += step(0.31, 0.96, cos(0.36 * swell - 8 * w + dy + dx * 0.83)) * across * (0.49 + 0.38 * ray);
+    water *= 0.89 + 0.21 * sin(0.22 * swell - 6 * w + 1.1 * dx);
+
+    surf(i, eddy, fines);
+    const trail = sum[0], lip = sum[1], glimmer = sum[2];
+
+    const flash = step(-0.08, 0.17, T - arrival) * step(2.37, 0.32, T - arrival);
+    const energy = (0.26 + 0.74 * rush) * (0.7 + 0.6 * glimmer) + 0.59 * flash;
+
+    const band = bell((z - 1.2) / 2.35);
+    const bubbly = step(-0.5, 2, z) * bell((z - 5) / (7 + 9 * rush + 5 * dy));
+    const veil = bell((z - 11 - 4 * dx - 2 * dy) / (13 + 6 * rush));
+    const pocket = step(0.18, 0.73, lace - 0.28 * fines);
+    const tidepool = step(-0.72, 0.34, dy + 0.43 * dx + 0.13 * eddy);
+    let white = band * (0.71 + 0.43 * energy + 0.22 * g) + bubbly * (0.34 + 0.6 * energy) * (1 - 0.88 * pocket);
+    white += veil * (0.35 + 0.42 * energy) * (1.08 * net + 0.48 * eddy + 0.44 * dy);
+    const cord = tidepool === 0 ? 0 : bell((z - 17 - 7 * dx - 3 * eddy) / (2 + 1.6 * dy)) * tidepool;
+    white += cord * (0.29 + 0.45 * rush) + lip + 0.22 * step(0.86, 1.5, water);
+    white *= clip(0.76 + 0.52 * eddy + 0.33 * fines + 0.42 * net + 0.34 * glint[i], 0.12, 1.44);
+    if (flash !== 0) white += flash * bell((z - 6) / 11) * (0.59 * net + 0.18 + 0.25 * eddy);
+    white = max(0, white);
+    let blue = water + 0.86 * trail + bell((z - 5) / 19) * (0.35 + 0.21 * energy) + lip * 0.31;
+    blue *= 1 - 0.57 * pocket * veil;
+    const power = clip(0.78 * blue + white, 0, 1.17) * offshore;
+
+    if (power < 0.083) return 0;
+    let mark;
+    if (white < 0.11 && streak > 0.37 && blue > 0.48) mark = pick(GLASS, frag[i]);
+    else if (white > 0.87 && frag[i] < 0.51) mark = pick(THICK, glint[i]);
+    else if (white > 0.21) mark = pick(FOAM, 0.07 + white * 0.61 + 0.24 * lit[i] + 0.11 * fines);
+    else mark = pick(MARKS, 0.03 + 0.56 * blue + 0.23 * lit[i]);
+    if (mark === 32) return 0;
+    let k = step(0.09, 1.2, 0.16 + 0.21 * dy + blue * 0.74);
+    let R = 20 + (14 - 20) * k;
+    let G = 35 + (147 - 35) * k;
+    let B = 102 + (217 - 102) * k;
+    k = step(0.1, 0.66, white + 0.29 * tidepool);
+    R += (29 - R) * k;
+    G += (231 - G) * k;
+    B += (224 - B) * k;
+    if (flash !== 0) {
+      k = step(0.14, 0.92, flash) * bell((z - 12) / 26) * 0.52;
+      R += (117 - R) * k;
+      G += (236 - G) * k;
+      B += (255 - B) * k;
+    }
+    k = step(0.36, 1.04, white);
+    R += (240 - R) * k;
+    G += (253 - G) * k;
+    B += (255 - B) * k;
+    out[0] = clip(R * power, 0, 255);
+    out[1] = clip(G * power, 0, 255);
+    out[2] = clip(B * power, 0, 255);
+    return mark;
+  }
+
+  return function draw(time) {
+    T = mod(time, 14);
+    w = (2 * PI * T) / 14;
+    sw = sin(w), cw = cos(w), s2 = sin(2 * w), c2 = cos(2 * w), s3 = sin(3 * w), c3 = cos(3 * w);
+    s4 = sin(4 * w), c4 = cos(4 * w);
+    for (let i = 0; i < cells; i++) {
+      const s = S[i], d = D[i];
+      water(i);
+      const edge = at[2];
+      const z = edge - d;
+      let ch = 32;
+      out.fill(0);
+      const dry = d - edge;
+      if (dry > 0 && !(seed[i] > fringe[i])) ch = sand(i, dry);
+
+      // the sea (z >= 0 below the edge; a little spray flies ahead of it, where -14 < z < 0). Nothing of it shows
+      // far to the sides, where the light (wide) is 0.
+      if (z > -14 && (z < 0 || wide[i] !== 0)) {
+        const q = s + 0.85 * (sQa[i] * c4 - cQa[i] * s4) + 1.93 * (sQb[i] * c2 + cQb[i] * s2);
+        const v = d - advectAt[i] * edge + 0.065 * d * (sV[i] * c2 + cV[i] * s2);
+        const dx = noise(q * 0.124 + 1.12 * c2, v * 0.103 + 1.07 * s2);
+        const dy = noise(q * 0.084 - 1.7 * sw, v * 0.137 + 1.2 * cw);
+        const eddy = noise(0.25 * (q + dx * 4) + sw, (v + dy * 3.6) * 0.27 - c2);
+        let mark = 0;
+        if (z < 0) mark = mist(i, z, dy, eddy);
+        else {
+          const offshore = step(-84, -26, d + 7 * dx) * wide[i];
+          if (!(1.17 * offshore < 0.083)) mark = sea(i, z, offshore, q, v, dx, dy, eddy);
         }
-
-        const arrival = 5.68 + 0.0077 * abs(s + 13) + 0.062 * sin(s * 0.19);
-        const flash = step(-0.08, 0.17, T - arrival) * step(2.37, 0.32, T - arrival);
-        const energy = (0.26 + 0.74 * rush) * (0.7 + 0.6 * glimmer) + 0.59 * flash;
-
-        const band = bell((z - 1.2) / 2.35);
-        const bubbly = step(-0.5, 2, z) * bell((z - 5) / (7 + 9 * rush + 5 * dy));
-        const veil = bell((z - 11 - 4 * dx - 2 * dy) / (13 + 6 * rush));
-        const pocket = step(0.18, 0.73, lace - 0.28 * fines);
-        const tidepool = step(-0.72, 0.34, dy + 0.43 * dx + 0.13 * eddy);
-        const cord = bell((z - 17 - 7 * dx - 3 * eddy) / (2 + 1.6 * dy));
-        let white = band * (0.71 + 0.43 * energy + 0.22 * g) + bubbly * (0.34 + 0.6 * energy) * (1 - 0.88 * pocket);
-        white += veil * (0.35 + 0.42 * energy) * (1.08 * net + 0.48 * eddy + 0.44 * dy);
-        white += cord * tidepool * (0.29 + 0.45 * rush) + lip + 0.22 * step(0.86, 1.5, water);
-        white *= clip(0.76 + 0.52 * eddy + 0.33 * fines + 0.42 * net + 0.34 * glint[i], 0.12, 1.44);
-        white += flash * bell((z - 6) / 11) * (0.59 * net + 0.18 + 0.25 * eddy);
-        white = max(0, white);
-        let blue = water + 0.86 * trail + bell((z - 5) / 19) * (0.35 + 0.21 * energy) + lip * 0.31;
-        blue *= 1 - 0.57 * pocket * veil;
-        const power = clip(0.78 * blue + white, 0, 1.17) * offshore;
-
-        let mark = pick(MARKS, 0.03 + 0.56 * blue + 0.23 * lit[i]);
-        if (white > 0.21) mark = pick(FOAM, 0.07 + white * 0.61 + 0.24 * lit[i] + 0.11 * fines);
-        if (white > 0.87 && frag[i] < 0.51) mark = pick(THICK, glint[i]);
-        if (white < 0.11 && streak > 0.37 && blue > 0.48) mark = pick(GLASS, frag[i]);
-        if (z < 0 || power < 0.083) mark = 32;
-        const spray = step(0, -1, z) * step(-3.4 - 10 * energy, -0.6, z) * (0.14 + 0.38 * energy) * (0.9 + 0.63 * eddy);
-        const mote = frag[i] < spray && z < 0;
-        if (mote) mark = pick(MOTE, g);
-
-        const film = step(0.05, 1.8, -z) * step(13, 2, -z) * step(0.5, 0.03, rush);
-        const fleck = film * step(0.8, 1, g) * step(-0.39, 0.69, dy + 0.35 * eddy);
-        const filmy = fleck > 0.18 && !mote;
-        if (filmy) mark = pick(FILM, lit[i]);
-
-        if (mark !== 32) {
-          ch = mark;
-          if (mote) {
-            const k = step(-0.01, 0.09, spray - frag[i]);
-            R = (37 + (231 - 37) * g) * k;
-            G = (141 + (255 - 141) * g) * k;
-            B = (187 + (253 - 187) * g) * k;
-          } else if (filmy) {
-            const k = clip(fleck, 0, 1);
-            R = 61 + (167 - 61) * k;
-            G = 127 + (236 - 127) * k;
-            B = 158 + (255 - 158) * k;
-          } else {
-            let k = step(0.09, 1.2, 0.16 + 0.21 * dy + blue * 0.74);
-            R = 20 + (14 - 20) * k;
-            G = 35 + (147 - 35) * k;
-            B = 102 + (217 - 102) * k;
-            k = step(0.1, 0.66, white + 0.29 * tidepool);
-            R += (29 - R) * k;
-            G += (231 - G) * k;
-            B += (224 - B) * k;
-            k = step(0.14, 0.92, flash) * bell((z - 12) / 26) * 0.52;
-            R += (117 - R) * k;
-            G += (236 - G) * k;
-            B += (255 - B) * k;
-            k = step(0.36, 1.04, white);
-            R += (240 - R) * k;
-            G += (253 - G) * k;
-            B += (255 - B) * k;
-            R = clip(R * power, 0, 255);
-            G = clip(G * power, 0, 255);
-            B = clip(B * power, 0, 255);
-          }
-        }
+        if (mark !== 0) ch = mark;
       }
       letters[i] = ch;
       // cut off, not rounded, as the original's bytes are
-      rgb[i * 3] = floor(R);
-      rgb[i * 3 + 1] = floor(G);
-      rgb[i * 3 + 2] = floor(B);
+      rgb[i * 3] = floor(out[0]);
+      rgb[i * 3 + 1] = floor(out[1]);
+      rgb[i * 3 + 2] = floor(out[2]);
     }
 
     // droplets thrown up by the two waves
@@ -277,7 +379,7 @@ export function create(cols, rows, unit, random = randoms(cols * rows)) {
       const start = j ? 5.62 : -0.84, top = (j ? 47 : 2) + 17, span = j ? 3.13 : 3.02;
       for (let n = 0; n < DROPS; n++) {
         const u = emission[n];
-        const a = mod(T - start - u + 3, 14) - 3;
+        const a = loop(T - start - u + 3) - 3;
         if (!(a > 0 && a < life[n])) continue;
         const p = pos[n];
         const location = u + dropPhase[n];

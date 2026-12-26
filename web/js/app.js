@@ -11,6 +11,7 @@ import { installSettingsButton, settingsButton, readSeats, onSeatsChange, readCa
 import { uselessCards, onlySpot, goesWith, whyNot } from './move-help.js';
 import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBugToast, receiveBugReportList } from './bug-report.js';
 import { markScreen } from './screen-marks.js';
+import { updateEffects } from './effects.js';
 import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h, svg } from './dom.js';
@@ -960,6 +961,7 @@ function render() {
   updateChatUi();
   if (state.replayView) { // a replay is shown on top of everything; the room goes on behind it
     if (app.firstChild !== state.replayView.root) app.replaceChildren(state.replayView.root);
+    updateEffects('replay'); // the design's background is as calm as during a game
     forgetScene();
     loginView = null;
     homeView = null;
@@ -3110,7 +3112,8 @@ installSettingsButton(); // the design, card faces and card back (web/js/setting
 installBugButton(); // next to it: report a bug (web/js/bug-report.js)
 setBugToast(toast);
 onThemeChange(() => {
-  if (state.screen !== 'login') render();
+  state.replayView?.redraw(); // it is built once: draw its cards again in the design that has just arrived
+  if (state.screen !== 'login' || state.replayView) render();
 });
 onCardHelpChange(() => { if (state.screen === 'game') render(); });
 onSeatsChange(() => {

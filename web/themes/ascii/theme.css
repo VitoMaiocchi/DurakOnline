@@ -7,6 +7,8 @@
    ===================================================================== */
 
 :root[data-theme='ascii'] { color-scheme: dark; }
+/* the font would join -> != <= ## into one sign, in chat and in the logo (!important: `font:` rules reset it) */
+:root[data-theme='ascii'], :root[data-theme='ascii'] :is(*, *::before, *::after) { font-variant-ligatures: none !important; }
 /* the page shows the moving backdrop (web/js/ascii-backdrop.js, a canvas behind everything); the colour is on <html> */
 :root[data-theme='ascii'] { background: var(--bg); }
 :root[data-theme='ascii'] body { background: transparent; }
@@ -27,11 +29,13 @@
 :root[data-theme='ascii'] .logo-ranked { font-size: 0; text-align: center; }
 :root[data-theme='ascii'] .logo-ranked::before {
   content: '####.   ##  ##  #####.    ##    ##  ##\A ##  ##  ##  ##  ##  ##  .####.  ## ## \A ##  ##  ##  ##  #####*  ##  ##  ####  \A ##  ##  ##  ##  ## ##   ######  ## ## \A ####*   *####*  ##  ##  ##  ##  ##  ##';
+  content: '####.   ##  ##  #####.    ##    ##  ##\A ##  ##  ##  ##  ##  ##  .####.  ## ## \A ##  ##  ##  ##  #####*  ##  ##  ####  \A ##  ##  ##  ##  ## ##   ######  ## ## \A ####*   *####*  ##  ##  ##  ##  ##  ##' / ''; /* drawing only: screen readers skip it */
   display: block; white-space: pre; text-align: left; line-height: 1.05; letter-spacing: 0;
   font-size: clamp(0.5rem, 3vw, 0.95rem);
 }
 :root[data-theme='ascii'] .logo-ranked::after {
   content: '-- o n l i n e --';
+  content: '-- o n l i n e --' / ''; /* drawing only: screen readers skip it */
   display: block; margin-top: 8px; font-size: 0.9rem; color: var(--highlight); letter-spacing: 0;
   text-shadow: 0 0 10px rgba(255, 224, 102, 0.5);
 }
@@ -137,6 +141,17 @@
   :root[data-theme='ascii'] .hand-card:is(.is-trump, .selected)::after { border-image-width: 6px; border-image-outset: 2px; }
   :root[data-theme='ascii'] .game .topbar { letter-spacing: -0.05em; }
   :root[data-theme='ascii'] .game .topbar + * { letter-spacing: -0.05em; }
+}
+
+@media (max-width: 720px) {
+  :root[data-theme='ascii'] .game .me .btn { padding-block: 4px; }
+}
+/* very small phones: "Pick up" fits beside Sort, [!] and [*], so the table keeps its height */
+@media (max-width: 340px) {
+  :root[data-theme='ascii'] .game .me .me-info { gap: 2px; }
+  :root[data-theme='ascii'] .game .me .me-info .btn { padding-inline: 1px; letter-spacing: -0.06em; }
+  :root[data-theme='ascii'] .game .me .actions { gap: 4px; }
+  :root[data-theme='ascii'] .game .me .actions .btn { min-width: 0; padding-inline: 4px; font-size: 0.95rem; letter-spacing: -0.04em; }
 }
 
 /* the lobby: the turning suit of the backdrop shows through the panel where it stands behind it (phones) */
@@ -275,6 +290,14 @@
 }
 :root[data-theme='ascii'] .bubble::after { display: none; }
 :root[data-theme='ascii'] .bubble-below::before { content: '^'; bottom: auto; top: -14px; }
+
+/* a reaction is only its picture, no bubble around it (as in every design) */
+:root[data-theme='ascii'] .bubble.bubble-reaction { background: none; border: 0; border-image: none; box-shadow: none; }
+:root[data-theme='ascii'] .bubble.bubble-reaction::before { display: none; }
+
+/* ---------- long button texts: room for them inside the frame ---------- */
+:root[data-theme='ascii'] .btn-primary { padding-block: 12px; padding-inline: 14px; }
+:root[data-theme='ascii'] .lobby-head-buttons .btn { white-space: nowrap; }
 
 /* ---------- short messages, last game, focus ---------- */
 :root[data-theme='ascii'] .toast { border-radius: 0; border: 1px solid transparent; border-image: url('img/border.svg') 10 / 9px / 0 round; }

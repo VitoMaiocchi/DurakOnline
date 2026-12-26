@@ -2238,3 +2238,108 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .puzzle-training .actions .btn { justify-self: start; }
 .puzzle-complete { width: min(360px, calc(100vw - 24px)); }
 .puzzle-complete .btn { justify-self: start; }
+
+/* ---------- a phone on its side, or a page zoomed to 200 %: table and hand on the left, the status line and the
+   buttons in a column on the right. Without this the rows above and below left no height for the table. Last in the
+   file: it overrides both the phone layout (up to 720 px wide) and the laptop one. ---------- */
+@media (min-width: 500px) and (max-height: 520px) {
+  body[data-screen='game'] { overflow: hidden; }
+  .screen.game:not(.replay) {
+    --side: clamp(150px, 24vw, 220px);
+    --card-w: clamp(28px, calc((100dvh - 150px) / 4.2), 64px);
+    --avail-w: calc(100vw - var(--side) - 24px);
+    display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: auto minmax(0, 1fr) auto;
+    column-gap: 8px; row-gap: 4px; max-width: none; height: 100dvh; min-height: 0; overflow: hidden;
+    padding: 4px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
+  }
+  .screen.game:not(.replay) > :is(.seat-spacer, .turn-hint, .hint) { display: none; }
+  .screen.game:not(.replay) > .opponents { grid-area: 1 / 1; }
+  .screen.game:not(.replay) > .table { grid-area: 2 / 1; min-height: 0; padding: 6px; justify-content: center; }
+  .screen.game:not(.replay) > .round-table { grid-area: 1 / 1 / 3 / 2; }
+  .screen.game:not(.replay) > .open-hands { grid-area: 2 / 1; align-self: end; }
+  .screen.game:not(.replay) > .hand { grid-area: 3 / 1; padding: 14px 4px 0; min-height: calc(var(--card-w) * 1.45 + 14px); }
+
+  /* the right column: status and Leave on top, my buttons at the bottom, near the thumb */
+  .screen.game:not(.replay) > .topbar { grid-area: 1 / 2; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .screen.game:not(.replay) > .topbar > .muted { display: none; }
+  .screen.game:not(.replay) > .topbar > .status-text { flex: 1 1 100%; font-size: 0.85rem; line-height: 1.2; text-align: left; }
+  .screen.game:not(.replay) > .topbar .btn { min-height: 30px; padding: 3px 8px; font-size: 0.8rem; }
+  .screen.game:not(.replay) > .me {
+    grid-area: 2 / 2 / 4 / 3; flex-direction: column; flex-wrap: nowrap; justify-content: flex-end; align-items: stretch;
+    gap: 6px; min-height: 0;
+  }
+  .screen.game:not(.replay) > .me > * { flex: none; }
+  .screen.game:not(.replay) .me .me-info { justify-content: flex-end; gap: 4px; }
+  .screen.game:not(.replay) .me .watching-note { visibility: visible; }
+  .screen.game:not(.replay) > .coach { grid-area: 2 / 2; align-self: start; font-size: 0.8rem; padding: 4px 8px; }
+  .screen.game:not(.replay) > .coach .coach-line { display: none; }
+  .screen.game:not(.replay) > .coach { flex-direction: column; align-items: stretch; gap: 4px; }
+  /* writing is in the chat sheet (the Chat button): a field here would take a row, and the keyboard half the screen */
+  .screen.game:not(.replay) .me .chat { flex: none; order: 0; justify-content: flex-end; flex-wrap: wrap; min-width: 0; }
+  .screen.game:not(.replay) .me .chat :is(.chat-input, button[type='submit']) { display: none; }
+  .screen.game:not(.replay) .me .actions { order: 1; margin: 0; min-height: 48px; justify-content: flex-end; }
+  .screen.game:not(.replay) .me .actions .btn { flex: 1; min-width: 0; min-height: 48px; }
+
+  /* the deck beside the spots (not above them), the spots in two rows of three, as big as the table's height allows */
+  .screen.game:not(.replay) .table { flex-direction: row; align-items: center; gap: 8px; }
+  .screen.game:not(.replay) .table .slots { grid-template-columns: repeat(3, auto); flex: none; width: auto; gap: 4px 6px; align-content: center; }
+  .screen.game:not(.replay) .table .slot { width: calc(var(--card-w) + 12px); height: calc(var(--card-w) * 1.45 + 12px); }
+  .screen.game:not(.replay) .table .slot .card-top { left: 10px; top: 10px; }
+  .screen.game:not(.replay) .table .deck { width: calc(var(--card-w) * 2 + 8px); grid-auto-flow: row; gap: 2px; }
+  .screen.game:not(.replay) .table .deck p { font-size: 0.72rem; }
+  /* Settings → Seats in a row: the same seats lying down in one line, and the cards sized from what the table gets */
+  .screen.game:not(.replay) > .table { container-type: size; }
+  .screen.game:not(.replay) > .table > * { --card-w: clamp(24px, min(calc((100cqh - 34px) / 2.9), calc((100cqw - 72px) / 5.4)), 64px); }
+  .screen.game:not(.replay) > .opponents { padding: 4px 8px 4px 0; }
+  .screen.game:not(.replay) > .opponents .seat {
+    max-width: none; padding: 2px 4px; column-gap: 4px; grid-template-columns: auto auto; grid-template-rows: auto auto;
+    justify-content: center; align-content: center; align-items: center;
+  }
+  .screen.game:not(.replay) > .opponents .seat-avatar { grid-row: span 2; }
+  .screen.game:not(.replay) > .opponents .seat-avatar .avatar { width: 24px; height: 24px; }
+  .screen.game:not(.replay) > .opponents :is(.seat-name, .seat-info) { justify-self: start; }
+  .screen.game:not(.replay) > .opponents .seat-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62px; }
+  .screen.game:not(.replay) > .opponents .seat-role { display: none; }
+
+  /* around the table: the seats lie down (avatar, then name and cards), half as high */
+  .screen.game:not(.replay) .round-table { container-type: size; --seat-half-w: 46px; --seat-half-h: 20px; padding: 40px 88px; }
+  .screen.game:not(.replay) .round-table > .table {
+    height: 100%; min-height: 0; padding: 6px; justify-content: center;
+    --card-w: clamp(24px, min(calc((100cqh - 46px) / 2.9), calc((100cqw - 72px) / 5.4)), 72px);
+  }
+  .screen.game:not(.replay) .round-spot .seat {
+    width: max-content; min-width: 0; padding: 2px 4px; gap: 0; column-gap: 4px;
+    grid-template-columns: auto auto; grid-template-rows: auto auto; align-items: center;
+  }
+  .screen.game:not(.replay) .round-spot .seat-avatar { grid-row: span 2; }
+  .screen.game:not(.replay) .round-spot .seat-avatar .avatar { width: 26px; height: 26px; }
+  .screen.game:not(.replay) .round-spot :is(.seat-name, .seat-info) { justify-self: start; }
+  .screen.game:not(.replay) .round-spot .seat-name { display: block; max-width: 62px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen.game:not(.replay) .round-spot .seat-role { display: none; }
+  /* watching with the hands shown: a hand beside its seat, towards the table */
+  .screen.game.hands-around:not(.replay) > .hand { display: none; }
+  .screen.game.hands-around:not(.replay) .round-table { --hand-lift: 0px; padding: 40px 124px; }
+  .screen.game.hands-around:not(.replay) :is(.spot-left, .spot-middle) .seat-hand { top: 50%; left: calc(100% + 3px); transform: translateY(-50%); }
+  .screen.game.hands-around:not(.replay) .spot-right .seat-hand { top: 50%; left: auto; right: calc(100% + 3px); transform: translateY(-50%); }
+  .screen.game.hands-around:not(.replay) .seat-hand { --sh-card: 26px; --sh-step: 12px; --sh-row: 18px; }
+
+  /* the narrowest (568 px): the seats at the sides move in a little, the deck's text is smaller */
+  @media (max-width: 620px) {
+    .screen.game:not(.replay) .round-table { --seat-half-w: 38px; padding-inline: 66px; }
+    .screen.game.hands-around:not(.replay) .round-table { padding-inline: 112px; }
+    .screen.game:not(.replay) .table .deck p { font-size: 0.64rem; }
+  }
+
+  /* the live analysis and the chat are sheets on the right, over the buttons; the game keeps its size */
+  .screen.game:not(.replay).with-analysis { padding-right: max(6px, env(safe-area-inset-right)); }
+  .screen.game:not(.replay) > .analysis {
+    position: fixed; top: 4px; bottom: 4px; right: 4px; left: auto; width: min(340px, 55vw); overflow-y: auto; z-index: 40;
+  }
+  body[data-screen='game'].chat-open #app { padding: 0; }
+  body[data-screen='game'].chat-open .chat-panel {
+    top: 0; bottom: 0; right: 0; left: auto; width: min(280px, 46vw); height: auto;
+    border-radius: 0; border-top: 0; border-left: 1.5px solid var(--line);
+  }
+  body[data-screen='game'].chat-open .screen.game:not(.replay) { height: 100dvh; }
+  body[data-screen='game'].chat-open .screen.game .chat { display: flex; }
+}

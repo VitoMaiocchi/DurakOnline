@@ -27,6 +27,10 @@ by calling the RPC record_online_game (Durak Ranked migration 202612050001). The
 a shared secret (DURAK_RANKED_RESULT_SECRET) that only this server and the Durak Ranked
 database (as a SHA-256 hash) know. It runs in its own background thread and is retried if
 Durak Ranked can not be reached; the game reference makes sure a game is booked only once.
+With DURAK_RESULT_DIR a result is kept in a file (<game reference>.json: account ids, no names, no
+secret) until it is booked, so a restart in between does not lose it: start() queues what is left
+there. A result that Durak Ranked refuses for good (e.g. it is older than a day) becomes
+<game reference>.refused and is not tried again.
 */
 namespace Accounts {
     struct Config {
@@ -34,6 +38,7 @@ namespace Accounts {
         std::string api_key;      // the PUBLIC publishable/anon key of the Durak Ranked project
         std::string signup_url;   // where guests can create an account, e.g. https://durak-ranked.pages.dev
         std::string result_secret; // shared secret for booking ranked results, empty = results are not booked
+        std::string result_dir;    // results that are not booked yet, empty = they are lost when the server stops
     };
 
     // one finished ranked game
@@ -42,6 +47,7 @@ namespace Accounts {
         std::vector<std::string> players; // Durak Ranked user ids of everyone who started the game
         std::string durak;                // user id of the durak (the loser)
         std::string started_at;           // start of the game, ISO 8601 in UTC
+        bool speedrun = false;            // counts for the Speedrun rating instead of Online and Total
     };
 
     // validates the config; returns false (accounts stay disabled) if it is incomplete or unsafe
@@ -60,6 +66,6 @@ namespace Accounts {
     // true if ranked results are booked (accounts on and a valid result secret)
     bool resultsEnabled();
 
-    // queues the booking of a ranked game; false if results are off or the queue is full
+    // queues the booking of a ranked game (and saves it, see result_dir); false if results are off or the queue is full
     bool recordOnlineGame(const OnlineGame& game);
 }

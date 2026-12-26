@@ -251,6 +251,8 @@ struct RoomUpdate : public Message {
     // the game waits with its first move: a player with 5 or more cards of one suit may ask for new cards
     unsigned int reshuffle_seconds = 0; // left to answer, 0 = no wait
     bool reshuffle_offer = false;       // it is the receiver who may ask (the others are not told who it is)
+    bool speedrun = false;         // a few seconds for every move, then the server moves (Room::checkMoveTimer)
+    unsigned int move_seconds = 0; // left for this move, 0 = no clock runs
 };
 
 // tells the clients which players currently have no connection (they may come back)
@@ -353,6 +355,7 @@ struct RoomListUpdate : public Message {
         bool ranked = false;
         bool playing = false; // a game is running: whoever joins watches it first
         unsigned int deck = 52;       // 52 or 36 cards
+        bool speedrun = false;
         unsigned int max_players = 0; // of this room (fewer with 36 cards)
         std::vector<std::string> players; // names, in seating order
     };
@@ -463,6 +466,8 @@ enum RoomEdit {
     ROOMEDIT_REMOVE_OFFLINE, // lobby only: `player` lost the connection and blocks the start; they leave the room
     ROOMEDIT_DECK_52,    // the room plays with 52 cards (the default)
     ROOMEDIT_DECK_36,    // ... with 36 cards, 6 up to Ace (casual rooms with at most 5 players)
+    ROOMEDIT_SPEEDRUN_ON,  // a few seconds for every move (casual and ranked)
+    ROOMEDIT_SPEEDRUN_OFF, // no time limit (the default)
     ROOMEDIT_count
 };
 struct ClientRoomEditEvent : public Message {

@@ -5,9 +5,9 @@
 // Meanwhile a second browser joins the running game as a watcher and opens its live analysis.
 //
 //   node tools/test/e2e.mjs [--server build_test/Server/DurakServer] [--out <dir>] [--keep-replay <dir>]
-//                           [--bots 2] [--deck 36] [--size 1280x900] [--shots <dir>]
+//                           [--bots 2] [--deck 36] [--speedrun] [--size 1280x900] [--shots <dir>]
 //
-// --bots: the opponents (1 = a game of two); --deck: 36 cards instead of 52; --size: the browser window; --shots: screenshots during the game.
+// --bots: the opponents (1 = a game of two); --deck: 36 cards instead of 52; --speedrun: with the clock; --size: the browser window; --shots: screenshots during the game.
 // --keep-replay copies the game's recording there (how tools/test/fixtures/replay.json was made).
 //
 // The browser plays like a careful beginner: it defends with the cheapest card that beats the attack (or
@@ -190,6 +190,7 @@ const base = `http://127.0.0.1:${port}`;
 
 const bots = Number(option('--bots') ?? 2);
 const deck = Number(option('--deck') ?? 52);
+const speedrun = process.argv.includes('--speedrun');
 const size = (option('--size') ?? '1280x900').split('x').map(Number);
 const shots = option('--shots');
 async function shot(name) {
@@ -223,6 +224,10 @@ try {
     await clickButton(browser, '36 cards');
     await waitFor(browser, `document.querySelector('.deck-switch [aria-pressed="true"]')?.textContent === '36 cards'`, 10000, 'the room to switch to 36 cards');
   }
+  if (speedrun) {
+    await browser.evaluate(`document.querySelector('.speedrun-button').click()`);
+    await waitFor(browser, `document.querySelector('.speedrun-button')?.getAttribute('aria-pressed') === 'true'`, 10000, 'the room to switch to speedrun');
+  }
   await shot('lobby');
   // the bots (default two), then ready
   for (let n = 2; n <= bots + 1; n++) {
@@ -236,6 +241,9 @@ try {
   await waitFor(browser, `[...document.querySelectorAll('.screen.lobby button')].some((b) => /ready/i.test(b.textContent))`, 10000, 'the ready button');
   await browser.evaluate(`[...document.querySelectorAll('.screen.lobby button')].find((b) => /ready/i.test(b.textContent)).click()`);
   await waitFor(browser, `!!document.querySelector('.screen.game')`, 15000, 'the game to start');
+  // the clock runs in a speedrun (first the deal may wait up to 15 s for a player who can ask for new cards), and in no other game
+  if (speedrun) await waitFor(browser, `/\\d/.test(document.querySelector('.move-clock:not([hidden])')?.textContent ?? '') || !!document.querySelector('.reshuffle:not([hidden])')`, 10000, 'the clock');
+  else if (await browser.evaluate(`!!document.querySelector('.move-clock:not([hidden])')`)) throw new Error('a clock runs although the room is no speedrun');
   const code = await browser.evaluate(`new URLSearchParams(location.search).get('room') || ''`);
   if (!code) throw new Error('the room code is not in the address (?room=)');
   let liveError = null;

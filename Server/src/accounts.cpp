@@ -5,13 +5,19 @@
 #include <rapidjson/writer.h>
 #include <curl/curl.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <mutex>
 #include <regex>
+#include <sstream>
 #include <thread>
+
+namespace fs = std::filesystem;
 
 namespace Accounts {
 namespace {
@@ -24,6 +30,8 @@ namespace {
     constexpr size_t MAX_LOGGED_ERROR_CHARS = 300;
     // waiting time before each try to book a result: right away, then 5 s, 30 s, 2 min and 10 min
     constexpr int RESULT_RETRY_DELAYS_S[] = {0, 5, 30, 120, 600};
+    // after that a saved result (Config::result_dir) is tried once per hour, others are given up
+    constexpr int SAVED_RESULT_RETRY_S = 3600;
 
     Config cfg;
     bool is_enabled = false;
@@ -162,6 +170,7 @@ namespace {
 
     struct ResultJob {
         OnlineGame game;
+        bool saved = false; // there is a file of it (Config::result_dir)
         size_t attempt = 0;
         std::chrono::steady_clock::time_point not_before;
     };
@@ -183,6 +192,9 @@ namespace {
         doc.AddMember("p_players", players, a);
         doc.AddMember("p_durak", rapidjson::Value(game.durak.c_str(), a), a);
         doc.AddMember("p_started_at", rapidjson::Value(game.started_at.c_str(), a), a);
+        if(game.speedrun) { // left out otherwise: a Durak Ranked without the Speedrun rating (202612260002) does not know it
+            doc.AddMember("p_speedrun", true, a);
+        }
         rapidjson::StringBuffer buffer;
         rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
         doc.Accept(writer);
@@ -200,6 +212,134 @@ namespace {
         return text;
     }
 
+    // the reference is part of a file name
+    bool validGameRef(const std::string& ref) {
+        static const std::regex pattern("^[A-Za-z0-9_-]{8,64}$");
+        return std::regex_match(ref, pattern);
+    }
+
+    fs::path resultFile(const std::string& game_ref, const std::string& ending = ".json") {
+        return fs::path(cfg.result_dir) / (game_ref + ending);
+    }
+
+    // written to a temporary file first, so a half written file is never read
+    bool saveResult(const OnlineGame& game) {
+        if(cfg.result_dir.empty() || !validGameRef(game.game_ref)) {
+            return false;
+        }
+        rapidjson::Document doc;
+        doc.SetObject();
+        auto& a = doc.GetAllocator();
+        doc.AddMember("game_ref", rapidjson::Value(game.game_ref.c_str(), a), a);
+        rapidjson::Value players(rapidjson::kArrayType);
+        for(const std::string& id : game.players) {
+            players.PushBack(rapidjson::Value(id.c_str(), a), a);
+        }
+        doc.AddMember("players", players, a);
+        doc.AddMember("durak", rapidjson::Value(game.durak.c_str(), a), a);
+        doc.AddMember("started_at", rapidjson::Value(game.started_at.c_str(), a), a);
+        doc.AddMember("speedrun", game.speedrun, a);
+        rapidjson::StringBuffer buffer;
+        rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+        doc.Accept(writer);
+
+        const fs::path temp = resultFile(game.game_ref, ".part");
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out << buffer.GetString();
+        out.close();
+        std::error_code ec;
+        if(out) {
+            fs::rename(temp, resultFile(game.game_ref), ec);
+        }
+        if(!out || ec) {
+            std::cerr << "ranked game " << game.game_ref << ": the result could not be saved, a restart would lose it" << std::endl;
+            fs::remove(temp, ec);
+            return false;
+        }
+        return true;
+    }
+
+    bool loadResult(const fs::path& file, OnlineGame& game) {
+        std::ifstream in(file, std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        rapidjson::Document doc;
+        doc.Parse(text.str().c_str());
+        if(doc.HasParseError() || !doc.IsObject()) {
+            return false;
+        }
+        for(const char* key : {"game_ref", "durak", "started_at"}) {
+            if(!doc.HasMember(key) || !doc[key].IsString()) {
+                return false;
+            }
+        }
+        if(!doc.HasMember("players") || !doc["players"].IsArray()) {
+            return false;
+        }
+        game.game_ref = doc["game_ref"].GetString();
+        game.durak = doc["durak"].GetString();
+        game.started_at = doc["started_at"].GetString();
+        game.speedrun = doc.HasMember("speedrun") && doc["speedrun"].IsTrue();
+        for(const auto& player : doc["players"].GetArray()) {
+            if(!player.IsString()) {
+                return false;
+            }
+            game.players.push_back(player.GetString());
+        }
+        return validGameRef(game.game_ref) && file.filename() == game.game_ref + ".json";
+    }
+
+    // the results the last run could not book: they are tried again right away, the oldest game first
+    void loadSavedResults() {
+        std::error_code ec;
+        if(!fs::is_directory(cfg.result_dir, ec)) {
+            std::cerr << "WARNING: DURAK_RESULT_DIR '" << cfg.result_dir << "' is not a folder, "
+                      << "a restart loses the results that are not booked yet" << std::endl;
+            cfg.result_dir.clear();
+            return;
+        }
+        std::vector<OnlineGame> games;
+        for(fs::directory_iterator it(cfg.result_dir, ec), end; !ec && it != end; it.increment(ec)) {
+            if(it->path().extension() != ".json") {
+                continue;
+            }
+            OnlineGame game;
+            if(loadResult(it->path(), game)) {
+                games.push_back(std::move(game));
+            } else {
+                std::cerr << "WARNING: " << it->path() << " is not a saved result, ignoring it" << std::endl;
+            }
+        }
+        std::sort(games.begin(), games.end(), [](const OnlineGame& a, const OnlineGame& b) { return a.started_at < b.started_at; });
+        std::lock_guard<std::mutex> lock(results_mut);
+        for(OnlineGame& game : games) {
+            ResultJob job;
+            job.game = std::move(game);
+            job.saved = true;
+            job.not_before = std::chrono::steady_clock::now();
+            pending_results.push_back(std::move(job));
+        }
+        if(!games.empty()) {
+            std::cout << "Durak Ranked results: " << games.size() << " saved results to book" << std::endl;
+        }
+    }
+
+    // booked: the file is not needed any more. Refused: kept under another name, for a person to look at
+    void finishSavedResult(const ResultJob& job, bool booked) {
+        if(!job.saved) {
+            return;
+        }
+        std::error_code ec;
+        if(booked) {
+            fs::remove(resultFile(job.game.game_ref), ec);
+        } else {
+            fs::rename(resultFile(job.game.game_ref), resultFile(job.game.game_ref, ".refused"), ec);
+        }
+        if(ec) {
+            std::cerr << "ranked game " << job.game.game_ref << ": could not clean up its saved result" << std::endl;
+        }
+    }
+
     enum class BookingResult { BOOKED, RETRY, FAILED };
 
     BookingResult book(const OnlineGame& game) {
@@ -212,7 +352,7 @@ namespace {
             return BookingResult::RETRY;
         }
         if(response.status == 200) {
-            std::cout << "ranked game " << game.game_ref << ": booked into the Online rating" << std::endl;
+            std::cout << "ranked game " << game.game_ref << ": booked into the " << (game.speedrun ? "Speedrun" : "Online") << " rating" << std::endl;
             return BookingResult::BOOKED;
         }
         std::cerr << "ranked game " << game.game_ref << ": booking failed (HTTP " << response.status << "): "
@@ -220,7 +360,11 @@ namespace {
         if(response.status == 429 || response.status >= 500) {
             return BookingResult::RETRY;
         }
-        return BookingResult::FAILED; // refused (wrong secret, invalid game): trying again would not help
+        // wrong secret or key, or the function is missing: the game is fine, somebody has to fix the setup
+        if(response.status == 401 || response.status == 403 || response.status == 404) {
+            return BookingResult::RETRY;
+        }
+        return BookingResult::FAILED; // refused (invalid game): trying again would not help
     }
 
     void resultWorker() {
@@ -251,15 +395,17 @@ namespace {
                 std::cerr << "ranked game " << job.game.game_ref << ": booking failed: " << e.what() << std::endl;
             }
             if(result != BookingResult::RETRY) {
+                finishSavedResult(job, result == BookingResult::BOOKED);
                 continue;
             }
 
             ++job.attempt;
-            if(job.attempt >= std::size(RESULT_RETRY_DELAYS_S)) {
+            const bool slow = job.attempt >= std::size(RESULT_RETRY_DELAYS_S);
+            if(slow && !job.saved) {
                 std::cerr << "ranked game " << job.game.game_ref << ": giving up, the result was NOT booked" << std::endl;
                 continue;
             }
-            job.not_before = std::chrono::steady_clock::now() + std::chrono::seconds(RESULT_RETRY_DELAYS_S[job.attempt]);
+            job.not_before = std::chrono::steady_clock::now() + std::chrono::seconds(slow ? SAVED_RESULT_RETRY_S : RESULT_RETRY_DELAYS_S[job.attempt]);
             {
                 std::lock_guard<std::mutex> lock(results_mut);
                 pending_results.push_back(std::move(job));
@@ -327,6 +473,9 @@ bool start(const Config& config) {
         std::cerr << "Durak Ranked results: DURAK_RANKED_RESULT_SECRET must be 32 to 256 characters "
                   << "of A-Z a-z 0-9 _ -, results are OFF" << std::endl;
     } else {
+        if(!cfg.result_dir.empty()) {
+            loadSavedResults();
+        }
         std::thread(resultWorker).detach();
         results_enabled = true;
         std::cout << "Durak Ranked results: on (ranked games count for the Online rating)" << std::endl;
@@ -349,6 +498,7 @@ bool recordOnlineGame(const OnlineGame& game) {
         }
         ResultJob job;
         job.game = game;
+        job.saved = saveResult(game);
         job.not_before = std::chrono::steady_clock::now();
         pending_results.push_back(std::move(job));
     }

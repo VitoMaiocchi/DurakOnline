@@ -50,6 +50,9 @@ const SCENES = {
   // a watcher back in the lobby after the game: the "Last game" card with its fun facts
   // five players and 36 cards: full, no more bots
   lobby_36: { screen: 'lobby', small: true, must: { '.lobby-players li': 5, '.deck-switch .btn': 2, '.deck-switch .btn[aria-pressed="true"]': 1, '.room-edit .btn:disabled': 1 } },
+  // speedrun: switched on in the lobby, the clock in the game (and no clock in every other room)
+  lobby_speedrun: { screen: 'lobby', small: true, must: { '.lobby-players li': 2, '.speedrun-button[aria-pressed="true"]': 1, '.tag-speedrun': 1 } },
+  game_speedrun: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6 }, visible: ['.move-clock:not([hidden])'] },
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1, '.last-game-replay': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.reaction-menu .reaction-option': 14, '.bubble-reaction .r67-hand': 2, '.bubble-reaction .rladder-sign': 1, '.bubble-reaction .rtb-card': 1 } },
   // every reaction whole: all of them in the menu, and wide ones over the seats at both edges of the table
@@ -57,7 +60,7 @@ const SCENES = {
   // defending against the 7 of diamonds (trump hearts): two cards can't beat it and are darker, the trumps and the jack are not
   game_defend: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.hand-card.is-useless': 1, '.hand-card:not(.is-useless)': 1 } },
   // two players: me and one opponent
-  game_two: { screen: 'game', small: true, must: { '.hand-card': 6, '.slot': 6, '.round-table .round-spot': 2 } },
+  game_two: { screen: 'game', small: true, must: { '.hand-card': 6, '.slot': 6, '.round-table .round-spot': 2 }, none: { '.move-clock:not([hidden])': 1 } },
   game_big_hand: { screen: 'game', must: { '.hand-card': 18, '.slot': 6 } },
   // a ranked room: the buttons only ranked rooms have, like "My cards: hidden" (whether watchers see your cards)
   lobby_ranked: { screen: 'lobby', must: { '.lobby-players li': 2 }, visible: ['.show-cards'] },

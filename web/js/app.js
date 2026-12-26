@@ -49,6 +49,8 @@ const state = {
   room: '',
   rankedRoom: false,         // ranked rooms: Durak Ranked accounts only
   deckCards: 52,             // the room plays with 52 or 36 cards
+  speedrun: false,           // speedrun rooms: a few seconds for every move (Room::checkMoveTimer)
+  moveUntil: 0,              // ... when the time for this move is up, 0 = no clock runs
   openRoom: false,           // open rooms are listed on everybody's home screen
   // open rooms anyone can join, shown on the Play tab: [{ code, ranked, players: [names] }] (null = not loaded)
   openRooms: null,
@@ -213,7 +215,7 @@ onFriendsChanged(() => { forgetFriends(); render(); }); // loaded again with the
 
 function resetToLogin() {
   Object.assign(state, {
-    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, deckCards: 52, openRoom: false, players: new Map(), ready: new Set(),
+    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, deckCards: 52, speedrun: false, moveUntil: 0, openRoom: false, players: new Map(), ready: new Set(),
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(), bots: new Set(), watchers: new Set(), openHands: new Map(), shownHands: new Set(), lastReplay: '',
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
@@ -385,6 +387,8 @@ function handleMessage({ message_type: type, content: c }) {
       }
       state.rankedRoom = c.ranked === true;
       state.deckCards = c.deck === 36 ? 36 : 52;
+      state.speedrun = c.speedrun === true;
+      state.moveUntil = c.move_seconds > 0 ? Date.now() + c.move_seconds * 1000 : 0;
       state.openRoom = c.open === true;
       state.tutorial = c.tutorial === true;
       state.stopVote = c.stop_seconds > 0 && Array.isArray(c.stop_voters) && Array.isArray(c.stop_votes)
@@ -1606,6 +1610,29 @@ function renderBanner() {
   renderOfflineAlert();
   renderStopVote();
   renderReshuffle();
+  renderMoveClock();
+}
+
+// ---- speedrun: the time for the next move ----
+// The clock is one element that every new game screen takes over, so only its number changes every second.
+const moveClock = h('span', { class: 'move-clock', role: 'timer', 'aria-live': 'off', hidden: true });
+let moveClockTicker = null;
+
+function renderMoveClock() {
+  const show = state.moveUntil > 0 && state.screen === 'game' && !state.replayView && !state.gameEnding;
+  moveClock.hidden = !show;
+  if (!show) {
+    clearInterval(moveClockTicker);
+    moveClockTicker = null;
+    return;
+  }
+  if (!moveClockTicker) moveClockTicker = setInterval(renderMoveClock, 200);
+  const left = Math.max(0, Math.ceil((state.moveUntil - Date.now()) / 1000));
+  const text = tr('⏱ {0} s', left);
+  if (moveClock.textContent === text) return;
+  moveClock.textContent = text;
+  moveClock.title = tr('Speedrun: when the time is up, the server moves for whoever the game waits for');
+  moveClock.classList.toggle('move-clock-low', left <= 5);
 }
 
 // ---- ending the game together ----
@@ -1843,6 +1870,7 @@ function buildLogin() {
         h('div', { class: 'open-room-text' },
           h('div', { class: 'open-room-name' }, tr("{0}'s room ", host),
             h('span', { class: room.ranked ? 'tag tag-ranked' : 'tag' }, room.ranked ? tr('Ranked') : tr('Casual')),
+            room.speedrun === true ? h('span', { class: 'tag tag-speedrun', title: SPEEDRUN_HINT }, tr('Speedrun')) : null,
             room.playing === true ? h('span', { class: 'tag tag-playing' }, tr('Playing')) : null),
           h('div', { class: 'muted small open-room-players' },
             tr('{0}/{1} players · {2} · {3}', room.players.length, room.max_players || state.maxPlayers,
@@ -2356,6 +2384,7 @@ function buildLobby() {
         }, tr('Switch to ranked'))
         : null),
     deckSwitch(count),
+    speedrunButton(),
     h('button', {
       type: 'button', class: 'btn btn-ghost btn-small',
       title: state.openRoom ? tr('Only people with the invite code can join')
@@ -2378,6 +2407,7 @@ function buildLobby() {
           h('p', { class: 'muted small' }, tr('Invite code '),
             h('span', { class: state.rankedRoom ? 'tag tag-ranked' : 'tag' }, state.rankedRoom ? tr('Ranked') : tr('Casual')),
             state.deckCards === 36 ? h('span', { class: 'tag', title: tr('6 up to Ace, for 2 to 5 players') }, deckText(36)) : null,
+            state.speedrun ? h('span', { class: 'tag tag-speedrun', title: SPEEDRUN_HINT }, tr('Speedrun')) : null,
             state.openRoom ? h('span', { class: 'tag tag-ok', title: tr('Listed under Open rooms: anyone can join') }, tr('Open')) : null),
           h('p', { class: 'room-code' }, state.room)),
         h('div', { class: 'lobby-head-buttons' },
@@ -2413,6 +2443,17 @@ function deckSwitch(count) {
   return h('span', { class: 'deck-switch', role: 'group', 'aria-label': tr('Deck') },
     choice(52, RoomEdit.DECK_52, tr('2 up to Ace, for 2 to 8 players')),
     choice(36, RoomEdit.DECK_36, tooMany ? tr('36 cards are for 2 to 5 players.') : tr('6 up to Ace, for 2 to 5 players'), tooMany));
+}
+
+// any room: a few seconds for every move, or no time limit (anyone may change it before the game)
+const SPEEDRUN_HINT = tr('Speedrun: 23 seconds for every move, then the server moves for you'); // DurakServer::SPEEDRUN_MOVE_SECONDS
+function speedrunButton() {
+  if (state.tutorial) return null;
+  return h('button', {
+    type: 'button', class: `btn ${state.speedrun ? 'btn-secondary' : 'btn-ghost'} btn-small speedrun-button`, title: SPEEDRUN_HINT,
+    'aria-pressed': state.speedrun ? 'true' : 'false',
+    onclick: () => send(outgoing.roomEdit(state.speedrun ? RoomEdit.SPEEDRUN_OFF : RoomEdit.SPEEDRUN_ON)),
+  }, '⏱ ', tr('Speedrun'));
 }
 
 function roleOf(id) {
@@ -2995,7 +3036,7 @@ function buildGame() {
   return h('main', { class: `screen game seats-${layout}${layout === 'table' ? ' fit' : ''}${openHandsAround ? ' hands-around' : ''}${state.tutorial && !watching ? ' tutorial' : ''}${withAnalysis ? ' with-analysis' : ''}` },
     h('header', { class: 'topbar' },
       h('span', { class: 'muted small' }, tr('Room {0}', state.room)),
-      h('span', { class: 'status-text' }, myStatusText()),
+      h('span', { class: 'status-text' }, moveClock, myStatusText()),
       liveButton(),
       bugButton(),
       settingsButton(),

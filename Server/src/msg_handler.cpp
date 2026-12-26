@@ -65,6 +65,7 @@ namespace {
     constexpr size_t ROOM_CODE_LENGTH = 6;
 
     std::map<std::string, std::unique_ptr<Room>> rooms;
+    std::map<std::string, std::string> room_address; // room code -> address of whoever created it (MAX_ROOMS_PER_ADDRESS)
     std::map<ClientID, Room*> client_room;
     std::map<ClientID, int> failed_joins;
 
@@ -243,6 +244,14 @@ namespace {
         dropBugReportParts(client);
     }
 
+    size_t roomsFrom(const std::string& address) {
+        size_t count = 0;
+        for(const auto& entry : room_address) {
+            if(entry.second == address) count++;
+        }
+        return count;
+    }
+
     void handleConnect(ClientID client, const ClientConnectEvent& event) {
         if(client_room.count(client)) {
             popup(client, "You are already in a room.");
@@ -272,6 +281,11 @@ namespace {
                 return;
             }
             if(rooms.size() >= DurakServer::MAX_ROOMS) return rejectJoin(client, "The server is full. Please try again later.");
+            const std::string address = Network::clientAddress(client);
+            if(rooms.size() >= DurakServer::BUSY_ROOMS && roomsFrom(address) >= DurakServer::MAX_ROOMS_PER_ADDRESS) {
+                popup(client, "The server is busy and there are already many rooms from your network. Join one of them or try again later.");
+                return;
+            }
             do {
                 code = SecureRandom::fromAlphabet(ROOM_CODE_LENGTH, ROOM_CODE_ALPHABET);
             } while(rooms.count(code));
@@ -279,6 +293,7 @@ namespace {
             const bool ranked = event.ranked && !event.tutorial;
             const bool open = event.open && !event.tutorial;
             room = (rooms[code] = std::make_unique<Room>(code, ranked, open, event.tutorial)).get();
+            room_address[code] = address;
             std::cout << "room " << code << " created (" << (ranked ? "ranked" : "casual")
                       << (open ? ", open" : "") << (event.tutorial ? ", tutorial" : "") << ")" << std::endl;
         } else {
@@ -558,6 +573,7 @@ namespace {
             entry.ranked = room->ranked();
             entry.playing = room->gameRunning();
             entry.deck = room->deckSize();
+            entry.speedrun = room->speedrun();
             entry.max_players = room->maxPlayers();
             entry.players = room->playerNames();
             update.rooms.push_back(entry);
@@ -800,6 +816,7 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             room->leave(client);
             if(room->isEmpty()) {
                 std::cout << "room " << room->code() << " closed" << std::endl;
+                room_address.erase(room->code());
                 rooms.erase(room->code()); // destroys the room, do not use it afterwards
             }
             break;

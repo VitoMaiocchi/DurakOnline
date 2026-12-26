@@ -31,6 +31,10 @@ namespace DurakServer{
     constexpr size_t MAX_PLAYERS_SMALL_DECK = 5;
     // maximum number of rooms that can exist at the same time
     constexpr size_t MAX_ROOMS = 200;
+    // once this many rooms exist, one address (see Network::clientAddress) can only create a room while it has fewer
+    // than MAX_ROOMS_PER_ADDRESS: a few computers can not take every room, a school or cafe is only limited when it is full
+    constexpr size_t BUSY_ROOMS = MAX_ROOMS / 2;
+    constexpr size_t MAX_ROOMS_PER_ADDRESS = 10;
     // failed join attempts (wrong code, bad name...) before the session is closed
     constexpr int MAX_FAILED_JOINS = 5;
     // length of the player names in characters
@@ -39,6 +43,9 @@ namespace DurakServer{
     constexpr size_t MAX_CHAT_CHARS = 120;
     // seconds a player who lost the connection has to come back to a ranked game before they lose it
     constexpr int RANKED_RECONNECT_SECONDS = 60;
+    // speedrun rooms: the game waits this long for a move, then the server moves for whoever it waits for
+    // (Room::checkMoveTimer). Other rooms have no time limit
+    constexpr int SPEEDRUN_MOVE_SECONDS = 23;
     // time the players have to agree to end a game without a result (Room::voteStop), and the pause after a failed vote
     // "Learn to play" (Room): bots in the game, and seconds between two bot moves (else one per second)
     constexpr int TUTORIAL_BOTS = 4;

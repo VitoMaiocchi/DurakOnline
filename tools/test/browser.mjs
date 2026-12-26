@@ -45,7 +45,9 @@ export const CUT_REACTIONS = `(() => {
     const moving = animations.filter((a) => a.effect.target !== el);
     moving.forEach((a) => a.pause());
     const over = { left: 0, top: 0, right: 0, bottom: 0 };
-    for (let ms = 0; ms < 1800; ms += 60) { // the longest animation takes 1.8 s
+    // the longest animation takes 1.8 s; in small steps, so the furthest moment is never stepped over (at 60 ms it
+    // was found only for some start times, and the test failed now and then)
+    for (let ms = 0; ms < 1800; ms += 6) {
       moving.forEach((a) => { a.currentTime = 20000 + ms; });
       for (const part of parts) {
         let opacity = 1;

@@ -6,8 +6,10 @@
   },
   "backdrops": [
     { "id": "winter-bright", "name": "Winter sunset" },
-    { "id": "winter", "name": "Winter evening, calm" },
-    { "id": "suits", "name": "Drifting suits" }
+    { "id": "suits", "name": "Drifting suits" },
+    { "id": "ocean", "name": "Ocean waves" },
+    { "id": "hanriver", "name": "Han river sunset" },
+    { "id": "canal", "name": "Canal City" }
   ],
   "vars": {
     "--bg": "#07090d",
@@ -52,6 +54,7 @@
     "--peak": "#ffe066",
     "--sheet-bg": "#0c1219"
   },
+  "credits": "The backgrounds Ocean waves, Han river sunset and Canal City are after animations by @leo.code.art.",
   "cardSets": [
     {
       "id": "neon",
@@ -90,9 +93,6 @@
       "trump": "cards-matrix-drawn/trump_of_{key}.png?v=1"
     }
   ],
-  "strings": {
-    "readyDone": "Ready [x]"
-  },
   "assets": {
     "icons": {
       "attack": "img/icon-attack.png?v=1",

@@ -7,6 +7,8 @@
 // Recently played games are remembered in this browser (localStorage), with the player you were.
 
 import { h } from './dom.js';
+import { themeAsset } from './theme.js';
+import { rememberFocus } from './keep-focus.js';
 import { SLOT_COUNT, cardImage, cardLabel, cardRank, cardSuit, suitLabel, trumpImage, SUITS } from './protocol.js';
 import { analysisPanel, gradeBadge } from './replay-analysis.js';
 
@@ -241,13 +243,14 @@ export function replayView(replay, ctx) {
       type: 'button',
       class: `seat seat-${kind}${id === viewing ? ' seat-viewing' : ''}${id === me ? ' seat-me' : ''}`,
       'data-player': id,
+      'data-focus': `seat-${id}`,
       'aria-pressed': id === viewing ? 'true' : 'false',
       title: `Show the hand of ${nameOf(id)}`,
       onclick: () => { viewing = id; draw(); },
     },
     h('div', { class: 'seat-avatar' },
       ctx.avatar(names.get(id) ?? ''),
-      ROLE_ICON[kind] ? h('img', { class: 'role-icon', src: `/assets/icons/${ROLE_ICON[kind]}`, alt: '' }) : null),
+      ROLE_ICON[kind] ? h('img', { class: 'role-icon', src: themeAsset('icons', kind, `/assets/icons/${ROLE_ICON[kind]}`), alt: '' }) : null),
     h('div', { class: 'seat-name' }, nameOf(id)),
     h('div', { class: 'seat-info muted small' },
       h('span', { class: 'seat-cards' }, String(cards), h('span', { class: 'seat-cards-word' }, cards === 1 ? ' card' : ' cards')),
@@ -317,6 +320,7 @@ export function replayView(replay, ctx) {
     const when = date && !Number.isNaN(date.getTime())
       ? date.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
+    const restoreFocus = rememberFocus(root);
     // replaceChildren would show a null as the text "null": leave the missing parts out
     root.replaceChildren(...[
       h('header', { class: 'topbar' },
@@ -338,6 +342,7 @@ export function replayView(replay, ctx) {
       h('p', { class: 'hint muted small' }, `${viewing === me ? 'Your hand' : `Hand of ${nameOf(viewing)}`}. Tap a player to see their hand.`),
       hand,
     ].filter(Boolean));
+    restoreFocus();
     root.classList.toggle('with-analysis', showAnalysis);
     if (showAnalysis) analysis.update(step, viewing);
   }
@@ -345,6 +350,7 @@ export function replayView(replay, ctx) {
   draw();
   return {
     root,
+    redraw: draw,
     destroy() {
       stop();
       analysis.destroy();

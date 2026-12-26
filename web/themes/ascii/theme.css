@@ -7,6 +7,8 @@
    ===================================================================== */
 
 :root[data-theme='ascii'] { color-scheme: dark; }
+/* the font would join -> != <= ## into one sign, in chat and in the logo (!important: `font:` rules reset it) */
+:root[data-theme='ascii'], :root[data-theme='ascii'] :is(*, *::before, *::after) { font-variant-ligatures: none !important; }
 /* the page shows the moving backdrop (web/js/ascii-backdrop.js, a canvas behind everything); the colour is on <html> */
 :root[data-theme='ascii'] { background: var(--bg); }
 :root[data-theme='ascii'] body { background: transparent; }
@@ -27,11 +29,13 @@
 :root[data-theme='ascii'] .logo-ranked { font-size: 0; text-align: center; }
 :root[data-theme='ascii'] .logo-ranked::before {
   content: '####.   ##  ##  #####.    ##    ##  ##\A ##  ##  ##  ##  ##  ##  .####.  ## ## \A ##  ##  ##  ##  #####*  ##  ##  ####  \A ##  ##  ##  ##  ## ##   ######  ## ## \A ####*   *####*  ##  ##  ##  ##  ##  ##';
+  content: '####.   ##  ##  #####.    ##    ##  ##\A ##  ##  ##  ##  ##  ##  .####.  ## ## \A ##  ##  ##  ##  #####*  ##  ##  ####  \A ##  ##  ##  ##  ## ##   ######  ## ## \A ####*   *####*  ##  ##  ##  ##  ##  ##' / ''; /* drawing only: screen readers skip it */
   display: block; white-space: pre; text-align: left; line-height: 1.05; letter-spacing: 0;
   font-size: clamp(0.5rem, 3vw, 0.95rem);
 }
 :root[data-theme='ascii'] .logo-ranked::after {
   content: '-- o n l i n e --';
+  content: '-- o n l i n e --' / ''; /* drawing only: screen readers skip it */
   display: block; margin-top: 8px; font-size: 0.9rem; color: var(--highlight); letter-spacing: 0;
   text-shadow: 0 0 10px rgba(255, 224, 102, 0.5);
 }
@@ -139,6 +143,17 @@
   :root[data-theme='ascii'] .game .topbar + * { letter-spacing: -0.05em; }
 }
 
+@media (max-width: 720px) {
+  :root[data-theme='ascii'] .game .me .btn { padding-block: 4px; }
+}
+/* very small phones: "Pick up" fits beside Sort, [!] and [*], so the table keeps its height */
+@media (max-width: 340px) {
+  :root[data-theme='ascii'] .game .me .me-info { gap: 2px; }
+  :root[data-theme='ascii'] .game .me .me-info .btn { padding-inline: 1px; letter-spacing: -0.06em; }
+  :root[data-theme='ascii'] .game .me .actions { gap: 4px; }
+  :root[data-theme='ascii'] .game .me .actions .btn { min-width: 0; padding-inline: 4px; font-size: 0.95rem; letter-spacing: -0.04em; }
+}
+
 /* the lobby: the turning suit of the backdrop shows through the panel where it stands behind it (phones) */
 :root[data-theme='ascii'] .lobby-panel { background: url('img/dots.svg') 0 0 / 10px 18px, rgba(12, 18, 25, 0.8); }
 :root[data-theme='ascii'] .lobby-panel .player-row { background: rgba(7, 9, 13, 0.55); }
@@ -189,10 +204,6 @@
 :root[data-theme='ascii'] .tag-role-attack { color: var(--attack); }
 :root[data-theme='ascii'] .tag-role-defend { color: var(--defend); }
 :root[data-theme='ascii'] .tag-playing { background: none; color: #f0a020; }
-/* "✓ account": the tick is not in the font */
-:root[data-theme='ascii'] .tag-account { font-size: 0; }
-:root[data-theme='ascii'] .tag-account::before { content: '[account'; font-size: 0.8rem; }
-:root[data-theme='ascii'] .tag-account::after { font-size: 0.8rem; }
 /* online: a star instead of a dot */
 :root[data-theme='ascii'] .presence-dot { width: auto; height: auto; background: none; box-shadow: none; border-radius: 0; color: #2fb35a; }
 :root[data-theme='ascii'] .presence-dot::before { content: '*'; font-weight: 700; }
@@ -228,6 +239,26 @@
 :root[data-theme='ascii'] input:where(:not([type='checkbox'], [type='radio'], [type='range'])):focus {
   border-image-source: url('img/border.svg'); box-shadow: 0 0 12px rgba(77, 227, 255, 0.2);
 }
+/* the brackets make the buttons wide, so the field gets room of its own: a line of its own in the lobby; in the
+   game a width it keeps (the row wraps below a long note), and on phones, whose game screen may not get taller,
+   buttons without brackets and a field without the > instead */
+:root[data-theme='ascii'] .lobby .chat { flex-wrap: wrap; }
+:root[data-theme='ascii'] .lobby .chat .chat-input { flex-basis: 100%; order: -1; }
+@media (min-width: 721px) {
+  :root[data-theme='ascii'] .game .chat { min-width: min-content; }
+  :root[data-theme='ascii'] .game .chat .chat-input:not(:focus) { min-width: 9rem; }
+}
+/* phones, also held sideways */
+@media (max-width: 720px), (max-height: 520px) {
+  :root[data-theme='ascii'] .game .chat { gap: 2px; }
+  :root[data-theme='ascii'] .game .chat .btn { padding-inline: 2px; }
+  :root[data-theme='ascii'] .game .chat .btn::before,
+  :root[data-theme='ascii'] .game .chat .btn::after { content: none; }
+  :root[data-theme='ascii'] .game .chat .chat-input { padding-left: 4px; padding-right: 4px; background-image: none; }
+}
+@media (min-width: 721px) and (max-height: 520px) {
+  :root[data-theme='ascii'] .game .chat .chat-input:not(:focus) { min-width: 5rem; }
+}
 /* small phones: the brackets make the buttons wide, the chat row ran off the screen in the lobby */
 @media (max-width: 400px) { :root[data-theme='ascii'] .lobby .chat { gap: 0; } :root[data-theme='ascii'] .lobby .chat .btn { padding-inline: 3px; } }
 :root[data-theme='ascii'] .chat-input-quiet { border-image-source: url('img/border-selected.svg'); }
@@ -255,6 +286,14 @@
 }
 :root[data-theme='ascii'] .bubble::after { display: none; }
 :root[data-theme='ascii'] .bubble-below::before { content: '^'; bottom: auto; top: -14px; }
+
+/* a reaction is only its picture, no bubble around it (as in every design) */
+:root[data-theme='ascii'] .bubble.bubble-reaction { background: none; border: 0; border-image: none; box-shadow: none; }
+:root[data-theme='ascii'] .bubble.bubble-reaction::before { display: none; }
+
+/* ---------- long button texts: room for them inside the frame ---------- */
+:root[data-theme='ascii'] .btn-primary { padding-block: 12px; padding-inline: 14px; }
+:root[data-theme='ascii'] .lobby-head-buttons .btn { white-space: nowrap; }
 
 /* ---------- short messages, last game, focus ---------- */
 :root[data-theme='ascii'] .toast { border-radius: 0; border: 1px solid transparent; border-image: url('img/border.svg') 10 / 9px / 0 round; }
@@ -304,3 +343,20 @@
   border: 1px solid transparent; border-image: url('img/border-dim.svg') 10 / 9px / 0 round; padding: 6px;
 }
 
+
+/* ---------- small phones: the mono font is wide ---------- */
+@media (max-width: 400px) {
+  /* four tabs in a row without running into each other */
+  :root[data-theme='ascii'] .tab { font-size: 0.72rem; letter-spacing: -0.07em; padding-inline: 1px; overflow-wrap: anywhere; }
+  /* the friends page stays inside the panel: fields, buttons and filters wrap */
+  :root[data-theme='ascii'] .tab-page { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme='ascii'] .friend-add-row, :root[data-theme='ascii'] .tab-page .player-row { flex-wrap: wrap; }
+  :root[data-theme='ascii'] .friend-add-row input { flex: 1 1 100%; }
+  :root[data-theme='ascii'] .tab-page :has(> .chip) { flex-wrap: wrap; }
+  /* the big room code as wide as its box */
+  :root[data-theme='ascii'] .lobby-head > div:first-child { flex: 1 1 100%; align-self: stretch; width: 100%; container-type: inline-size; }
+  :root[data-theme='ascii'] .room-code .ascii-big { font-size: min(11.5px, 2.5cqw); }
+  /* puzzle roadmap: the stage names do not reach into the next row */
+  :root[data-theme='ascii'] .road-text strong { font-size: 0.63rem; letter-spacing: -0.07em; }
+  :root[data-theme='ascii'] .road-text > span { font-size: 0.62rem; }
+}

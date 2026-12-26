@@ -11,6 +11,8 @@ import { installSettingsButton, settingsButton, readSeats, onSeatsChange, readCa
 import { uselessCards, onlySpot, goesWith, whyNot } from './move-help.js';
 import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBugToast, receiveBugReportList } from './bug-report.js';
 import { markScreen } from './screen-marks.js';
+import { updateEffects } from './effects.js';
+import { rememberFocus } from './keep-focus.js';
 import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h, svg } from './dom.js';
@@ -955,7 +957,14 @@ function scheduleRender() {
   if (!renderFrame) renderFrame = requestAnimationFrame(() => { renderFrame = 0; render(); });
 }
 
+// builds the screen for the state as it is now; keyboard focus stays where it was
 function render() {
+  const restoreFocus = rememberFocus(document.getElementById('app'));
+  drawScreen();
+  restoreFocus();
+}
+
+function drawScreen() {
   updateWakeLock();
   if (renderFrame) { cancelAnimationFrame(renderFrame); renderFrame = 0; }
   const app = document.getElementById('app');
@@ -964,6 +973,7 @@ function render() {
   updateChatUi();
   if (state.replayView) { // a replay is shown on top of everything; the room goes on behind it
     if (app.firstChild !== state.replayView.root) app.replaceChildren(state.replayView.root);
+    updateEffects('replay'); // the design's background is as calm as during a game
     forgetScene();
     loginView = null;
     homeView = null;
@@ -1404,16 +1414,24 @@ function setReactionMenu(open) {
   if (open) {
     reactionMenu.style.translate = '';
     reactionMenu.style.left = '';
+    reactionMenu.style.maxHeight = '';
     const room = document.documentElement.clientWidth;
     if (PHONE_WHEEL.matches) {
       // the wheel's middle is the middle of the screen, just above the chat bar
       const picker = reactionPicker.getBoundingClientRect();
       reactionMenu.style.left = `${Math.round(room / 2 - picker.left)}px`;
+      // the button near the top (a small phone on its side): move the wheel down so its outer ring stays on the screen
+      const reach = Math.min(170, Math.min(112, room / 2 - 40) + 58) + 56;
+      const down = Math.max(0, Math.round(reach - picker.top));
+      if (down) reactionMenu.style.translate = `0 ${down}px`;
     } else {
-      // keep the whole menu on the screen when the button sits near an edge
+      // keep the whole menu on the screen when the button sits near an edge; on a short screen (a phone on its side)
+      // it covers the button rather than leaving the top, and scrolls if it is higher than the screen
+      reactionMenu.style.maxHeight = `${Math.min(420, window.innerHeight - 16)}px`;
       const box = reactionMenu.getBoundingClientRect();
-      const shift = box.right > room - 8 ? room - 8 - box.right : box.left < 8 ? 8 - box.left : 0;
-      if (shift) reactionMenu.style.translate = `${Math.round(Math.max(shift, 8 - box.left))}px 0`;
+      const x = box.right > room - 8 ? Math.max(room - 8 - box.right, 8 - box.left) : Math.max(0, 8 - box.left);
+      const y = Math.max(0, 8 - box.top);
+      if (x || y) reactionMenu.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
     }
     reactionMenu.querySelector('button')?.focus({ preventScroll: true });
   }
@@ -2587,7 +2605,7 @@ function roundTable(me, watching, others, table) {
     const handRow = cards.length ? h('div', { class: 'seat-hand', 'aria-label': tr("{0}'s cards", nameOf(id)) },
       sortedHand(cards).map((card) => h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))) : null;
     const mine = id === me ? mySeat(id) : null; // me: only my picture (with my role) and my name
-    return placed(h('div', { class: `round-spot${side}` }, mine ?? seat(id, seatName(id, me)), handRow), styles);
+    return placed(h('div', { class: `round-spot${side}` }, mine ?? seat(id, seatName(id, me)), oneRow(handRow, cards.length)), styles);
   };
   return h('section', { class: 'round-table', 'aria-label': tr('The table, players around it counter-clockwise') },
     table,
@@ -2875,6 +2893,12 @@ function liveGrades() {
   return { cards, seat: seatGrade?.grade ? seatGrade : null };
 }
 
+// how many cards a shown hand has: its CSS overlaps them so that they stay in one row (style.css)
+function oneRow(row, count) {
+  row?.style.setProperty('--n', count);
+  return row;
+}
+
 // the cards of everyone still playing: for people watching and for players who are already out
 function openHands(ids) {
   const rows = ids.filter((id) => (state.openHands.get(id) ?? []).length > 0);
@@ -2882,9 +2906,9 @@ function openHands(ids) {
   return h('section', { class: 'open-hands', 'aria-label': 'The hands of the players' },
     rows.map((id) => h('div', { class: 'open-hand' },
       h('span', { class: 'open-hand-name small' }, nameOf(id)),
-      h('div', { class: 'open-hand-cards' },
+      oneRow(h('div', { class: 'open-hand-cards' },
         sortedHand(state.openHands.get(id)).map((card) =>
-          h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))))));
+          h('img', { class: 'card-img', src: cardImage(card), alt: cardLabel(card), title: cardLabel(card) }))), state.openHands.get(id).length))));
 }
 
 // people who joined during the game and watch it: they have no seat, but everybody should see that they
@@ -2998,6 +3022,7 @@ function buildGame() {
         type: 'button',
         class: `slot${bottom === undefined ? ' slot-empty' : ''}${glow(coachSlot === slot)}`,
         'aria-label': label,
+        'data-focus': `slot-${slot}`,
         onclick: () => playSelected(slot),
       },
       bottom !== undefined ? h('img', { class: 'card-img', src: cardImage(bottom), alt: '', 'data-card': bottom }) : null,
@@ -3008,9 +3033,9 @@ function buildGame() {
     }));
 
   const actions = h('div', { class: 'actions' },
-    state.actions.ok ? h('button', { type: 'button', class: `btn btn-primary${glow(coach?.button === 'ok')}`, onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', tr('Done'))) : null,
-    state.actions.pick_up ? h('button', { type: 'button', class: `btn btn-danger${glow(coach?.button === 'pick_up')}`, onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', tr('Pick up'))) : null,
-    state.actions.pass_on ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, t('reflect', tr('Reflect'))) : null);
+    state.actions.ok ? h('button', { type: 'button', 'data-focus': 'done', class: `btn btn-primary${glow(coach?.button === 'ok')}`, onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', tr('Done'))) : null,
+    state.actions.pick_up ? h('button', { type: 'button', 'data-focus': 'pick-up', class: `btn btn-danger${glow(coach?.button === 'pick_up')}`, onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', tr('Pick up'))) : null,
+    state.actions.pass_on ? h('button', { type: 'button', 'data-focus': 'pass-on', class: 'btn btn-secondary', onclick: () => send(outgoing.action(ClientAction.PASS_ON)) }, t('reflect', tr('Reflect'))) : null);
 
   const handCards = sortedHand();
   const useless = readCardHelp() === 'on' ? uselessCards(moveView()) : new Set();
@@ -3066,6 +3091,7 @@ function buildGame() {
         openHandsAround ? null : h('button', {
           type: 'button',
           class: 'btn btn-ghost btn-small',
+          'data-focus': 'sort',
           onclick: () => {
             state.sortByRank = !state.sortByRank;
             storage.set(SORT_KEY, state.sortByRank ? '1' : '0');
@@ -3137,7 +3163,8 @@ installSettingsButton(); // the design, card faces and card back (web/js/setting
 installBugButton(); // next to it: report a bug (web/js/bug-report.js)
 setBugToast(toast);
 onThemeChange(() => {
-  if (state.screen !== 'login') render();
+  state.replayView?.redraw(); // it is built once: draw its cards again in the design that has just arrived
+  if (state.screen !== 'login' || state.replayView) render();
 });
 onCardHelpChange(() => { if (state.screen === 'game') render(); });
 onSeatsChange(() => {

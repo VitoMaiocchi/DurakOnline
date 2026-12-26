@@ -2,6 +2,7 @@
 // - the live analysis of watchers (Room::syncLiveAnalysis): who gets the running game, when it pauses,
 //   and that the players are told
 // - the streaks for the fun facts at the end of a game (games in a row without losing / lost)
+// - speedrun: the time for a move (Room::checkMoveTimer)
 // - new cards for everyone (Room::deal): the first move waits for a player with 5 or more cards of one suit
 #include <gtest/gtest.h>
 #include "../Server/include/room.hpp"
@@ -719,4 +720,134 @@ TEST_F(RoomTest, OnlyARealPickUpIsAnnounced) {
     sent.clear();
     act(room, defender, CLIENTACTION_PICK_UP); // pressed twice
     for(ClientID id : attackers) EXPECT_FALSE(told(id, "picked up")) << "announced twice";
+}
+
+namespace {
+std::vector<std::string> popupsFor(ClientID client) {
+    std::vector<std::string> texts;
+    for(const auto& [id, message] : sent) {
+        if(id != client) continue;
+        if(auto* popup = dynamic_cast<PopupNotify*>(message.get())) texts.push_back(popup->message);
+    }
+    return texts;
+}
+
+int countWith(const std::vector<std::string>& texts, const std::string& part) {
+    return static_cast<int>(std::count_if(texts.begin(), texts.end(), [&part](const std::string& text) { return text.find(part) != std::string::npos; }));
+}
+
+const std::string ACCOUNT = "00000000-0000-0000-0000-00000000000";
+}
+
+void speedrun(Room& room, ClientID by, bool on = true) {
+    ClientRoomEditEvent event;
+    event.edit = on ? ROOMEDIT_SPEEDRUN_ON : ROOMEDIT_SPEEDRUN_OFF;
+    room.edit(by, event);
+}
+
+RoomUpdate lastRoomUpdate(ClientID client) {
+    RoomUpdate last;
+    for(const auto& [id, message] : sent) {
+        if(id != client) continue;
+        if(auto* update = dynamic_cast<RoomUpdate*>(message.get())) last = *update;
+    }
+    return last;
+}
+
+// speedrun: everybody sees the clock; when the time is up the server moves for who the game waits for
+TEST_F(RoomTest, SpeedrunMovesForAPlayerWhoTakesTooLong) {
+    Room room("FAST", true);
+    for(ClientID id : {1u, 2u, 3u}) room.join(id, "P" + std::to_string(id), ACCOUNT + std::to_string(id));
+    speedrun(room, 2);
+    EXPECT_TRUE(lastRoomUpdate(1).speedrun);
+    EXPECT_EQ(lastRoomUpdate(1).move_seconds, 0u) << "no clock in the lobby";
+    start(room, {1u, 2u, 3u});
+    ASSERT_TRUE(room.gameRunning());
+    const auto begin = std::chrono::steady_clock::now();
+    const auto at = [&begin](int seconds) { return begin + std::chrono::seconds(seconds); };
+    for(ClientID id : {1u, 2u, 3u}) {
+        EXPECT_EQ(lastRoomUpdate(id).move_seconds, static_cast<unsigned>(DurakServer::SPEEDRUN_MOVE_SECONDS)) << "player " << id;
+    }
+    sent.clear();
+    room.tick(at(DurakServer::SPEEDRUN_MOVE_SECONDS - 1));
+    EXPECT_TRUE(sent.empty()) << "nothing happens while there is time";
+
+    room.tick(at(DurakServer::SPEEDRUN_MOVE_SECONDS));
+    for(ClientID id : {1u, 2u, 3u}) {
+        EXPECT_EQ(countWith(popupsFor(id), "took too long"), 1) << "only the attacker had to move; told to player " << id;
+        EXPECT_GT(lastRoomUpdate(id).move_seconds, 0u) << "the clock starts again for player " << id;
+    }
+    EXPECT_TRUE(room.gameRunning()) << "too slow is no loss";
+
+    sent.clear();
+    room.tick(at(2 * DurakServer::SPEEDRUN_MOVE_SECONDS - 1));
+    EXPECT_TRUE(popupsFor(1).empty()) << "the next move has the whole time again";
+}
+
+// nobody ever does anything: every situation of a game must have a move for somebody, or it would hang here
+TEST_F(RoomTest, SpeedrunGameEndsEvenIfNobodyMoves) {
+    for(int game = 0; game < 20; game++) {
+        Accounts::booked.clear();
+        Room room("IDLE", true);
+        const std::vector<ClientID> players = {1u, 2u, 3u, 4u};
+        for(ClientID id : players) room.join(id, "P" + std::to_string(id), ACCOUNT + std::to_string(id));
+        speedrun(room, 1);
+        start(room, players);
+        ASSERT_TRUE(room.gameRunning());
+        auto now = std::chrono::steady_clock::now();
+        for(int round = 0; room.gameRunning(); round++) {
+            ASSERT_LT(round, 3000) << "the game does not end";
+            sent.clear();
+            now += std::chrono::seconds(DurakServer::SPEEDRUN_MOVE_SECONDS + 1);
+            room.tick(now);
+            ASSERT_GT(countWith(popupsFor(1), "took too long"), 0) << "the server found no move, the game hangs";
+        }
+        EXPECT_LE(Accounts::booked.size(), 1u); // none if it was a draw
+    }
+}
+
+// every other room has no clock, ranked or casual, and also not after speedrun was switched off again
+TEST_F(RoomTest, NoMoveTimerWithoutSpeedrun) {
+    for(const bool ranked : {false, true}) {
+        Room room("CALM", ranked);
+        for(ClientID id : {1u, 2u, 3u}) room.join(id, "P" + std::to_string(id), ACCOUNT + std::to_string(id));
+        speedrun(room, 1);
+        speedrun(room, 2, false);
+        start(room, {1u, 2u, 3u});
+        ASSERT_TRUE(room.gameRunning());
+        EXPECT_EQ(lastRoomUpdate(1).move_seconds, 0u);
+        const auto begin = std::chrono::steady_clock::now();
+        sent.clear();
+        for(int seconds = 1; seconds < 2000; seconds += 10) room.tick(begin + std::chrono::seconds(seconds));
+        EXPECT_TRUE(sent.empty()) << (ranked ? "ranked" : "casual");
+    }
+}
+
+// nobody starts with a clock they did not agree to, and it can not change during a game
+TEST_F(RoomTest, SpeedrunNeedsEverybodyReadyAgain) {
+    Room room("AGREE", false);
+    for(ClientID id : {1u, 2u}) room.join(id, "P" + std::to_string(id), "");
+    ready(room, 1);
+    speedrun(room, 2);
+    ready(room, 2);
+    EXPECT_FALSE(room.gameRunning()) << "player 1 was ready for a game without a clock";
+    start(room, {1u, 2u});
+    ASSERT_TRUE(room.gameRunning());
+    speedrun(room, 1, false);
+    EXPECT_TRUE(room.speedrun());
+}
+
+// a ranked speedrun is booked for its own rating, every other ranked game is not
+TEST_F(RoomTest, RankedSpeedrunIsBookedAsSpeedrun) {
+    for(const bool fast : {false, true}) {
+        Accounts::booked.clear();
+        Room room("RATED", true);
+        for(ClientID id : {1u, 2u, 3u}) room.join(id, "P" + std::to_string(id), ACCOUNT + std::to_string(id));
+        if(fast) speedrun(room, 1);
+        start(room, {1u, 2u, 3u});
+        ASSERT_TRUE(room.gameRunning());
+        room.leave(3); // still playing: counts as the durak
+        ASSERT_EQ(Accounts::booked.size(), 1u);
+        EXPECT_EQ(Accounts::booked[0].speedrun, fast);
+    }
 }

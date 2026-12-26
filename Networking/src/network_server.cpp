@@ -1201,6 +1201,12 @@ std::unique_ptr<Message> reciveMessage(ClientID &id) {
     return std::move(entry.second);
 }
 
+std::string clientAddress(ClientID id) {
+    std::lock_guard<std::mutex> lock(state_mut);
+    const auto it = sessions.find(id);
+    return it == sessions.end() ? "" : it->second.ip;
+}
+
 void closeClient(ClientID id) {
     ConnPtr c;
     {

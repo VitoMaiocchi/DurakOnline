@@ -81,6 +81,7 @@ namespace Network {
     std::unique_ptr<Message> reciveMessage(ClientID &id); // blocks until a message arrives
     void injectMessage(ClientID id, std::unique_ptr<Message> message); // queue a server internal event (thread safe)
     void allowPrivateThemes(const std::string& key); // this key opens the private themes until the server stops (thread safe)
+    std::string clientAddress(ClientID id); // the address the session last connected from (an IPv6 /64 counts as one), "" if it is gone
     void closeClient(ClientID id); // ends the session immediately (no RemoteDisconnectEvent is generated)
     // server bots try moves on the real game: the messages of a try are held back and only sent if it
     // was a real move (no "illegal move" popups for the players, no updates of a move that did not happen)

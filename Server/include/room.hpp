@@ -34,6 +34,12 @@ moves through the same game functions as the players; a move the game does not a
 nothing and its messages are never sent (Network::holdMessages). A ranked room can be switched to
 casual in the lobby (and back to ranked while all players are signed in and there are no bots).
 In a casual room the players can also choose the deck: 52 cards or 36 (6 up to Ace, 2 to 5 players).
+
+Speedrun: a room (casual or ranked) can be switched to it in the lobby. Then there are only
+SPEEDRUN_MOVE_SECONDS for every move, on a clock that everybody sees. When the time is up, the server makes
+the smallest move for everybody the game waits for (pick up, Done, or attack with the cheapest card).
+That is no loss, and they can play on at any time. All other rooms have no time limit. Ranked speedruns have
+their own rating at Durak Ranked and do not count for Online or Total.
 When the last real player leaves, the bots leave too and the room closes.
 
 The game logic (Game/Battle/CardManager) is unchanged; it addresses players by
@@ -60,6 +66,7 @@ public:
     bool isFull() const { return players_.size() >= maxPlayers(); }
     std::size_t maxPlayers() const { return deck_size_ == DurakServer::SMALL_DECK_SIZE ? DurakServer::MAX_PLAYERS_SMALL_DECK : DurakServer::MAX_PLAYERS; }
     unsigned deckSize() const { return deck_size_; }
+    bool speedrun() const { return speedrun_; }
     std::size_t minPlayers() const { return ranked_ ? DurakServer::MIN_PLAYERS_RANKED : DurakServer::MIN_PLAYERS; }
     bool gameRunning() const { return game_ != nullptr; }
     bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size() - bots_.size(); }
@@ -85,13 +92,14 @@ public:
     void reconnected(ClientID client);    // the player is back, resend everything
 
     /**
-     * @brief Called once per second: ends ranked games of players who did not come back in time.
+     * @brief Called once per second: ends ranked games of players who did not come back in time, moves the bots
+     * and whoever takes too long in a speedrun.
      * @param now the current time
      */
     void tick(std::chrono::steady_clock::time_point now);
 
     void handleAction(ClientID client, const ClientActionEvent& event);
-    void edit(ClientID client, const ClientRoomEditEvent& event); // add / remove a bot, casual / ranked (lobby only)
+    void edit(ClientID client, const ClientRoomEditEvent& event); // add / remove a bot, casual / ranked, deck, speedrun (lobby only)
     // text is already checked (msg_handler.cpp). quiet: only for the people who are not playing (any more)
     void chat(ClientID client, const std::string& text, bool quiet = false, const std::string& reaction = "");
     void handlePlayCard(ClientID client, std::unique_ptr<Message> message);
@@ -159,6 +167,15 @@ private:
     // ranked game: players who lost the connection -> when they lose the game if they are not back
     std::map<ClientID, std::chrono::steady_clock::time_point> return_deadline_;
 
+    // speedrun: the time for the next move (see the top). It starts again whenever the game changes
+    bool speedrun_ = false;
+    std::string move_state_; // the game (gameFingerprint) when the time started, empty = no clock runs
+    std::chrono::steady_clock::time_point move_deadline_;
+    void restartMoveTimer(std::chrono::steady_clock::time_point now); // if the game changed: everybody gets the new time
+    void checkMoveTimer(std::chrono::steady_clock::time_point now);
+    std::set<ClientID> waitingFor() const; // the players who have to do something before the game can go on
+    bool moveFor(ClientID client);         // the smallest move for them, true if the game took it
+
     // Ending the game together: when every player of the game who is here agrees within
     // STOP_VOTE_SECONDS, the game ends without a result (nobody is the durak, no Elo, no replay), e.g. to
     // start again with someone who is waiting. One "no" or the time running out and the game goes on.
@@ -214,6 +231,7 @@ private:
     void setRanked(ClientID by, bool ranked);
     void setOpen(ClientID by, bool open);
     void setDeck(ClientID by, unsigned deck_size);
+    void setSpeedrun(ClientID by, bool speedrun);
     void readyBots() { ready_.insert(bots_.begin(), bots_.end()); }
     void playBots();
     bool botMove(ClientID bot);

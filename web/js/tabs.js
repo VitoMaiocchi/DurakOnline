@@ -23,6 +23,7 @@ const RATING_MODES = [
   { id: 'total', name: 'Total' },
   { id: 'natural', name: 'Physical' },
   { id: 'online', name: 'Online' },
+  { id: 'speedrun', name: 'Speedrun' }, // ranked speedrun rooms: a rating of its own, not part of the Total
 ];
 // old modes still appear in the history of older games
 const OLD_MODE_NAMES = { double_single: 'Double Single', single_double: 'Single Double', double_double: 'Double Double' };
@@ -64,7 +65,7 @@ async function usernames(ids) {
   return new Map((rows ?? []).map((p) => [p.id, p.username]));
 }
 
-// Total / Physical / Online switch
+// Total / Physical / Online / Speedrun switch
 function modeChips(current, onPick) {
   const buttons = RATING_MODES.map((mode) => h('button', {
     type: 'button',
@@ -141,7 +142,7 @@ export function rankingsTab(ctx) {
   load();
   return h('section', { class: 'tab-page' },
     pageHead('Rankings', `Everyone starts at 1,200. You appear after ${MIN_RANKED_GAMES} games. `
-      + 'Total counts Physical and Online games together.'),
+      + 'Total counts Physical and Online games together; Speedrun is separate.'),
     modeChips(mode, (picked) => { mode = picked; load(); }),
     list);
 }
@@ -169,7 +170,7 @@ export function profileTab() {
       ]);
       const profile = profiles?.[0];
       const byMode = new Map((ratings ?? []).map((r) => [r.mode, r]));
-      // Physical and Online separately (the Total counts the same games again)
+      // every played mode separately (the Total counts the same games again)
       const statRow = (id) => {
         const r = byMode.get(id);
         const games = r?.games ?? 0;
@@ -187,6 +188,7 @@ export function profileTab() {
           profile ? h('span', { class: 'muted small' }, `Playing since ${formatDate(profile.created_at)}`) : null),
         statRow('natural'),
         statRow('online'),
+        statRow('speedrun'),
         h('ul', { class: 'rating-cards' }, RATING_MODES.map((m) => {
           const r = byMode.get(m.id);
           return h('li', { class: 'rating-card' },
@@ -201,7 +203,7 @@ export function profileTab() {
   loadChart();
 
   return h('section', { class: 'tab-page' },
-    pageHead('Profile', 'Your Durak Ranked ratings. Ranked rooms here count for Online and Total.'),
+    pageHead('Profile', 'Your Durak Ranked ratings. Ranked rooms here count for Online and Total, ranked speedruns only for Speedrun.'),
     summary,
     h('h3', { class: 'tab-subtitle' }, 'Rating over time'),
     modeChips(mode, (picked) => { mode = picked; loadChart(); }),
@@ -299,7 +301,7 @@ function historyItem(game, me, openReplay) {
   // the button only when the recording is there (games from before the recordings were linked, or
   // older than the replays are kept, have none)
   const ref = game.game_ref ?? '';
-  if (game.mode === 'online' && /^[0-9a-f]{32}$/.test(ref)) {
+  if ((game.mode === 'online' || game.mode === 'speedrun') && /^[0-9a-f]{32}$/.test(ref)) {
     fetch(`/replays/${ref}.json`, { method: 'HEAD' }).then((response) => {
       if (!response.ok) return;
       row.append(h('button', {

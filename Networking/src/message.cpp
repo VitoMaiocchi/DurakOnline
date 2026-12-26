@@ -594,6 +594,8 @@ void RoomUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
     content.AddMember("stop_votes", votes, allocator);
     content.AddMember("reshuffle_seconds", reshuffle_seconds, allocator);
     content.AddMember("reshuffle_offer", reshuffle_offer, allocator);
+    content.AddMember("speedrun", speedrun, allocator);
+    content.AddMember("move_seconds", move_seconds, allocator);
 }
 void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     code = obj["code"].GetString();
@@ -608,6 +610,8 @@ void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     if(obj.HasMember("stop_votes")) for(const auto& id : obj["stop_votes"].GetArray()) stop_votes.insert(id.GetUint());
     reshuffle_seconds = obj.HasMember("reshuffle_seconds") ? obj["reshuffle_seconds"].GetUint() : 0;
     reshuffle_offer = obj.HasMember("reshuffle_offer") && obj["reshuffle_offer"].GetBool();
+    speedrun = obj.HasMember("speedrun") && obj["speedrun"].GetBool();
+    move_seconds = obj.HasMember("move_seconds") ? obj["move_seconds"].GetUint() : 0;
 }
 
 ConnectionUpdate::ConnectionUpdate() {messageType = MESSAGETYPE_CONNECTION_UPDATE;}
@@ -723,6 +727,7 @@ void RoomListUpdate::getContent(rapidjson::Value &content, Allocator &allocator)
         room.AddMember("ranked", entry.ranked, allocator);
         room.AddMember("playing", entry.playing, allocator);
         room.AddMember("deck", entry.deck, allocator);
+        room.AddMember("speedrun", entry.speedrun, allocator);
         room.AddMember("max_players", entry.max_players, allocator);
         rapidjson::Value players(rapidjson::kArrayType);
         for(const std::string& name : entry.players) players.PushBack(rapidjson::Value(name.c_str(), allocator), allocator);
@@ -741,6 +746,7 @@ void RoomListUpdate::fromJson(const rapidjson::Value& obj) {
         entry.ranked = list[i]["ranked"].GetBool();
         entry.playing = list[i].HasMember("playing") && list[i]["playing"].IsBool() && list[i]["playing"].GetBool();
         entry.deck = list[i].HasMember("deck") ? list[i]["deck"].GetUint() : 52;
+        entry.speedrun = list[i].HasMember("speedrun") && list[i]["speedrun"].GetBool();
         entry.max_players = list[i].HasMember("max_players") ? list[i]["max_players"].GetUint() : 0;
         const rapidjson::Value& players = list[i]["players"];
         for(rapidjson::SizeType k = 0; k < players.Size(); ++k) entry.players.push_back(players[k].GetString());

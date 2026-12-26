@@ -3,7 +3,7 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>
-  scene: login | home_lobby (the home screen; Create or Join opens the lobby) | lobby | lobby_36 (36 cards, 5 players) | lobby_facts | game | game_two (one opponent) | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
+  scene: login | home_lobby (the home screen; Create or Join opens the lobby) | lobby | lobby_36 (36 cards, 5 players) | lobby_speedrun | game_speedrun (the clock runs) | lobby_facts | game | game_two (one opponent) | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
               (the table shows its cards after those moves, so their grades appear on them)
   game_offer, game_wait: just dealt, the first move waits: you (or somebody else) may ask for new cards
@@ -61,7 +61,10 @@ def msgs():
         out[0] = (12, {"code": "K7QF3M", "ranked": False, "deck": 36, "open": True})
         out[1] = (3, {"player_names": {**PLAYERS, "5": "Law"}, "durak": 0, "accounts": []})
         out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
-    elif SCENE in ('game', 'game_defend', 'game_big_hand', 'game_reactions'):
+    elif SCENE == 'lobby_speedrun':
+        out[0] = (12, {"code": "K7QF3M", "ranked": False, "open": True, "speedrun": True})
+        out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
+    elif SCENE in ('game', 'game_defend', 'game_big_hand', 'game_reactions', 'game_speedrun'):
         me_defends = SCENE == 'game_defend'
         # game_big_hand: after picking up a few times, 18 cards must all stay visible
         hand = [card(i % 4, (i * 5) % 13) for i in range(18)] if SCENE == 'game_big_hand' else \
@@ -77,6 +80,8 @@ def msgs():
                 (25, {"player": 3, "text": "tb", "reaction": "tb"}),
                 (25, {"player": 1, "text": "67", "reaction": "67"}),
                 (25, {"player": 4, "text": "leiterweiter", "reaction": "leiterweiter"})]
+        if SCENE == 'game_speedrun':  # the clock runs (long enough for the test)
+            out += [(12, {"code": "K7QF3M", "ranked": False, "open": True, "speedrun": True, "move_seconds": 23})]
         if SCENE == 'game_reactions':  # the ones that move the most, at the seats next to the edges
             out = [m for m in out if m[0] != 25]
             out += [(25, {"player": p, "text": r, "reaction": r}) for p, r in ((3, "speedrun"), (1, "haeppchen"), (2, "dance"), (4, "keineschande"))]
@@ -141,7 +146,7 @@ PROFILES = [{"id": ME, "username": "Danil", "created_at": "2026-09-01T12:00:00Z"
             {"id": ZORO, "username": "Zoro", "created_at": "2026-09-02T12:00:00Z"}]
 def rating(user, mode, value, games, losses):
     return {"user_id": user, "mode": mode, "rating": value, "games": games, "losses": losses}
-RATINGS = [rating(ME, 'total', 1234.5, 12, 3), rating(ME, 'online', 1220.0, 8, 2), rating(ME, 'natural', 1214.5, 4, 1),
+RATINGS = [rating(ME, 'total', 1234.5, 12, 3), rating(ME, 'online', 1220.0, 8, 2), rating(ME, 'natural', 1214.5, 4, 1), rating(ME, 'speedrun', 1251.0, 6, 1),
            rating(ZORO, 'total', 1310.25, 20, 4), rating(ZORO, 'online', 1290.0, 15, 3)]
 HISTORY = [
     {"game_id": 2, "mode": "online", "player_count": 3, "played_at": "2026-12-06T19:30:00Z", "state": "confirmed",

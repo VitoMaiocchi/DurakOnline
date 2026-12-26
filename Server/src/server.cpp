@@ -56,6 +56,7 @@ Bug reports (optional, see Server/include/bug_reports.hpp and deploy/BUG_REPORTS
   DURAK_BUG_REPORT_ADMINS    Durak Ranked usernames (comma separated) that see every report in the app (the inbox)
 
 Visitors per link (optional, see Server/include/visits.hpp):
+  DURAK_RESULT_DIR           folder for ranked results that are not booked yet; empty = a restart loses them
   DURAK_STATS_DIR            folder for visits.json; empty = visits are not counted
 
 Private designs (optional, see Server/include/private_themes.hpp and deploy/ACCOUNTS.md):
@@ -154,6 +155,7 @@ int main() {
     accounts.api_key = env("DURAK_SUPABASE_KEY");
     accounts.signup_url = env("DURAK_RANKED_SIGNUP_URL", "https://durak-ranked.pages.dev");
     accounts.result_secret = env("DURAK_RANKED_RESULT_SECRET");
+    accounts.result_dir = env("DURAK_RESULT_DIR");
     if(Accounts::start(accounts)) config.extra_connect_src.push_back(Accounts::apiOrigin());
     config.client_config_json = Accounts::clientConfigJson();
 

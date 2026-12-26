@@ -39,6 +39,8 @@ RUN useradd --system --uid 999 --no-create-home --shell /usr/sbin/nologin durak
 RUN mkdir -p /data/replays && chown durak /data/replays
 # bug reports of the players (Server/include/bug_reports.hpp); a volume is mounted here too
 RUN mkdir -p /data/bug-reports && chown durak /data/bug-reports
+# ranked results that are not booked yet (Server/include/accounts.hpp); a volume is mounted here too
+RUN mkdir -p /data/results && chown durak /data/results
 # visitors per link (Server/include/visits.hpp); a volume is mounted here too
 RUN mkdir -p /data/stats && chown durak /data/stats
 # bot arena: the uploaded bots (written here) and the results (written by the arena service, uid
@@ -59,6 +61,7 @@ ENV DURAK_PORT=42069 \
     DURAK_ASSET_ROOT=/app/assets \
     DURAK_REPLAY_DIR=/data/replays \
     DURAK_STATS_DIR=/data/stats \
+    DURAK_RESULT_DIR=/data/results \
     DURAK_BOTS_DIR=/data/bots \
     DURAK_ARENA_DIR=/data/arena
 

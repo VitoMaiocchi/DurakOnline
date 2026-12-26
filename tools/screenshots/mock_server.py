@@ -154,6 +154,19 @@ HISTORY = [
     {"game_id": 1, "mode": "natural", "player_count": 4, "played_at": "2026-12-05T18:00:00Z", "state": "confirmed",
      "loser_ids": [ME], "loser_names": ["Danil"], "delta": -12.0, "rating_after": 1226.0, "game_ref": None},
 ]
+for r in RATINGS:  # a warning on the Online card of the Profile tab (the mock server does not filter by user)
+    r["loss_streak"] = 3 if r["mode"] == 'online' else 0
+STATS = {  # the statistics of the Profile and Friends tabs
+    "my_expected_losses": [{"player_count": 3, "games": 7, "losses": 1.5, "expected_losses": 2.4},
+                           {"player_count": 4, "games": 5, "losses": 1, "expected_losses": 1.3}],
+    "my_player_count_stats": [{"player_count": 3, "games": 7, "losses": 2, "elo_change": 21.4},
+                              {"player_count": 4, "games": 5, "losses": 1, "elo_change": -3.2}],
+    "my_table_effect": [{"user_id": ZORO, "username": "Zoro", "games": 9, "losses": 4, "expected_losses": 2.6},
+                        {"user_id": "00000000-0000-4000-8000-000000000009", "username": "a_very_long_username_1", "games": 6, "losses": 1, "expected_losses": 1.8},
+                        {"user_id": "00000000-0000-4000-8000-000000000008", "username": "Nami", "games": 2, "losses": 2, "expected_losses": 0.6}],
+    "duel_stats": [{"games": 9, "my_losses": 4, "their_losses": 2, "both_lost": 1}],
+    "friends_luck": [{"user_id": ZORO, "username": "Zoro", "games": 6, "luck": 12.6, "avg_luck": 2.1, "avg_deal": 1.4, "avg_draws": 0.7},
+                     {"user_id": ME, "username": "Danil", "games": 2, "luck": -3, "avg_luck": -1.5, "avg_deal": -2.0, "avg_draws": 0.5}]}
 RATING_HISTORY = [{"played_at": "2026-12-05T18:00:00Z", "rating_after": 1226.0, "delta": -12.0},
                   {"played_at": "2026-12-06T19:30:00Z", "rating_after": 1234.5, "delta": 8.5}]
 def _arena_bot(name, rank, score, **more):  # every table size with the same score
@@ -169,7 +182,7 @@ def ranked_answer(path):
     """The answer of the fake Durak Ranked to /rest/v1/… and /auth/v1/…"""
     if path.startswith('/rest/v1/rpc/'):
         name = path[len('/rest/v1/rpc/'):]
-        return {"my_game_history": HISTORY, "friend_game_history": HISTORY,
+        return {**STATS, "my_game_history": HISTORY, "friend_game_history": HISTORY,
                 "my_rating_history": RATING_HISTORY, "friend_rating_history": RATING_HISTORY,
                 "my_puzzle_solves": PUZZLE_SOLVES, "puzzle_progress": PUZZLE_PROGRESS,
                 "record_puzzle_solve": 10 + 15}.get(name, [])

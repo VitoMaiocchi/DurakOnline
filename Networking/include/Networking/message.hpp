@@ -253,6 +253,8 @@ struct RoomUpdate : public Message {
     bool reshuffle_offer = false;       // it is the receiver who may ask (the others are not told who it is)
     bool speedrun = false;         // a few seconds for every move, then the server moves (Room::checkMoveTimer)
     unsigned int move_seconds = 0; // left for this move, 0 = no clock runs
+    // ranked: players who lose the game if they do not move soon -> seconds left (Room::checkIdlePlayers)
+    std::map<ClientID, unsigned int> idle_seconds;
 };
 
 // tells the clients which players currently have no connection (they may come back)

@@ -1,6 +1,6 @@
 import { Connection } from './connection.js';
 import {
-  MessageType, GameState, ClientAction, RoomEdit, SLOT_COUNT, SPEEDRUN_MOVE_SECONDS,
+  MessageType, GameState, ClientAction, RoomEdit, SLOT_COUNT, SPEEDRUN_MOVE_SECONDS, RANKED_IDLE_SECONDS, RANKED_IDLE_WARNING_SECONDS,
   cardImage, trumpImage, cardLabel, suitLabel, cardSuit, cardRank,
   outgoing, numberKeyedMap, SUITS,
 } from './protocol.js';
@@ -53,6 +53,7 @@ const state = {
   deckCards: 52,             // the room plays with 52 or 36 cards
   speedrun: false,           // speedrun rooms: a few seconds for every move (Room::checkMoveTimer)
   moveUntil: 0,              // ... when the time for this move is up, 0 = no clock runs
+  slow: new Map(),           // ranked: who loses the game if they do not move soon, id -> until when (Room::checkIdlePlayers)
   openRoom: false,           // open rooms are listed on everybody's home screen
   // open rooms anyone can join, shown on the Play tab: [{ code, ranked, players: [names] }] (null = not loaded)
   openRooms: null,
@@ -217,7 +218,7 @@ onFriendsChanged(() => { forgetFriends(); render(); }); // loaded again with the
 
 function resetToLogin() {
   Object.assign(state, {
-    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, deckCards: 52, speedrun: false, moveUntil: 0, openRoom: false, players: new Map(), ready: new Set(),
+    screen: 'login', tab: 'play', joining: false, room: '', rankedRoom: false, deckCards: 52, speedrun: false, moveUntil: 0, slow: new Map(), openRoom: false, players: new Map(), ready: new Set(),
     offline: new Set(), durak: 0, durakName: '', accounts: new Set(), bots: new Set(), watchers: new Set(), openHands: new Map(), shownHands: new Set(), lastReplay: '',
     friends: { list: null, loading: false, error: '', invited: new Map() },
     bubbles: new Map(),
@@ -394,6 +395,13 @@ function handleMessage({ message_type: type, content: c }) {
         // whole seconds: an update in the middle of a move must not push the clock back a little
         const until = c.move_seconds > 0 ? Date.now() + c.move_seconds * 1000 : 0;
         if (!until || Math.abs(until - state.moveUntil) >= 1000) state.moveUntil = until;
+        const before = state.slow;
+        state.slow = new Map(Object.entries(c.idle_seconds ?? {}).map(([key, seconds]) => {
+          const id = Number(key);
+          const end = Date.now() + seconds * 1000;
+          return [id, before.has(id) && Math.abs(end - before.get(id)) < 1000 ? before.get(id) : end];
+        }));
+        if (state.slow.has(state.myId) && !before.has(state.myId)) navigator.vibrate?.([200, 100, 200]);
       }
       state.openRoom = c.open === true;
       state.tutorial = c.tutorial === true;
@@ -785,7 +793,9 @@ function openRules() {
       section(tr('End of the game'),
         tr('Once the deck is empty, players who have no cards left are out and safe.'),
         tr('The last player holding cards is the Durak. If the last players run out at the same moment, it is a draw.'),
-        tr('In ranked rooms, leaving a game while you still hold cards counts as a loss.'))));
+        tr('In ranked rooms, leaving a game while you still hold cards counts as a loss.'),
+        tr('In ranked rooms, whoever makes no move for {0} minutes loses the game. A clock shows the last {1} seconds. (Speedruns have their own clock.)',
+          RANKED_IDLE_SECONDS / 60, RANKED_IDLE_WARNING_SECONDS))));
   closeButton.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => dialog.remove());
@@ -1635,41 +1645,69 @@ function renderBanner() {
   renderMoveClock();
 }
 
-// ---- speedrun: the time for the next move ----
+// ---- the time for the next move ----
 // Three elements that every new game screen takes over: the number in the status line, a ring around the
 // table that empties like a clock, and "speedrun speedrun speedrun" over the table when nobody has moved
-// for SPEEDRUN_NUDGE_SECONDS.
+// for SPEEDRUN_NUDGE_SECONDS. Speedruns always show the clock. In other ranked games it only appears for the last
+// RANKED_IDLE_WARNING_SECONDS before a player loses because they do not move, with a notice for everybody.
 const SPEEDRUN_NUDGE_SECONDS = 5;
 const SPEEDRUN_NUDGE_SHOWN = 3; // so many seconds, then the cards are free again
 const moveRing = h('div', { class: 'move-ring', 'aria-hidden': 'true', hidden: true });
 const moveNudge = h('div', { class: 'move-nudge', 'aria-hidden': 'true', hidden: true }, speedrunArt());
 const moveClock = h('span', { class: 'move-clock', role: 'timer', 'aria-live': 'off', hidden: true });
 let moveClockTicker = null;
+const slowTitle = h('strong', { class: 'stop-vote-title', role: 'alert' });
+const slowCount = h('span', { class: 'stop-vote-count', 'aria-live': 'off' });
+const slowBar = h('div', { class: 'stop-vote slow-player', hidden: true }, slowTitle, slowCount);
+
+/** My own time to move if I am about to lose the game, otherwise the player who loses first: [id, until] or null. */
+function slowPlayer() {
+  if (state.slow.has(state.myId)) return [state.myId, state.slow.get(state.myId)];
+  return [...state.slow].sort((a, b) => a[1] - b[1])[0] ?? null;
+}
+
+function renderSlowBar(slow, left) {
+  slowBar.hidden = !slow || state.status !== 'online'; // offline: there is a larger notice
+  if (slowBar.hidden) return;
+  const mine = slow[0] === state.myId;
+  slowBar.classList.toggle('slow-player-me', mine);
+  const title = mine ? tr('Your move, or you lose!') : tr('{0} has to move or loses', nameOf(slow[0]));
+  if (slowTitle.textContent !== title) slowTitle.textContent = title; // read out once, not every second
+  slowCount.textContent = tr('⏱ {0} s', left);
+}
 
 function renderMoveClock() {
-  const show = state.moveUntil > 0 && state.screen === 'game' && !state.replayView && !state.gameEnding;
+  const playing = state.screen === 'game' && !state.replayView && !state.gameEnding;
+  const slow = playing ? slowPlayer() : null;
+  const show = !!slow || (playing && state.moveUntil > 0);
   moveClock.hidden = !show;
   moveRing.hidden = !show;
   if (!show) {
+    renderSlowBar(null, 0);
     moveNudge.hidden = true;
     clearInterval(moveClockTicker);
     moveClockTicker = null;
     return;
   }
   if (!moveClockTicker) moveClockTicker = setInterval(renderMoveClock, 200);
-  const exact = Math.max(0, (state.moveUntil - Date.now()) / 1000);
+  const total = slow ? RANKED_IDLE_WARNING_SECONDS : SPEEDRUN_MOVE_SECONDS;
+  const exact = Math.max(0, ((slow ? slow[1] : state.moveUntil) - Date.now()) / 1000);
   const left = Math.ceil(exact);
-  const passed = SPEEDRUN_MOVE_SECONDS - exact;
-  moveRing.style.setProperty('--left', Math.min(1, exact / SPEEDRUN_MOVE_SECONDS).toFixed(3));
-  moveNudge.hidden = passed < SPEEDRUN_NUDGE_SECONDS || passed >= SPEEDRUN_NUDGE_SECONDS + SPEEDRUN_NUDGE_SHOWN;
+  const passed = total - exact;
+  renderSlowBar(slow, left);
+  moveRing.style.setProperty('--left', Math.min(1, exact / total).toFixed(3));
+  moveNudge.hidden = !!slow || passed < SPEEDRUN_NUDGE_SECONDS || passed >= SPEEDRUN_NUDGE_SECONDS + SPEEDRUN_NUDGE_SHOWN;
+  const low = slow ? 10 : 5; // red; the ranked clock is a warning, so it starts yellow
+  const mid = slow ? total : total - SPEEDRUN_NUDGE_SECONDS;
   for (const el of [moveClock, moveRing]) {
-    el.classList.toggle('move-clock-mid', left > 5 && left <= SPEEDRUN_MOVE_SECONDS - SPEEDRUN_NUDGE_SECONDS);
-    el.classList.toggle('move-clock-low', left <= 5);
+    el.classList.toggle('move-clock-mid', left > low && left <= mid);
+    el.classList.toggle('move-clock-low', left <= low);
   }
   const text = tr('⏱ {0} s', left);
   if (moveClock.textContent === text) return;
   moveClock.textContent = text;
-  moveClock.title = tr('Speedrun: when the time is up, the server moves for whoever the game waits for');
+  moveClock.title = slow ? tr('Ranked: whoever makes no move for {0} minutes loses the game', RANKED_IDLE_SECONDS / 60)
+    : tr('Speedrun: when the time is up, the server moves for whoever the game waits for');
 }
 
 // ---- ending the game together ----
@@ -1679,7 +1717,7 @@ function renderMoveClock() {
 const STOP_HINT = tr('Ask everyone to end this game without a result: nobody loses Elo. Everyone has to agree within 60 s.');
 const stopVoteBar = h('div', { class: 'stop-vote', role: 'status', 'aria-live': 'polite', hidden: true });
 const reshuffleBar = h('div', { class: 'stop-vote reshuffle', role: 'status', hidden: true });
-document.body.append(h('div', { class: 'table-notices' }, reshuffleBar, stopVoteBar)); // below each other if both show
+document.body.append(h('div', { class: 'table-notices' }, slowBar, reshuffleBar, stopVoteBar)); // below each other if both show
 let stopVoteTicker = null;
 
 function stopGameButton() {
@@ -1795,7 +1833,8 @@ function connectionChanged(was, now) {
 function renderOfflineAlert() {
   const show = state.status !== 'online' && offlineSince > 0 && state.screen === 'game' && !state.replayView;
   offlineAlert.hidden = !show;
-  document.title = show ? tr('⚠ Connection lost – {0}', DOCUMENT_TITLE) : DOCUMENT_TITLE;
+  const myMove = state.slow.has(state.myId) && state.screen === 'game' && !state.gameEnding; // they may be in another tab
+  document.title = show ? tr('⚠ Connection lost – {0}', DOCUMENT_TITLE) : myMove ? tr('⏱ Your move! – {0}', DOCUMENT_TITLE) : DOCUMENT_TITLE;
   if (!show) return;
   const away = Math.floor((Date.now() - offlineSince) / 1000);
   const left = RANKED_RETURN_S - away;
@@ -2456,7 +2495,8 @@ function buildLobby() {
       chatBox(),
       h('p', { class: 'muted' }, hint),
       lobbyFriends(),
-      state.rankedRoom ? h('p', { class: 'muted small' }, tr('Ranked room: only players signed in with Durak Ranked can join.')) : null,
+      state.rankedRoom ? h('p', { class: 'muted small' }, tr('Ranked room: only players signed in with Durak Ranked can join.'),
+        state.speedrun ? null : ` ${tr('Ranked: whoever makes no move for {0} minutes loses the game', RANKED_IDLE_SECONDS / 60)}.`) : null,
       h('button', {
         type: 'button',
         class: 'btn btn-primary btn-large ready-button',
@@ -3051,7 +3091,7 @@ function buildGame() {
       top !== undefined ? badge(top, ' card-grade card-grade-top') : null);
     }));
 
-  const speedrun = state.speedrun ? [moveRing, moveNudge] : null;
+  const clock = state.speedrun || state.slow.size ? [moveRing, moveNudge] : null;
 
   const actions = h('div', { class: 'actions' },
     state.actions.ok ? h('button', { type: 'button', 'data-focus': 'done', class: `btn btn-primary${glow(coach?.button === 'ok')}`, onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', tr('Done'))) : null,
@@ -3094,8 +3134,8 @@ function buildGame() {
     h('div', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? '', watchersLine()),
     livePanel(),
     layout === 'table'
-      ? roundTable(me, watching, others, h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots, speedrun))
-      : h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots, speedrun),
+      ? roundTable(me, watching, others, h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots, clock))
+      : h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots, clock),
     layout === 'table' ? null : openHands(ids), // around the table the hands are under the seats
     watching ? h('section', { class: 'me' },
       h('p', { class: 'muted small watching-note' }, tr('You are watching this game. You play from the next one on.'),

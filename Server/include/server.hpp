@@ -43,8 +43,12 @@ namespace DurakServer{
     constexpr size_t MAX_CHAT_CHARS = 120;
     // seconds a player who lost the connection has to come back to a ranked game before they lose it
     constexpr int RANKED_RECONNECT_SECONDS = 60;
+    // ranked games (not speedruns): a player the game waits for this long loses it (Room::checkIdlePlayers). Nobody
+    // sees that time until the last seconds, then everybody sees a clock. The same numbers in web/js/protocol.js
+    constexpr int RANKED_IDLE_SECONDS = 120;
+    constexpr int RANKED_IDLE_WARNING_SECONDS = 30;
     // speedrun rooms: the game waits this long for a move, then the server moves for whoever it waits for
-    // (Room::checkMoveTimer). Other rooms have no time limit
+    // (Room::checkMoveTimer)
     constexpr int SPEEDRUN_MOVE_SECONDS = 15; // the same number in web/js/protocol.js
     // time the players have to agree to end a game without a result (Room::voteStop), and the pause after a failed vote
     // "Learn to play" (Room): bots in the game, and seconds between two bot moves (else one per second)

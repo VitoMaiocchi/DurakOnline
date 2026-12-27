@@ -3,6 +3,7 @@
 //   and that the players are told
 // - the streaks for the fun facts at the end of a game (games in a row without losing / lost)
 // - speedrun: the time for a move (Room::checkMoveTimer)
+// - ranked: a player who does not move loses (Room::checkIdlePlayers)
 // - new cards for everyone (Room::deal): the first move waits for a player with 5 or more cards of one suit
 #include <gtest/gtest.h>
 #include "../Server/include/room.hpp"
@@ -194,7 +195,8 @@ TEST_F(RoomTest, StreaksCountGamesWithoutLosingAndLossesInARow) {
     start(room, {1u, 2u, 3u});
     ASSERT_TRUE(room.gameRunning());
     room.connectionLost(3);
-    room.tick(std::chrono::steady_clock::now() + std::chrono::hours(1));
+    // not much later: after RANKED_IDLE_SECONDS the attacker, who does not move here, would lose instead
+    room.tick(std::chrono::steady_clock::now() + std::chrono::seconds(DurakServer::RANKED_RECONNECT_SECONDS + 1));
     ASSERT_FALSE(room.gameRunning()) << "the game should end when player 3 does not come back";
     EXPECT_EQ(lastStreaks(1), (std::map<ClientID, int>{{1, 2}, {2, 2}, {3, -1}})) << "two games without losing, one loss";
 }
@@ -806,7 +808,8 @@ TEST_F(RoomTest, SpeedrunGameEndsEvenIfNobodyMoves) {
     }
 }
 
-// every other room has no clock, ranked or casual, and also not after speedrun was switched off again
+// every other room has no such clock, ranked or casual, and also not after speedrun was switched off again
+// (ranked: until somebody is about to lose, see RankedPlayerWhoDoesNotMoveLoses)
 TEST_F(RoomTest, NoMoveTimerWithoutSpeedrun) {
     for(const bool ranked : {false, true}) {
         Room room("CALM", ranked);
@@ -818,7 +821,8 @@ TEST_F(RoomTest, NoMoveTimerWithoutSpeedrun) {
         EXPECT_EQ(lastRoomUpdate(1).move_seconds, 0u);
         const auto begin = std::chrono::steady_clock::now();
         sent.clear();
-        for(int seconds = 1; seconds < 2000; seconds += 10) room.tick(begin + std::chrono::seconds(seconds));
+        const int end = ranked ? DurakServer::RANKED_IDLE_SECONDS - DurakServer::RANKED_IDLE_WARNING_SECONDS : 2000;
+        for(int seconds = 1; seconds < end; seconds += 10) room.tick(begin + std::chrono::seconds(seconds));
         EXPECT_TRUE(sent.empty()) << (ranked ? "ranked" : "casual");
     }
 }
@@ -850,4 +854,84 @@ TEST_F(RoomTest, RankedSpeedrunIsBookedAsSpeedrun) {
         ASSERT_EQ(Accounts::booked.size(), 1u);
         EXPECT_EQ(Accounts::booked[0].speedrun, fast);
     }
+}
+
+namespace {
+// a ranked game of three that just started
+void startRanked(Room& room) {
+    for(ClientID id : {1u, 2u, 3u}) room.join(id, "P" + std::to_string(id), ACCOUNT + std::to_string(id));
+    start(room, {1u, 2u, 3u});
+}
+constexpr int QUIET = DurakServer::RANKED_IDLE_SECONDS - DurakServer::RANKED_IDLE_WARNING_SECONDS;
+}
+
+// nothing to see at first, then a clock for everybody, then the player who did not move is the durak
+TEST_F(RoomTest, RankedPlayerWhoDoesNotMoveLoses) {
+    Accounts::booked.clear();
+    for(int id = 1; id <= 3; id++) Room::takeLeaveWarning(ACCOUNT + std::to_string(id)); // left over from other tests
+    Room room("SLOW", true);
+    startRanked(room);
+    ASSERT_TRUE(room.gameRunning());
+    const auto begin = std::chrono::steady_clock::now();
+    const auto at = [&begin](int seconds) { return begin + std::chrono::seconds(seconds); };
+    sent.clear();
+    for(int seconds = 1; seconds < QUIET; seconds++) room.tick(at(seconds));
+    EXPECT_TRUE(sent.empty()) << "nobody is told about the time yet";
+
+    room.tick(at(QUIET));
+    ASSERT_EQ(lastRoomUpdate(1).idle_seconds.size(), 1u) << "only the attacker has to move";
+    const ClientID slow = lastRoomUpdate(1).idle_seconds.begin()->first;
+    for(ClientID id : {1u, 2u, 3u}) {
+        ASSERT_EQ(lastRoomUpdate(id).idle_seconds.count(slow), 1u) << "player " << id << " should see the clock";
+        EXPECT_EQ(lastRoomUpdate(id).idle_seconds.at(slow), static_cast<unsigned>(DurakServer::RANKED_IDLE_WARNING_SECONDS));
+    }
+    sent.clear();
+    room.tick(at(DurakServer::RANKED_IDLE_SECONDS - 1));
+    EXPECT_TRUE(sent.empty());
+    ASSERT_TRUE(room.gameRunning());
+
+    room.tick(at(DurakServer::RANKED_IDLE_SECONDS));
+    EXPECT_FALSE(room.gameRunning());
+    for(ClientID id : {1u, 2u, 3u}) EXPECT_EQ(countWith(popupsFor(id), "did not move for 2 minutes"), 1) << "player " << id;
+    ASSERT_EQ(Accounts::booked.size(), 1u);
+    EXPECT_EQ(Accounts::booked[0].durak, ACCOUNT + std::to_string(slow));
+    EXPECT_EQ(Accounts::booked[0].players.size(), 3u);
+    EXPECT_FALSE(Room::takeLeaveWarning(ACCOUNT + std::to_string(slow))) << "they did not leave";
+}
+
+// a move in the last seconds is in time: the clock goes away and the next player has the whole time
+TEST_F(RoomTest, RankedMoveStopsTheClock) {
+    Room room("MOVE", true);
+    startRanked(room);
+    const auto begin = std::chrono::steady_clock::now();
+    const auto at = [&begin](int seconds) { return begin + std::chrono::seconds(seconds); };
+    room.tick(at(DurakServer::RANKED_IDLE_SECONDS - 1));
+    ASSERT_EQ(lastRoomUpdate(1).idle_seconds.size(), 1u);
+    const ClientID attacker = lastRoomUpdate(1).idle_seconds.begin()->first;
+    auto event = std::make_unique<PlayCardEvent>();
+    event->cards.insert(*last<CardUpdate>(attacker)->hand.begin());
+    event->slot = CARDSLOT_1;
+    room.handlePlayCard(attacker, std::move(event));
+    EXPECT_TRUE(lastRoomUpdate(attacker).idle_seconds.empty());
+    room.tick(at(QUIET - 1));
+    EXPECT_TRUE(lastRoomUpdate(attacker).idle_seconds.empty());
+    room.tick(at(QUIET + 1));
+    ASSERT_EQ(lastRoomUpdate(1).idle_seconds.size(), 1u);
+    EXPECT_NE(lastRoomUpdate(1).idle_seconds.begin()->first, attacker) << "now the defender has to move";
+}
+
+// a lost connection has its own time, and everybody was told how long: the clock does not end the game earlier
+TEST_F(RoomTest, RankedOfflinePlayerHasTheReconnectTime) {
+    Room room("GONE", true);
+    startRanked(room);
+    const auto begin = std::chrono::steady_clock::now();
+    room.tick(begin + std::chrono::seconds(QUIET));
+    ASSERT_EQ(lastRoomUpdate(1).idle_seconds.size(), 1u);
+    const ClientID slow = lastRoomUpdate(1).idle_seconds.begin()->first;
+    room.connectionLost(slow);
+    sent.clear();
+    room.tick(begin + std::chrono::seconds(DurakServer::RANKED_IDLE_SECONDS + 1));
+    EXPECT_FALSE(room.gameRunning());
+    EXPECT_EQ(countWith(popupsFor(slow == 1 ? 2 : 1), "did not come back in time"), 1);
+    EXPECT_EQ(countWith(popupsFor(slow == 1 ? 2 : 1), "did not move"), 0);
 }

@@ -96,8 +96,10 @@ const SCENES = {
   // the Durak Ranked tabs, signed in (the mock server answers with sample data)
   history: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-history'], must: { '.history-row': 2, '.history-watch': 1 }, none: TAB_ERROR },
   rankings: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings'], must: { '.rank-row': 2 }, none: TAB_ERROR },
-  friends: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-friends'], must: { '.friend-add': 1, '.friend-text': 1, '.friend-join button': 1 }, none: TAB_ERROR },
-  profile: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-profile'], must: { '.profile-summary': 1, '.chart-plot': 1 }, none: TAB_ERROR },
+  friends: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-friends'], must: { '.friend-add': 1, '.friend-text': 1, '.friend-join button': 1, '.luck-list .rank-row': 2 }, none: TAB_ERROR },
+  // a friend's sheet: their ratings, chart and your duel
+  friend_sheet: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-friends', '.friend-text .name-link'], must: { 'dialog.sheet[open] .rating-card': 4, 'dialog.sheet[open] .stat-grid-two dd': 2, 'dialog.sheet[open] .chart-plot': 1 }, none: { 'dialog.sheet [role="alert"]': 1 } },
+  profile: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-profile'], must: { '.profile-summary': 1, '.chart-plot': 1, '.streak-note': 1, '.stat-row': 4, '.stat-grid-two': 2 }, none: TAB_ERROR },
   // the bot arena: the second part of Rankings
   bots: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-rankings', '.rankings-parts .chip:nth-child(2)', '.arena-sizes .chip:nth-child(3)'], must: { '.arena-table': 1, '.arena-sizes .chip': 6 }, none: TAB_ERROR },
   // the Records tab (sample /records.json of the mock server): every record listed, holders with a Watch button,

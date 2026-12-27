@@ -459,9 +459,14 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .stat-grid dt { font-size: 0.85rem; color: var(--muted); }
 .stat-grid dd { margin: 0; font-size: 1.3rem; font-weight: 700; }
 .rating-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.rating-card { display: grid; gap: 2px; }
+.rating-card { display: grid; gap: 2px; align-content: start; }
 .rating-card strong { font-family: var(--font-mono); font-size: 1.4rem; }
 .seat-card strong { font-family: inherit; font-size: 1.05rem; overflow-wrap: anywhere; }
+.stat-section { display: grid; gap: 8px; }
+.stat-section > p { margin: 0; }
+.stat-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stat-row .history-main strong { display: block; }
+.streak-note { font-weight: 700; }
 .seat-details { margin-top: 8px; }
 .seat-details summary { cursor: pointer; }
 .seat-list-title { margin: 10px 0 4px; font-size: 0.95rem; }

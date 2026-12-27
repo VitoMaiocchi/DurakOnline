@@ -148,6 +148,135 @@ export function rankingsTab(ctx) {
 }
 
 /////////////////////////
+// Statistics (the same numbers as on Durak Ranked, computed by its database)
+/////////////////////////
+
+const MIN_TABLE_GAMES = 5; // games together before a player is listed under "Who's at the table"
+const MIN_LUCK_GAMES = 3;  // measured games before a player gets a place in the luck ranking
+const STREAK_PENALTY_FROM = 4; // from this many losses in a row on, a loss costs 25% more (docs/LOSS_STREAK.md there)
+
+const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const percent = (part, all) => `${Math.round((100 * part) / all)}%`;
+const oneDecimal = (x) => Number(x).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// "+1.5", "−0.3" or "±0.0": the sign fits the rounded number
+const signedShort = (x, digits = 1) => {
+  const n = Number(Number(x).toFixed(digits));
+  return `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+};
+// colour for a rounded number where more is good (sign 1) or bad (sign -1)
+const signClass = (x, sign = 1, digits = 1) => deltaClass(sign * Number(Number(x).toFixed(digits)));
+
+function streakText(streak) {
+  if (!streak) return '';
+  if (streak >= STREAK_PENALTY_FROM) return `${streak}-loss streak · +25% penalty`;
+  if (streak === STREAK_PENALTY_FROM - 1) return `${streak}-loss streak · next loss +25%`;
+  return `${streak}-loss streak`;
+}
+
+function statRowItem(title, detail, value, valueClass) {
+  return h('li', { class: 'history-row stat-row' },
+    h('span', { class: 'history-main' }, h('strong', {}, title), h('small', { class: 'muted' }, detail)),
+    h('span', { class: `rank-rating ${valueClass}` }, value));
+}
+
+// Losses Elo expected against the real ones (public.my_expected_losses)
+function expectedLosses(rows, mode) {
+  if (!rows.length) return note(`Finish a rated ${modeName(mode)} game to compare your losses with what your rating expects.`);
+  const sum = (key) => rows.reduce((total, r) => total + Number(r[key]), 0);
+  const actual = sum('losses');
+  const expected = sum('expected_losses');
+  const diff = actual - expected;
+  return h('div', { class: 'stat-section' },
+    h('p', {}, Math.abs(diff) < 0.5 ? 'You lose about as often as your rating expects.'
+      : diff < 0 ? `You lost ${oneDecimal(-diff)} fewer games than your rating expects.`
+        : `You lost ${oneDecimal(diff)} more games than your rating expects.`),
+    h('dl', { class: 'stat-grid stat-grid-two' },
+      h('div', {}, h('dt', {}, 'Actual losses'), h('dd', {}, oneDecimal(actual))),
+      h('div', {}, h('dt', {}, 'Expected losses'), h('dd', {}, oneDecimal(expected)))),
+    h('p', { class: 'muted small' }, 'Expected adds up your chance of being the Durak in each game, from everyone\'s rating '
+      + 'at the start. A shared loss is split between the players who shared it.'));
+}
+
+// Results by number of players (public.my_player_count_stats)
+function tableSizes(rows, mode) {
+  if (!rows.length) return note(`No rated ${modeName(mode)} games yet.`);
+  return h('div', { class: 'stat-section' },
+    h('ul', { class: 'history-list' }, rows.map((r) => statRowItem(`${r.player_count} players`,
+      `${plural(r.games, 'game', 'games')} · lost ${r.losses} (${percent(r.losses, r.games)}, fair share ${percent(1, r.player_count)})`,
+      signedShort(r.elo_change), signClass(r.elo_change)))),
+    h('p', { class: 'muted small' }, 'Fair share: how often you would lose if everyone played equally well. '
+      + 'On the right: your rating change over all games with that many players.'));
+}
+
+// How often you lose with each player at the table (public.my_table_effect)
+const tableEffect = (r) => (100 * (r.losses - Number(r.expected_losses))) / r.games;
+function tableMates(rows, mode) {
+  const mates = rows.filter((r) => r.games >= MIN_TABLE_GAMES).sort((a, b) => tableEffect(b) - tableEffect(a));
+  if (!mates.length) return note(`Play ${MIN_TABLE_GAMES} ${modeName(mode)} games with someone to see how you do against them.`);
+  const card = (title, r) => h('li', { class: 'rating-card seat-card' },
+    h('span', { class: 'muted small' }, title), h('strong', {}, r.username));
+  return h('div', { class: 'stat-section' },
+    mates.length > 1 ? h('ul', { class: 'rating-cards stat-grid-two' },
+      card('Toughest to play with', mates[0]), card('Easiest to play with', mates[mates.length - 1])) : null,
+    h('ul', { class: 'history-list' }, mates.map((r) => statRowItem(r.username,
+      `${r.games} games together · you lost ${r.losses} (${percent(r.losses, r.games)}, fair share ${percent(Number(r.expected_losses), r.games)})`,
+      `${signedShort(tableEffect(r), 0)}%`, signClass(tableEffect(r), -1, 0)))),
+    h('p', { class: 'muted small' }, `Players with at least ${MIN_TABLE_GAMES} games together. On the right: how much more (+) or `
+      + 'less (−) often than your fair share you lose with them, in percentage points.'));
+}
+
+// The statistics of one rating at a time. load(mode) shows them, each part on its own: one that
+// can not be loaded does not hide the others.
+function statistics() {
+  const parts = [
+    { title: 'Expected and actual losses', rpc: 'my_expected_losses', view: expectedLosses },
+    { title: 'By number of players', rpc: 'my_player_count_stats', view: tableSizes },
+    { title: 'Who\'s at the table', rpc: 'my_table_effect', view: tableMates },
+  ].map((part) => ({ ...part, box: h('div', { class: 'stat-part' }), show: latestOnly() }));
+  return {
+    element: h('div', { class: 'tab-page' }, parts.flatMap((p) => [h('h3', { class: 'tab-subtitle' }, p.title), p.box])),
+    load: (mode) => {
+      for (const p of parts) p.show(p.box, async () => p.view((await rpc(p.rpc, { p_mode: mode })) ?? [], mode));
+    },
+  };
+}
+
+// You against one friend, in the games you both played (public.duel_stats)
+function duelView(row, name, mode) {
+  if (!row?.games) return note(`You and ${name} have no rated ${modeName(mode)} games together yet.`);
+  const { games, my_losses: mine, their_losses: theirs, both_lost: both } = row;
+  return h('div', { class: 'stat-section' },
+    h('p', {}, mine === theirs ? 'Dead even: you both lost equally often.'
+      : mine < theirs ? `You're ahead: ${name} lost more often.` : `${name} is ahead: you lost more often.`),
+    h('dl', { class: 'stat-grid stat-grid-two' },
+      h('div', {}, h('dt', {}, 'You lost'), h('dd', {}, mine.toLocaleString())),
+      h('div', {}, h('dt', {}, `${name} lost`), h('dd', {}, theirs.toLocaleString()))),
+    h('p', { class: 'muted small' }, `${plural(games, 'rated game', 'rated games')} together`
+      + `${both ? `, ${plural(both, 'shared loss', 'shared losses')} between you two` : ''}.`));
+}
+
+// Luck in ranked Online games, from the game analysis (public.friends_luck): how many percentage
+// points the cards lowered the Durak chance per game, on average
+function luckRanking(rows, me, ctx) {
+  if (!rows.length) return note('No luck measured yet. It comes with your ranked games.');
+  const ranked = rows.filter((r) => r.games >= MIN_LUCK_GAMES).sort((a, b) => b.avg_luck - a.avg_luck);
+  const waiting = rows.filter((r) => r.games < MIN_LUCK_GAMES);
+  return h('div', { class: 'stat-section' },
+    h('ol', { class: 'rank-list luck-list' }, [...ranked, ...waiting].map((r, i) => {
+      const mine = r.user_id === me;
+      return h('li', { class: `rank-row${mine ? ' mine' : ''}` },
+        h('span', { class: 'rank-position', 'aria-hidden': 'true' }, i < ranked.length ? String(i + 1) : '–'),
+        h('span', { class: 'rank-name' },
+          h('strong', {}, playerName(r.user_id, r.username, ctx), mine ? h('span', { class: 'tag tag-ok' }, 'you') : null),
+          h('small', { class: 'muted' }, `${plural(r.games, 'game', 'games')} · deal ${signedShort(r.avg_deal)} · draws ${signedShort(r.avg_draws)}`,
+            i < ranked.length ? '' : ` · ${MIN_LUCK_GAMES} games to rank`)),
+        h('span', { class: `rank-rating ${signClass(r.avg_luck)}` }, signedShort(r.avg_luck)));
+    })),
+    h('p', { class: 'muted small' }, 'How many percentage points the cards lowered (+) or raised (−) the chance of being the Durak, '
+      + 'per ranked game. The deal is the first hand, the draws are the cards taken from the deck later.'));
+}
+
+/////////////////////////
 // Profile
 /////////////////////////
 
@@ -166,7 +295,7 @@ export function profileTab() {
     try {
       const [profiles, ratings] = await Promise.all([
         select('profiles', `select=username,created_at&id=eq.${me}`),
-        select('ratings', `select=mode,rating,games,losses&user_id=eq.${me}`),
+        select('ratings', `select=mode,rating,games,losses,loss_streak&user_id=eq.${me}`),
       ]);
       const profile = profiles?.[0];
       const byMode = new Map((ratings ?? []).map((r) => [r.mode, r]));
@@ -189,25 +318,30 @@ export function profileTab() {
         statRow('natural'),
         statRow('online'),
         statRow('speedrun'),
-        h('ul', { class: 'rating-cards' }, RATING_MODES.map((m) => {
+        h('ul', { class: 'rating-cards stat-grid-two' }, RATING_MODES.map((m) => {
           const r = byMode.get(m.id);
           return h('li', { class: 'rating-card' },
             h('span', { class: 'muted small' }, m.name),
             h('strong', {}, r ? formatRating(r.rating) : '1,200'),
-            h('small', { class: 'muted' }, r && r.games ? `${r.games} games · ${winRate(r.games, r.losses)} won` : 'no games yet'));
+            h('small', { class: 'muted' }, r && r.games ? `${r.games} games · ${winRate(r.games, r.losses)} won` : 'no games yet'),
+            streakText(r?.loss_streak) ? h('small', { class: 'streak-note' }, streakText(r.loss_streak)) : null);
         })));
     } catch (error) {
       summary.replaceChildren(errorNote(error));
     }
   })();
+  const stats = statistics();
   loadChart();
+  stats.load(mode);
 
   return h('section', { class: 'tab-page' },
     pageHead('Profile', 'Your Durak Ranked ratings. Ranked rooms here count for Online and Total, ranked speedruns only for Speedrun.'),
     summary,
+    h('h3', { class: 'tab-subtitle' }, 'Statistics'),
+    modeChips(mode, (picked) => { mode = picked; loadChart(); stats.load(mode); }),
     h('h3', { class: 'tab-subtitle' }, 'Rating over time'),
-    modeChips(mode, (picked) => { mode = picked; loadChart(); }),
     chartBox,
+    stats.element,
     h('h3', { class: 'tab-subtitle' }, 'Seats'),
     seatStats());
 }
@@ -353,6 +487,8 @@ export function friendsTab({ toast, joinRoom }) {
   const lists = h('div', {}, loadingNote());
   const standingsBox = h('div', {});
   const showStandings = latestOnly();
+  const luckBox = h('div', {});
+  const showLuck = latestOnly();
   let mode = 'total';
   let friendIds = [];
   let busy = false;
@@ -484,6 +620,7 @@ export function friendsTab({ toast, joinRoom }) {
     for (const b of page.querySelectorAll('button')) b.disabled = false;
     showStatuses();
     loadStandings();
+    showLuck(luckBox, async () => luckRanking((await rpc('friends_luck', {})) ?? [], me, { toast, onChange: load }));
   }
 
   load();
@@ -493,7 +630,9 @@ export function friendsTab({ toast, joinRoom }) {
     lists,
     h('h3', { class: 'tab-subtitle' }, 'You and your friends'),
     modeChips(mode, (picked) => { mode = picked; loadStandings(); }),
-    standingsBox);
+    standingsBox,
+    h('h3', { class: 'tab-subtitle' }, 'Luck ranking'),
+    luckBox);
   return page;
 }
 
@@ -533,18 +672,22 @@ function friendStats(id, name) {
   const ratingsBox = h('div', {}, loadingNote());
   const chartBox = h('div', {});
   const recentBox = h('div', {}, loadingNote());
+  const duelBox = h('div', {});
   const showChart = latestOnly();
+  const showDuel = latestOnly();
   let mode = 'total';
 
   const loadChart = () => showChart(chartBox, async () =>
     ratingChart(await rpc('friend_rating_history', { p_user: id, p_mode: mode }) ?? [], modeName(mode),
       `${name} has no rated ${modeName(mode)} games yet.`));
+  const loadDuel = () => showDuel(duelBox, async () =>
+    duelView((await rpc('duel_stats', { p_friend: id, p_mode: mode }))?.[0], name, mode));
 
   (async () => {
     try {
       const rows = (await select('ratings', `select=mode,rating,games,losses&user_id=eq.${id}`)) ?? [];
       const byMode = new Map(rows.map((r) => [r.mode, r]));
-      ratingsBox.replaceChildren(h('ul', { class: 'rating-cards' }, RATING_MODES.map((m) => {
+      ratingsBox.replaceChildren(h('ul', { class: 'rating-cards stat-grid-two' }, RATING_MODES.map((m) => {
         const r = byMode.get(m.id);
         return h('li', { class: 'rating-card' },
           h('span', { class: 'muted small' }, m.name),
@@ -566,12 +709,15 @@ function friendStats(id, name) {
     }
   })();
   loadChart();
+  loadDuel();
 
   return h('div', { class: 'tab-page' },
     ratingsBox,
+    modeChips(mode, (picked) => { mode = picked; loadChart(); loadDuel(); }),
     h('h3', { class: 'tab-subtitle' }, 'Rating over time'),
-    modeChips(mode, (picked) => { mode = picked; loadChart(); }),
     chartBox,
+    h('h3', { class: 'tab-subtitle' }, `You against ${name}`),
+    duelBox,
     h('h3', { class: 'tab-subtitle' }, 'Last games'),
     recentBox);
 }

@@ -66,7 +66,10 @@ const SCENES = {
   game_big_hand: { screen: 'game', must: { '.hand-card': 18, '.slot': 6 } },
   // a ranked room: the buttons only ranked rooms have, like "My cards: hidden" (whether watchers see your cards)
   lobby_ranked: { screen: 'lobby', must: { '.lobby-players li': 2 }, visible: ['.show-cards'] },
-  game_ranked: { screen: 'game', must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
+  game_ranked: { screen: 'game', must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'], none: { '.move-clock:not([hidden])': 1, '.slow-player:not([hidden])': 1 } },
+  // nobody moved for a while: the clock and a notice, for me (I lose soon) or about another player (the first of two)
+  game_idle_ranked: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6 }, visible: ['.move-clock:not([hidden])', '.move-ring', '.slow-player-me .stop-vote-title'], none: { '.move-nudge:not([hidden])': 1 } },
+  game_idle_other_ranked: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6 }, visible: ['.move-clock:not([hidden])', '.move-ring', '.slow-player:not(.slow-player-me) .stop-vote-title'] },
   game_defend_ranked: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6 }, visible: ['.show-cards'] },
   // the first move waits because somebody was dealt 5 cards of one suit: me (two buttons), or somebody else (none)
   game_offer: { screen: 'game', must: { '.hand-card': 6, '.reshuffle:not([hidden]) button': 2 } },

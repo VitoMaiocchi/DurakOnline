@@ -70,6 +70,9 @@ export const ClientAction = Object.freeze({
 export const SUITS = ['clubs', 'spades', 'diamonds', 'hearts']; // enum Suit order
 export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'jack', 'queen', 'king', 'ace']; // enum Rank order
 export const SLOT_COUNT = 6; // CARDSLOT_1..6 are attacks, +6 is the defending card on top
+// ranked: who does not move for so long loses; the clock shows for the last seconds only (the same names in DurakServer)
+export const RANKED_IDLE_SECONDS = 120;
+export const RANKED_IDLE_WARNING_SECONDS = 30;
 export const SPEEDRUN_MOVE_SECONDS = 15; // the time for a move in a speedrun (DurakServer::SPEEDRUN_MOVE_SECONDS)
 
 const SUIT_SYMBOL = { clubs: '♣', spades: '♠', diamonds: '♦', hearts: '♥' };

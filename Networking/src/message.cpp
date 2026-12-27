@@ -596,6 +596,11 @@ void RoomUpdate::getContent(rapidjson::Value &content, Allocator &allocator) con
     content.AddMember("reshuffle_offer", reshuffle_offer, allocator);
     content.AddMember("speedrun", speedrun, allocator);
     content.AddMember("move_seconds", move_seconds, allocator);
+    rapidjson::Value idle(rapidjson::kObjectType);
+    for(const auto& [id, seconds] : idle_seconds) {
+        idle.AddMember(rapidjson::Value(std::to_string(id).c_str(), allocator), rapidjson::Value(seconds), allocator);
+    }
+    content.AddMember("idle_seconds", idle, allocator);
 }
 void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     code = obj["code"].GetString();
@@ -612,6 +617,10 @@ void RoomUpdate::fromJson(const rapidjson::Value& obj) {
     reshuffle_offer = obj.HasMember("reshuffle_offer") && obj["reshuffle_offer"].GetBool();
     speedrun = obj.HasMember("speedrun") && obj["speedrun"].GetBool();
     move_seconds = obj.HasMember("move_seconds") ? obj["move_seconds"].GetUint() : 0;
+    idle_seconds.clear();
+    if(obj.HasMember("idle_seconds")) {
+        for(const auto& entry : obj["idle_seconds"].GetObject()) idle_seconds[std::stoul(entry.name.GetString())] = entry.value.GetUint();
+    }
 }
 
 ConnectionUpdate::ConnectionUpdate() {messageType = MESSAGETYPE_CONNECTION_UPDATE;}

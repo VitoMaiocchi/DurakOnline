@@ -99,6 +99,10 @@ void Room::sendRoomUpdate(ClientID client) {
         const auto left = std::chrono::ceil<std::chrono::seconds>(move_deadline_ - std::chrono::steady_clock::now()).count();
         update.move_seconds = static_cast<unsigned int>(std::max<long long>(1, left));
     }
+    for(const auto& [id, deadline] : idle_warned_) {
+        const auto left = std::chrono::ceil<std::chrono::seconds>(deadline - std::chrono::steady_clock::now()).count();
+        update.idle_seconds[id] = static_cast<unsigned int>(std::clamp<long long>(left, 1, DurakServer::RANKED_IDLE_WARNING_SECONDS));
+    }
     if(!reshuffle_pending_.empty()) {
         const auto left = std::chrono::ceil<std::chrono::seconds>(reshuffle_deadline_ - std::chrono::steady_clock::now()).count();
         update.reshuffle_seconds = static_cast<unsigned int>(std::max<long long>(1, left));
@@ -260,6 +264,14 @@ void Room::reconnected(ClientID client) {
     if(return_deadline_.erase(client) > 0) {
         broadcastPopup(it->second.name + " is back.");
     }
+    // the time for their move ran on while they were away: they get a moment to look at the table (once per move,
+    // otherwise reloading the page again and again would stop the clock)
+    const auto idle = idle_clocks_.find(client);
+    if(idle != idle_clocks_.end() && !idle->second.extended) {
+        const auto moment = std::chrono::steady_clock::now() + std::chrono::seconds(DurakServer::RANKED_IDLE_WARNING_SECONDS);
+        if(idle->second.deadline < moment) idle->second = IdleClock{moment, true};
+    }
+    updateIdleClocks(std::chrono::steady_clock::now());
 
     sendRoomUpdate(client);
     GameStateUpdate state;
@@ -284,6 +296,7 @@ void Room::tick(std::chrono::steady_clock::time_point now) {
     playBots();
     checkStopVote(now);
     checkMoveTimer(now);
+    checkIdlePlayers(now);
     for(auto it = return_deadline_.begin(); it != return_deadline_.end(); ++it) {
         if(now < it->second) {
             continue;
@@ -336,6 +349,7 @@ void Room::deal() {
     for(ClientID id : current_lineup_) names[id] = players_.at(id).name;
     game_ = std::make_unique<Game>(current_lineup_, names, firstAttacker(current_lineup_), deck_size_);
     move_state_.clear();
+    clearIdleClocks();
     resetLiveAnalysis();
     syncWatchers(); // whose hands may be shown (see room.hpp)
     if(!watchers_.empty()) game_->resync(); // joined during the wait for a new deal: they see the new cards too
@@ -361,6 +375,7 @@ void Room::beginPlay() {
     recorder_.start(*game_, names, ranked_, ranked_ ? game_ref_ : ""); // ranked: under its game_ref (Durak Ranked history)
     syncLiveAnalysis(); // for who joined during the wait
     restartMoveTimer(std::chrono::steady_clock::now());
+    updateIdleClocks(std::chrono::steady_clock::now());
 }
 
 void Room::answerReshuffle(ClientID client, bool reshuffle) {
@@ -443,6 +458,7 @@ void Room::endGame(ClientID durak) {
     broadcastReadyUpdate();
     game_.reset();
     move_state_.clear();
+    clearIdleClocks();
     reshuffle_pending_.clear();
     return_deadline_.clear();
     if(!stop_votes_.empty()) { // the game ended during a vote: the vote is over too
@@ -464,9 +480,9 @@ bool Room::stillInGame(ClientID client) const {
     return cards->getNumberOfCardsOnDeck() > 0 || cards->getNumberOfCardsInHand(client) > 0;
 }
 
-// Ends a ranked game with the player who left it as the durak, and remembers to warn them.
-void Room::forfeit(ClientID client, const std::string& name, const std::string& user_id) {
-    if(!user_id.empty() && leave_warnings.size() < MAX_LEAVE_WARNINGS) {
+// Ends a ranked game with the player who left it (or did not move) as the durak, and remembers to warn who left.
+void Room::forfeit(ClientID client, const std::string& name, const std::string& user_id, bool left) {
+    if(left && !user_id.empty() && leave_warnings.size() < MAX_LEAVE_WARNINGS) {
         leave_warnings.insert(user_id);
     }
     last_durak_name_ = name; // endGame can not look the name up if the player already left the room
@@ -520,6 +536,7 @@ void Room::backToLobby() {
     watchers_.clear();
     game_.reset();
     move_state_.clear();
+    clearIdleClocks();
     reshuffle_pending_.clear();
     return_deadline_.clear();
     clearStopVote();
@@ -705,6 +722,7 @@ void Room::setShowCards(ClientID client, bool show) {
 
 void Room::recordMove(ClientID by, const Replays::Move& move, bool force) {
     restartMoveTimer(std::chrono::steady_clock::now());
+    updateIdleClocks(std::chrono::steady_clock::now());
     if(!game_) return;
     recorder_.record(*game_, by, move, force);
     syncLiveAnalysis();
@@ -888,7 +906,7 @@ void Room::setSpeedrun(ClientID by, bool speedrun) {
     if(speedrun_) {
         broadcastPopup(name + " switched to speedrun: " + std::to_string(DurakServer::SPEEDRUN_MOVE_SECONDS) + " seconds for every move.");
     } else {
-        broadcastPopup(name + " switched speedrun off: no time limit.");
+        broadcastPopup(name + " switched speedrun off.");
     }
     broadcastRoomUpdate();
     broadcastReadyUpdate();
@@ -907,8 +925,8 @@ void Room::setOpen(ClientID by, bool open) {
     for(const auto& entry : players_) sendRoomUpdate(entry.first);
 }
 
-// everything a move can change: the hands, the table, the deck, the roles and the Done / pick up flags
-std::string Room::gameFingerprint() {
+// what a move can change, apart from Done: the hands, the table, the deck, the roles and whether the defender picks up
+std::string Room::tableFingerprint() {
     CardManager* cards = game_->getCardManager();
     std::string text;
     for(ClientID id : cards->getPlayers()) {
@@ -922,9 +940,17 @@ std::string Room::gameFingerprint() {
     text += std::to_string(cards->getNumberOfCardsOnDeck());
     if(Battle* battle = game_->getCurrentBattle()) {
         text += battle->pickedUp() ? 'P' : 'p';
+        for(const auto& [id, role] : battle->getPlayerRolesMap()) text += std::to_string(id) + '=' + std::to_string(role) + ' ';
+    }
+    return text;
+}
+
+// everything a move can change
+std::string Room::gameFingerprint() {
+    std::string text = tableFingerprint();
+    if(Battle* battle = game_->getCurrentBattle()) {
         text += battle->donePressed(ATTACKER) ? 'A' : 'a';
         text += battle->donePressed(CO_ATTACKER) ? 'C' : 'c';
-        for(const auto& [id, role] : battle->getPlayerRolesMap()) text += std::to_string(id) + '=' + std::to_string(role) + ' ';
     }
     return text;
 }
@@ -1130,6 +1156,59 @@ void Room::checkMoveTimer(std::chrono::steady_clock::time_point now) {
     }
     move_state_.clear();
     restartMoveTimer(now);
+}
+
+////////////////////
+// ranked: who does not move loses (see room.hpp)
+////////////////////
+
+void Room::clearIdleClocks() {
+    idle_clocks_.clear();
+    idle_table_.clear();
+    idle_warned_.clear();
+}
+
+// after every move and once per second: a clock for everybody the game waits for, and who has to be warned
+void Room::updateIdleClocks(std::chrono::steady_clock::time_point now) {
+    if(!ranked_ || speedrun_ || !game_ || !reshuffle_pending_.empty()) return;
+    const std::string table = tableFingerprint();
+    if(table != idle_table_) { // somebody moved: a new situation, the whole time again
+        idle_table_ = table;
+        idle_clocks_.clear();
+    }
+    const std::set<ClientID> waiting = waitingFor();
+    for(auto it = idle_clocks_.begin(); it != idle_clocks_.end();) it = waiting.count(it->first) ? std::next(it) : idle_clocks_.erase(it);
+    for(ClientID id : waiting) idle_clocks_.try_emplace(id, IdleClock{now + std::chrono::seconds(DurakServer::RANKED_IDLE_SECONDS)});
+
+    std::map<ClientID, std::chrono::steady_clock::time_point> warned;
+    for(const auto& [id, clock] : idle_clocks_) {
+        if(offline_.count(id)) continue; // they have RANKED_RECONNECT_SECONDS to come back, everybody was told
+        if(clock.deadline - now <= std::chrono::seconds(DurakServer::RANKED_IDLE_WARNING_SECONDS)) warned[id] = clock.deadline;
+    }
+    if(warned == idle_warned_) return;
+    idle_warned_ = warned;
+    broadcastRoomUpdate(); // the clock on everybody's screen (or it goes away)
+}
+
+// once per second
+void Room::checkIdlePlayers(std::chrono::steady_clock::time_point now) {
+    updateIdleClocks(now); // usually done right after the move
+    if(!game_) return;
+    // there is only one durak: whoever the game waited for first, and of two attackers the first one
+    Battle* battle = game_->getCurrentBattle();
+    const auto roles = battle ? battle->getPlayerRolesMap() : game_->getPlayerRoles();
+    ClientID loser = 0;
+    for(const auto& [id, clock] : idle_clocks_) {
+        if(now < clock.deadline || offline_.count(id)) continue;
+        const auto role = roles.find(id);
+        if(loser == 0 || clock.deadline < idle_clocks_.at(loser).deadline ||
+           (clock.deadline == idle_clocks_.at(loser).deadline && role != roles.end() && role->second == ATTACKER)) loser = id;
+    }
+    if(loser == 0) return;
+    const Player player = players_.at(loser);
+    std::cout << "room " << code_ << ": client " << loser << " did not move in time" << std::endl;
+    broadcastPopup(player.name + " did not move for " + std::to_string(DurakServer::RANKED_IDLE_SECONDS / 60) + " minutes and counts as the Durak.");
+    forfeit(loser, player.name, player.user_id, false); // ends the game
 }
 
 ////////////////////

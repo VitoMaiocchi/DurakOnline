@@ -93,9 +93,10 @@ if (ranks !== rankCount) problems.push(`RANKS (protocol.js) has ${ranks} ranks, 
 const slotCount = Number(read(PROTOCOL_JS).match(/export const SLOT_COUNT = (\d+)/)?.[1]);
 const topSlot = cppEnum(UTIL_HPP, 'CardSlot').CARDSLOT_1_TOP;
 if (slotCount !== topSlot) problems.push(`SLOT_COUNT (protocol.js) is ${slotCount}, CARDSLOT_1_TOP is ${topSlot}`);
-const HPP_SECONDS = /SPEEDRUN_MOVE_SECONDS = (\d+)/;
-const [clientSeconds, serverSeconds] = [PROTOCOL_JS, 'Server/include/server.hpp'].map((path) => Number(read(path).match(HPP_SECONDS)?.[1]));
-if (!(clientSeconds === serverSeconds)) problems.push(`SPEEDRUN_MOVE_SECONDS (protocol.js) is ${clientSeconds}, ${serverSeconds} in server.hpp`);
+for (const name of ['SPEEDRUN_MOVE_SECONDS', 'RANKED_IDLE_SECONDS', 'RANKED_IDLE_WARNING_SECONDS']) {
+  const [client, server] = [PROTOCOL_JS, 'Server/include/server.hpp'].map((path) => Number(read(path).match(new RegExp(`\\b${name} = (\\d+)`))?.[1]));
+  if (!(client === server)) problems.push(`${name} (protocol.js) is ${client}, ${server} in server.hpp`);
+}
 
 for (const note of notes) console.log(`  · ${note}`);
 if (problems.length) {

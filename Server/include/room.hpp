@@ -38,8 +38,12 @@ In a casual room the players can also choose the deck: 52 cards or 36 (6 up to A
 Speedrun: a room (casual or ranked) can be switched to it in the lobby. Then there are only
 SPEEDRUN_MOVE_SECONDS for every move, on a clock that everybody sees. When the time is up, the server makes
 the smallest move for everybody the game waits for (pick up, Done, or attack with the cheapest card).
-That is no loss, and they can play on at any time. All other rooms have no time limit. Ranked speedruns have
-their own rating at Durak Ranked and do not count for Online or Total.
+That is no loss, and they can play on at any time. Ranked speedruns have their own rating at Durak Ranked and
+do not count for Online or Total.
+
+Ranked games that are no speedrun: a player who makes no move for RANKED_IDLE_SECONDS while the game waits for
+them loses it (they are the durak), so nobody can block a game by walking away. Everybody sees a clock for the
+last RANKED_IDLE_WARNING_SECONDS only. Casual rooms without speedrun have no time limit.
 When the last real player leaves, the bots leave too and the room closes.
 
 The game logic (Game/Battle/CardManager) is unchanged; it addresses players by
@@ -92,8 +96,8 @@ public:
     void reconnected(ClientID client);    // the player is back, resend everything
 
     /**
-     * @brief Called once per second: ends ranked games of players who did not come back in time, moves the bots
-     * and whoever takes too long in a speedrun.
+     * @brief Called once per second: ends ranked games of players who did not come back or did not move in time,
+     * moves the bots and whoever takes too long in a speedrun.
      * @param now the current time
      */
     void tick(std::chrono::steady_clock::time_point now);
@@ -176,6 +180,19 @@ private:
     std::set<ClientID> waitingFor() const; // the players who have to do something before the game can go on
     bool moveFor(ClientID client);         // the smallest move for them, true if the game took it
 
+    // ranked, no speedrun: when each player the game waits for loses if they do not move (see the top). The time
+    // starts again when the table changes, but not when another player only presses Done
+    struct IdleClock {
+        std::chrono::steady_clock::time_point deadline;
+        bool extended = false; // got a little more time after a lost connection, only once per move
+    };
+    std::map<ClientID, IdleClock> idle_clocks_;
+    std::string idle_table_; // the game (tableFingerprint) when the clocks started
+    std::map<ClientID, std::chrono::steady_clock::time_point> idle_warned_; // whose clock everybody sees
+    void updateIdleClocks(std::chrono::steady_clock::time_point now);
+    void checkIdlePlayers(std::chrono::steady_clock::time_point now);
+    void clearIdleClocks();
+
     // Ending the game together: when every player of the game who is here agrees within
     // STOP_VOTE_SECONDS, the game ends without a result (nobody is the durak, no Elo, no replay), e.g. to
     // start again with someone who is waiting. One "no" or the time running out and the game goes on.
@@ -218,7 +235,7 @@ private:
     void endGame(ClientID durak);
     void recordRankedResult(ClientID durak);
     bool stillInGame(ClientID client) const;
-    void forfeit(ClientID client, const std::string& name, const std::string& user_id);
+    void forfeit(ClientID client, const std::string& name, const std::string& user_id, bool left = true);
     void backToLobby();
     void checkGameStillPlayable();
     void endGameIfOver();
@@ -237,5 +254,6 @@ private:
     bool botMove(ClientID bot);
     bool tryBotCard(ClientID bot, const Card& card, CardSlot slot);
     bool tryBotAction(ClientID bot, ClientAction action);
-    std::string gameFingerprint();
+    std::string tableFingerprint(); // the hands, the table, the deck and the roles
+    std::string gameFingerprint();  // ... and who pressed Done
 };

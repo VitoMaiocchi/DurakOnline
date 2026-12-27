@@ -218,7 +218,7 @@ export function replayView(replay, ctx) {
         break;
       }
       case 'leave': text = `${by} left the game.`; break;
-      case 'forfeit': text = `${by} left the ranked game and ${s.by === me ? 'count' : 'counts'} as the Durak.`; break;
+      case 'forfeit': text = `${by} left the ranked game or did not move in time, and ${s.by === me ? 'count' : 'counts'} as the Durak.`; break;
       default: text = `${by} moved.`;
     }
     // the round ended in this step (also by an automatic Done): say how

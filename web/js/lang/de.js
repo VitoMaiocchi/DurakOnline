@@ -591,7 +591,7 @@ export default {
   '{0} switched speedrun off: no time limit.': '{0} hat Speedrun ausgeschaltet: kein Zeitlimit.',
   '⏱ {0} s': '⏱ {0} s',
   'Speedrun: when the time is up, the server moves for whoever the game waits for': 'Speedrun: Ist die Zeit um, zieht der Server für den, auf den das Spiel wartet',
-  'Speedrun: 23 seconds for every move, then the server moves for you': 'Speedrun: 23 Sekunden für jeden Zug, dann zieht der Server für dich',
+  'Speedrun: {0} seconds for every move, then the server moves for you': 'Speedrun: {0} Sekunden für jeden Zug, dann zieht der Server für dich',
   'Speedrun': 'Speedrun',
   '{0} took too long: the server moved for them.': '{0} hat zu lange gebraucht: Der Server hat den Zug gemacht.',
   '{0} had {1} or more cards of one suit: new cards for everyone.': '{0} hatte {1} oder mehr Karten einer Farbe: neue Karten für alle.',

@@ -3,7 +3,7 @@ with the same Content-Security-Policy, and plays one scripted scene over the Web
 without three players. Not a game: it only sends messages, nothing is played.
 
 usage: python3 mock_server.py <repo> <port> <scene>
-  scene: login | home_lobby (the home screen; Create or Join opens the lobby) | lobby | lobby_36 (36 cards, 5 players) | lobby_speedrun | game_speedrun (the clock runs) | lobby_facts | game | game_two (one opponent) | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
+  scene: login | home_lobby (the home screen; Create or Join opens the lobby) | lobby | lobby_36 (36 cards, 5 players) | lobby_speedrun | game_speedrun (the clock runs) | game_speedrun_slow (nobody has moved for 5 s) | lobby_facts | game | game_two (one opponent) | game_defend | game_offer | game_wait | game_watch | durak | gameover | ranked
   game_watch: you joined late and watch; the live analysis gets the first moves of the test recording
               (the table shows its cards after those moves, so their grades appear on them)
   game_offer, game_wait: just dealt, the first move waits: you (or somebody else) may ask for new cards
@@ -64,7 +64,7 @@ def msgs():
     elif SCENE == 'lobby_speedrun':
         out[0] = (12, {"code": "K7QF3M", "ranked": False, "open": True, "speedrun": True})
         out += [(7, {"players": [2, 3]}), (6, {"state": 0})]
-    elif SCENE in ('game', 'game_defend', 'game_big_hand', 'game_reactions', 'game_speedrun'):
+    elif SCENE in ('game', 'game_defend', 'game_big_hand', 'game_reactions', 'game_speedrun', 'game_speedrun_slow'):
         me_defends = SCENE == 'game_defend'
         # game_big_hand: after picking up a few times, 18 cards must all stay visible
         hand = [card(i % 4, (i * 5) % 13) for i in range(18)] if SCENE == 'game_big_hand' else \
@@ -81,7 +81,10 @@ def msgs():
                 (25, {"player": 1, "text": "67", "reaction": "67"}),
                 (25, {"player": 4, "text": "leiterweiter", "reaction": "leiterweiter"})]
         if SCENE == 'game_speedrun':  # the clock runs (long enough for the test)
-            out += [(12, {"code": "K7QF3M", "ranked": False, "open": True, "speedrun": True, "move_seconds": 23})]
+            out += [(12, {"code": "K7QF3M", "ranked": False, "open": True, "speedrun": True, "move_seconds": 15})]
+        if SCENE == 'game_speedrun_slow':  # again and again, so the reminder is there whenever the test looks
+            slow = (12, {"code": "K7QF3M", "ranked": False, "open": True, "speedrun": True, "move_seconds": 10})
+            out += [slow] + [('sleep', 2.0), slow] * 8
         if SCENE == 'game_reactions':  # the ones that move the most, at the seats next to the edges
             out = [m for m in out if m[0] != 25]
             out += [(25, {"player": p, "text": r, "reaction": r}) for p, r in ((3, "speedrun"), (1, "haeppchen"), (2, "dance"), (4, "keineschande"))]

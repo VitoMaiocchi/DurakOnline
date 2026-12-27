@@ -1,6 +1,6 @@
 import { Connection } from './connection.js';
 import {
-  MessageType, GameState, ClientAction, RoomEdit, SLOT_COUNT,
+  MessageType, GameState, ClientAction, RoomEdit, SLOT_COUNT, SPEEDRUN_MOVE_SECONDS,
   cardImage, trumpImage, cardLabel, suitLabel, cardSuit, cardRank,
   outgoing, numberKeyedMap, SUITS,
 } from './protocol.js';
@@ -390,7 +390,11 @@ function handleMessage({ message_type: type, content: c }) {
       state.rankedRoom = c.ranked === true;
       state.deckCards = c.deck === 36 ? 36 : 52;
       state.speedrun = c.speedrun === true;
-      state.moveUntil = c.move_seconds > 0 ? Date.now() + c.move_seconds * 1000 : 0;
+      {
+        // whole seconds: an update in the middle of a move must not push the clock back a little
+        const until = c.move_seconds > 0 ? Date.now() + c.move_seconds * 1000 : 0;
+        if (!until || Math.abs(until - state.moveUntil) >= 1000) state.moveUntil = until;
+      }
       state.openRoom = c.open === true;
       state.tutorial = c.tutorial === true;
       state.stopVote = c.stop_seconds > 0 && Array.isArray(c.stop_voters) && Array.isArray(c.stop_votes)
@@ -1632,25 +1636,40 @@ function renderBanner() {
 }
 
 // ---- speedrun: the time for the next move ----
-// The clock is one element that every new game screen takes over, so only its number changes every second.
+// Three elements that every new game screen takes over: the number in the status line, a ring around the
+// table that empties like a clock, and "speedrun speedrun speedrun" over the table when nobody has moved
+// for SPEEDRUN_NUDGE_SECONDS.
+const SPEEDRUN_NUDGE_SECONDS = 5;
+const SPEEDRUN_NUDGE_SHOWN = 3; // so many seconds, then the cards are free again
+const moveRing = h('div', { class: 'move-ring', 'aria-hidden': 'true', hidden: true });
+const moveNudge = h('div', { class: 'move-nudge', 'aria-hidden': 'true', hidden: true }, speedrunArt());
 const moveClock = h('span', { class: 'move-clock', role: 'timer', 'aria-live': 'off', hidden: true });
 let moveClockTicker = null;
 
 function renderMoveClock() {
   const show = state.moveUntil > 0 && state.screen === 'game' && !state.replayView && !state.gameEnding;
   moveClock.hidden = !show;
+  moveRing.hidden = !show;
   if (!show) {
+    moveNudge.hidden = true;
     clearInterval(moveClockTicker);
     moveClockTicker = null;
     return;
   }
   if (!moveClockTicker) moveClockTicker = setInterval(renderMoveClock, 200);
-  const left = Math.max(0, Math.ceil((state.moveUntil - Date.now()) / 1000));
+  const exact = Math.max(0, (state.moveUntil - Date.now()) / 1000);
+  const left = Math.ceil(exact);
+  const passed = SPEEDRUN_MOVE_SECONDS - exact;
+  moveRing.style.setProperty('--left', Math.min(1, exact / SPEEDRUN_MOVE_SECONDS).toFixed(3));
+  moveNudge.hidden = passed < SPEEDRUN_NUDGE_SECONDS || passed >= SPEEDRUN_NUDGE_SECONDS + SPEEDRUN_NUDGE_SHOWN;
+  for (const el of [moveClock, moveRing]) {
+    el.classList.toggle('move-clock-mid', left > 5 && left <= SPEEDRUN_MOVE_SECONDS - SPEEDRUN_NUDGE_SECONDS);
+    el.classList.toggle('move-clock-low', left <= 5);
+  }
   const text = tr('⏱ {0} s', left);
   if (moveClock.textContent === text) return;
   moveClock.textContent = text;
   moveClock.title = tr('Speedrun: when the time is up, the server moves for whoever the game waits for');
-  moveClock.classList.toggle('move-clock-low', left <= 5);
 }
 
 // ---- ending the game together ----
@@ -2464,7 +2483,7 @@ function deckSwitch(count) {
 }
 
 // any room: a few seconds for every move, or no time limit (anyone may change it before the game)
-const SPEEDRUN_HINT = tr('Speedrun: 23 seconds for every move, then the server moves for you'); // DurakServer::SPEEDRUN_MOVE_SECONDS
+const SPEEDRUN_HINT = tr('Speedrun: {0} seconds for every move, then the server moves for you', SPEEDRUN_MOVE_SECONDS);
 function speedrunButton() {
   if (state.tutorial) return null;
   return h('button', {
@@ -3032,6 +3051,8 @@ function buildGame() {
       top !== undefined ? badge(top, ' card-grade card-grade-top') : null);
     }));
 
+  const speedrun = state.speedrun ? [moveRing, moveNudge] : null;
+
   const actions = h('div', { class: 'actions' },
     state.actions.ok ? h('button', { type: 'button', 'data-focus': 'done', class: `btn btn-primary${glow(coach?.button === 'ok')}`, onclick: () => send(outgoing.action(ClientAction.OK)) }, t('done', tr('Done'))) : null,
     state.actions.pick_up ? h('button', { type: 'button', 'data-focus': 'pick-up', class: `btn btn-danger${glow(coach?.button === 'pick_up')}`, onclick: () => send(outgoing.action(ClientAction.PICK_UP)) }, t('pickUp', tr('Pick up'))) : null,
@@ -3073,8 +3094,8 @@ function buildGame() {
     h('div', { class: 'turn-hint muted small' }, nextRoundText(ids) ?? '', watchersLine()),
     livePanel(),
     layout === 'table'
-      ? roundTable(me, watching, others, h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots))
-      : h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots),
+      ? roundTable(me, watching, others, h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots, speedrun))
+      : h('section', { class: 'table', 'aria-label': tr('Table') }, deck, slots, speedrun),
     layout === 'table' ? null : openHands(ids), // around the table the hands are under the seats
     watching ? h('section', { class: 'me' },
       h('p', { class: 'muted small watching-note' }, tr('You are watching this game. You play from the next one on.'),

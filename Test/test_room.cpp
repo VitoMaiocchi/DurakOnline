@@ -195,7 +195,8 @@ TEST_F(RoomTest, StreaksCountGamesWithoutLosingAndLossesInARow) {
     start(room, {1u, 2u, 3u});
     ASSERT_TRUE(room.gameRunning());
     room.connectionLost(3);
-    room.tick(std::chrono::steady_clock::now() + std::chrono::hours(1));
+    // not much later: after RANKED_IDLE_SECONDS the attacker, who does not move here, would lose instead
+    room.tick(std::chrono::steady_clock::now() + std::chrono::seconds(DurakServer::RANKED_RECONNECT_SECONDS + 1));
     ASSERT_FALSE(room.gameRunning()) << "the game should end when player 3 does not come back";
     EXPECT_EQ(lastStreaks(1), (std::map<ClientID, int>{{1, 2}, {2, 2}, {3, -1}})) << "two games without losing, one loss";
 }
@@ -867,6 +868,7 @@ constexpr int QUIET = DurakServer::RANKED_IDLE_SECONDS - DurakServer::RANKED_IDL
 // nothing to see at first, then a clock for everybody, then the player who did not move is the durak
 TEST_F(RoomTest, RankedPlayerWhoDoesNotMoveLoses) {
     Accounts::booked.clear();
+    for(int id = 1; id <= 3; id++) Room::takeLeaveWarning(ACCOUNT + std::to_string(id)); // left over from other tests
     Room room("SLOW", true);
     startRanked(room);
     ASSERT_TRUE(room.gameRunning());

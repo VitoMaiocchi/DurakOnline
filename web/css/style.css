@@ -639,10 +639,37 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .status-text { font-weight: 700; text-align: center; flex: 1; font-size: 1.1rem; }
-/* speedrun: the time left for the move, in front of the status */
-.move-clock { display: inline-block; min-width: 3.6em; margin-right: 8px; padding: 1px 8px; border-radius: 999px; background: #16202a; color: #fff; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.move-clock[hidden] { display: none; }
-.move-clock-low { background: #c62828; }
+/* speedrun: the time left for the move, in front of the status, and as a ring around the table that empties
+   like a clock: green, then yellow, then red */
+.move-clock, .move-ring { --clock: #1f9d55; }
+.move-clock-mid { --clock: #ffb300; }
+.move-clock-low { --clock: #d32020; }
+[data-theme='classic'] .move-ring.move-clock-low { --clock: #fff; } /* red on red is hard to see */
+.move-clock {
+  display: inline-block; min-width: 3.4em; margin-right: 10px; padding: 2px 10px; border: 2px solid #fff; border-radius: 999px;
+  background: var(--clock); color: #fff; font-size: 1.45em; font-weight: 800; line-height: 1.2; text-align: center;
+  font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle;
+}
+.move-clock-mid { color: #16202a; }
+.move-clock[hidden], .move-ring[hidden], .move-nudge[hidden] { display: none; }
+.move-clock-low.move-clock { animation: clock-beat 1s ease-in-out infinite; }
+@keyframes clock-beat { 0%, 60%, 100% { transform: none; } 30% { transform: scale(1.12); } }
+.table:has(> .move-ring) { position: relative; }
+.move-ring {
+  position: absolute; inset: 0; padding: 8px; border-radius: inherit; pointer-events: none;
+  background: conic-gradient(var(--clock) calc(var(--left, 1) * 1turn), rgba(0, 0, 0, 0.25) 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+/* nobody has moved for a while: over the table, the cards stay clickable */
+.move-nudge { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.move-nudge .rspeed { zoom: 2.6; }
+@media (max-width: 720px), (max-height: 500px) {
+  .move-ring { padding: 5px; }
+  .move-nudge .rspeed { zoom: 1.6; }
+  .move-clock { font-size: 1.25em; margin-right: 6px; padding: 1px 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .move-clock-low.move-clock { animation: none; } }
 
 /* all seats on one line, so the turn order reads as one loop; on narrow screens the line scrolls sideways */
 .opponents { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: thin; }

@@ -52,7 +52,9 @@ const SCENES = {
   lobby_36: { screen: 'lobby', small: true, must: { '.lobby-players li': 5, '.deck-switch .btn': 2, '.deck-switch .btn[aria-pressed="true"]': 1, '.room-edit .btn:disabled': 1 } },
   // speedrun: switched on in the lobby, the clock in the game (and no clock in every other room)
   lobby_speedrun: { screen: 'lobby', small: true, must: { '.lobby-players li': 2, '.speedrun-button[aria-pressed="true"]': 1, '.tag-speedrun': 1 } },
-  game_speedrun: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6 }, visible: ['.move-clock:not([hidden])'] },
+  game_speedrun: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6 }, visible: ['.move-clock:not([hidden])', '.move-ring'], none: { '.move-nudge:not([hidden])': 1 } },
+  // nobody has moved for 5 s: "speedrun speedrun speedrun" over the table
+  game_speedrun_slow: { screen: 'game', small: true, must: { '.hand-card': 1, '.slot': 6 }, visible: ['.move-clock:not([hidden])', '.move-ring', '.move-nudge .rspeed'] },
   lobby_facts: { screen: 'lobby', must: { '.lobby-players li': 2, '.last-game .fun-fact': 1, '.last-game-replay': 1 } },
   game: { screen: 'game', must: { '.hand-card': 1, '.slot': 6, '.round-table .round-spot': 4, '.reaction-menu .reaction-option': 14, '.bubble-reaction .r67-hand': 2, '.bubble-reaction .rladder-sign': 1, '.bubble-reaction .rtb-card': 1 } },
   // every reaction whole: all of them in the menu, and wide ones over the seats at both edges of the table

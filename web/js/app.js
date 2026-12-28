@@ -26,7 +26,7 @@ import { factsOf } from './fun-facts.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
 import { recordsOfGame, recordsTab } from './records-tab.js';
 import { arenaTab, receiveBotList } from './arena-tab.js';
-import { puzzlesTab } from './puzzles.js';
+import { puzzlesTab, dailyPuzzleSolved } from './puzzles.js';
 import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
 import {
   loadAccountConfig, accountsAvailable, hasStoredSession,
@@ -72,6 +72,7 @@ const state = {
   // the first move waits: a player with 5 or more cards of one suit may ask for new cards (Room::deal).
   // { mine: it is me who may ask, until } or null
   reshuffle: null,
+  openDaily: '',             // open today's puzzle: 'leaving' the room for it, 'ready' in the new session after that
   tutorial: false,           // "Learn to play": a game against bots, with hints (coach.js)
   coachOff: false,           // the player hid the hints
   lastReplay: '',            // recording of the game that just ended (see replay.js)
@@ -175,6 +176,7 @@ const connection = new Connection({
       // a new session on the server: it does not know our account (yet)
       state.account.signedIn = false;
       state.account.busy = false;
+      if (state.openDaily) state.openDaily = 'ready';
       if (state.screen !== 'login') {
         // the server forgot us (restart or we were away longer than the grace period)
         resetToLogin();
@@ -2360,7 +2362,10 @@ function buildHome() {
 
       // a tab page is built (and its data loaded) when it is opened, or when the player signs in or out
       const signedIn = state.account.signedIn;
-      if (state.tab !== shownTab || (state.tab !== 'play' && signedIn !== shownSignedIn)) {
+      // today's puzzle waits until the new session has signed in again: the page is built anew then
+      const openDaily = state.openDaily === 'ready' && (signedIn || !hasStoredSession());
+      if (openDaily) state.openDaily = '';
+      if (state.tab !== shownTab || (state.tab !== 'play' && signedIn !== shownSignedIn) || openDaily) {
         const tab = TABS.find((t) => t.id === state.tab);
         // on narrow phones the tab bar scrolls sideways: keep the open tab in view (only the bar moves)
         const bar = tabBar.getBoundingClientRect();
@@ -2368,7 +2373,7 @@ function buildHome() {
         if (box.right > bar.right) tabBar.scrollLeft += box.right - bar.right + 4;
         else if (box.left < bar.left) tabBar.scrollLeft -= bar.left - box.left + 4;
         if (tab.id === 'play') content.replaceChildren(loginView.root);
-        else content.replaceChildren(signedIn || tab.guests ? tab.build({ toast, send, signedIn, joinRoom: joinFriendRoom, openReplay: (id, step = 0) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0, step) }) : signedOutPage(tab));
+        else content.replaceChildren(signedIn || tab.guests ? tab.build({ toast, send, signedIn, openDaily, joinRoom: joinFriendRoom, openReplay: (id, step = 0) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0, step) }) : signedOutPage(tab));
         shownTab = state.tab;
         shownSignedIn = signedIn;
       }
@@ -3190,6 +3195,25 @@ function durakPosterArgs() {
   return [state.durak ? state.durakName || nameOf(state.durak) : '', state.accounts.has(state.durak) && state.account.signedIn];
 }
 
+// after a game: today's puzzle (the Puzzles tab is only there with Durak Ranked accounts). It leaves the room, so with
+// friends in it the button says so and stays in the background
+function dailyPuzzleButton() {
+  if (!state.account.available) return null;
+  if (dailyPuzzleSolved(state.account.signedIn)) return h('p', { class: 'muted small daily-next' }, tr('New puzzle tomorrow'));
+  const onlyBots = [...state.players.keys()].every((id) => id === state.myId || state.bots.has(id));
+  return h('button', {
+    type: 'button',
+    class: `btn ${onlyBots ? 'btn-secondary btn-large' : 'btn-ghost'} daily-button`,
+    onclick: () => {
+      connection.leave();
+      resetToLogin();
+      state.tab = 'puzzles';
+      state.openDaily = 'leaving';
+      render();
+    },
+  }, onlyBots ? tr("Today's puzzle") : tr("Leave and play today's puzzle"));
+}
+
 function buildGameOver() {
   const iAmDurak = state.screen === 'durak';
   // the durak may already have left the room (leaving a ranked game counts as a loss)
@@ -3224,6 +3248,7 @@ function buildGameOver() {
         state.lastReplay ? h('button', {
           type: 'button', class: 'btn btn-secondary btn-large', onclick: () => openReplay(state.lastReplay, state.myId),
         }, tr('Watch replay')) : null,
+        dailyPuzzleButton(),
         leaveButton())));
 }
 

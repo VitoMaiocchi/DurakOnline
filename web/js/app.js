@@ -121,6 +121,7 @@ const state = {
 
 const NAME_KEY = 'durak.name';
 const OPEN_ROOM_KEY = 'durak.openRoom';
+const RANKED_ROOM_KEY = 'durak.rankedRoom';
 const SORT_KEY = 'durak.sortByRank';
 const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -1867,12 +1868,15 @@ function buildLogin() {
   const joinButton = h('button', { type: 'submit', class: 'btn btn-primary' }, tr('Join room'));
   const status = h('p', { class: 'muted small', 'aria-live': 'polite' });
 
-  // ranked / casual choice for new rooms (signed in only)
-  const rankedCheckbox = h('input', { type: 'checkbox', id: 'ranked', checked: true });
+  // ranked / casual choice for new rooms (signed in only): casual until they choose ranked (remembered on this device)
+  const rankedCheckbox = h('input', { type: 'checkbox', id: 'ranked', checked: storage.get(RANKED_ROOM_KEY) === '1' });
   const rankedChoice = h('label', { class: 'ranked-choice', for: 'ranked' },
     rankedCheckbox,
     h('span', {}, h('strong', {}, tr('Ranked room')), h('span', { class: 'muted small' }, tr(' only Durak Ranked accounts can join'))));
-  rankedCheckbox.addEventListener('change', () => loginView?.update());
+  rankedCheckbox.addEventListener('change', () => {
+    storage.set(RANKED_ROOM_KEY, rankedCheckbox.checked ? '1' : '0');
+    loginView?.update();
+  });
   const guestNote = h('p', { class: 'muted small guest-note' }, tr('Guests play casual rooms. Sign in to play ranked.'));
 
   // open rooms: listed for everybody on the Play tab (the choice is remembered on this device)
@@ -2440,6 +2444,12 @@ function buildLobby() {
   // the room: bots (casual only) and switching between casual and ranked
   const full = count >= (state.deckCards === 36 ? MAX_PLAYERS_36 : state.maxPlayers);
   const everyoneSignedIn = [...state.players.keys()].every((id) => state.accounts.has(id));
+  const canBeRanked = !state.rankedRoom && !state.tutorial && state.account.available;
+  // why the room can not become ranked (Room::setRanked refuses the same), in the same order
+  const notRanked = !canBeRanked ? ''
+    : state.deckCards !== 52 ? tr('Ranked: switch to 52 cards first.')
+      : state.bots.size > 0 ? tr('Ranked: remove the bots first.')
+        : !everyoneSignedIn ? tr('Ranked: everyone has to be signed in.') : '';
   const roomButtons = h('div', { class: 'room-edit' },
     !state.rankedRoom
       ? h('button', {
@@ -2454,12 +2464,14 @@ function buildLobby() {
         title: tr('Casual games do not count for the rating; guests and bots can join'),
         onclick: () => send(outgoing.roomEdit(RoomEdit.CASUAL)),
       }, tr('Switch to casual'))
-      : (state.account.available && everyoneSignedIn && state.bots.size === 0 && state.deckCards === 52
+      : (canBeRanked
         ? h('button', {
           type: 'button', class: 'btn btn-ghost btn-small', title: tr('Ranked games count for the Durak Ranked rating'),
+          disabled: !!notRanked, 'aria-describedby': notRanked ? 'not-ranked' : null,
           onclick: () => send(outgoing.roomEdit(RoomEdit.RANKED)),
         }, tr('Switch to ranked'))
         : null),
+    notRanked ? h('span', { class: 'muted small', id: 'not-ranked' }, notRanked) : null,
     deckSwitch(count),
     speedrunButton(),
     h('button', {

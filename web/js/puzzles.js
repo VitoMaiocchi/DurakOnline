@@ -14,7 +14,8 @@
 // streak of first-try solves increases it. The XP moves you along a road of
 // stages where you also see your friends.
 // XP is kept in Durak Ranked (puzzle_solves, see its migration 202612100001_puzzle_xp.sql), read
-// and written with the player's own sign-in. Guest XP lasts for the current page session.
+// and written with the player's own sign-in. Guest XP lasts for the current page session, except for the
+// daily puzzles: which days were solved is kept on this device.
 //
 // Names from Durak Ranked are inserted as text only (h()).
 
@@ -82,6 +83,37 @@ function dailyPuzzle(bank, day) {
   let hash = 2166136261;
   for (const ch of day) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
   return { ...pool[hash % pool.length], id: `daily-${day}`, daily: true };
+}
+
+// the daily puzzles solved, day -> XP, on this device: all there is for guests. For signed-in players Durak Ranked
+// knows, this copy only tells the end screen of a game whether today's is solved.
+const DAILY_KEY = 'durak.dailyPuzzles';
+const DAYS_KEPT = 400;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const deviceDailies = new Map(); // user id -> the same, when the storage is blocked
+function dailySolves(userId) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(`${DAILY_KEY}.${userId}`) ?? 'null');
+    if (stored && typeof stored === 'object') {
+      return new Map(Object.entries(stored).filter(([day, xp]) => DAY.test(day) && Number.isFinite(xp) && xp >= 0 && xp <= MAX_XP));
+    }
+  } catch { /* storage blocked or not ours */ }
+  return new Map(deviceDailies.get(userId));
+}
+function saveDailies(userId, days) {
+  const kept = new Map([...days].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-DAYS_KEPT));
+  deviceDailies.set(userId, kept);
+  try { localStorage.setItem(`${DAILY_KEY}.${userId}`, JSON.stringify(Object.fromEntries(kept))); } catch { /* storage blocked: only for this page */ }
+}
+export const dailyPuzzleSolved = (signedIn) => dailySolves(signedIn ? currentUserId() : '').has(localDay());
+
+/** How many days in a row, up to today (or yesterday: today's can still be solved), are in `days`. */
+export function daysInARow(days, today) {
+  const date = new Date(`${today}T12:00:00`);
+  if (!days.has(today)) date.setDate(date.getDate() - 1);
+  let count = 0;
+  for (; days.has(localDay(date)); date.setDate(date.getDate() - 1)) count++;
+  return count;
 }
 
 const xpFor = (puzzle) => LEVEL_XP[puzzle.level] * (puzzle.daily ? 2 : 1);
@@ -170,6 +202,8 @@ export function puzzlesTab(ctx) {
     return { left, free: left ? 0 : recent[recent.length - DAILY_CAP] + DAY_MS };
   }
 
+  const dailiesOf = (solved) => new Map([...solved].filter(([id]) => id.startsWith('daily-')).map(([id, xp]) => [id.slice(6), xp]));
+
   const head = () => h('header', { class: 'tab-head' },
     h('h2', {}, 'Puzzles'),
     h('p', { class: 'muted small' }, 'The last cards of a game. Get rid of your cards before your opponent does, whatever they play. From Medium on, some of their cards can be hidden.'));
@@ -193,6 +227,7 @@ export function puzzlesTab(ctx) {
           const at = Date.parse(s.solved_at);
           if (!s.puzzle_id.startsWith('daily-') && Number.isFinite(at)) me.times.set(s.puzzle_id, at);
         }
+        saveDailies(userId, dailiesOf(me.solved));
         const ids = [userId, ...list.map((f) => f.id)];
         const rows = await rpc('puzzle_progress', { p_users: ids }) ?? [];
         const xpOf = new Map(rows.map((r) => [r.user_id, Number(r.xp)]));
@@ -203,6 +238,7 @@ export function puzzlesTab(ctx) {
       }
     }
     for (const [id, xp] of local.solves) if (!me.solved.has(id)) me.solved.set(id, xp);
+    if (!signedIn) for (const [day, xp] of dailySolves('')) if (!me.solved.has(`daily-${day}`)) me.solved.set(`daily-${day}`, xp);
     // a daily puzzle you solved on its day is solved in training too (its XP counts once)
     for (const p of bank.daily ?? []) if (me.solved.has(`daily-${p.date}`) && !me.solved.has(p.id)) me.solved.set(p.id, 0);
     for (const [id, at] of local.times) if (!me.times.has(id)) me.times.set(id, at);
@@ -210,7 +246,9 @@ export function puzzlesTab(ctx) {
       for (const t of deviceTimes(timesKey)) if (!me.times.has(t.id)) me.times.set(t.id, t.at);
     }
     me.xp = [...me.solved.values()].reduce((a, b) => a + b, 0);
-    showHome();
+    const daily = dailyPuzzle(bank, localDay());
+    if (ctx.openDaily && !me.solved.has(daily.id)) play(daily);
+    else showHome(!!ctx.openDaily);
   }
 
   /////////////////////////
@@ -227,7 +265,7 @@ export function puzzlesTab(ctx) {
     const solvedHere = levelPuzzles.filter((p) => me.solved.has(p.id)).length;
 
     const notes = [];
-    if (!signedIn) notes.push('Guest progress lasts until you reload. Sign in before playing to save XP and see friends on the road.');
+    if (!signedIn) notes.push('Your daily puzzles are remembered on this device. Other guest progress lasts until you reload: sign in before playing to save XP and see friends on the road.');
     else if (!saving) notes.push(`Your XP can not be saved right now (${loadError}). You can still play.`);
 
     // the width is set in the style object: the page's Content-Security-Policy refuses style="" attributes
@@ -248,6 +286,7 @@ export function puzzlesTab(ctx) {
       }, filled) : null);
 
     const dailyDone = me.solved.has(daily.id);
+    const inARow = daysInARow(dailiesOf(me.solved), localDay());
     const dailyButton = h('button', {
       type: 'button', class: `btn ${dailyDone ? 'btn-ghost' : 'btn-primary'}`, onclick: () => play(daily),
     }, dailyDone ? 'Play again' : 'Play');
@@ -255,7 +294,8 @@ export function puzzlesTab(ctx) {
       h('div', {},
         h('strong', {}, 'Daily puzzle'),
         h('div', { class: 'muted small' },
-          `${bank.levels[daily.level - 1]} · ${dailyDone ? `solved, +${me.solved.get(daily.id)} XP` : `+${xpFor(daily)} XP`} · the same for everyone today`)),
+          `${bank.levels[daily.level - 1]} · ${dailyDone ? `solved, +${me.solved.get(daily.id)} XP` : `+${xpFor(daily)} XP`} · the same for everyone today`),
+        inARow > 1 ? h('div', { class: 'small puzzle-streak puzzle-days' }, `${inARow} days in a row${dailyDone ? '' : ": solve today's to keep it going"}`) : null),
       dailyButton);
 
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Level' },
@@ -539,6 +579,7 @@ export function puzzlesTab(ctx) {
     }
 
     function showDailyComplete() {
+      const inARow = daysInARow(dailiesOf(me.solved).set(puzzle.id.slice(6), 0), localDay());
       const dialog = h('dialog', {
         class: 'sheet puzzle-complete',
         'aria-labelledby': 'puzzle-complete-title',
@@ -548,6 +589,7 @@ export function puzzlesTab(ctx) {
         h('div', { class: 'sheet-head' }, h('h2', { id: 'puzzle-complete-title' }, 'Daily puzzle solved!')),
         h('div', { class: 'sheet-body' },
           h('p', { id: 'puzzle-complete-message' }, 'Congrats on solving the daily puzzle! Come back tomorrow for a new one.'),
+          inARow > 1 ? h('p', { class: 'puzzle-days' }, `${inARow} days in a row`) : null,
           h('p', { class: 'muted small' }, message),
           h('button', { type: 'button', class: 'btn btn-primary', autofocus: true, onclick: () => dialog.close() }, 'Back to Puzzles')));
       root.append(dialog);
@@ -576,6 +618,8 @@ export function puzzlesTab(ctx) {
         else local.times.set(puzzle.id, at);
         if (!cap().left) message += ` That was your ${DAILY_CAP}th new puzzle today: more in ${waitText(cap().free - Date.now())}.`;
       }
+      const keepDaily = () => { if (puzzle.daily) saveDailies(userId, dailySolves(userId).set(puzzle.id.slice(6), xp)); };
+      if (!signedIn) keepDaily();
       me.xp += xp;
       const expectedTotal = me.xp;
       const stageBefore = stageOf(me.xp - xp);
@@ -583,6 +627,7 @@ export function puzzlesTab(ctx) {
         try {
           const total = await rpc('record_puzzle_solve', { p_puzzle: puzzle.id, p_xp: xp });
           if (Number.isFinite(Number(total))) me.xp = Number(total);
+          keepDaily();
         } catch (error) {
           if (currentUserId() === userId) ctx.toast?.(`Your XP could not be saved: ${errorText(error)}`);
         }

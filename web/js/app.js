@@ -26,7 +26,7 @@ import { factsOf } from './fun-facts.js';
 import { rankingsTab, profileTab, friendsTab, historyTab, loadFriends, isFriend, openPlayerSheet } from './tabs.js';
 import { recordsOfGame, recordsTab } from './records-tab.js';
 import { arenaTab, receiveBotList } from './arena-tab.js';
-import { puzzlesTab } from './puzzles.js';
+import { puzzlesTab, dailyPuzzleSolved } from './puzzles.js';
 import { initPresence, shareFriends, clearPresence, receivePresence, presenceOf, onPresence, onFriendsChanged, PRESENCE_TEXT } from './presence.js';
 import {
   loadAccountConfig, accountsAvailable, hasStoredSession,
@@ -72,6 +72,7 @@ const state = {
   // the first move waits: a player with 5 or more cards of one suit may ask for new cards (Room::deal).
   // { mine: it is me who may ask, until } or null
   reshuffle: null,
+  openDaily: '',             // open today's puzzle: 'leaving' the room for it, 'ready' in the new session after that
   tutorial: false,           // "Learn to play": a game against bots, with hints (coach.js)
   coachOff: false,           // the player hid the hints
   lastReplay: '',            // recording of the game that just ended (see replay.js)
@@ -121,6 +122,7 @@ const state = {
 
 const NAME_KEY = 'durak.name';
 const OPEN_ROOM_KEY = 'durak.openRoom';
+const RANKED_ROOM_KEY = 'durak.rankedRoom';
 const SORT_KEY = 'durak.sortByRank';
 const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -174,6 +176,7 @@ const connection = new Connection({
       // a new session on the server: it does not know our account (yet)
       state.account.signedIn = false;
       state.account.busy = false;
+      if (state.openDaily) state.openDaily = 'ready';
       if (state.screen !== 'login') {
         // the server forgot us (restart or we were away longer than the grace period)
         resetToLogin();
@@ -1867,12 +1870,15 @@ function buildLogin() {
   const joinButton = h('button', { type: 'submit', class: 'btn btn-primary' }, tr('Join room'));
   const status = h('p', { class: 'muted small', 'aria-live': 'polite' });
 
-  // ranked / casual choice for new rooms (signed in only)
-  const rankedCheckbox = h('input', { type: 'checkbox', id: 'ranked', checked: true });
+  // ranked / casual choice for new rooms (signed in only): casual until they choose ranked (remembered on this device)
+  const rankedCheckbox = h('input', { type: 'checkbox', id: 'ranked', checked: storage.get(RANKED_ROOM_KEY) === '1' });
   const rankedChoice = h('label', { class: 'ranked-choice', for: 'ranked' },
     rankedCheckbox,
     h('span', {}, h('strong', {}, tr('Ranked room')), h('span', { class: 'muted small' }, tr(' only Durak Ranked accounts can join'))));
-  rankedCheckbox.addEventListener('change', () => loginView?.update());
+  rankedCheckbox.addEventListener('change', () => {
+    storage.set(RANKED_ROOM_KEY, rankedCheckbox.checked ? '1' : '0');
+    loginView?.update();
+  });
   const guestNote = h('p', { class: 'muted small guest-note' }, tr('Guests play casual rooms. Sign in to play ranked.'));
 
   // open rooms: listed for everybody on the Play tab (the choice is remembered on this device)
@@ -1935,7 +1941,8 @@ function buildLogin() {
     }
     if (rooms.length === 0) {
       openRoomsList.replaceChildren(h('p', { class: 'muted small' },
-        tr('No open rooms right now. Create one with "Open room" ticked, and others can join you.')));
+        tr('No open rooms right now. Create one with "Open room" ticked, and others can join you.')),
+      h('button', { type: 'button', class: 'btn btn-secondary open-rooms-bots', disabled, onclick: startTutorial }, tr('Play now against bots')));
       return;
     }
     openRoomsList.replaceChildren(...rooms.map((room) => {
@@ -2355,7 +2362,10 @@ function buildHome() {
 
       // a tab page is built (and its data loaded) when it is opened, or when the player signs in or out
       const signedIn = state.account.signedIn;
-      if (state.tab !== shownTab || (state.tab !== 'play' && signedIn !== shownSignedIn)) {
+      // today's puzzle waits until the new session has signed in again: the page is built anew then
+      const openDaily = state.openDaily === 'ready' && (signedIn || !hasStoredSession());
+      if (openDaily) state.openDaily = '';
+      if (state.tab !== shownTab || (state.tab !== 'play' && signedIn !== shownSignedIn) || openDaily) {
         const tab = TABS.find((t) => t.id === state.tab);
         // on narrow phones the tab bar scrolls sideways: keep the open tab in view (only the bar moves)
         const bar = tabBar.getBoundingClientRect();
@@ -2363,7 +2373,7 @@ function buildHome() {
         if (box.right > bar.right) tabBar.scrollLeft += box.right - bar.right + 4;
         else if (box.left < bar.left) tabBar.scrollLeft -= bar.left - box.left + 4;
         if (tab.id === 'play') content.replaceChildren(loginView.root);
-        else content.replaceChildren(signedIn || tab.guests ? tab.build({ toast, send, signedIn, joinRoom: joinFriendRoom, openReplay: (id, step = 0) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0, step) }) : signedOutPage(tab));
+        else content.replaceChildren(signedIn || tab.guests ? tab.build({ toast, send, signedIn, openDaily, joinRoom: joinFriendRoom, openReplay: (id, step = 0) => openReplay(id, recentReplays().find((g) => g.id === id)?.me ?? 0, step) }) : signedOutPage(tab));
         shownTab = state.tab;
         shownSignedIn = signedIn;
       }
@@ -2439,6 +2449,12 @@ function buildLobby() {
   // the room: bots (casual only) and switching between casual and ranked
   const full = count >= (state.deckCards === 36 ? MAX_PLAYERS_36 : state.maxPlayers);
   const everyoneSignedIn = [...state.players.keys()].every((id) => state.accounts.has(id));
+  const canBeRanked = !state.rankedRoom && !state.tutorial && state.account.available;
+  // why the room can not become ranked (Room::setRanked refuses the same), in the same order
+  const notRanked = !canBeRanked ? ''
+    : state.deckCards !== 52 ? tr('Ranked: switch to 52 cards first.')
+      : state.bots.size > 0 ? tr('Ranked: remove the bots first.')
+        : !everyoneSignedIn ? tr('Ranked: everyone has to be signed in.') : '';
   const roomButtons = h('div', { class: 'room-edit' },
     !state.rankedRoom
       ? h('button', {
@@ -2453,12 +2469,14 @@ function buildLobby() {
         title: tr('Casual games do not count for the rating; guests and bots can join'),
         onclick: () => send(outgoing.roomEdit(RoomEdit.CASUAL)),
       }, tr('Switch to casual'))
-      : (state.account.available && everyoneSignedIn && state.bots.size === 0 && state.deckCards === 52
+      : (canBeRanked
         ? h('button', {
           type: 'button', class: 'btn btn-ghost btn-small', title: tr('Ranked games count for the Durak Ranked rating'),
+          disabled: !!notRanked, 'aria-describedby': notRanked ? 'not-ranked' : null,
           onclick: () => send(outgoing.roomEdit(RoomEdit.RANKED)),
         }, tr('Switch to ranked'))
         : null),
+    notRanked ? h('span', { class: 'muted small', id: 'not-ranked' }, notRanked) : null,
     deckSwitch(count),
     speedrunButton(),
     h('button', {
@@ -3177,6 +3195,25 @@ function durakPosterArgs() {
   return [state.durak ? state.durakName || nameOf(state.durak) : '', state.accounts.has(state.durak) && state.account.signedIn];
 }
 
+// after a game: today's puzzle (the Puzzles tab is only there with Durak Ranked accounts). It leaves the room, so with
+// friends in it the button says so and stays in the background
+function dailyPuzzleButton() {
+  if (!state.account.available) return null;
+  if (dailyPuzzleSolved(state.account.signedIn)) return h('p', { class: 'muted small daily-next' }, tr('New puzzle tomorrow'));
+  const onlyBots = [...state.players.keys()].every((id) => id === state.myId || state.bots.has(id));
+  return h('button', {
+    type: 'button',
+    class: `btn ${onlyBots ? 'btn-secondary btn-large' : 'btn-ghost'} daily-button`,
+    onclick: () => {
+      connection.leave();
+      resetToLogin();
+      state.tab = 'puzzles';
+      state.openDaily = 'leaving';
+      render();
+    },
+  }, onlyBots ? tr("Today's puzzle") : tr("Leave and play today's puzzle"));
+}
+
 function buildGameOver() {
   const iAmDurak = state.screen === 'durak';
   // the durak may already have left the room (leaving a ranked game counts as a loss)
@@ -3211,6 +3248,7 @@ function buildGameOver() {
         state.lastReplay ? h('button', {
           type: 'button', class: 'btn btn-secondary btn-large', onclick: () => openReplay(state.lastReplay, state.myId),
         }, tr('Watch replay')) : null,
+        dailyPuzzleButton(),
         leaveButton())));
 }
 

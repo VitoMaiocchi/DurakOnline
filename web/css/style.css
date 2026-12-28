@@ -586,6 +586,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .open-rooms-title { font-size: 1rem; margin: 0; }
 .open-rooms-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .open-rooms-list > p { margin: 0; }
+.open-rooms-bots { justify-self: start; }
 .open-room {
   display: flex; align-items: center; gap: 10px;
   padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface);

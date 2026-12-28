@@ -46,7 +46,7 @@ function readRanked(path) {
   try { replay = JSON.parse(readFileSync(path, 'utf8')); } catch { return null; }
   if (!replay?.ranked || !replay.ended_at || !replay.durak || !Array.isArray(replay.steps)) return null;
   const n = replay.players?.length ?? 0;
-  return n >= 3 && n <= 6 ? replay : null;
+  return n >= 3 && n <= 8 ? replay : null; // like record_online_luck
 }
 
 function loadState() {

@@ -1935,7 +1935,8 @@ function buildLogin() {
     }
     if (rooms.length === 0) {
       openRoomsList.replaceChildren(h('p', { class: 'muted small' },
-        tr('No open rooms right now. Create one with "Open room" ticked, and others can join you.')));
+        tr('No open rooms right now. Create one with "Open room" ticked, and others can join you.')),
+      h('button', { type: 'button', class: 'btn btn-secondary open-rooms-bots', disabled, onclick: startTutorial }, tr('Play now against bots')));
       return;
     }
     openRoomsList.replaceChildren(...rooms.map((room) => {

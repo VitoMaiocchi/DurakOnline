@@ -20,7 +20,7 @@ sign-in (scene ranked). Always served: the test recording tools/test/fixtures/re
 /replays/<its id>.json (open /?replay=<id>), a small bot arena leaderboard and sample /records.json (Records tab,
 the replays link to the test recording).
 """
-import asyncio, base64, hashlib, json, mimetypes, os, sys
+import asyncio, base64, hashlib, json, mimetypes, os, sys, itertools
 
 REPO, PORT, SCENARIO = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 WEB = os.path.join(REPO, 'web')
@@ -225,6 +225,8 @@ BUG_INBOX = [
 # and the visitors per link shown above them (Server/include/visits.hpp)
 VISITS = {"2026-12-01": {"direct": {"visitors": 5, "first_games": 2}, "search-ads": {"visitors": 12, "first_games": 3}}}
 
+SESSIONS = itertools.count(100)
+
 async def handle(reader, writer):
     try:
         request = (await reader.readuntil(b'\r\n\r\n')).decode()
@@ -239,7 +241,9 @@ async def handle(reader, writer):
         accept = base64.b64encode(hashlib.sha1((hdr['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
         writer.write(f'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n'.encode())
         await read_frame(reader)  # session hello
-        writer.write(frame(json.dumps({"session": "x" * 32, "client_id": 4, "resumed": False})))
+        # scene ranked: a new id for every session, like the real server (the page signs in again when it is new)
+        client = next(SESSIONS) if SCENARIO == 'ranked' else 4
+        writer.write(frame(json.dumps({"session": "x" * 32, "client_id": client, "resumed": False})))
         try:
             if SCENARIO not in HOME_SCENES:
                 for t, c in msgs():
@@ -308,7 +312,7 @@ async def handle(reader, writer):
         body = open(full, 'rb').read()
         mime = mimetypes.guess_type(full)[0] or 'application/octet-stream'
         if full.endswith('.js'): mime = 'text/javascript'
-    csp = '' if path.startswith(('/set-theme/', '/set-card-set/', '/set-session')) else CSP
+    csp = '' if path.startswith(('/clear-storage', '/set-theme/', '/set-card-set/', '/set-session')) else CSP
     if line.startswith('HEAD '): body_out = b''  # e.g. the History tab asks whether a recording exists
     else: body_out = body
     writer.write(f'HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\n{csp}Content-Length: {len(body)}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n'.encode() + body_out)

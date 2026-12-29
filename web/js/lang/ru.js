@@ -4,6 +4,7 @@
 export default {
   // home screen
   'Play now against bots': 'Играть с ботами',
+  '52 cards, 2 to 8 players': '52 карты, 2–8 игроков',
   'No account needed. New to Durak? Hints show you every move.': 'Без регистрации. Впервые играешь в дурака? Подсказки помогут на каждом ходу.',
   'Rules': 'Правила',
   'Learn to play': 'Научиться играть',

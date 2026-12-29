@@ -29,8 +29,9 @@ namespace DurakServer{
     constexpr unsigned SMALL_DECK_SIZE = 36;
     // with 6 players all 36 cards would be dealt: no draw pile and no trump card
     constexpr size_t MAX_PLAYERS_SMALL_DECK = 5;
-    // maximum number of rooms that can exist at the same time
-    constexpr size_t MAX_ROOMS = 200;
+    // maximum number of rooms that can exist at the same time. Measured with the limits of the live container (256 MB,
+    // 1024 threads): 400 rooms with 7 bots each and 800 connections take about 200 MB; somewhere above 800 rooms it runs out
+    constexpr size_t MAX_ROOMS = 400;
     // once this many rooms exist, one address (see Network::clientAddress) can only create a room while it has fewer
     // than MAX_ROOMS_PER_ADDRESS: a few computers can not take every room, a school or cafe is only limited when it is full
     constexpr size_t BUSY_ROOMS = MAX_ROOMS / 2;

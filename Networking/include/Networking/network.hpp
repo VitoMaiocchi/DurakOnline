@@ -57,7 +57,7 @@ namespace Network {
         bool trust_proxy = false;                   // take the client ip from proxy_ip_header (only behind your own proxy!)
         std::string proxy_ip_header = "x-forwarded-for"; // lower case; cf-connecting-ip behind a Cloudflare Tunnel
         uint reconnect_grace_seconds = 90;          // how long a dropped session can be resumed
-        uint max_connections = 512;                 // total simultaneous sockets
+        uint max_connections = 800;                 // total simultaneous sockets, one thread each (pids_limit in deploy/)
         uint max_connections_per_ip = 32;           // simultaneous sockets per ip
         size_t max_message_bytes = 160 * 1024;      // largest accepted websocket message (a bot upload: 64 KB of code, escaped)
         double messages_per_second = 15;            // sustained message rate per socket

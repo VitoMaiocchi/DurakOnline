@@ -360,6 +360,32 @@ namespace {
         room->announce(name + " lost the connection and was removed from the room.");
     }
 
+    void closeIfEmpty(Room* room) {
+        if(!room->isEmpty()) return;
+        std::cout << "room " << room->code() << " closed" << std::endl;
+        const std::string code = room->code(); // the room is gone after erase()
+        room_address.erase(code);
+        rooms.erase(code);
+    }
+
+    // A player who is alone with bots and does not come back (Room::abandonedBy): the room is free for others, long
+    // before the reconnect grace period ends. The session ends too, like in removeOffline: if they do come back
+    // later, their app starts on the home screen instead of waiting for a room that is gone.
+    void closeAbandonedRooms(std::chrono::steady_clock::time_point now) {
+        std::vector<std::pair<ClientID, Room*>> abandoned;
+        for(const auto& entry : rooms) {
+            if(const ClientID client = entry.second->abandonedBy(now)) abandoned.emplace_back(client, entry.second.get());
+        }
+        for(const auto& [client, room] : abandoned) {
+            std::cout << "room " << room->code() << ": only bots left, client " << client << " did not come back" << std::endl;
+            client_room.erase(client);
+            room->leave(client);
+            forgetClient(client);
+            Network::closeClient(client); // no RemoteDisconnectEvent follows, everything is cleaned up here
+            closeIfEmpty(room);
+        }
+    }
+
     void sendAuthUpdate(ClientID client, const std::string& error = "") {
         AuthUpdate update;
         auto it = accounts.find(client);
@@ -814,11 +840,7 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             if(!room) break;
             client_room.erase(client);
             room->leave(client);
-            if(room->isEmpty()) {
-                std::cout << "room " << room->code() << " closed" << std::endl;
-                room_address.erase(room->code());
-                rooms.erase(room->code()); // destroys the room, do not use it afterwards
-            }
+            closeIfEmpty(room); // destroys the room, do not use it afterwards
             break;
 
         case MESSAGETYPE_TIMER_EVENT: {
@@ -826,6 +848,7 @@ void handleMessage(std::unique_ptr<Message> msg_r, ClientID client){
             for(auto& entry : rooms) {
                 entry.second->tick(now);
             }
+            closeAbandonedRooms(now);
             if(++presence_ticks >= PRESENCE_EVERY_TICKS) {
                 presence_ticks = 0;
                 sendAllPresence();

@@ -4,6 +4,7 @@
 // - the streaks for the fun facts at the end of a game (games in a row without losing / lost)
 // - speedrun: the time for a move (Room::checkMoveTimer)
 // - ranked: a player who does not move loses (Room::checkIdlePlayers)
+// - a player alone with bots who does not come back (Room::abandonedBy)
 // - new cards for everyone (Room::deal): the first move waits for a player with 5 or more cards of one suit
 #include <gtest/gtest.h>
 #include "../Server/include/room.hpp"
@@ -228,6 +229,72 @@ TEST_F(RoomTest, RankedGamesCountForTheRecordsCasualGamesDoNot) {
     EXPECT_EQ(records.at("win_streak").holders.size(), 2u) << "both others won their first game: a tie";
     EXPECT_TRUE(fs::exists(dir / "records.json"));
     Records::configure("");
+}
+
+////////////////////
+// a player alone with bots does not come back
+////////////////////
+
+namespace {
+std::chrono::steady_clock::time_point after(std::chrono::steady_clock::time_point start, int seconds) {
+    return start + std::chrono::seconds(seconds);
+}
+constexpr int BOT_ROOM = DurakServer::BOT_ROOM_RECONNECT_SECONDS;
+}
+
+TEST_F(RoomTest, ARoomWithOnlyBotsLeftIsAbandonedAfterAWhile) {
+    const auto t = std::chrono::steady_clock::now();
+    Room room("BOTS", false, false, true); // Learn to play: the bots sit down and the game starts
+    room.join(1, "Learner", "");
+    ASSERT_TRUE(room.gameRunning());
+    EXPECT_EQ(room.abandonedBy(after(t, 1000)), 0u) << "the player is here";
+
+    room.connectionLost(1);
+    EXPECT_EQ(room.abandonedBy(after(t, 2000)), 0u) << "the time starts now";
+    EXPECT_EQ(room.abandonedBy(after(t, 2000 + BOT_ROOM - 1)), 0u);
+    EXPECT_EQ(room.abandonedBy(after(t, 2000 + BOT_ROOM)), 1u);
+}
+
+TEST_F(RoomTest, ABriefDisconnectKeepsTheBotGame) {
+    const auto t = std::chrono::steady_clock::now();
+    Room room("BOTS", false, false, true);
+    room.join(1, "Learner", "");
+    room.connectionLost(1);
+    EXPECT_EQ(room.abandonedBy(t), 0u);
+    EXPECT_EQ(room.abandonedBy(after(t, BOT_ROOM - 1)), 0u);
+    room.reconnected(1);
+    EXPECT_TRUE(room.gameRunning()) << "the same game goes on";
+    EXPECT_EQ(room.abandonedBy(after(t, BOT_ROOM)), 0u);
+
+    room.connectionLost(1); // again: the whole time, not the rest of the first one
+    EXPECT_EQ(room.abandonedBy(after(t, BOT_ROOM + 1)), 0u);
+    EXPECT_EQ(room.abandonedBy(after(t, 2 * BOT_ROOM)), 0u);
+    EXPECT_EQ(room.abandonedBy(after(t, 2 * BOT_ROOM + 1)), 1u);
+}
+
+TEST_F(RoomTest, RoomsWithOtherRealPlayersOrWithoutBotsAreNotAbandonedEarly) {
+    const auto t = std::chrono::steady_clock::now();
+    ClientRoomEditEvent bot;
+    bot.edit = ROOMEDIT_ADD_BOT;
+    Room room("MIXD", false);
+    room.join(1, "A", "");
+    room.join(2, "B", "");
+    room.edit(1, bot);
+    room.connectionLost(1);
+    EXPECT_EQ(room.abandonedBy(t), 0u);
+    EXPECT_EQ(room.abandonedBy(after(t, 1000)), 0u) << "B is still here";
+    room.connectionLost(2);
+    EXPECT_EQ(room.abandonedBy(after(t, 2000)), 0u);
+    EXPECT_EQ(room.abandonedBy(after(t, 3000)), 0u) << "both offline: they keep the whole reconnect time";
+    room.leave(2); // A is alone with the bot from now on, the time starts here
+    EXPECT_EQ(room.abandonedBy(after(t, 4000)), 0u);
+    EXPECT_EQ(room.abandonedBy(after(t, 4000 + BOT_ROOM)), 1u);
+
+    Room lobby("WAIT", false); // waiting for friends, no bots
+    lobby.join(3, "C", "");
+    lobby.connectionLost(3);
+    EXPECT_EQ(lobby.abandonedBy(t), 0u);
+    EXPECT_EQ(lobby.abandonedBy(after(t, 1000)), 0u);
 }
 
 ////////////////////

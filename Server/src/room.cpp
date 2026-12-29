@@ -291,6 +291,17 @@ void Room::reconnected(ClientID client) {
     }
 }
 
+ClientID Room::abandonedBy(std::chrono::steady_clock::time_point now) {
+    const bool alone_with_bots = !bots_.empty() && players_.size() == bots_.size() + 1;
+    if(!alone_with_bots || offline_.empty()) { // bots are never offline
+        abandoned_since_.reset();
+        return 0;
+    }
+    if(!abandoned_since_) abandoned_since_ = now;
+    if(now - *abandoned_since_ < std::chrono::seconds(DurakServer::BOT_ROOM_RECONNECT_SECONDS)) return 0;
+    return *offline_.begin();
+}
+
 void Room::tick(std::chrono::steady_clock::time_point now) {
     if(!reshuffle_pending_.empty() && now >= reshuffle_deadline_) beginPlay(); // no answer: the cards are kept
     playBots();

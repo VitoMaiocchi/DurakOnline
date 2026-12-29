@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { freePort, waitForHttp } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const BUSY_ROOMS = 100; // as in server.hpp
+const BUSY_ROOMS = 200; // as in server.hpp
 const PER_ADDRESS = 10;
 const NEW_CONNECTIONS = 10; // at once per address, then one every 5 s (network_server.cpp, HANDSHAKE_BURST_PER_IP)
 // as in web/js/protocol.js (which needs a browser)

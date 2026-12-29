@@ -2329,6 +2329,7 @@ function buildHome() {
   const learnLink = h('button', { type: 'button', class: 'rules-link', onclick: startTutorial }, tr('Learn to play'));
   const tryButton = h('button', { type: 'button', class: 'btn btn-primary btn-large try-button', onclick: startTutorial }, tr('Play now against bots'));
   const tryBox = h('div', { class: 'try-box' }, tryButton,
+    h('p', { class: 'small try-deck' }, tr('52 cards, 2 to 8 players')), // which Durak this is: other sites use 36 cards
     h('p', { class: 'muted small' }, tr('No account needed. New to Durak? Hints show you every move.')));
   const root = h('main', { class: 'screen login' },
     h('div', { class: 'panel login-panel' }, logo(),

@@ -4,6 +4,7 @@
 //
 //   node tools/test/new-players.mjs [--shots <dir>]
 //
+// - next to the big button for a new visitor: which Durak this is (52 cards, 2 to 8 players), in every language
 // - the empty list of open rooms has a button that starts a game against bots, and loses it when there is a room
 // - new rooms are casual until "Ranked room" is ticked; that is remembered, but never makes a guest's room ranked
 // - "Switch to ranked" says in words why it is not possible (36 cards, a bot, a guest)
@@ -132,6 +133,19 @@ async function solve() {
   throw new Error('the puzzle was not solved after 60 moves');
 }
 
+async function whichDurak() {
+  for (const [lang, line] of [['en', '52 cards, 2 to 8 players'], ['de', '52 Karten, 2 bis 8 Spieler'],
+    ['ru', '52 карты, 2–8 игроков'], ['uk', '52 карти, 2–8 гравців']]) {
+    await fresh(false);
+    await browser.send('Page.navigate', { url: `${base}/?lang=${lang}` });
+    await until(`document.documentElement.lang === '${lang}' && !!${VISIBLE}('.try-button')`, `the big button (${lang})`);
+    check(await text('.try-deck') === line, `${lang}: the line at the big button is "${await text('.try-deck')}" instead of "${line}"`);
+    check(await page(`(() => { const b = document.querySelector('.try-button').getBoundingClientRect(), p = document.querySelector('.try-deck').getBoundingClientRect();
+      return p.top >= b.bottom && p.bottom <= innerHeight && p.height < 30 && document.documentElement.scrollWidth <= innerWidth; })()`), `${lang}: the line is not on one row under the button, on the screen`);
+    if (shots) await shot(`which-durak-${lang}`);
+  }
+}
+
 async function openRooms(who, signedIn) {
   await fresh(signedIn);
   await server(ROOM_LIST, { rooms: [], max_players: 8 });
@@ -239,7 +253,7 @@ try {
     await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     size = name;
     const before = problems.length;
-    for (const part of [() => openRooms('guest', false), () => openRooms('signed in', true), casualFirst, whyNotRanked,
+    for (const part of [whichDurak, () => openRooms('guest', false), () => openRooms('signed in', true), casualFirst, whyNotRanked,
       () => dailyAfterAGame('signed in', true), () => dailyAfterAGame('guest', false), guestKeepsDays]) {
       await part();
       problems.push(...await pageProblems(browser));

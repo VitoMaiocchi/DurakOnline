@@ -43,6 +43,9 @@ namespace DurakServer{
     constexpr size_t MAX_CHAT_CHARS = 120;
     // seconds a player who lost the connection has to come back to a ranked game before they lose it
     constexpr int RANKED_RECONNECT_SECONDS = 60;
+    // a room where only bots are left with one offline player closes after this long (Room::abandonedBy), so closed
+    // tabs do not fill the server. Rooms with other real players keep the seat for DURAK_RECONNECT_GRACE
+    constexpr int BOT_ROOM_RECONNECT_SECONDS = 30;
     // ranked games (not speedruns): a player the game waits for this long loses it (Room::checkIdlePlayers). Nobody
     // sees that time until the last seconds, then everybody sees a clock. The same numbers in web/js/protocol.js
     constexpr int RANKED_IDLE_SECONDS = 120;

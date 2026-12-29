@@ -66,7 +66,8 @@ Without a domain (quick test only, unencrypted): `docker build -t durak-online .
   so several groups can play at the same time. The game logic (Game/Battle/CardManager) is unchanged.
 - **Reconnecting**: each tab gets a secret session token. If the connection drops (or the page is reloaded),
   the player gets their seat back within 90 seconds (`DURAK_RECONNECT_GRACE`). In a ranked game they have only
-  30 seconds, after that they lose the game (see `deploy/ACCOUNTS.md`).
+  60 seconds, after that they lose the game (see `deploy/ACCOUNTS.md`). A player who is alone with bots has 30 seconds
+  (`BOT_ROOM_RECONNECT_SECONDS` in `Server/include/server.hpp`), then the room closes.
 - **Languages**: English (the default), German, Russian and Ukrainian, at the top of Settings (`web/js/i18n.js`). The English
   text in the code is the key: write `tr('Join room')`, add it to `web/js/lang/*.js`, and `tools/test/languages.mjs` finds
   what is missing. Not translated yet: the inside of the tabs next to Play, replays and the live analysis.

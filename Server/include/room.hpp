@@ -7,6 +7,7 @@
 #include <chrono>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -44,7 +45,8 @@ do not count for Online or Total.
 Ranked games that are no speedrun: a player who makes no move for RANKED_IDLE_SECONDS while the game waits for
 them loses it (they are the durak), so nobody can block a game by walking away. Everybody sees a clock for the
 last RANKED_IDLE_WARNING_SECONDS only. Casual rooms without speedrun have no time limit.
-When the last real player leaves, the bots leave too and the room closes.
+When the last real player leaves, the bots leave too and the room closes. A player who is alone with bots and loses
+the connection has BOT_ROOM_RECONNECT_SECONDS to come back (abandonedBy), nobody else waits for them.
 
 The game logic (Game/Battle/CardManager) is unchanged; it addresses players by
 ClientID, which the networking layer keeps stable across reconnects.
@@ -74,6 +76,14 @@ public:
     std::size_t minPlayers() const { return ranked_ ? DurakServer::MIN_PLAYERS_RANKED : DurakServer::MIN_PLAYERS; }
     bool gameRunning() const { return game_ != nullptr; }
     bool everyoneOffline() const { return !players_.empty() && offline_.size() >= players_.size() - bots_.size(); }
+    /**
+     * @brief The only real player of a room with bots, once they have been offline for BOT_ROOM_RECONNECT_SECONDS.
+     * The time starts when they are alone with the bots: with another real player in the room it does not run.
+     * Called once per second (msg_handler.cpp ends their session, which closes the room).
+     * @param now the current time
+     * @return 0 while the room is still in use
+     */
+    ClientID abandonedBy(std::chrono::steady_clock::time_point now);
     bool isBot(ClientID client) const { return bots_.count(client) > 0; }
     bool isWatching(ClientID client) const { return watchers_.count(client) > 0; }
     void announce(const std::string& text) { broadcastPopup(text); } // a notice for everybody in the room
@@ -127,6 +137,7 @@ private:
     std::set<ClientID> ready_;
     std::set<ClientID> offline_;
     std::set<ClientID> bots_; // players that are bots (see the top)
+    std::optional<std::chrono::steady_clock::time_point> abandoned_since_; // see abandonedBy
     // joined while a game was running: they see it (all hands too) and play from the next game on
     std::set<ClientID> watchers_;
     // ranked: the players who show their hand to watchers and to players who are out (default: hidden,

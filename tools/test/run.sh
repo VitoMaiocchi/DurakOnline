@@ -59,6 +59,7 @@ if [ "$MODE" != --server ]; then
   step "decks of 36 and 52 cards (analysis)" node tools/test/deck.mjs
   step "languages (every text translated)" node tools/test/languages.mjs
   step "move help (compared with the rules engine)" node tools/test/move-help.mjs
+  step "select a card and take it back (mouse, finger)" node tools/test/select-card.mjs
   step "new players (first game, casual by default, daily puzzle)" node tools/test/new-players.mjs
   step "browser smoke tests" node tools/test/smoke.mjs ${SMOKE_OUT:+--out "$SMOKE_OUT"}
 fi

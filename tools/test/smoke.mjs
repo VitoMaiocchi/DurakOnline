@@ -113,7 +113,7 @@ const SCENES = {
   record_replay: { mock: 'ranked', session: true, screen: 'replay', click: ['#tab-records', '.record-holder .btn'], must: { '.replay-slider': 1, '.slot': 6 } },
   // Puzzles: the road with you and your friend, then a puzzle (solved by its worker before you can play; the
   // table shows the spots in use and the next free one, so at least one)
-  puzzles: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles'], must: { '.puzzle-progress': 1, '.road-stage': 12, '.road-track': 11, '.road-markers': 2 }, none: { ...TAB_ERROR, '.puzzle-note': 1 } },
+  puzzles: { mock: 'ranked', session: true, screen: 'login', small: true, click: ['#tab-puzzles'], must: { '.puzzle-progress': 1, '.road-stage': 12, '.road-track': 11, '.road-markers': 2 }, none: { ...TAB_ERROR, '.puzzle-note': 1 } },
   puzzle_board: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-card .btn'], must: { '.puzzle-slots .slot': 1, '.puzzle-hand-mine .hand-card:not([disabled])': 1, '.puzzle-actions .btn': 1 }, none: TAB_ERROR },
   // a puzzle with hidden cards (the first Hard one always has some): face down, with the cards they can be
   puzzle_hidden: { mock: 'ranked', session: true, screen: 'login', click: ['#tab-puzzles', '.puzzle-training .chip:nth-child(3)', '.puzzle-training .btn-primary'], must: { '.puzzle-back': 1, '.puzzle-candidate-cards .card-img': 2, '.puzzle-hand-mine .hand-card:not([disabled])': 1 }, none: TAB_ERROR },
@@ -175,6 +175,22 @@ async function checkPage(browser, url, spec) {
         const r = e.getBoundingClientRect(), box = e.closest('.tabs').getBoundingClientRect();
         return r.left < box.left - 1 || r.right > box.right + 1 || r.right > document.documentElement.clientWidth + 1;
       }).slice(0, 1).map(() => '.tab (whole inside the tab bar)'),
+      // the names on the puzzle roadmap: not over each other, inside the board, no word broken in two (GitHub issue #75)
+      ...((texts) => texts.filter((e, i) => {
+        const r = e.getBoundingClientRect(), box = e.closest('.road').getBoundingClientRect();
+        const over = texts.slice(i + 1).some((other) => {
+          const o = other.getBoundingClientRect();
+          return r.left < o.right - 1 && o.left < r.right - 1 && r.top < o.bottom - 1 && o.top < r.bottom - 1;
+        });
+        const name = e.querySelector('strong').firstChild;
+        const broken = [...name.data.matchAll(/[^\\s-]+/g)].some((word) => {
+          const range = document.createRange();
+          range.setStart(name, word.index);
+          range.setEnd(name, word.index + word[0].length);
+          return range.getClientRects().length > 1;
+        });
+        return over || broken || r.top < box.top || r.bottom > box.bottom;
+      }))([...document.querySelectorAll('.road-text')].filter(shown)).map((e) => '.road-text "' + e.textContent + '" (whole, and not over another one)'),
     ];
     const unwanted = Object.keys(${JSON.stringify(spec.none ?? {})}).filter((sel) => document.querySelector(sel))
       .map((sel) => sel + ' (' + document.querySelector(sel).textContent.trim().slice(0, 80) + ')');

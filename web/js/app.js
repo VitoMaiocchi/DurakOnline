@@ -3020,11 +3020,23 @@ function moveView() {
   };
 }
 
-// a card of my hand: the first tap selects it, the second plays it if there is only one spot for it (else it
-// takes the selection back). A card that can't be played together with the selected ones replaces them.
+// what was used last: 'mouse', 'touch', 'pen' or 'key'. Not from the click itself: not every browser says it there
+let lastInput = '';
+document.addEventListener('pointerdown', (event) => { lastInput = event.pointerType; }, true);
+document.addEventListener('keydown', () => { lastInput = 'key'; }, true);
+
+// where a second tap on the only selected card plays it: on phones the table is far from the thumb. With a mouse the
+// table is close, and a second click takes the card back (null, also if there is no spot or more than one)
+function secondTapSpot() {
+  if (lastInput === 'mouse' || state.selected.size !== 1) return null;
+  return onlySpot(moveView(), [...state.selected][0]);
+}
+
+// a card of my hand: the first tap selects it, the second plays it (secondTapSpot) or takes the selection back.
+// A card that can't be played together with the selected ones replaces them.
 function tapHandCard(card) {
   if (state.selected.has(card)) {
-    const slot = state.selected.size === 1 ? onlySpot(moveView(), card) : null;
+    const slot = secondTapSpot();
     if (slot !== null) { playSelected(slot); return; }
     state.selected.delete(card);
   } else {
@@ -3186,7 +3198,7 @@ function buildGame() {
     state.tutorial && !watching ? coachBox(coach) : watching || !handCards.length ? null : h('p', { class: 'hint muted small' },
       hasSelection
         ? tr('{0} selected: click a spot on the table to play', state.selected.size)
-          + (state.selected.size === 1 && onlySpot(moveView(), [...state.selected][0]) !== null ? tr(', or the card again') : '')
+          + (secondTapSpot() !== null ? tr(', or the card again') : '')
         : tr('Select cards, then click a spot on the table')),
     watching || !handCards.length ? null : hand);
 }

@@ -810,7 +810,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
     --overlap: clamp(0px, calc((var(--count) * var(--card-w) - 100cqw + 6px) / max(var(--count) - 1, 1)), calc(var(--card-w) * 0.9));
   }
 }
-.hand-card { touch-action: manipulation; } /* tapping a card twice plays it: no double-tap zoom */
+.hand-card { touch-action: manipulation; } /* tapping a card twice plays it (app.js secondTapSpot): no double-tap zoom */
 /* can't beat the attack (app.js uselessCards; Settings, Card help): still there and readable, but not a choice */
 .hand-card.is-useless:not(.selected) .card-img { filter: brightness(0.55); }
 .hand-card:hover { transform: translateY(-6px); }
@@ -2125,6 +2125,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .puzzle-stage-number { width: 40px; height: 40px; font-size: 1.2rem; }
 .puzzle-bar { height: 10px; border-radius: 5px; background: var(--accent-tint); overflow: hidden; }
 .puzzle-bar span { display: block; height: 100%; background: var(--accent); }
+.puzzle-road { container-type: inline-size; } /* the names on the board are sized by its width */
 .puzzle-road h3 { margin: 0; font-size: 1.1rem; }
 
 .puzzle-road > p { margin: 0; }
@@ -2193,9 +2194,15 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
-.road-text strong { font-size: 0.81rem; }
+/* --road-name: a design with other text sizes sets it. The longest word (grandmaster) fits its third of the board */
+.road-text strong { font-size: min(var(--road-name, 0.81rem), 4.5cqw); }
 .road-text > span { color: var(--muted); font-size: 0.71rem; font-variant-numeric: tabular-nums; }
 .road-turn .road-text { top: auto; bottom: calc(100% - var(--road-crossing) + 22px); }
+/* phones: most names take two lines, and the name below one row must not reach the name above the next */
+@container (max-width: 340px) {
+  .road { grid-auto-rows: 148px; }
+  .road-text strong { letter-spacing: -0.05em; }
+}
 .road-markers {
   position: absolute;
   top: 50%; left: 50%;

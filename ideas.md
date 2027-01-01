@@ -670,7 +670,8 @@ Everything built on the branch `OnePieceTheme` and merged upstream with PRs #3 a
 ### Ground rules
 - **Design only.** No changes to the game logic (`Server/src/game.cpp`, `battle.cpp`, `card_manager.cpp`).
 - **Laptop and phone.** Everything is tested at desktop width and at the phone layout (`max-width: 720px`).
-- **The built-in designs stay pixel-identical.** Classic, Cards and Light blue must not change.
+- **The built-in designs stay pixel-identical.** A new design must not change Classic, Cards and Light blue. (Changed on
+  purpose 2027-01-01, branch `design-polish`: contrast, press feedback, end screen, phone lobby and tap areas.)
 - **Keep merges painless.** `app.js` and `style.css` change often on `transition-to-web-app`: theme code goes into
   new files, only small hooks in the shared ones.
 

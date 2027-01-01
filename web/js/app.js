@@ -13,7 +13,7 @@ import { installBugReports, installBugButton, bugButton, bugReportsOnline, setBu
 import { markScreen } from './screen-marks.js';
 import { updateEffects } from './effects.js';
 import { rememberFocus } from './keep-focus.js';
-import { captureScene, animateScene, forgetScene, callout, showCallouts } from './motion.js';
+import { captureScene, animateScene, forgetScene, callout, showCallouts, readMotion } from './motion.js';
 import { durakPoster, prepareDurakPoster, resetPoster, onPosterChange } from './end-poster.js';
 import { h, svg } from './dom.js';
 import { tr, trServer, cardsWord } from './i18n.js';
@@ -1593,6 +1593,10 @@ function placeBubbles() {
   // left to right; a bubble that would cover another one moves further away from the heads
   items.sort((p, q) => p.x - q.x);
   const placed = []; // rectangles in screen coordinates
+  // whose turn it is and who is next: what somebody says must not cover that
+  const turnInfo = [...screen.querySelectorAll('.status-text, .turn-hint')].map((el) => el.getBoundingClientRect())
+    .filter((q) => q.width > 0)
+    .map((q) => ({ left: q.left - base.left, right: q.right - base.left, top: q.top - base.top, bottom: q.bottom - base.top }));
   const overlap = (a, b) => a.left < b.right + 4 && b.left < a.right + 4 && a.top < b.bottom + 4 && b.top < a.bottom + 4;
   for (const { id, bubble, x, head, card } of items) {
     const r = bubble.reaction;
@@ -1618,7 +1622,7 @@ function placeBubbles() {
     // above the head, as long as it stays on the page; on phones always below (the status line is above)
     let top = head.top - base.top - height - 12;
     for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.top - height - 6;
-    let below = base.top + top < up || PHONE.matches;
+    let below = base.top + top < up || PHONE.matches || (!r && turnInfo.some((line) => overlap(line, rect(top))));
     if (below) { // no room above (top of the page): under the whole seat, so the name stays readable
       top = card.bottom - base.top + 12;
       for (let hit; (hit = placed.find((p) => overlap(p, rect(top))));) top = hit.bottom + 6;
@@ -1730,7 +1734,7 @@ function stopGameButton() {
   return h('button', {
     type: 'button', class: 'btn btn-ghost stop-game-button', title: STOP_HINT, 'aria-label': STOP_HINT,
     onclick: () => send(outgoing.action(ClientAction.STOP_YES)),
-  }, '🤝 ', h('span', { class: 'stop-game-label' }, tr('End together')));
+  }, '🤝 ', h('span', { class: 'stop-game-label' }, tr('End together')), tapArea());
 }
 
 function renderStopVote() {
@@ -2383,6 +2387,9 @@ function buildHome() {
   };
 }
 
+// makes a low button easier to hit with a finger (style.css .tap-area)
+const tapArea = () => h('span', { class: 'tap-area', 'aria-hidden': 'true' });
+
 function leaveButton(label = tr('Leave')) {
   return h('button', {
     type: 'button',
@@ -2399,7 +2406,7 @@ function leaveButton(label = tr('Leave')) {
       resetToLogin();
       render();
     },
-  }, label);
+  }, label, tapArea());
 }
 
 function inviteLink() {
@@ -2424,28 +2431,29 @@ function buildLobby() {
   const list = h('ul', { class: 'player-list lobby-players' },
     [...state.players].map(([id, name]) => h('li', { class: 'player-row', 'data-player': id },
       avatar(name),
-      h('span', { class: 'player-name' }, name, id === me ? h('span', { class: 'muted' }, tr(' (you)')) : null),
-      state.bots.has(id) ? h('span', { class: 'tag tag-bot', title: tr('A bot of the server') }, tr('bot'))
-        : state.account.available
-        ? (state.accounts.has(id)
-          ? h('span', { class: 'tag tag-account', title: tr('Signed in with a Durak Ranked account') }, tr('✓ account'))
-          : h('span', { class: 'tag', title: tr('Not signed in') }, tr('guest')))
-        : null,
-      state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, tr('reconnecting')) : null,
-      h('span', { class: state.ready.has(id) ? 'tag tag-ok' : 'tag' }, state.ready.has(id) ? tr('ready') : tr('not ready')),
-      state.bots.has(id)
-        ? h('button', {
-          type: 'button', class: 'btn btn-ghost btn-small', title: tr('Remove {0} from the room', name),
-          onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_BOT, id)),
-        }, tr('Remove'))
-        // lost the connection: blocks the start until the seat runs out (90 s), so anybody may remove them
-        : state.offline.has(id) && id !== me
-        ? h('button', {
-          type: 'button', class: 'btn btn-ghost btn-small', title: tr('{0} lost the connection: remove them from the room', name),
-          'aria-label': tr('Remove {0} from the room (lost the connection)', name),
-          onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_OFFLINE, id)),
-        }, tr('Remove'))
-        : null)));
+      h('div', { class: 'player-main' },
+        h('span', { class: 'player-name' }, name, id === me ? h('span', { class: 'muted' }, tr(' (you)')) : null),
+        state.bots.has(id) ? h('span', { class: 'tag tag-bot', title: tr('A bot of the server') }, tr('bot'))
+          : state.account.available
+          ? (state.accounts.has(id)
+            ? h('span', { class: 'tag tag-account', title: tr('Signed in with a Durak Ranked account') }, tr('✓ account'))
+            : h('span', { class: 'tag', title: tr('Not signed in') }, tr('guest')))
+          : null,
+        state.offline.has(id) ? h('span', { class: 'tag tag-warn' }, tr('reconnecting')) : null,
+        h('span', { class: state.ready.has(id) ? 'tag tag-ok' : 'tag' }, state.ready.has(id) ? tr('ready') : tr('not ready')),
+        state.bots.has(id)
+          ? h('button', {
+            type: 'button', class: 'btn btn-ghost btn-small', title: tr('Remove {0} from the room', name),
+            onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_BOT, id)),
+          }, tr('Remove'))
+          // lost the connection: blocks the start until the seat runs out (90 s), so anybody may remove them
+          : state.offline.has(id) && id !== me
+          ? h('button', {
+            type: 'button', class: 'btn btn-ghost btn-small', title: tr('{0} lost the connection: remove them from the room', name),
+            'aria-label': tr('Remove {0} from the room (lost the connection)', name),
+            onclick: () => send(outgoing.roomEdit(RoomEdit.REMOVE_OFFLINE, id)),
+          }, tr('Remove'))
+          : null))));
 
   // the room: bots (casual only) and switching between casual and ranked
   const full = count >= (state.deckCards === 36 ? MAX_PLAYERS_36 : state.maxPlayers);
@@ -3023,6 +3031,7 @@ function moveView() {
 // what was used last: 'mouse', 'touch', 'pen' or 'key'. Not from the click itself: not every browser says it there
 let lastInput = '';
 document.addEventListener('pointerdown', (event) => { lastInput = event.pointerType; }, true);
+document.addEventListener('touchstart', () => {}, { passive: true }); // Safari on iPhones: no :active styles without it
 document.addEventListener('keydown', () => { lastInput = 'key'; }, true);
 
 // where a second tap on the only selected card plays it: on phones the table is far from the thumb. With a mouse the
@@ -3231,7 +3240,7 @@ function buildGameOver() {
   const iAmDurak = state.screen === 'durak';
   // the durak may already have left the room (leaving a ranked game counts as a loss)
   const durakName = state.durakName || nameOf(state.durak);
-  return h('main', { class: 'screen gameover' },
+  return h('main', { class: `screen gameover${readMotion() === 'on' ? ' end-reveal' : ''}` },
     h('div', { class: 'panel gameover-panel' },
       durakPoster(...durakPosterArgs())
         ?? h('img', { class: 'gameover-img', src: iAmDurak ? themeAsset('end', 'durak', '/assets/icons/durak_end.png') : themeAsset('end', 'king', '/assets/icons/king_end.png'), alt: '' }),

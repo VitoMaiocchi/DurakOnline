@@ -60,7 +60,7 @@
   .review-coach-weights, .review-player-name, .review-player-sub, .review-luck, .review-round, .review-move,
   .review-move-n, .review-counts table, .review-counts thead th, .round-spot .seat-info, .game .topbar .btn,
   .coach-line, .game .seat-name, .game .seat-info, .game .seat .tag, .seat-mine, .game .seat-done,
-  .game .turn-hint, .game .deck p, .player-row > .tag, .review-coach-title, .review-nav .btn, .toast, .bubble-name,
+  .game .turn-hint, .game .deck p, :is(.player-row, .player-main) > .tag, .review-coach-title, .review-nav .btn, .toast, .bubble-name,
   .presence, .open-hand-name, .me-info .show-cards, .motion-callout, .table-note-take, .road-person, .small, .settings-note
 ) { font-size: 0.875rem; }
 
@@ -158,6 +158,8 @@
 :root[data-theme='space'] .bubble-quiet::after { border-top-color: #1a1630; }
 :root[data-theme='space'] .bubble-quiet.bubble-below::after { border-top-color: transparent; border-bottom-color: #1a1630; }
 :root[data-theme='space'] .bubble-name { color: var(--muted); }
+/* a reaction is only its picture, no bubble around it (as in every design) */
+:root[data-theme='space'] .bubble.bubble-reaction { background: none; border: 0; }
 :root[data-theme='space'] :is(.analysis, .review-more.review-sheet-open) {
   --analysis-ink: #e6eaf0; --analysis-muted: #9aa4b2; --analysis-line: #252d3a;
   background: #0c1018;

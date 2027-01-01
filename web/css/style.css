@@ -26,7 +26,7 @@
   --line: rgba(0, 0, 0, 0.22);
   --line-strong: #000;
   --text: #000;
-  --muted: #311414;              /* "black at 78%" as a solid colour, 4.5:1 on the red */
+  --muted: #1f0a0a;              /* 4.5:1 also on the tinted boxes on the red, not only on the red itself */
   --accent: #000;
   --accent-deep: #222;
   --accent-tint: rgba(0, 0, 0, 0.1);
@@ -38,7 +38,7 @@
   --table: rgba(0, 0, 0, 0.07);
   --table-deep: rgba(0, 0, 0, 0.16);
   --on-table: #000;
-  --on-table-muted: #311414;
+  --on-table-muted: #1f0a0a;
   --slot-line: rgba(0, 0, 0, 0.35);
   --highlight: #fff;
   --attack: #ffd84d;
@@ -142,7 +142,7 @@
   --shadow: 0 1px 2px rgba(27, 42, 55, 0.06), 0 10px 28px rgba(35, 85, 124, 0.1);
 }
 
-:root { --avail-w: 100vw; --card-w: clamp(52px, calc(var(--avail-w) * 0.09), 96px); color-scheme: light; }
+:root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --avail-w: 100vw; --card-w: clamp(52px, calc(var(--avail-w) * 0.09), 96px); color-scheme: light; }
 
 /* ---------- base ---------- */
 
@@ -189,6 +189,8 @@ img { display: block; }
 
 /* ---------- buttons ---------- */
 
+.tap-area { display: none; } /* in a button that is too low for a finger (app.js); phones only, see below */
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -201,9 +203,9 @@ img { display: block; }
   font-weight: 700;
   line-height: 1.2;
   cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s, transform 0.08s;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.12s var(--ease-out);
 }
-.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:active:not(:disabled) { transform: scale(0.97); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .btn-primary { background: var(--accent); color: var(--on-accent); }
@@ -623,7 +625,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .player-name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a row never gets wider than its list: the name shrinks ("…"), the tags and buttons stay whole */
 .player-list > .player-row { min-width: 0; }
-.player-row > .tag, .player-row > .btn, .player-row > .presence { flex: none; }
+.player-row > .tag, .player-row > .btn, .player-row > .presence, .player-main > .tag, .player-main > .btn { flex: none; }
+.player-main { display: contents; } /* lobby: the name, tags and buttons of a player; a box of its own on phones */
 .avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: #fff; flex: none; }
 .avatar-small { width: 32px; height: 32px; }
 
@@ -813,7 +816,12 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .hand-card { touch-action: manipulation; } /* tapping a card twice plays it (app.js secondTapSpot): no double-tap zoom */
 /* can't beat the attack (app.js uselessCards; Settings, Card help): still there and readable, but not a choice */
 .hand-card.is-useless:not(.selected) .card-img { filter: brightness(0.55); }
-.hand-card:hover { transform: translateY(-6px); }
+/* only with a mouse: after a tap a phone keeps :hover, and the card would stay lifted */
+@media (hover: hover) and (pointer: fine) { .hand-card:hover { transform: translateY(-6px); } }
+/* pressed: the picture, because the card itself is moved by hover and .selected */
+.hand-card .card-img { transition: transform 0.12s var(--ease-out); }
+.hand-card:active:not(:disabled) .card-img { transform: scale(0.97); }
+.replay .hand-card:active .card-img { transform: none; }
 .hand-card.selected { transform: translateY(-18px); }
 .hand-card.selected .card-img { box-shadow: 0 0 0 3px var(--highlight), 0 0 0 5px rgba(0, 0, 0, 0.45), 0 6px 14px rgba(0, 0, 0, 0.45); }
 .hand-card.is-trump .card-img { outline: 2px solid color-mix(in srgb, var(--attack) 70%, transparent); outline-offset: -2px; }
@@ -821,6 +829,15 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 /* ---------- game over ---------- */
 
 .gameover-panel { text-align: center; }
+.gameover-panel .login-buttons { margin-top: 24px; }
+.gameover-panel .login-buttons .btn { margin-top: 0; } /* .btn-large has one, Leave does not: all in one line */
+/* who is the Durak: the picture, then the name, then the rest. end-reveal: app.js, not with Animations off;
+   screen-enter and --since: screen-marks.js, so it goes on when the screen is drawn again */
+.end-reveal.screen-enter .gameover-panel > * { animation: end-rise 0.4s var(--ease-out) calc(var(--since, 0ms) + 320ms) backwards; }
+.end-reveal.screen-enter .gameover-panel > :first-child { animation: end-picture 0.5s var(--ease-out) var(--since, 0ms) backwards; }
+.end-reveal.screen-enter .gameover-panel > h1 { animation-delay: calc(var(--since, 0ms) + 180ms); }
+@keyframes end-picture { from { opacity: 0; transform: scale(0.92) rotate(-3deg); } }
+@keyframes end-rise { from { opacity: 0; transform: translateY(10px); } }
 .gameover-img { width: min(220px, 60vw); margin: 0 auto; }
 /* fun facts of the game that just ended (app.js funFacts): the end screen, and the watchers' "Last game" card */
 /* record-notes: the records it set (app.js recordNotes), above them */
@@ -903,9 +920,11 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   border-radius: var(--radius-sm);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
   text-align: center;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out);
+  --toast-from: 12px; /* in from the edge they are at, and out the same way */
 }
-.toast-out { opacity: 0; }
+.toast-out { opacity: 0; transform: translateY(var(--toast-from)); }
+@starting-style { .toast { opacity: 0; transform: translateY(var(--toast-from)); } }
 
 /* =====================================================================
    per-theme details
@@ -947,6 +966,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 [data-theme='classic'] .tag-role-attack { background: var(--attack); color: #000; }
 [data-theme='classic'] .tag-role-defend { background: #fff; color: #000; }
 [data-theme='classic'] .player-row { border: 0; background: rgba(0, 0, 0, 0.08); }
+/* plain tags (guest, not ready): an outline, a second tint on the row's would be too dark for the text */
+[data-theme='classic'] .player-row .tag:not([class*='tag-']) { background: none; box-shadow: inset 0 0 0 1px currentColor; }
 [data-theme='classic'] .seat { background: rgba(0, 0, 0, 0.08); border-color: transparent; }
 [data-theme='classic'] .seat-defend { border-color: var(--defend); }
 [data-theme='classic'] .seat-attack { border-color: var(--attack); }
@@ -969,7 +990,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 [data-theme='classic'] { --chart-bg: rgba(0, 0, 0, 0.08); --peak: #fff; --sheet-bg: #de5d5d; }
 [data-theme='classic'] .rating-chart { color: #000; }
 [data-theme='classic'] .chart-grid line { stroke: rgba(0, 0, 0, 0.25); }
-[data-theme='classic'] .chart-labels text { fill: #311414; }
+[data-theme='classic'] .chart-labels text { fill: #1f0a0a; }
 [data-theme='classic'] .chart-dots circle.start,
 [data-theme='classic'] .chart-peak circle,
 [data-theme='classic'] .chart-selected { fill: #de5d5d; }
@@ -1026,11 +1047,11 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 @media (max-width: 480px) {
   .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tab { min-height: 36px; }
-  /* lobby: name next to the avatar, the tags and buttons in a second line, so the name stays readable */
-  .lobby-players .player-row { flex-wrap: wrap; row-gap: 4px; }
-  .lobby-players .player-name { flex: 1 1 calc(100% - 60px); }
-  .lobby-players .player-name + * { margin-left: 52px; }
-  .lobby-players .player-row > .btn { margin-left: auto; }
+  /* lobby: name and tags in one line, so that more players fit; what does not fit goes below the name,
+     so the name stays readable */
+  .player-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1; min-width: 0; }
+  .player-main > .player-name { flex: 1 1 auto; max-width: 100%; }
+  .player-main > .btn { margin-left: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1061,7 +1082,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .chat-toggle { position: relative; flex: none; }
 .chat-unread {
   display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
-  border-radius: 9px; background: #d93a3a; color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1;
+  border-radius: 9px; background: #d93a3a; color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1;
 }
 
 /* the whole chat: a sidebar on wide screens (the game moves over), a sheet from the bottom on phones */
@@ -1831,7 +1852,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .topbar { flex-wrap: nowrap; gap: 8px; }
   .game .topbar > .muted { display: none; } /* the room code, it is in the lobby */
   .game .status-text { order: 0; flex: 1 1 auto; font-size: 0.9rem; line-height: 1.2; text-align: left; }
-  .game .topbar .btn { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; }
+  .game .topbar .btn { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; position: relative; }
+  /* 44px for the finger, the bar stays low. Only here: without the button's position: relative it would cover the page */
+  .game .topbar .tap-area { display: block; position: absolute; inset: -6px -4px; }
   .game .stop-game-label { display: none; } /* just 🤝 next to Leave (the button has an aria-label) */
   /* Learn to play: one row more for the coach, the cards a bit smaller so that everything still fits */
   .screen.game.tutorial {
@@ -1852,10 +1875,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .role-icon { width: 15px; height: 15px; right: -6px; bottom: -4px; padding: 2px; }
   /* up to two lines, so that "Bot Ivan" in a narrow seat reads "Bot / Ivan" and not "Bo…" */
   .game .seat-name {
-    font-size: 0.72rem; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; text-align: center;
+    font-size: 0.75rem; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; text-align: center;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
   }
-  .game .seat-info { font-size: 0.72rem; line-height: 1.1; }
+  .game .seat-info { font-size: 0.75rem; line-height: 1.1; }
   .game .seat-role, .game .seat-cards-word { display: none; }
   .game .seat-cards::before {
     content: ''; display: inline-block; width: 7px; height: 10px; margin-right: 3px; vertical-align: -1px;
@@ -1879,7 +1902,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .seat-done-word { display: none; }
   .game .turn-arrow { font-size: 0.75rem; flex: none; width: 6px; text-align: center; }
   .game .turn-wrap { font-size: 0.7rem; width: 9px; }
-  .game .turn-hint { font-size: 0.72rem; line-height: 1.25; margin: 0; }
+  .game .turn-hint { font-size: 0.75rem; line-height: 1.2; margin: 0; }
 
   /* table: deck next to the pile text in one line, then the 6 spots in 3 x 2 */
   .game .table { padding: 8px; gap: 6px; min-height: 0; justify-content: center; }
@@ -1889,7 +1912,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   .game .slot { width: calc(var(--card-w) + 12px); height: calc(var(--card-w) * 1.45 + 14px); }
   .game .slot .card-top { left: 10px; top: 12px; }
   .player-row { gap: 8px; padding: 6px 10px; }
-  .player-row > .tag { font-size: 0.66rem; padding: 2px 7px; }
+  :is(.player-row, .player-main) > .tag { font-size: 0.75rem; padding: 2px 7px; }
+  .lobby .btn-small { min-height: 44px; }
   .grade-badge { width: 22px; height: 22px; font-size: 0.66rem; }
   .card-grade { left: calc(4px + var(--card-w) - 13px); top: -7px; }
   .card-grade-top { left: calc(10px + var(--card-w) - 10px); top: 2px; }
@@ -1898,7 +1922,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   /* my row: role, sort and the action buttons in one line, the chat below; my name is in the seat row */
   .game .me { gap: 6px; }
   .game .me-info > .avatar, .game .me-info > span:not(.tag) { display: none; }
-  .game .me .btn { min-height: 34px; padding: 4px 12px; }
+  .game .me .btn { min-height: 44px; padding: 4px 12px; } /* no taller than .actions in the same row */
   /* the chat first, then Done / Pick up right above the cards: the buttons used every turn are large and near
      the thumb. The row keeps its height without them, so the table does not jump when they appear */
   .game .chat { flex: 1 1 100%; max-width: none; order: -1; }
@@ -1950,9 +1974,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
   /* notices at the top, small, so they never cover the cards */
   .toasts { top: max(8px, env(safe-area-inset-top)); bottom: auto; gap: 4px; }
   body[data-screen='game'] .toasts { top: calc(50px + env(safe-area-inset-top)); } /* below the status line */
-  .toast { padding: 6px 12px; font-size: 0.85rem; }
+  .toast { padding: 6px 12px; font-size: 0.85rem; --toast-from: -12px; }
   .bubble { max-width: 66vw; font-size: 0.92rem; padding: 4px 10px 5px; border-width: 2px; }
-  .bubble-name { display: block; font-size: 0.68rem; font-weight: 700; color: #5a6875; line-height: 1.2; }
+  .bubble-name { display: block; font-size: 0.75rem; font-weight: 700; color: #5a6875; line-height: 1.2; }
 }
 
 /* ---------- bot arena (arena-tab.js) ---------- */
@@ -2007,7 +2031,6 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ti
 .deck-switch { display: inline-flex; gap: 2px; }
 /* the chosen deck: an outline, because some designs draw both kinds of button the same */
 .deck-switch .btn[aria-pressed='true'], .speedrun-button[aria-pressed='true'] { box-shadow: inset 0 0 0 2px currentColor; }
-.deck-switch .btn[aria-pressed='false'] { opacity: 0.7; }
 .tag-bot { background: #2f3640; color: #ffffff; }
 
 /* ---------- watching a game / out of cards: everybody's hand ---------- */
